@@ -18,7 +18,7 @@ const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT: usize = 4096;
 const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
-const ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 4096;
+const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 4;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
@@ -49,7 +49,6 @@ pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
     recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory,
     tracked_data_load_history: GbaMachineArm7tdmiTrackedDataLoadHistory,
     recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
-    tracked_general_register_write_history: GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory,
     recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
     recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
     recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory,
@@ -69,7 +68,6 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory::new(),
             tracked_data_load_history: GbaMachineArm7tdmiTrackedDataLoadHistory::new(),
             recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new(),
-            tracked_general_register_write_history: GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory::new(),
             recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new(),
             recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
             recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory::new(),
@@ -88,7 +86,6 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.recent_data_load_history.clear();
         self.tracked_data_load_history.clear();
         self.recent_general_register_write_history.clear();
-        self.tracked_general_register_write_history.clear();
         self.recent_hle_software_interrupt_history.clear();
         self.recent_program_status_register_history.clear();
         self.recent_work_ram_write_history.clear();
@@ -213,19 +210,24 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
                 previous_general_register_values,
                 current_general_register_values,
             );
-        self.tracked_general_register_write_history
-            .record_register_changes(
+        for register_index in 0..ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            let previous_value = previous_general_register_values[register_index];
+            let current_value = current_general_register_values[register_index];
+            if previous_value == current_value {
+                continue;
+            }
+
+            self.latest_general_register_value_sources[register_index] = Some(GbaMachineArm7tdmiRecentGeneralRegisterWrite {
                 instruction_sequence_number,
                 execution_mode,
                 instruction_address,
                 opcode_bits,
                 software_interrupt,
-                previous_general_register_values,
-                current_general_register_values,
-            );
-        self.latest_general_register_value_sources = self
-            .tracked_general_register_write_history
-            .latest_value_sources();
+                register_index,
+                previous_value,
+                current_value,
+            });
+        }
     }
 
     pub(crate) fn record_active_hle_work_ram_write(
@@ -714,13 +716,7 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
             value,
         };
 
-        if let Some(existing_entry_index) = self
-            .entries
-            .iter()
-            .position(|entry| entry.execution_mode == execution_mode && entry.instruction_address == instruction_address)
-        {
-            self.entries.remove(existing_entry_index);
-        } else if self.entries.len() == ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT {
+        if self.entries.len() == ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT {
             self.entries.pop_front();
         }
 
@@ -736,6 +732,16 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
             .iter()
             .rev()
             .find(|entry| entry.execution_mode == execution_mode && entry.instruction_address == instruction_address)
+    }
+
+    fn load_for_instruction_sequence_number(
+        &self,
+        instruction_sequence_number: u64,
+    ) -> Option<&GbaMachineArm7tdmiRecentDataLoad> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|entry| entry.instruction_sequence_number == instruction_sequence_number)
     }
 }
 
@@ -813,78 +819,6 @@ impl GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
         }
 
         formatted_history
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
-    entries: VecDeque<GbaMachineArm7tdmiRecentGeneralRegisterWrite>,
-    latest_value_sources: [Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
-}
-
-impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
-    pub(crate) fn new() -> Self {
-        Self {
-            entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT),
-            latest_value_sources: [None; ARM_GENERAL_REGISTER_COUNT],
-        }
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.entries.clear();
-        self.latest_value_sources = [None; ARM_GENERAL_REGISTER_COUNT];
-    }
-
-    pub(crate) fn record_register_changes(
-        &mut self,
-        instruction_sequence_number: u64,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        opcode_bits: u32,
-        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
-        previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-        current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-    ) {
-        for register_index in 0..ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-            let previous_value = previous_general_register_values[register_index];
-            let current_value = current_general_register_values[register_index];
-            if previous_value == current_value {
-                continue;
-            }
-
-            if self.entries.len() == ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT {
-                self.entries.pop_front();
-            }
-
-            self.entries
-                .push_back(GbaMachineArm7tdmiRecentGeneralRegisterWrite {
-                    instruction_sequence_number,
-                    execution_mode,
-                    instruction_address,
-                    opcode_bits,
-                    software_interrupt,
-                    register_index,
-                    previous_value,
-                    current_value,
-                });
-            self.latest_value_sources[register_index] = self.entries.back().copied();
-        }
-    }
-
-    fn latest_value_sources(&self) -> [Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT] {
-        self.latest_value_sources
-    }
-
-    #[cfg(test)]
-    fn latest_write_for_register_before_sequence(
-        &self,
-        register_index: usize,
-        instruction_sequence_number: u64,
-    ) -> Option<&GbaMachineArm7tdmiRecentGeneralRegisterWrite> {
-        self.entries
-            .iter()
-            .rev()
-            .find(|entry| entry.register_index == register_index && entry.instruction_sequence_number < instruction_sequence_number)
     }
 }
 
@@ -1418,6 +1352,58 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
     }
 }
 
+fn format_load_destination_register_index_from_opcode_bits(
+    execution_mode: ArmExecutionMode,
+    opcode_bits: u32,
+) -> Option<usize> {
+    match execution_mode {
+        ArmExecutionMode::Arm => {
+            if let Some(opcode) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits) {
+                return match opcode {
+                    Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+                        destination_register_index, ..
+                    }
+                    | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+                        destination_register_index, ..
+                    }
+                    | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+                        destination_register_index, ..
+                    } => Some(destination_register_index),
+                    Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword { .. } => None,
+                };
+            }
+
+            match decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits) {
+                Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
+                    destination_register_index, ..
+                }) => Some(destination_register_index),
+                Some(Arm7tdmiArmSingleDataTransferOpcode::Store { .. }) | None => None,
+            }
+        }
+        ArmExecutionMode::Thumb => None,
+    }
+}
+
+fn indent_multiline_text(
+    text: &str,
+    line_prefix: &str,
+) -> String {
+    let mut formatted_text = String::new();
+    for (line_index, line) in text.lines().enumerate() {
+        if line_index != 0 {
+            formatted_text.push('\n');
+        }
+        formatted_text.push_str(line_prefix);
+        formatted_text.push_str(line);
+    }
+
+    formatted_text
+}
+
+fn register_value_source_chain_line_prefix(depth: usize) -> String {
+    format!("{}{}", " ".repeat(10), "  ".repeat(depth))
+}
+
 fn collect_recent_unique_work_ram_endpoint(
     recent_work_ram_endpoints: &mut Vec<GbaMachineArm7tdmiRecentControlTransferWorkRamEndpoint>,
     endpoint_kind: GbaMachineArm7tdmiRecentControlTransferWorkRamEndpointKind,
@@ -1710,19 +1696,23 @@ impl GbaMachine {
 
         for tracked_load in tracked_loads {
             formatted_group.push_str(&format!("\n    {}", format_recent_data_load(&tracked_load)));
-            formatted_group.push_str(&format!("\n      {}", self.format_arm7tdmi_data_load_register_provenance(&tracked_load)));
+            formatted_group.push_str(&format!(
+                "\n      {}",
+                self.format_arm7tdmi_data_load_register_provenance_with_depth(&tracked_load, 0)
+            ));
             formatted_group.push_str(&format!("\n      source {}", self.format_arm7tdmi_data_load_source_write(&tracked_load)));
         }
 
         formatted_group
     }
 
-    fn format_arm7tdmi_data_load_register_provenance(
+    fn format_arm7tdmi_data_load_register_provenance_with_depth(
         &self,
         tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+        depth: usize,
     ) -> String {
         match tracked_load.execution_mode {
-            ArmExecutionMode::Arm => self.format_arm7tdmi_arm_data_load_register_provenance(tracked_load),
+            ArmExecutionMode::Arm => self.format_arm7tdmi_arm_data_load_register_provenance(tracked_load, depth),
             ArmExecutionMode::Thumb => "provenance: register inputs are only formatted for ARM loads currently".to_owned(),
         }
     }
@@ -1730,16 +1720,17 @@ impl GbaMachine {
     fn format_arm7tdmi_arm_data_load_register_provenance(
         &self,
         tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+        depth: usize,
     ) -> String {
         let Some(opcode_bits) = self.load_arm7tdmi_diagnostic_opcode(tracked_load.instruction_address, tracked_load.execution_mode) else {
             return "provenance: opcode unavailable".to_owned();
         };
 
         if let Some(opcode) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits) {
-            return self.format_arm7tdmi_arm_halfword_data_load_register_provenance(tracked_load, opcode);
+            return self.format_arm7tdmi_arm_halfword_data_load_register_provenance(tracked_load, opcode, depth);
         }
         if let Some(opcode) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits) {
-            return self.format_arm7tdmi_arm_single_data_load_register_provenance(tracked_load, opcode);
+            return self.format_arm7tdmi_arm_single_data_load_register_provenance(tracked_load, opcode, depth);
         }
 
         format!("provenance: opcode 0x{opcode_bits:08X} is not a decoded ARM load/store class")
@@ -1749,6 +1740,7 @@ impl GbaMachine {
         &self,
         tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
         opcode: Arm7tdmiArmHalfwordSignedDataTransferOpcode,
+        depth: usize,
     ) -> String {
         let (transfer_label, base_register_index, destination_register_index, add_offset, pre_index, writeback, offset) = match opcode {
             Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
@@ -1823,12 +1815,12 @@ impl GbaMachine {
         );
         formatted_provenance.push_str(&format!(
             "\n        base register source: {}",
-            self.format_arm7tdmi_register_value_source(tracked_load, base_register_index)
+            self.format_arm7tdmi_register_value_source(tracked_load, base_register_index, depth)
         ));
         if let Some(offset_register_index) = offset_register_index {
             formatted_provenance.push_str(&format!(
                 "\n        offset register source: {}",
-                self.format_arm7tdmi_register_value_source(tracked_load, offset_register_index)
+                self.format_arm7tdmi_register_value_source(tracked_load, offset_register_index, depth)
             ));
         }
 
@@ -1839,6 +1831,7 @@ impl GbaMachine {
         &self,
         tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
         opcode: Arm7tdmiArmSingleDataTransferOpcode,
+        depth: usize,
     ) -> String {
         let (transfer_label, base_register_index, destination_register_index, add_offset, pre_index, writeback, offset) = match opcode {
             Arm7tdmiArmSingleDataTransferOpcode::Load {
@@ -1886,12 +1879,12 @@ impl GbaMachine {
         );
         formatted_provenance.push_str(&format!(
             "\n        base register source: {}",
-            self.format_arm7tdmi_register_value_source(tracked_load, base_register_index)
+            self.format_arm7tdmi_register_value_source(tracked_load, base_register_index, depth)
         ));
         if let Some(offset_register_index) = offset_register_index {
             formatted_provenance.push_str(&format!(
                 "\n        offset register source: {}",
-                self.format_arm7tdmi_register_value_source(tracked_load, offset_register_index)
+                self.format_arm7tdmi_register_value_source(tracked_load, offset_register_index, depth)
             ));
         }
 
@@ -1938,12 +1931,50 @@ impl GbaMachine {
         &self,
         tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
         register_index: usize,
+        depth: usize,
     ) -> String {
         let Some(register_write) = tracked_load.instruction_general_register_value_sources[register_index] else {
             return "none".to_owned();
         };
 
-        format_recent_general_register_write(&register_write)
+        let mut formatted_source = format_recent_general_register_write(&register_write);
+        if depth >= ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT {
+            return formatted_source;
+        }
+
+        let Some(source_load) = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_data_load_history
+            .load_for_instruction_sequence_number(register_write.instruction_sequence_number)
+        else {
+            return formatted_source;
+        };
+
+        if source_load.execution_mode != register_write.execution_mode
+            || source_load.instruction_address != register_write.instruction_address
+            || source_load.value != register_write.current_value
+            || format_load_destination_register_index_from_opcode_bits(register_write.execution_mode, register_write.opcode_bits)
+                != Some(register_write.register_index)
+        {
+            return formatted_source;
+        }
+
+        let nested_line_prefix = register_value_source_chain_line_prefix(depth);
+        formatted_source.push('\n');
+        formatted_source.push_str(&nested_line_prefix);
+        formatted_source.push_str("source load: ");
+        formatted_source.push_str(&format_recent_data_load(source_load));
+        formatted_source.push('\n');
+        formatted_source.push_str(&indent_multiline_text(
+            &self.format_arm7tdmi_data_load_register_provenance_with_depth(source_load, depth + 1),
+            &nested_line_prefix,
+        ));
+        formatted_source.push('\n');
+        formatted_source.push_str(&nested_line_prefix);
+        formatted_source.push_str("source ");
+        formatted_source.push_str(&self.format_arm7tdmi_data_load_source_write(source_load));
+
+        formatted_source
     }
 
     fn format_arm7tdmi_data_load_source_write(
@@ -2039,7 +2070,7 @@ mod tests {
         ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory,
         GbaMachineArm7tdmiRecentDataLoadHistory, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
         GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedDataLoadHistory,
-        GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+        GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
     };
     use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
@@ -2277,9 +2308,48 @@ mod tests {
     }
 
     #[test]
-    fn tracked_data_load_history_preserves_register_value_source_snapshots_after_write_history_eviction() {
-        let mut tracked_general_register_write_history = GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory::new();
-        tracked_general_register_write_history.record_register_changes(
+    fn tracked_data_load_history_preserves_exact_sequence_instances_for_repeated_instructions() {
+        let mut tracked_data_load_history = GbaMachineArm7tdmiTrackedDataLoadHistory::new();
+
+        tracked_data_load_history.record_load(
+            17,
+            &[0x0200_0300, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0BB4,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0000_0BB0,
+            0x0000_1234,
+        );
+        tracked_data_load_history.record_load(
+            41,
+            &[0x0200_0400, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0BB4,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0000_0BB2,
+            0x0000_5678,
+        );
+
+        let earlier_load = tracked_data_load_history
+            .load_for_instruction_sequence_number(17)
+            .unwrap();
+        let later_load = tracked_data_load_history
+            .latest_load_for_instruction(emulation_arm_core::ArmExecutionMode::Arm, 0x0300_0BB4)
+            .unwrap();
+
+        assert_eq!(earlier_load.address, 0x0000_0BB0);
+        assert_eq!(earlier_load.value, 0x0000_1234);
+        assert_eq!(later_load.instruction_sequence_number, 41);
+        assert_eq!(later_load.address, 0x0000_0BB2);
+        assert_eq!(later_load.value, 0x0000_5678);
+    }
+
+    #[test]
+    fn tracked_data_load_history_preserves_register_value_source_snapshots_after_later_register_changes() {
+        let mut execution_diagnostics = super::GbaMachineArm7tdmiExecutionDiagnostics::new();
+        execution_diagnostics.record_register_changes(
             1,
             emulation_arm_core::ArmExecutionMode::Arm,
             0x0200_0004,
@@ -2288,10 +2358,10 @@ mod tests {
             &[0; ARM_GENERAL_REGISTER_COUNT],
             &[0x0000_0BB0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         );
-        let register_value_sources = tracked_general_register_write_history.latest_value_sources();
+        let register_value_sources = execution_diagnostics.latest_general_register_value_sources;
 
-        for instruction_index in 0..=super::ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT as u64 {
-            tracked_general_register_write_history.record_register_changes(
+        for instruction_index in 0..32u64 {
+            execution_diagnostics.record_register_changes(
                 instruction_index + 2,
                 emulation_arm_core::ArmExecutionMode::Arm,
                 0x0200_0100 + instruction_index as u32 * 4,
@@ -2382,38 +2452,6 @@ mod tests {
 
         assert!(formatted_history.contains("recent general register writes:"));
         assert!(formatted_history.contains("Arm 0x08000000 HLE CpuSet: 0xEF00000B r0 0x00000000 -> 0x12345678"));
-    }
-
-    #[test]
-    fn tracked_general_register_write_history_finds_the_latest_write_before_a_sequence() {
-        let mut tracked_general_register_write_history = GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory::new();
-
-        tracked_general_register_write_history.record_register_changes(
-            2,
-            emulation_arm_core::ArmExecutionMode::Arm,
-            0x0200_0008,
-            0xE3A0_0001,
-            None,
-            &[0; ARM_GENERAL_REGISTER_COUNT],
-            &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        );
-        tracked_general_register_write_history.record_register_changes(
-            5,
-            emulation_arm_core::ArmExecutionMode::Arm,
-            0x0200_0014,
-            0xE280_0002,
-            None,
-            &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            &[3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        );
-
-        let latest_write = tracked_general_register_write_history
-            .latest_write_for_register_before_sequence(0, 5)
-            .unwrap();
-
-        assert_eq!(latest_write.instruction_sequence_number, 2);
-        assert_eq!(latest_write.instruction_address, 0x0200_0008);
-        assert_eq!(latest_write.current_value, 1);
     }
 
     #[test]

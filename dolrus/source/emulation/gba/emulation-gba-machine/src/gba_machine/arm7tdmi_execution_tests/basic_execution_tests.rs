@@ -495,3 +495,57 @@ fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_wind
     );
     assert!(execution_error.message().contains("=> 0x02000120: 0xE1C130B0"));
 }
+
+#[test]
+fn unsupported_arm_opcode_errors_chain_nested_load_sources_for_watched_stack_producers() {
+    let mut machine = GbaMachine::new().unwrap();
+    let pointer_load_instruction_address = 0x0200_0110;
+    let value_load_instruction_address = 0x0200_0114;
+    let noop_instruction_address = 0x0200_0118;
+    let store_instruction_address = 0x0200_011C;
+    let unsupported_instruction_address = 0x0200_0120;
+    let pointer_source_address = 0x0200_0400;
+    let value_source_address = 0x0200_0300;
+    write_word(&mut machine, pointer_load_instruction_address, 0xE596_0000);
+    write_word(&mut machine, value_load_instruction_address, 0xE590_3000);
+    write_word(&mut machine, noop_instruction_address, 0xE1A0_0000);
+    write_word(&mut machine, store_instruction_address, 0xE1C1_30B0);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    write_word(&mut machine, pointer_source_address, value_source_address);
+    write_word(&mut machine, value_source_address, 0x0000_002E);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x0300_7E72)?;
+            register_file.write_register(6, pointer_source_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, pointer_load_instruction_address + 8)
+        })
+        .unwrap();
+
+    let pointer_load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let value_load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let noop_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(pointer_load_instruction_step.instruction_address(), pointer_load_instruction_address);
+    assert_eq!(value_load_instruction_step.instruction_address(), value_load_instruction_address);
+    assert_eq!(noop_instruction_step.instruction_address(), noop_instruction_address);
+    assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
+    assert!(
+        execution_error
+            .message()
+            .contains("base register source: Arm 0x02000110: 0xE5960000 r0 0x00000000 -> 0x02000300")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("source load: Arm 0x02000110: load32 0x02000400 -> 0x02000300")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("provenance: ldr r0, [r6, +#0x0]; pre r6=0x02000400, effective 0x02000400, loaded r0=0x02000300")
+    );
+    assert!(execution_error.message().contains("base register source: none"));
+    assert!(execution_error.message().contains("source write: none"));
+}

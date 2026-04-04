@@ -1,0 +1,61 @@
+Session: 2026-04-04 16:53:35
+Base commit: 0af66f8
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-16-46-14.txt.txt
+- session_logs/2026-04-04-16-40-13.txt.txt
+
+Milestone context:
+- This remained in Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The recent sessions had already narrowed the live owner-ROM skip-BIOS IRQ-thunk blocker to a bad low-address pointer walk:
+  - `0x00000BAC -> 0x00000BB0 -> 0x00000BB2 -> 0x00000BB4`
+- The remaining gap was that decorated error output still stopped at the first visible upstream writer for the bad base register (`Arm 0x03000C30`) instead of showing the earlier load chain that produced that register value.
+
+Why this task was chosen:
+- The current blocker was not yet a defensible behavior fix. The traces had proven a bad pointer chain existed, but they still left one earlier hop opaque.
+- The next smallest enabling task was therefore another bounded diagnostics seam:
+  - preserve exact tracked load instances by instruction sequence instead of only the latest load per instruction address,
+  - then use that exact load history to recurse through register-value sources when a register write came from a prior ARM load.
+- This stayed inside the existing GBA machine diagnostics boundary, matched the dependency rules, and directly unblocked the next owner-ROM investigation step without inventing new machine behavior.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Changed tracked data-load history to retain exact recorded load instances up to the existing 4096-entry limit instead of replacing earlier entries for repeated instruction addresses.
+  - Added exact tracked-load lookup by `instruction_sequence_number`.
+  - Added a bounded recursive register-source formatter for ARM load provenance.
+  - When a register source write came from an earlier tracked ARM load, the decorated error output now includes:
+    - the producing register write,
+    - the exact source load that produced that register value,
+    - the nested provenance for that earlier load,
+    - and the nested source write for that earlier load when it came from tracked work RAM.
+  - Kept the recursion depth bounded to avoid runaway error formatting on pathological chains.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+  - Added `unsupported_arm_opcode_errors_chain_nested_load_sources_for_watched_stack_producers`.
+  - This proves watched-stack error output now follows a base-register source through an earlier load and formats that nested load provenance in the final diagnostic string.
+- Added focused diagnostics coverage in `arm7tdmi_execution_diagnostics.rs`.
+  - `tracked_data_load_history_preserves_exact_sequence_instances_for_repeated_instructions` proves repeated executions of the same instruction still keep exact per-sequence tracked loads while `latest_load_for_instruction` keeps returning the newest instance.
+
+Interpretation:
+- This was one coherent diagnostics unit.
+- The owner-ROM crash path is now narrowed again:
+  - the existing output can already show the immediate bad low-address walk,
+  - and the new formatter can now follow one more step backward when a source register itself came from an earlier load,
+  - using the exact instruction instance instead of whichever later execution of that instruction happened to be retained.
+- The next likely task is to rerun the live owner-ROM repro and inspect whether the earlier source of `Arm 0x03000C30` is now visible enough to justify a real behavior change, or whether another earlier guest-state seam still needs to be surfaced.
+- No ADR was needed because this did not change crate placement, dependencies, or subsystem ownership.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine tracked_data_load_history_preserves_exact_sequence_instances_for_repeated_instructions -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_chain_nested_load_sources_for_watched_stack_producers -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-16-53-35.txt.txt`
+- `A session_logs/2026-04-04-16-46-14.txt.txt`

@@ -1,0 +1,49 @@
+Session: 2026-04-04 16:46:14
+Base commit: 0af66f8
+
+Context read:
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-16-40-13.txt.txt
+- session_logs/2026-04-04-16-31-27.txt.txt
+
+Milestone context:
+- This stayed in Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The recent sessions had added progressively richer ARM7TDMI diagnostics around the skip-BIOS IRQ-thunk failure.
+- Those sessions also changed the design point for register provenance: tracked load records now persist a full per-load snapshot of register-value sources, instead of resolving provenance by consulting an older global write-history queue later.
+
+Why this task was chosen:
+- The machine diagnostics still carried a 4096-entry tracked general-register write history even though the current provenance path no longer read from it during error decoration.
+- In repo state, that queue had become maintenance and runtime overhead rather than an active debugging seam:
+  - it was only feeding `latest_general_register_value_sources`,
+  - its historical lookup API was test-only,
+  - and the current load-provenance formatter already consumes the per-load source snapshot directly.
+- Under the CONTROLLED BURN runbook, the highest-leverage next task was to remove that now-redundant diagnostics layer instead of adding more tracing on top of it.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Removed `ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT`.
+  - Removed `GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory` entirely.
+  - Removed the `tracked_general_register_write_history` field from `GbaMachineArm7tdmiExecutionDiagnostics`.
+  - Simplified `record_register_changes` so it now updates `latest_general_register_value_sources` directly when a register changes, instead of mirroring changes into a second tracked deque and then reading back from it.
+  - Kept the recent general-register write history used for decorated error output, so the user-facing diagnostics remain intact.
+- Simplified tests in the same file.
+  - Replaced the old write-history-eviction test with `tracked_data_load_history_preserves_register_value_source_snapshots_after_later_register_changes`, which exercises the production snapshot path directly.
+  - Removed the obsolete test that only validated the deleted historical lookup helper.
+
+Interpretation:
+- This was one coherent controlled-burn unit: remove diagnostics machinery that had become redundant after the previous provenance-snapshot work.
+- The change stays inside the existing GBA machine diagnostics boundary and does not alter layer placement or introduce new architecture.
+- No ADR was needed because this was a simplification within an existing crate boundary, not a new dependency or subsystem choice.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine tracked_data_load_history_preserves_register_value_source_snapshots_after_later_register_changes -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `A session_logs/2026-04-04-16-46-14.txt.txt`
