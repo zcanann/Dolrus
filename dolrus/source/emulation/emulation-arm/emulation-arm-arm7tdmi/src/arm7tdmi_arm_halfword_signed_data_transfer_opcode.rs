@@ -17,7 +17,7 @@ const ARM_SIGNED_BYTE_TRANSFER_OPCODE_BITS: u8 = 0b10;
 const ARM_SIGNED_HALFWORD_TRANSFER_OPCODE_BITS: u8 = 0b11;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Arm7tdmiArmHalfwordSignedDataTransferOpcode {
+pub enum Arm7tdmiArmHalfwordSignedDataTransferOpcode {
     LoadHalfword {
         base_register_index: usize,
         destination_register_index: usize,
@@ -53,12 +53,12 @@ pub(crate) enum Arm7tdmiArmHalfwordSignedDataTransferOpcode {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Arm7tdmiArmHalfwordSignedDataTransferOffset {
+pub enum Arm7tdmiArmHalfwordSignedDataTransferOffset {
     Immediate(u32),
     Register(usize),
 }
 
-pub(crate) fn decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode: u32) -> Option<Arm7tdmiArmHalfwordSignedDataTransferOpcode> {
+pub fn decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode: u32) -> Option<Arm7tdmiArmHalfwordSignedDataTransferOpcode> {
     if opcode & ARM_HALFWORD_SIGNED_DATA_TRANSFER_CLASS_MASK != ARM_HALFWORD_SIGNED_DATA_TRANSFER_CLASS_BITS {
         return None;
     }

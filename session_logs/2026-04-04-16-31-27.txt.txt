@@ -1,0 +1,88 @@
+Session: 2026-04-04 16:31:27
+Base commit: 3cd144e
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-16-11-00.txt.txt
+- session_logs/2026-04-04-16-02-13.txt.txt
+
+Milestone context:
+- This stayed in Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The live blocker remained the skip-BIOS IRQ-thunk failure ending at `address 0xE8BD500E is not mapped to a bus device`.
+- The previous session left the highest-leverage seam at the source loads feeding the watched stack producers around `0x03000BB4`, `0x03000BB8`, and `0x03000C30`.
+
+Why this task was chosen:
+- The diagnostics already preserved the load addresses and values, but the crucial register inputs that produced those bad low addresses were still lost by the time the final crash report was rendered.
+- That kept the owner-ROM investigation blocked on manual reruns because the report could say `load16 0x00000BB0 -> 0x00000000` without saying which base register produced `0x00000BB0`.
+- The next smallest enabling task was therefore to persist load-side register provenance directly in the tracked data-load diagnostics and surface it in the decorated execution error.
+
+Work completed:
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_halfword_signed_data_transfer_opcode.rs`.
+  - Made the ARM halfword/signed transfer decode enums and decoder public so higher emulation layers can reuse the canonical ARM7TDMI decode logic.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_single_data_transfer_opcode.rs`.
+  - Made the ARM single-data-transfer decode enums and decoder public for the same reason.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs`.
+  - Re-exported those decode surfaces from the ARM7TDMI crate.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Began each instruction diagnostics span with the pre-instruction general-register snapshot so memory-side load diagnostics can capture the exact register inputs used by the instruction being executed.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Added tracked general-register-write history with sequence ordering so the report can ask for the last writer before a specific load.
+  - Extended tracked data loads to preserve the pre-instruction general-register snapshot for that exact load occurrence.
+  - Added ARM load provenance formatting that reuses the canonical ARM decoder exports and prints:
+    - the decoded addressing form,
+    - the pre-instruction base register value,
+    - the effective address used by the load,
+    - the loaded destination value,
+    - and the latest tracked writer for the base/offset register before that load when available.
+  - Increased tracked diagnostics retention limits so the owner-ROM seam survives to the final crash report instead of aging out.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+  - Extended the watched-stack producer diagnostics regression to assert the new provenance text and base-register-source reporting.
+- Added a focused diagnostics unit test in `arm7tdmi_execution_diagnostics.rs` proving tracked general-register write history can recover the latest write before a target instruction sequence.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The terminal failure is still unchanged, but the missing register-input evidence now survives into the crash report.
+- The relevant new lines were:
+  - `Arm 0x03000BB4: load16 0x00000BB0 -> 0x00000000`
+  - `provenance: ldrh r2, [r0], +#0x2; pre r0=0x00000BB0, effective 0x00000BB0, loaded r2=0x00000000`
+  - `base register source: none`
+  - `Arm 0x03000BB8: load16 0x00000BB2 -> 0x00000000`
+  - `provenance: ldrh r5, [r0], +#0x2; pre r0=0x00000BB2, effective 0x00000BB2, loaded r5=0x00000000`
+  - `base register source: none`
+  - `Arm 0x03000C30: load32 0x00000BB4 -> 0x00000000`
+  - `provenance: ldr r2, [r0], +#0x4; pre r0=0x00000BB4, effective 0x00000BB4, loaded r2=0x00000000`
+  - `base register source: none`
+
+Interpretation:
+- This session stopped at one coherent diagnostics unit.
+- The owner-ROM failure is now narrowed one step further upstream than the previous logs:
+  - the bad low-address reads are not merely visible,
+  - they are now proven to come from post-indexed loads whose base register is already `r0 = 0x00000BB0 / 0x00000BB2 / 0x00000BB4` before those instructions execute.
+- The surviving diagnostics do not currently show any tracked writer for that `r0` value before the failing load sequence.
+- That means the watched-stack producer seam itself is not the origin of the corruption; it is consuming an already-bad pointer.
+- I did not add an ADR because this stayed inside the existing GBA machine diagnostics boundary and reused the ARM decoder seam from the lower ARM crate, which fits the dependency rules.
+
+Suggested next task:
+- Stay on the same IRQ-thunk seam, but move one step earlier than `0x03000BB4`:
+  - trace where `r0` first becomes `0x00000BB0`,
+  - determine whether that value appears immediately after skip-BIOS IRQ return/setup or after later guest-visible execution,
+  - and then decide whether the fix belongs in skip-BIOS exception-state synthesis or in earlier ARM execution/state handling.
+
+Verification:
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine tracked_general_register_write_history_finds_the_latest_write_before_a_sequence -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before commit:
+- `M dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_halfword_signed_data_transfer_opcode.rs`
+- `M dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_single_data_transfer_opcode.rs`
+- `M dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-16-31-27.txt.txt`

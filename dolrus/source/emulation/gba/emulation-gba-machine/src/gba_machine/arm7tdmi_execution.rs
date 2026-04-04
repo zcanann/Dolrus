@@ -42,6 +42,9 @@ impl GbaMachine {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
         let previous_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
+        let instruction_sequence_number = self
+            .arm7tdmi_execution_diagnostics
+            .begin_instruction(&previous_general_register_values);
         let previous_program_status_register = self.arm7tdmi_register_file.program_status_register();
         let previous_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
         let bios_loaded = self.memory_map.bios_loaded()?;
@@ -140,6 +143,7 @@ impl GbaMachine {
                 timing_outcome.game_pak_prefetch_state(),
             ))
         });
+        self.arm7tdmi_execution_diagnostics.finish_instruction();
         let (instruction_step, game_pak_prefetch_state) = match execution_result {
             Ok(execution_outcome) => execution_outcome,
             Err(error) => return Err(DolrusError::new(self.decorate_arm7tdmi_execution_error(error.message()))),
@@ -201,6 +205,7 @@ impl GbaMachine {
             );
         let current_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
         self.arm7tdmi_execution_diagnostics.record_register_changes(
+            instruction_sequence_number,
             instruction_step.execution_mode(),
             instruction_step.instruction_address(),
             instruction_step.opcode_bits(),

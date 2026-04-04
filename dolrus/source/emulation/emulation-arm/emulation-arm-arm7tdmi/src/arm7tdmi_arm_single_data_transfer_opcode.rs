@@ -16,7 +16,7 @@ const ARM_SINGLE_DATA_TRANSFER_IMMEDIATE_OFFSET_MASK: u32 = 0x0000_0FFF;
 const ARM_SINGLE_DATA_TRANSFER_REGISTER_OFFSET_RESERVED_BIT: u32 = 1 << 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Arm7tdmiArmSingleDataTransferOpcode {
+pub enum Arm7tdmiArmSingleDataTransferOpcode {
     Load {
         base_register_index: usize,
         destination_register_index: usize,
@@ -38,12 +38,12 @@ pub(crate) enum Arm7tdmiArmSingleDataTransferOpcode {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Arm7tdmiArmSingleDataTransferOffset {
+pub enum Arm7tdmiArmSingleDataTransferOffset {
     Immediate(u32),
     Register(ArmShiftedRegisterOperandSpec),
 }
 
-pub(crate) fn decode_arm7tdmi_arm_single_data_transfer_opcode(opcode: u32) -> Option<Arm7tdmiArmSingleDataTransferOpcode> {
+pub fn decode_arm7tdmi_arm_single_data_transfer_opcode(opcode: u32) -> Option<Arm7tdmiArmSingleDataTransferOpcode> {
     if opcode & ARM_SINGLE_DATA_TRANSFER_CLASS_MASK != ARM_SINGLE_DATA_TRANSFER_CLASS_BITS {
         return None;
     }

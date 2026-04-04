@@ -480,6 +480,12 @@ fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_wind
     assert!(
         execution_error
             .message()
+            .contains("provenance: ldr r3, [r0, +#0x0]; pre r0=0x02000300, effective 0x02000300, loaded r3=0x0000002E")
+    );
+    assert!(execution_error.message().contains("base register source: none"));
+    assert!(
+        execution_error
+            .message()
             .contains("source write: Arm 0x02000114: store16 0x02000300 <- 0x0000002E")
     );
     assert!(
