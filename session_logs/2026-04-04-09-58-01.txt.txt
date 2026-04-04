@@ -1,0 +1,67 @@
+Session: 2026-04-04 09:58:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The recent sessions established a skip-BIOS owner-ROM failure boundary at invalid ARM opcode `0x97969594` from EWRAM address `0x020011CC`, while the BIOS-backed run reaches 1000 completed frames.
+- The existing no-BIOS HLE seam already covered `RegisterRamReset`, `CpuSet`, `CpuFastSet`, `BitUnPack`, `LZ77UnComp*`, and `RLUnComp*`, so the next smallest RAM-transforming BIOS gap was `HuffUnComp`.
+- This stays inside the current GBA bring-up order and the placement guardrails because it extends deterministic GBA firmware and machine behavior without inventing new architecture above `emulation/gba/*`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `9a88f676d8aff7b099fcdc206bbedd4d1e3710ae`.
+
+What changed this session:
+- Extended `emulation-gba-firmware` HLE SWI decode to recognize `SWI 0x13 HuffUnComp` from both ARM and Thumb software interrupt opcodes.
+- Extended `emulation-gba-machine` HLE payload mapping so the machine receives source and destination addresses for `HuffUnComp`.
+- Added machine-side no-BIOS Huffman decompression that:
+  - aligns the source address the same way mGBA does for the header read
+  - reads the BIOS Huffman header and tree layout
+  - traverses the encoded tree bitstream using the BIOS node format
+  - supports normalized data widths that pack cleanly into 32-bit output words
+  - writes output words into memory and updates `r0` and `r1` through the existing HLE seam
+- Added focused regression coverage for:
+  - ARM `HuffUnComp` expanding 8-bit symbols with normal fallthrough execution
+  - Thumb `HuffUnComp` expanding 4-bit symbols with normal fallthrough execution
+
+Behavior changed:
+- When no BIOS is loaded, `SWI 0x13 HuffUnComp` now executes through HLE instead of falling into unsupported BIOS-exception behavior.
+- The new path keeps the established split intact:
+  - `emulation-gba-firmware` owns SWI decode
+  - `emulation-gba-machine` owns deterministic register and memory mutation
+
+Implementation notes:
+- I used local mGBA BIOS behavior as the reference surface, primarily `mgba/src/gba/bios.c`.
+- I kept the change local to the existing HLE seam in `emulation-gba-machine` rather than broadening memory-layer APIs.
+- The implementation validates unsupported Huffman configurations up front instead of guessing at behavior for formats the current HLE path cannot represent safely.
+
+Why this helps:
+- `HuffUnComp` is another BIOS-backed RAM staging helper frequently used to materialize code or assets before execution branches into WRAM.
+- Covering it removes another source of skip-BIOS corruption while reusing the same firmware-to-machine HLE seam that future BIOS helpers can follow.
+- This keeps forward progress inside the current milestone and documented GBA porting order.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change stayed within the dependency rules:
+  - no runtime, platform, or app layer changes were required
+  - the deterministic emulation work remained entirely inside `emulation/gba/*`
+
+Next likely task:
+- Continue the same skip-BIOS owner-ROM bring-up by covering the next remaining BIOS RAM-transform helper rather than jumping to unrelated MMIO work.
+- The strongest next candidate is the differential unfilter family (`SWI 0x16`, `0x17`, `0x18`), because the failure boundary did not move after `HuffUnComp` and those are the remaining data-restoration helpers adjacent to the already-ported decompression services.

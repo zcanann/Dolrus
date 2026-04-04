@@ -15,6 +15,10 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         destination_address: u32,
         source_address: u32,
     },
+    HuffUnComp {
+        destination_address: u32,
+        source_address: u32,
+    },
     Lz77UnCompVram {
         destination_address: u32,
         source_address: u32,

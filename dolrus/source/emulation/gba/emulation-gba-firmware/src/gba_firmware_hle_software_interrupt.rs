@@ -3,6 +3,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     BitUnPack,
     CpuFastSet,
     CpuSet,
+    HuffUnComp,
     Lz77UnCompVram,
     Lz77UnCompWram,
     RegisterRamReset,
@@ -32,6 +33,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x10 => Some(Self::BitUnPack),
             0x0B => Some(Self::CpuSet),
             0x0C => Some(Self::CpuFastSet),
+            0x13 => Some(Self::HuffUnComp),
             0x11 => Some(Self::Lz77UnCompWram),
             0x12 => Some(Self::Lz77UnCompVram),
             0x14 => Some(Self::RlUnCompWram),
@@ -92,6 +94,14 @@ mod tests {
 
     #[test]
     fn decodes_lz77_and_run_length_decompression_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0013),
+            Some(GbaFirmwareHleSoftwareInterrupt::HuffUnComp)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF13),
+            Some(GbaFirmwareHleSoftwareInterrupt::HuffUnComp)
+        );
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0011),
             Some(GbaFirmwareHleSoftwareInterrupt::Lz77UnCompWram)

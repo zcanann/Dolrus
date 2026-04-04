@@ -27,6 +27,9 @@ const GBA_CPU_SET_WORD_TRANSFER_CONTROL_MASK: u32 = 0x0400_0000;
 const GBA_CPU_SET_TRANSFER_UNIT_COUNT_MASK: u32 = 0x000F_FFFF;
 const GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT: u32 = 8;
 const GBA_CPU_SET_R3_CLOBBER_VALUE: u32 = 0x0000_0170;
+const GBA_HUFFMAN_NODE_OFFSET_MASK: u8 = 0x3F;
+const GBA_HUFFMAN_NODE_RIGHT_TERMINAL_FLAG: u8 = 0x40;
+const GBA_HUFFMAN_NODE_LEFT_TERMINAL_FLAG: u8 = 0x80;
 
 impl GbaMachine {
     pub(super) fn apply_hle_software_interrupt(
@@ -49,6 +52,10 @@ impl GbaMachine {
                 destination_address,
                 source_address,
             } => self.apply_cpu_set(source_address, destination_address, control),
+            GbaMachineHleSoftwareInterrupt::HuffUnComp {
+                destination_address,
+                source_address,
+            } => self.apply_huff_uncomp(source_address, destination_address),
             GbaMachineHleSoftwareInterrupt::Lz77UnCompVram {
                 destination_address,
                 source_address,
@@ -237,6 +244,90 @@ impl GbaMachine {
 
         self.arm7tdmi_register_file
             .write_register(3, GBA_CPU_SET_R3_CLOBBER_VALUE)
+    }
+
+    fn apply_huff_uncomp(
+        &mut self,
+        source_address: u32,
+        destination_address: u32,
+    ) -> Result<(), DolrusError> {
+        let mut source_address = source_address & !0x3;
+        let mut destination_address = destination_address;
+        let header = read_little_endian_word(&self.memory_map, source_address)?;
+        let mut remaining_byte_count = header >> 8;
+        validate_huffman_output_byte_count(remaining_byte_count)?;
+        let data_bit_width = normalized_huffman_data_bit_width(header & 0xF)?;
+        let encoded_tree_size = u32::from(
+            self.memory_map
+                .read_u8(checked_transfer_address(source_address, 4, "Huff source")?)?,
+        );
+        let tree_byte_count = encoded_tree_size
+            .checked_mul(2)
+            .and_then(|tree_size| tree_size.checked_add(1))
+            .ok_or_else(|| DolrusError::new("gba machine Huff tree size overflowed"))?;
+        let tree_base_address = checked_transfer_address(source_address, 5, "Huff tree")?;
+        source_address = checked_transfer_address(tree_base_address, tree_byte_count, "Huff source")?;
+        let root_node = self.memory_map.read_u8(tree_base_address)?;
+        let mut node_address = tree_base_address;
+        let mut node = root_node;
+        let mut packed_output_word = 0u32;
+        let mut used_output_bit_count = 0u32;
+        let data_bit_mask = bit_unpack_mask(data_bit_width)?;
+
+        while remaining_byte_count != 0 {
+            let mut bitstream = read_little_endian_word(&self.memory_map, source_address)?;
+            source_address = checked_transfer_address(source_address, 4, "Huff source")?;
+            let mut remaining_bitstream_bit_count = 32u32;
+
+            while remaining_bitstream_bit_count != 0 && remaining_byte_count != 0 {
+                let child_pair_base_address = checked_huffman_child_pair_base_address(node_address, node)?;
+                let decoded_value = if bitstream & 0x8000_0000 != 0 {
+                    if huffman_node_right_is_terminal(node) {
+                        u32::from(
+                            self.memory_map
+                                .read_u8(checked_transfer_address(child_pair_base_address, 1, "Huff tree")?)?,
+                        )
+                    } else {
+                        node_address = checked_transfer_address(child_pair_base_address, 1, "Huff tree")?;
+                        node = self.memory_map.read_u8(node_address)?;
+                        bitstream <<= 1;
+                        remaining_bitstream_bit_count -= 1;
+                        continue;
+                    }
+                } else if huffman_node_left_is_terminal(node) {
+                    u32::from(self.memory_map.read_u8(child_pair_base_address)?)
+                } else {
+                    node_address = child_pair_base_address;
+                    node = self.memory_map.read_u8(node_address)?;
+                    bitstream <<= 1;
+                    remaining_bitstream_bit_count -= 1;
+                    continue;
+                };
+
+                packed_output_word |= (decoded_value & data_bit_mask) << used_output_bit_count;
+                used_output_bit_count += data_bit_width;
+                node_address = tree_base_address;
+                node = root_node;
+
+                if used_output_bit_count == 32 {
+                    self.memory_map
+                        .store(destination_address, Arm7tdmiMemoryAccessWidth::Word, packed_output_word)?;
+                    destination_address = checked_transfer_address(destination_address, 4, "Huff destination")?;
+                    packed_output_word = 0;
+                    used_output_bit_count = 0;
+                    remaining_byte_count = remaining_byte_count
+                        .checked_sub(4)
+                        .ok_or_else(|| DolrusError::new("gba machine Huff remaining byte count underflowed"))?;
+                }
+
+                bitstream <<= 1;
+                remaining_bitstream_bit_count -= 1;
+            }
+        }
+
+        self.arm7tdmi_register_file.write_register(0, source_address)?;
+        self.arm7tdmi_register_file
+            .write_register(1, destination_address)
     }
 
     fn apply_lz77_uncomp(
@@ -473,6 +564,47 @@ fn validate_bit_unpack_width(
         16 | 32 if width_label == "destination" => Ok(()),
         _ => Err(DolrusError::new(format!("gba machine BitUnPack {width_label} width {width} is unsupported"))),
     }
+}
+
+fn normalized_huffman_data_bit_width(data_bit_width: u32) -> Result<u32, DolrusError> {
+    if data_bit_width == 0 {
+        return Ok(8);
+    }
+
+    if data_bit_width == 1 || 32 % data_bit_width != 0 {
+        return Err(DolrusError::new(format!("gba machine Huff data bit width {data_bit_width} is unsupported")));
+    }
+
+    Ok(data_bit_width)
+}
+
+fn validate_huffman_output_byte_count(output_byte_count: u32) -> Result<(), DolrusError> {
+    if output_byte_count & 0x3 == 0 {
+        return Ok(());
+    }
+
+    Err(DolrusError::new(format!(
+        "gba machine Huff output byte count {output_byte_count} is not word-aligned"
+    )))
+}
+
+fn checked_huffman_child_pair_base_address(
+    node_address: u32,
+    node: u8,
+) -> Result<u32, DolrusError> {
+    let child_pair_offset = u32::from(node & GBA_HUFFMAN_NODE_OFFSET_MASK)
+        .checked_mul(2)
+        .and_then(|offset| offset.checked_add(2))
+        .ok_or_else(|| DolrusError::new("gba machine Huff child pair offset overflowed"))?;
+    checked_transfer_address(node_address & !0x1, child_pair_offset, "Huff tree")
+}
+
+const fn huffman_node_left_is_terminal(node: u8) -> bool {
+    node & GBA_HUFFMAN_NODE_LEFT_TERMINAL_FLAG != 0
+}
+
+const fn huffman_node_right_is_terminal(node: u8) -> bool {
+    node & GBA_HUFFMAN_NODE_RIGHT_TERMINAL_FLAG != 0
 }
 
 fn read_little_endian_halfword(
