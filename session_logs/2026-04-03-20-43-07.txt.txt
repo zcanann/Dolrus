@@ -1,0 +1,57 @@
+Session: 2026-04-03 20:43:07
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The workspace was clean, and the most recent linked-session work had already centralized the repeated inflight setup builders.
+- Inspecting the linked GBA serial validation surface showed an asymmetry: prepared normal-transfer guest-execution validation already covered session-owner send-data mutation, timing reconfiguration, transfer clearing, and local restart, but prepared multiplayer guest-execution validation only covered the session-owner mode-switch case.
+- Filling that gap was the smallest behavior-focused task that improved deterministic linked-session ownership validation without inventing new architecture or drifting into meta-work.
+
+Workspace state at session start:
+- Current branch: `master`.
+- The worktree was clean.
+- Recent touched areas remained centered in `emulation-session-orchestrator` linked GBA serial validation tests.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Renamed the existing session-owner multiplayer prepared-mode-switch test so the test name matches the behavior it actually validates.
+- Added a session-owner prepared multiplayer send-data mutation regression.
+- Added a session-owner prepared multiplayer transfer-timing reconfiguration regression.
+- Added a session-owner prepared multiplayer transfer-clear regression.
+- Added a session-owner prepared multiplayer local-restart regression.
+
+Behavior locked in:
+- Prepared multiplayer coordination now has explicit regression coverage that rejects the session owner mutating its prepared send data before the session coordinates the transfer.
+- Prepared multiplayer coordination now has explicit regression coverage that rejects the session owner reconfiguring prepared transfer timing before coordination.
+- Prepared multiplayer coordination now has explicit regression coverage that rejects the session owner clearing its prepared transfer before coordination.
+- Prepared multiplayer coordination now has explicit regression coverage that rejects the session owner locally restarting its prepared transfer before coordination.
+- The previously covered session-owner prepared multiplayer mode-switch regression remains intact, now under an accurate test name.
+
+Implementation notes:
+- This session changed Rust test code only; no production orchestrator behavior changed.
+- The new multiplayer owner regressions passed immediately against the existing orchestrator logic, so no production fix was required.
+- The new tests mirror the same ownership-validation seam already covered for prepared normal transfers, keeping multiplayer coverage aligned with the stricter normal-mode suite.
+
+Why this helps:
+- Linked multiplayer prepared-transfer validation no longer leaves the session owner under-tested compared with prepared normal transfers.
+- That reduces the chance of future multiplayer coordination regressions slipping through on the owner machine while guest-machine coverage remains strong.
+- The suite now better documents the intended invariant: once multiplayer coordination is prepared, neither the owner nor guests may rewrite, retime, clear, or restart the prepared transfer before orchestration catches up.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_start_validation_tests::guest_execution_validation_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency-rule or placement uncertainty was encountered.
+
+Next likely task:
+- Continue in the same linked-session start-validation seam by adding the remaining missing session-owner multiplayer topology/identity regressions if any asymmetry remains, or shift to a higher-leverage real-media/headless execution seam if the owner wants progress toward boot/run verification on actual games.
