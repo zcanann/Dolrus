@@ -903,96 +903,158 @@ fn step_rejects_fourth_machine_locally_restarted_normal_32_transfer_after_zero_c
     assert_eq!(active_normal_remaining_cycle_count(session.machine(3).unwrap(), GbaSerialMode::Normal32), 256);
 }
 
-fn build_three_machine_normal_8_session_after_zero_cycle_propagation(session_id: SessionId) -> GbaLinkedSession {
-    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
-
-    configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
-    configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
-    configure_normal_8_port(&mut session, 2, 0x33, 0x4000);
-
-    let propagation_step_outcome = session.step(0).unwrap();
-
-    assert!(
-        propagation_step_outcome
-            .normal_link_step_outcome()
-            .propagated_primary_transfer_start()
-    );
-    assert!(
-        !propagation_step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer()
-    );
-
-    session
-}
-
-fn build_four_machine_normal_8_session_after_zero_cycle_propagation(session_id: SessionId) -> GbaLinkedSession {
-    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
-
-    configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
-    configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
-    configure_normal_8_port(&mut session, 2, 0x33, 0x4000);
-    configure_normal_8_port(&mut session, 3, 0x44, 0x4000);
-
-    let propagation_step_outcome = session.step(0).unwrap();
-
-    assert!(
-        propagation_step_outcome
-            .normal_link_step_outcome()
-            .propagated_primary_transfer_start()
-    );
-    assert!(
-        !propagation_step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer()
-    );
-
-    session
-}
-
-fn build_three_machine_normal_32_session_after_zero_cycle_propagation(session_id: SessionId) -> GbaLinkedSession {
-    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+#[test]
+fn step_rejects_mode_switches_while_a_linked_normal_transfer_is_in_progress() {
+    let session_id = SessionId(124);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
     configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
-    configure_normal_32_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
+    session.step(1).unwrap();
 
-    let propagation_step_outcome = session.step(0).unwrap();
+    session.write_serial_mode_control(1, 0xC000).unwrap();
 
-    assert!(
-        propagation_step_outcome
-            .normal_link_step_outcome()
-            .propagated_primary_transfer_start()
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 1 switch serial mode from Normal32 to JoyBus while a linked Normal32 transfer was in progress"
     );
-    assert!(
-        !propagation_step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer()
-    );
-
-    session
 }
 
-fn build_four_machine_normal_32_session_after_zero_cycle_propagation(session_id: SessionId) -> GbaLinkedSession {
-    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
+#[test]
+fn step_rejects_third_machine_mode_switches_while_a_linked_normal_transfer_is_in_progress() {
+    let mut session = build_three_machine_normal_32_inflight_session(SessionId(149));
 
-    configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
-    configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
-    configure_normal_32_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
-    configure_normal_32_port(&mut session, 3, 0xDDEE_FF00, 0x5000);
+    session.write_serial_mode_control(2, 0xC000).unwrap();
 
-    let propagation_step_outcome = session.step(0).unwrap();
+    let step_error = session.step(0).unwrap_err();
 
-    assert!(
-        propagation_step_outcome
-            .normal_link_step_outcome()
-            .propagated_primary_transfer_start()
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 2 switch serial mode from Normal32 to JoyBus while a linked Normal32 transfer was in progress"
     );
-    assert!(
-        !propagation_step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer()
-    );
+}
 
-    session
+#[test]
+fn step_rejects_fourth_machine_mode_switches_while_a_linked_normal_transfer_is_in_progress() {
+    let mut session = build_four_machine_normal_32_inflight_session(SessionId(156));
+
+    session.write_serial_mode_control(3, 0xC000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 3 switch serial mode from Normal32 to JoyBus while a linked Normal32 transfer was in progress"
+    );
+}
+
+#[test]
+fn step_rejects_cleared_linked_transfers_before_the_session_owner_completes_them() {
+    let session_id = SessionId(34);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+    session.step(1).unwrap();
+
+    session.write_serial_control(1, 0x4000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed only 1 of 2 attached machines still reporting an in-flight Normal8 transfer before the session owner completed it"
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_cleared_linked_normal_transfers_before_the_session_owner_completes_them() {
+    let mut session = build_three_machine_normal_8_inflight_session(SessionId(150));
+
+    session.write_serial_control(2, 0x4000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed only 2 of 3 attached machines still reporting an in-flight Normal8 transfer before the session owner completed it"
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_cleared_linked_normal_transfers_before_the_session_owner_completes_them() {
+    let mut session = build_four_machine_normal_8_inflight_session(SessionId(157));
+
+    session.write_serial_control(3, 0x4000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed only 3 of 4 attached machines still reporting an in-flight Normal8 transfer before the session owner completed it"
+    );
+}
+
+#[test]
+fn step_rejects_fully_cleared_linked_normal_transfers_before_the_session_owner_completes_them() {
+    let session_id = SessionId(125);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+    session.step(1).unwrap();
+
+    session.write_serial_control(0, 0x4002).unwrap();
+    session.write_serial_control(1, 0x4000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed an in-flight Normal8 transfer disappear before the session owner completed it"
+    );
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn step_rejects_fully_cleared_three_machine_linked_normal_transfers_before_the_session_owner_completes_them() {
+    let mut session = build_three_machine_normal_8_inflight_session(SessionId(151));
+
+    session.write_serial_control(0, 0x4002).unwrap();
+    session.write_serial_control(1, 0x4000).unwrap();
+    session.write_serial_control(2, 0x4000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed an in-flight Normal8 transfer disappear before the session owner completed it"
+    );
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn step_rejects_fully_cleared_four_machine_linked_normal_transfers_before_the_session_owner_completes_them() {
+    let mut session = build_four_machine_normal_8_inflight_session(SessionId(158));
+
+    session.write_serial_control(0, 0x4002).unwrap();
+    session.write_serial_control(1, 0x4000).unwrap();
+    session.write_serial_control(2, 0x4000).unwrap();
+    session.write_serial_control(3, 0x4000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed an in-flight Normal8 transfer disappear before the session owner completed it"
+    );
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(3).unwrap().active_serial_transfer().unwrap(), None);
 }

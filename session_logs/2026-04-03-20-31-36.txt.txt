@@ -1,0 +1,62 @@
+Session: 2026-04-03 20:31:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- Recent session work had concentrated heavily on linked GBA serial validation, but the inflight validation surface was still split across three files: dedicated normal and multiplayer inflight suites plus an older mixed `gba_linked_session_serial_inflight_validation_tests.rs`.
+- That mixed suite duplicated inflight setup patterns and scattered mode-specific behavior across a generic file, which made the current linked-serial validation seam harder to extend cleanly.
+- Consolidating the mixed inflight coverage into the mode-specific suites was the smallest removal-oriented task that reduced maintenance noise without inventing new architecture or changing production behavior.
+
+Workspace state at session start:
+- Current branch: `master`.
+- The worktree was clean.
+- Recent touched areas remained centered in `emulation-session-orchestrator` linked GBA serial validation tests.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+- Added shared 3-machine and 4-machine inflight-session builders for `Normal8`, `Normal32`, and `Multiplayer` validation scenarios.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+- Moved the normal-transfer-specific inflight mode-switch and transfer-disappearance regressions out of the mixed serial inflight suite into the dedicated normal inflight suite.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+- Moved the multiplayer-specific inflight mode-switch and transfer-disappearance regressions out of the mixed serial inflight suite into the dedicated multiplayer inflight suite.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+- Removed the obsolete `gba_linked_session_serial_inflight_validation_tests` module declaration.
+- Deleted `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`.
+
+Behavior locked in:
+- Normal-transfer inflight validation still rejects participant mode switches while `Normal32` transfers are active across 2-, 3-, and 4-machine sessions.
+- Normal-transfer inflight validation still rejects partial and total disappearance of linked `Normal8` transfers before the owner completes them across 2-, 3-, and 4-machine sessions.
+- Multiplayer inflight validation still rejects participant mode switches while multiplayer transfers are active across 2-, 3-, and 4-machine sessions.
+- Multiplayer inflight validation still rejects partial and total disappearance of linked multiplayer transfers before the owner completes them across 2-, 3-, and 4-machine sessions.
+
+Implementation notes:
+- This session changed test organization only; no production orchestrator behavior changed.
+- The shared inflight builders were moved into test support so future inflight regressions do not need to recreate the same setup code in multiple files.
+- The deleted mixed inflight file had become a structural leftover once dedicated normal and multiplayer inflight suites existed.
+
+Why this helps:
+- Inflight validation coverage now lives in the files that match the behavior under test instead of being split between mode-specific suites and a generic catch-all.
+- That removes an unnecessary test file, reduces duplicate setup code, and makes the active linked-serial seam easier to continue auditing without guessing where new regressions belong.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No architecture or placement uncertainty was encountered.
+
+Next likely task:
+- Continue the controlled burn in the same seam by removing or centralizing the remaining repeated inflight/start-validation session builders now that the last mixed inflight suite is gone, or resume coverage work from the now-cleaner mode-specific inflight modules if a new regression gap is found there.
+- Owner: It would be cool to make some strides towards boot/run/render tests on a real game, we do have sample games in the repo.

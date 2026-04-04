@@ -1,0 +1,65 @@
+Session: 2026-04-03 20:37:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The worktree already contained an uncommitted linked-serial cleanup from the immediately previous session: the mixed inflight suite had been deleted and its coverage moved into the normal and multiplayer inflight files.
+- After reviewing the updated inflight suites, the next smallest enabling task was still in the same seam: the tests retained file-local 3-machine and 4-machine zero-cycle propagation builders, plus a file-local active-multiplayer builder that duplicated behavior already present in shared test support.
+- Centralizing those builders in shared support was the smallest cleanup that reduced maintenance friction for future linked-serial validation work without changing production behavior or inventing architecture beyond the existing test-support boundary.
+
+Workspace state at session start:
+- Current branch: `master`.
+- The worktree was not clean.
+- Uncommitted changes already existed in:
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs` was already deleted.
+- `session_logs/2026-04-03-20-31-36.txt.txt` was present as an untracked log from the previous session.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+- Added shared 3-machine and 4-machine linked-session builders for normal and multiplayer inflight cases after zero-cycle propagation.
+- Refactored the existing shared inflight builders to use internal parameterized helpers instead of repeating the same port setup in each public helper.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+- Removed the remaining file-local normal-transfer zero-cycle propagation builders so the suite now relies on shared support.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+- Removed the remaining file-local multiplayer zero-cycle propagation builders and replaced the local four-machine active-before-tracking builder with the existing shared active multiplayer start builder.
+
+Behavior locked in:
+- The mixed serial inflight suite remains removed, and its mode-specific inflight regressions remain covered in the normal and multiplayer inflight suites.
+- Three-machine and four-machine zero-cycle propagation setup for linked normal and multiplayer inflight validation now comes from shared test support instead of file-local helpers.
+- The four-machine active multiplayer pre-tracking setup used by inflight validation remains behaviorally identical, but is now sourced from the shared start helper.
+
+Implementation notes:
+- This session changed Rust test code only; no production orchestrator behavior changed.
+- A short-lived refactor mistake hard-coded the shared multiplayer prepared-session helper to 4 machines; it was corrected before verification and the final tests passed.
+- The new shared helpers preserve the existing propagation assertions so callers still verify they are entering the intended inflight state.
+
+Why this helps:
+- Linked-serial inflight validation setup now has one shared home instead of duplicating the same zero-cycle propagation wiring inside multiple suites.
+- That makes future coverage additions in this seam cheaper and lowers the risk of tests diverging because one file updates its builder while another keeps stale setup behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+- `?? session_logs/2026-04-03-20-31-36.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency-rule or placement uncertainty was encountered.
+
+Next likely task:
+- Continue in the same linked-serial validation seam by centralizing any remaining repeated start-validation session setup that still lives in suite-local code, or resume coverage expansion from the now-cleaner inflight modules if a concrete ownership-validation gap is found.
