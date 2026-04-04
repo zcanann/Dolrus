@@ -169,6 +169,11 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
     assert!(
         execution_error
             .message()
+            .contains("tracked work RAM writes for watched addresses:")
+    );
+    assert!(
+        execution_error
+            .message()
             .contains("recent HLE software interrupts:")
     );
     assert!(execution_error.message().contains("recent control transfers:"));

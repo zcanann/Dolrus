@@ -17,6 +17,7 @@ const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 256;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
+const ARM7TDMI_WATCHED_WORK_RAM_ADDRESSES: [u32; 4] = [0x0300_0838, 0x0300_083C, 0x0300_0188, 0x03FF_FFFC];
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_EWRAM_END_ADDRESS: u32 = 0x02FF_FFFF;
 const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
@@ -658,6 +659,21 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         formatted_history
     }
 
+    fn format_for_watched_addresses(&self) -> String {
+        let mut formatted_history = String::from("tracked work RAM writes for watched addresses:");
+        for watched_address in ARM7TDMI_WATCHED_WORK_RAM_ADDRESSES {
+            let watched_address_label = format_work_ram_endpoint_address(watched_address);
+            formatted_history.push_str(&format!("\n  {watched_address_label}: "));
+            if let Some(last_write) = self.latest_write_for_canonical_address(canonical_work_ram_address(watched_address).unwrap().1) {
+                formatted_history.push_str(&format_recent_work_ram_write(last_write));
+            } else {
+                formatted_history.push_str("none");
+            }
+        }
+
+        formatted_history
+    }
+
     fn latest_write_for_canonical_address(
         &self,
         canonical_address: u32,
@@ -675,7 +691,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -688,6 +704,8 @@ impl GbaMachine {
             self.arm7tdmi_recent_work_ram_write_history.format_for_error(),
             self.arm7tdmi_tracked_work_ram_write_history
                 .format_for_recent_control_transfer_addresses(&self.arm7tdmi_recent_control_transfer_history),
+            self.arm7tdmi_tracked_work_ram_write_history
+                .format_for_watched_addresses(),
             self.arm7tdmi_recent_hle_software_interrupt_history
                 .format_for_error(),
             self.arm7tdmi_recent_control_transfer_history.format_for_error(),
@@ -1460,6 +1478,34 @@ mod tests {
         let formatted_history = tracked_work_ram_write_history.format_for_recent_control_transfer_addresses(&recent_control_transfer_history);
 
         assert!(formatted_history.contains("target Arm 0x02000200: Arm 0x08000000 HLE CpuSet: store32 0x02000200 <- 0x97969594"));
+    }
+
+    #[test]
+    fn tracked_work_ram_write_history_formats_watched_addresses() {
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0000,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_083C,
+            0x0300_0188,
+        );
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0200_0002,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x03FF_FFFC,
+            0x0300_0710,
+        );
+
+        let formatted_history = tracked_work_ram_write_history.format_for_watched_addresses();
+
+        assert!(formatted_history.contains("tracked work RAM writes for watched addresses:"));
+        assert!(formatted_history.contains("0x03000838: none"));
+        assert!(formatted_history.contains("0x0300083C: Arm 0x02000000: store32 0x0300083C <- 0x03000188"));
+        assert!(formatted_history.contains("0x03000188: none"));
+        assert!(formatted_history.contains("0x03FFFFFC (iwram=0x03007FFC): Thumb 0x02000002: store32 0x03FFFFFC (iwram=0x03007FFC) <- 0x03000710"));
     }
 
     #[test]

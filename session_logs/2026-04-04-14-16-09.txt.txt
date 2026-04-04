@@ -1,0 +1,75 @@
+Session: 2026-04-04 14:16:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The prior session had already shown that the owner-ROM failure comes from a no-BIOS IRQ thunk path where `Arm 0x030007F8` loads `0x0300083C` as zero, then `Arm 0x03000800` dereferences `0` and `Arm 0x0300080C` branches to `Thumb 0xE8BD500E`.
+- Before changing emulation behavior, the most valuable missing fact was whether guest execution ever wrote the specific thunk words involved in that path, or whether the bad state existed before tracked ARM/HLE writes could touch them.
+- The smallest enabling task was therefore to extend `emulation-gba-machine` execution diagnostics with a fixed watched-address section for the IRQ-thunk addresses already identified by the ROM/source comparison.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` to add:
+- `ARM7TDMI_WATCHED_WORK_RAM_ADDRESSES`
+- `tracked work RAM writes for watched addresses:` formatting inside `GbaMachineArm7tdmiTrackedWorkRamWriteHistory`
+- unit coverage for watched-address formatting, including the mirrored `0x03FFFFFC -> 0x03007FFC` IWRAM case
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so generic decorated ARM execution errors assert that the new watched-address section is present.
+
+Behavior changed:
+- ARM7TDMI execution failures now include a fixed watched-address section for:
+- `0x03000838`
+- `0x0300083C`
+- `0x03000188`
+- `0x03FFFFFC (iwram=0x03007FFC)`
+- Normal emulation behavior was not intentionally changed; this session only added diagnostics and test coverage.
+
+Why this helps:
+- The owner-ROM repro now distinguishes guest-observed writes from startup-populated memory for the exact IRQ-thunk addresses under investigation.
+- In the failing repro, all four watched addresses report `none`, which means no tracked ARM/HLE work-RAM write in the recent history ever populated or overwrote those slots.
+- Combined with the earlier evidence that:
+- `0x03000710` already contains the copied IRQ thunk code
+- ROM source data for the corresponding literal pool expects `0x0300083C == 0x03000188`
+- `0x03000838` still reads correctly as `0x000020F4`
+- the strongest current suspicion shifts toward startup/load-path population or non-tracked initialization, rather than a later guest-store clobber in normal instruction execution.
+
+Relevant owner-ROM repro output after this change:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- `recent data loads:`
+- `Arm 0x00000190: load32 0x03FFFFFC (iwram=0x03007FFC) -> 0x03000710`
+- `Arm 0x030007D8: load32 0x03000838 -> 0x000020F4`
+- `Arm 0x030007F8: load32 0x0300083C -> 0x00000000`
+- `Arm 0x03000800: load32 0x00000000 -> 0xE8BD500F`
+- `tracked work RAM writes for watched addresses:`
+- `0x03000838: none`
+- `0x0300083C: none`
+- `0x03000188: none`
+- `0x03FFFFFC (iwram=0x03007FFC): none`
+
+Interpretation of the new repro:
+- The watched-address diagnostics do not show any guest ARM/HLE store that would explain `0x0300083C` becoming zero late in execution.
+- That does not prove the startup copy is correct or incorrect by itself, because initial ROM loading and other non-tracked setup paths may populate IWRAM outside this history.
+- It does, however, make a speculative “fix the IRQ thunk branch logic” change lower leverage than inspecting the startup copy / initialization path that should materialize the thunk literals in IWRAM.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails at the same invalid branch, but now reports the watched IRQ-thunk addresses and shows no tracked ARM/HLE writes to them.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-14-16-09.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics and tests, consistent with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Inspect the path that initially materializes the copied owner-ROM startup block into IWRAM, because the thunk code around `0x03000710` is present but the last literal at `0x0300083C` is still missing.
+- The highest-leverage follow-up is to determine whether Dolrus fails to copy that final word during startup or whether some non-tracked initialization path zeros it afterward.
