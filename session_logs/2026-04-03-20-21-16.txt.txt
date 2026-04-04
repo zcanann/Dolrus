@@ -1,0 +1,50 @@
+Session: 2026-04-03 20:21:16
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent session logs had already closed the owner-side prepared `Normal32` send-data, timing, clear, and restart regressions in linked normal-transfer start validation.
+- Repo state showed the shared prepared-transfer ownership validator still lacked owner-side mode-switch coverage in the normal-transfer seam, even though equivalent coverage already existed for multiplayer and for non-owner normal participants.
+- Adding owner-side mode-switch regressions for the normal modes was the smallest high-leverage task that tightened the same validator path without introducing new architecture or leaving the current milestone.
+
+Workspace state at session start:
+- Current branch: `master`.
+- The worktree was clean.
+- Active linked-session validation work remained centered in `emulation-session-orchestrator` prepared normal-transfer guest-execution coverage.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added owner-side prepared `Normal8` guest-execution coverage for machine 0 switching from `Normal8` to `JoyBus` after coordination was prepared but before completion.
+- Added owner-side prepared `Normal32` guest-execution coverage for machine 0 switching from `Normal32` to `JoyBus` after coordination was prepared but before completion.
+
+Behavior locked in:
+- In a 2-machine linked GBA `Normal8` start-validation flow, machine 0 cannot switch serial modes through guest execution after `Normal8` coordination is prepared but before the session owner completes it.
+- In a 2-machine linked GBA `Normal32` start-validation flow, machine 0 cannot switch serial modes through guest execution after `Normal32` coordination is prepared but before the session owner completes it.
+- When the owner performs either mode switch, the orchestrator surfaces the expected ownership-validation error while preserving the peer machine's prepared transfer state.
+
+Implementation notes:
+- This session only expanded orchestrator regression coverage; no production code changed.
+- The new tests reuse `build_serial_mode_control_write_test_bios(0xC000)` so the mutation comes from guest-visible MMIO behavior, matching the existing multiplayer owner-mode regression and the non-owner normal-mode regressions.
+- The assertion shape mirrors the established prepared normal validation matrix by checking the precise error text, the owner transfer clearing effect, and the surviving peer transfer state.
+
+Why this helps:
+- The prepared-transfer ownership validator now has explicit owner-side mode-switch coverage for both normal transfer widths instead of relying only on multiplayer owner coverage and non-owner normal coverage.
+- That reduces the chance of machine-0-only regressions slipping through as linked serial coordination work continues in the same seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No architecture or placement uncertainty was encountered.
+
+Next likely task:
+- Continue the owner-side prepared normal-transfer parity audit by adding the remaining machine-0 `Normal8` timing, clear, and restart guest-execution regressions, or move to the next uncovered owner-specific branch in the same start-validation surface.
