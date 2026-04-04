@@ -100,6 +100,178 @@ fn step_rejects_session_owner_prepared_normal_8_mode_switches_after_coordination
 }
 
 #[test]
+fn step_rejects_session_owner_prepared_normal_8_transfer_timing_reconfigured_by_guest_execution_before_completion() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-8-owner-cycle-mutation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(220);
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&build_serial_control_write_test_bios(0x4080)),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&build_branch_to_self_test_bios()),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+
+            let expected_transfer_cycle_count = session
+                .machine(0)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            let step_error = session.step(64).unwrap_err();
+            let mutated_transfer_cycle_count = session
+                .machine(0)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed machine 0 mutate its prepared Normal8 transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+                )
+            );
+            assert_eq!(
+                session.machine(0).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x11,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .configured_transfer_cycle_count(),
+                Some(mutated_transfer_cycle_count)
+            );
+            assert_eq!(
+                session.machine(1).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x22,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn step_rejects_session_owner_prepared_normal_8_transfer_cleared_by_guest_execution_before_completion() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-8-owner-clear-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(221);
+            let cleared_transfer_bios = build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000)]);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&cleared_transfer_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                "gba linked session observed machine 0 clear its prepared Normal8 transfer before the session owner completed it"
+            );
+            assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+            assert_eq!(
+                session.machine(1).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x22,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(session.machine(0).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Normal8);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn step_rejects_session_owner_locally_restarted_prepared_normal_8_transfer_before_completion() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-8-owner-restart-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(222);
+            let restarted_transfer_bios = build_serial_register_write_sequence_test_bios(&[(0x28, 0x4000), (0x28, 0x4082)]);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&restarted_transfer_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+
+            let step_error = session.step(64).unwrap_err();
+            let restarted_serial_port_state = session.machine(0).unwrap().serial_port_state().unwrap();
+
+            assert_eq!(
+                step_error.message(),
+                "gba linked session observed machine 0 locally restart its prepared Normal8 transfer before the session owner completed it"
+            );
+            assert_eq!(
+                session.machine(0).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x11,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session.machine(1).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x22,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert!(
+                restarted_serial_port_state
+                    .active_transfer_generation()
+                    .is_some()
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn step_rejects_fourth_machine_prepared_normal_8_send_data_mutated_by_guest_execution_before_completion() {
     std::thread::Builder::new()
         .name("emulation-session-normal-8-fourth-machine-guest-mutation-test".to_owned())

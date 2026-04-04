@@ -1,0 +1,52 @@
+Session: 2026-04-03 20:25:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs had already closed the owner-side prepared `Normal32` timing, clear, restart, and mode-switch gaps in linked normal-transfer start validation.
+- Repo state showed the same owner-side guest-execution parity was still incomplete for prepared `Normal8` transfers even though the corresponding non-owner `Normal8` cases and owner-side `Normal32` cases already existed.
+- Adding the remaining owner-side `Normal8` timing, clear, and restart regressions was the smallest high-leverage task that tightened the active linked-session validation seam without introducing new architecture or leaving the current milestone.
+
+Workspace state at session start:
+- Current branch: `master`.
+- The worktree was clean.
+- Active linked-session validation work remained centered in `emulation-session-orchestrator` normal-transfer start validation coverage.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added owner-side prepared `Normal8` guest-execution coverage for transfer timing reconfiguration before owner completion.
+- Added owner-side prepared `Normal8` guest-execution coverage for clearing the transfer before owner completion.
+- Added owner-side prepared `Normal8` guest-execution coverage for locally restarting the transfer before owner completion.
+
+Behavior locked in:
+- In a 2-machine linked GBA `Normal8` start-validation flow, machine 0 cannot reconfigure its prepared transfer timing through guest execution after coordination is prepared but before completion.
+- In the same flow, machine 0 cannot clear its prepared transfer through guest execution before completion.
+- In the same flow, machine 0 cannot locally restart its prepared transfer through guest execution before completion.
+- When the owner performs any of those mutations, the orchestrator surfaces the expected ownership-validation error while preserving the peer machine's prepared transfer state.
+
+Implementation notes:
+- This session only expanded orchestrator regression coverage; no production code changed.
+- The timing regression uses a guest-visible `SIOCNT` write to `0x4080`, which preserves the active transfer while mutating the configured transfer timing on the owner side.
+- The clear and restart regressions reuse the existing CPU-driven serial write-sequence helpers so the failures still come from guest MMIO behavior instead of direct session mutation.
+
+Why this helps:
+- Prepared normal-transfer guest-execution validation now has owner-side parity for both `Normal8` and `Normal32` across send-data, timing, mode-switch, clear, and restart mutations.
+- That reduces the chance of machine-0-only regressions slipping through as linked serial coordination work continues in the same seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No architecture or placement uncertainty was encountered.
+
+Next likely task:
+- Move to the next uncovered linked-serial validation seam adjacent to this parity audit, most likely owner-specific coverage in the normal-transfer inflight validation path or any remaining start-validation branch that still treats machine 0 differently from peer machines.
