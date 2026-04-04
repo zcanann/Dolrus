@@ -20,6 +20,8 @@ const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
 const GBA_VRAM_END_ADDRESS: u32 = 0x0601_8000;
 const GBA_OAM_START_ADDRESS: u32 = 0x0700_0000;
 const GBA_OAM_END_ADDRESS: u32 = 0x0700_0400;
+const GBA_BIT_UNPACK_APPLY_TO_ZERO_FLAG: u32 = 0x8000_0000;
+const GBA_BIT_UNPACK_BIAS_VALUE_MASK: u32 = 0x7FFF_FFFF;
 const GBA_CPU_SET_FILL_CONTROL_MASK: u32 = 0x0100_0000;
 const GBA_CPU_SET_WORD_TRANSFER_CONTROL_MASK: u32 = 0x0400_0000;
 const GBA_CPU_SET_TRANSFER_UNIT_COUNT_MASK: u32 = 0x000F_FFFF;
@@ -32,6 +34,11 @@ impl GbaMachine {
         software_interrupt: GbaMachineHleSoftwareInterrupt,
     ) -> Result<(), DolrusError> {
         match software_interrupt {
+            GbaMachineHleSoftwareInterrupt::BitUnPack {
+                destination_address,
+                info_address,
+                source_address,
+            } => self.apply_bit_unpack(source_address, destination_address, info_address),
             GbaMachineHleSoftwareInterrupt::CpuFastSet {
                 control,
                 destination_address,
@@ -114,6 +121,63 @@ impl GbaMachine {
             2,
             aligned_destination_address.wrapping_add(transfer_word_count.wrapping_mul(Arm7tdmiMemoryAccessWidth::Word.byte_count())),
         )
+    }
+
+    fn apply_bit_unpack(
+        &mut self,
+        source_address: u32,
+        destination_address: u32,
+        info_address: u32,
+    ) -> Result<(), DolrusError> {
+        let mut source_address = source_address;
+        let mut destination_address = destination_address;
+        let mut remaining_source_byte_count = u32::from(read_little_endian_halfword(&self.memory_map, info_address)?);
+        let source_width = u32::from(
+            self.memory_map
+                .read_u8(checked_transfer_address(info_address, 2, "BitUnPack info source width")?)?,
+        );
+        let destination_width = u32::from(
+            self.memory_map
+                .read_u8(checked_transfer_address(info_address, 3, "BitUnPack info destination width")?)?,
+        );
+        validate_bit_unpack_width(source_width, "source")?;
+        validate_bit_unpack_width(destination_width, "destination")?;
+        let bias = read_little_endian_word(&self.memory_map, checked_transfer_address(info_address, 4, "BitUnPack info bias")?)?;
+        let mut packed_source_bits = 0u8;
+        let mut remaining_packed_source_bit_count = 0u32;
+        let mut packed_destination_bits = 0u32;
+        let mut used_destination_bit_count = 0u32;
+        let source_mask = bit_unpack_mask(source_width)?;
+
+        while remaining_source_byte_count != 0 || remaining_packed_source_bit_count != 0 {
+            if remaining_packed_source_bit_count == 0 {
+                packed_source_bits = self.memory_map.read_u8(source_address)?;
+                remaining_packed_source_bit_count = 8;
+                source_address = checked_transfer_address(source_address, 1, "BitUnPack source")?;
+                remaining_source_byte_count -= 1;
+            }
+
+            let mut scaled_value = u32::from(packed_source_bits) & source_mask;
+            packed_source_bits >>= source_width;
+            if scaled_value != 0 || bias & GBA_BIT_UNPACK_APPLY_TO_ZERO_FLAG != 0 {
+                scaled_value = scaled_value.wrapping_add(bias & GBA_BIT_UNPACK_BIAS_VALUE_MASK);
+            }
+            remaining_packed_source_bit_count -= source_width;
+            packed_destination_bits |= scaled_value << used_destination_bit_count;
+            used_destination_bit_count += destination_width;
+
+            if used_destination_bit_count == 32 {
+                self.memory_map
+                    .store(destination_address, Arm7tdmiMemoryAccessWidth::Word, packed_destination_bits)?;
+                destination_address = checked_transfer_address(destination_address, 4, "BitUnPack destination")?;
+                packed_destination_bits = 0;
+                used_destination_bit_count = 0;
+            }
+        }
+
+        self.arm7tdmi_register_file.write_register(0, source_address)?;
+        self.arm7tdmi_register_file
+            .write_register(1, destination_address)
     }
 
     fn apply_cpu_set(
@@ -386,6 +450,29 @@ fn checked_transfer_address(
     base_address
         .checked_add(byte_offset)
         .ok_or_else(|| DolrusError::new(format!("gba machine {address_label} overflowed during HLE software interrupt execution")))
+}
+
+fn bit_unpack_mask(width: u32) -> Result<u32, DolrusError> {
+    match width {
+        1 => Ok(0x01),
+        2 => Ok(0x03),
+        4 => Ok(0x0F),
+        8 => Ok(0xFF),
+        16 => Ok(0xFFFF),
+        32 => Ok(u32::MAX),
+        _ => Err(DolrusError::new(format!("gba machine BitUnPack width {width} is unsupported"))),
+    }
+}
+
+fn validate_bit_unpack_width(
+    width: u32,
+    width_label: &str,
+) -> Result<(), DolrusError> {
+    match width {
+        1 | 2 | 4 | 8 => Ok(()),
+        16 | 32 if width_label == "destination" => Ok(()),
+        _ => Err(DolrusError::new(format!("gba machine BitUnPack {width_label} width {width} is unsupported"))),
+    }
 }
 
 fn read_little_endian_halfword(

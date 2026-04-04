@@ -1,0 +1,83 @@
+Session: 2026-04-04 09:50:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two immediately prior sessions established a skip-BIOS-only real-media failure boundary that still ends in invalid ARM opcode fetch `0x97969594` from EWRAM address `0x020011CC`, while the BIOS-backed run reaches 1000 completed frames.
+- The existing no-BIOS HLE seam already covers `RegisterRamReset`, `CpuSet`, `CpuFastSet`, LZ77 decompression, and run-length decompression, so the next smallest RAM-transforming BIOS gap was `BitUnPack` rather than unrelated MMIO or machine work.
+- I scanned `007 - Everything or Nothing (U) (M3).gba` for BIOS callsites. It contains many Thumb `SWI 0x10 BitUnPack` call patterns and no ARM `SWI 0x10` callsites, which made `BitUnPack` a stronger next candidate than a speculative architecture change.
+- This fits the current GBA porting order and dependency rules because the change stays inside deterministic GBA emulation crates and extends an already established firmware-to-machine HLE seam.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `99f91e626aee21b74de2b6d009e13a8217ca507e`.
+
+What changed this session:
+- Extended `emulation-gba-firmware` HLE SWI decode to recognize `SWI 0x10 BitUnPack` from both ARM and Thumb software interrupt opcodes.
+- Extended `emulation-gba-machine` HLE payload mapping so the machine receives:
+  - source address
+  - destination address
+  - info-structure address
+- Added machine-side no-BIOS `BitUnPack` execution that:
+  - reads the BIOS info structure
+  - validates supported source and destination widths
+  - unpacks source bitfields LSB-first into 32-bit output words
+  - applies the bias field, including the high-bit "apply to zero" flag
+  - updates `r0` and `r1` the same way the current HLE seam expects
+- Added focused regression coverage for:
+  - ARM `BitUnPack` expanding packed 2-bit source values into 8-bit destination entries with normal fallthrough execution
+  - Thumb `BitUnPack` applying the bias-to-zero flag while expanding into 16-bit destination entries with normal fallthrough execution
+
+Behavior changed:
+- When no BIOS is loaded, `SWI 0x10 BitUnPack` now executes through HLE instead of falling into unsupported BIOS-exception behavior.
+- The machine now performs BIOS-style bit unpacking directly inside `emulation/gba/*`, which matches the placement guardrail because this is deterministic console-core state mutation.
+- The new path preserves the existing HLE separation:
+  - firmware crate owns SWI decode
+  - machine crate owns register and memory mutation
+
+Implementation notes:
+- I used local mGBA BIOS behavior as the reference surface, primarily `mgba/src/gba/bios.c`.
+- I kept the implementation local to `emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs` instead of broadening memory-layer APIs.
+- The width validation deliberately matches the practical mGBA-supported widths:
+  - source width: 1, 2, 4, 8
+  - destination width: 1, 2, 4, 8, 16, 32
+- I did not add speculative timing or stall behavior in this session. This remained a skip-BIOS correctness task.
+
+Why this helps:
+- `BitUnPack` is another common BIOS helper used to stage transformed assets or tables into RAM/VRAM, so covering it removes one more source of silent skip-BIOS corruption.
+- The change strengthens the existing no-BIOS firmware HLE seam with another transform-style helper that uses a side-structure in memory, which is a useful pattern for later BIOS ports.
+- It keeps progress inside the current milestone and the documented GBA porting order without inventing new architecture above the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+
+ROM evidence gathered this session:
+- Thumb `SWI 0x10 BitUnPack`: 40 matches in `007 - Everything or Nothing (U) (M3).gba`.
+- Thumb `SWI 0x13 HuffmanUnComp`: 43 matches in the same ROM.
+- Thumb `SWI 0x14 RLUnCompWram`: 51 matches in the same ROM.
+- Thumb `SWI 0x15 RLUnCompVram`: 37 matches in the same ROM.
+- ARM `SWI 0x10 BitUnPack`: 0 matches in the same ROM.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change stayed within the dependency rules:
+  - `emulation-gba-firmware` owns SWI decode
+  - `emulation-gba-machine` owns deterministic register and memory mutation
+  - no runtime, platform, or app layer changes were required
+
+Next likely task:
+- Continue the same skip-BIOS owner-media bring-up by covering the next RAM-transforming BIOS helper before `0x020011CC`.
+- The strongest next candidate is `HuffmanUnComp` (`SWI 0x13`), because the target ROM contains many Thumb callsites for it and `BitUnPack` alone did not move the current failure boundary.

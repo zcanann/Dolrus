@@ -1,5 +1,10 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GbaMachineHleSoftwareInterrupt {
+    BitUnPack {
+        destination_address: u32,
+        info_address: u32,
+        source_address: u32,
+    },
     CpuFastSet {
         control: u32,
         destination_address: u32,

@@ -1,5 +1,6 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaFirmwareHleSoftwareInterrupt {
+    BitUnPack,
     CpuFastSet,
     CpuSet,
     Lz77UnCompVram,
@@ -28,6 +29,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
 
     const fn decode_immediate(immediate: u32) -> Option<Self> {
         match immediate {
+            0x10 => Some(Self::BitUnPack),
             0x0B => Some(Self::CpuSet),
             0x0C => Some(Self::CpuFastSet),
             0x11 => Some(Self::Lz77UnCompWram),
@@ -73,6 +75,18 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0C),
             Some(GbaFirmwareHleSoftwareInterrupt::CpuFastSet)
+        );
+    }
+
+    #[test]
+    fn decodes_bit_unpack_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0010),
+            Some(GbaFirmwareHleSoftwareInterrupt::BitUnPack)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF10),
+            Some(GbaFirmwareHleSoftwareInterrupt::BitUnPack)
         );
     }
 

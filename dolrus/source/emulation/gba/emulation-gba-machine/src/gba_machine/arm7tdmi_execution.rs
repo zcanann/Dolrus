@@ -168,6 +168,11 @@ fn map_firmware_hle_software_interrupt(
     register_file: &ArmRegisterFile,
 ) -> GbaMachineHleSoftwareInterrupt {
     match software_interrupt {
+        GbaFirmwareHleSoftwareInterrupt::BitUnPack => GbaMachineHleSoftwareInterrupt::BitUnPack {
+            source_address: register_file.read_register(0).unwrap_or(0),
+            destination_address: register_file.read_register(1).unwrap_or(0),
+            info_address: register_file.read_register(2).unwrap_or(0),
+        },
         GbaFirmwareHleSoftwareInterrupt::CpuFastSet => GbaMachineHleSoftwareInterrupt::CpuFastSet {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
