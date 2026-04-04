@@ -1,0 +1,55 @@
+Session: 2026-04-03 18:35:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Split the monolithic multiplayer start-validation test file in `emulation-session-orchestrator` into smaller responsibility-focused modules without changing behavior.
+
+Why this task was chosen:
+- The two most recent session logs kept extending `gba_linked_session_multiplayer_transfer_start_validation_tests.rs`, and repo state showed it had become the largest file in the recently touched orchestrator area.
+- This file was mixing distinct concerns: pre-start propagation validation, already-active transfer tracking validation, and guest-execution mutation validation.
+- Splitting that seam is high-leverage cleanup inside the current milestone because linked-session GBA porting work is still landing here, and a smaller test layout reduces friction for future additions without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Replaced the body of `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs` with focused submodule declarations.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/test_support.rs`.
+- Kept the multiplayer start-session builders local to this test seam instead of moving them into shared test support, because they still describe file-specific setup shapes.
+
+Behavior locked in:
+- No production behavior changed.
+- No test expectations changed; the existing multiplayer start-validation coverage was preserved and only reorganized by responsibility.
+
+Implementation notes:
+- The work stayed entirely inside `emulation/emulation-session/emulation-session-orchestrator` test code and did not change crate or layer boundaries.
+- The resulting structure now separates:
+- start-propagation validation failures,
+- already-active transfer tracking failures,
+- guest-execution mutation failures,
+- and local setup helpers.
+- This keeps `lib.rs` unchanged and respects the dependency placement guardrails.
+
+Why this helps:
+- Future linked-session cleanup or porting work can now add tests to a smaller, intention-revealing module instead of reopening a 50KB-plus flat file.
+- The local helper module keeps the seam self-contained while avoiding broader shared-support coupling that the recent logs explicitly wanted to avoid.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Apply the same cleanup pattern to the next-largest linked-session test seam if it is still mixing unrelated responsibilities, with `gba_linked_session_normal_transfer_start_validation_tests.rs` and `gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs` as the most obvious follow-on candidates.

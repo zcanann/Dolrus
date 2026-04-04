@@ -357,6 +357,84 @@ fn step_rejects_prepared_normal_8_send_data_mutated_by_guest_execution_before_co
         .unwrap();
 }
 
+#[test]
+fn step_rejects_fourth_machine_prepared_normal_8_send_data_mutated_by_guest_execution_before_completion() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-8-fourth-machine-guest-mutation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(185);
+            let mutated_send_data_bios = build_serial_normal_8_data_write_test_bios(0x55);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&mutated_send_data_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+            configure_normal_8_port(&mut session, 2, 0x33, 0x4000);
+            configure_normal_8_port(&mut session, 3, 0x44, 0x4000);
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                "gba linked session observed machine 3 mutate its prepared Normal8 send data from 68 to 85 before the session owner completed it"
+            );
+            assert_eq!(
+                session.machine(0).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x11,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session.machine(1).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x22,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session.machine(2).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x33,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session.machine(3).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x55,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session
+                    .machine(3)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .normal_8_data(),
+                0x55
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn build_four_machine_prepared_normal_8_start_session(session_id: SessionId) -> GbaLinkedSession {
     let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
 
@@ -433,6 +511,84 @@ fn step_rejects_prepared_normal_32_transfer_timing_reconfigured_by_guest_executi
             assert_eq!(
                 session
                     .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .configured_transfer_cycle_count(),
+                Some(256)
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn step_rejects_fourth_machine_prepared_normal_32_transfer_timing_reconfigured_by_guest_execution_before_completion() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-32-fourth-machine-guest-mutation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(186);
+            let reconfigured_timing_bios = build_serial_control_write_test_bios(0x5082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&reconfigured_timing_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
+            configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
+            configure_normal_32_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
+            configure_normal_32_port(&mut session, 3, 0xDDEE_FF00, 0x5000);
+
+            let step_error = session.step(256).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                "gba linked session observed machine 3 mutate its prepared Normal32 transfer cycle count from 2048 to 256 before the session owner completed it"
+            );
+            assert_eq!(
+                session.machine(0).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal32 {
+                    send_data: 0x1122_3344,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 256,
+                })
+            );
+            assert_eq!(
+                session.machine(1).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal32 {
+                    send_data: 0x5566_7788,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 256,
+                })
+            );
+            assert_eq!(
+                session.machine(2).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal32 {
+                    send_data: 0x99AA_BBCC,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 256,
+                })
+            );
+            assert_eq!(
+                session.machine(3).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal32 {
+                    send_data: 0xDDEE_FF00,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 256,
+                })
+            );
+            assert_eq!(
+                session
+                    .machine(3)
                     .unwrap()
                     .serial_port_state()
                     .unwrap()

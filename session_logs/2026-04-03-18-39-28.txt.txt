@@ -1,0 +1,55 @@
+Session: 2026-04-03 18:39:28
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the remaining prepared guest-execution gaps in `gba_linked_session_normal_transfer_start_validation_tests.rs` by extending the seam to the supported 4-machine ceiling.
+
+Why this task was chosen:
+- The recent logs had already covered 4-machine start-propagation and already-active Normal transfer validation, but the same Normal start-validation seam still only exercised prepared guest-execution mutations with 2 machines.
+- Repo state showed adjacent multiplayer and in-flight validation files already proving machine-3 behavior, so the missing max-topology Normal guest-execution paths were the highest-leverage next regression gap in the recently touched area.
+- This stays inside `emulation/emulation-session/*`, matches the dependency rules, and strengthens linked GBA coordination behavior without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was not clean.
+- I kept the carried-forward multiplayer start-validation test split and its session log from the previous iteration because they were coherent, verified work in the same linked-session seam and did not conflict with this session.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`.
+- Added 4-machine machine-3 coverage for prepared Normal8 send-data mutation caused by guest execution before the session owner completes the coordinated start.
+- Added 4-machine machine-3 coverage for prepared Normal32 timing reconfiguration caused by guest execution before the session owner completes the coordinated start.
+
+Behavior locked in:
+- At the supported 4-machine ceiling, the linked session now rejects machine 3 mutating its prepared Normal8 send byte while machine 0 is coordinating the linked start.
+- At the same ceiling, the linked session now rejects machine 3 reconfiguring its prepared Normal32 timing from the default secondary value to the primary transfer timing before coordination completes.
+- The assertions confirm the affected machine state is preserved for diagnosis after the failure, alongside the other participating machines.
+
+Implementation notes:
+- No production code changed; this session intentionally added regression coverage only.
+- The work stayed local to `emulation-session-orchestrator` tests and did not change crate or layer boundaries.
+- I reused the existing Normal start-validation file and local setup patterns rather than introducing broader shared support, because the coverage gap was narrow and file-specific.
+
+Why this helps:
+- Future linked-session GBA work now has machine-3 coverage for the remaining prepared Normal guest-execution seam, not just propagation and already-active tracking.
+- This reduces the chance of topology-index drift hiding inside the Normal start coordinator before more behavior lands on top of it.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/test_support.rs`
+- `?? session_logs/2026-04-03-18-35-24.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the same max-topology audit for any remaining linked-session prepared guest-execution seams that still stop short of machine 3, or split `gba_linked_session_normal_transfer_start_validation_tests.rs` if it becomes the next file actively slowing down additions.
