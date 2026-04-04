@@ -1,0 +1,47 @@
+Session: 2026-04-03 22:40:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The previous two sessions closed the hidden `EXWAITCNT` halfword and word seams through DMA and instruction execution, but they explicitly left the ignored byte-write seam as the next likely follow-up.
+- Repo state already had IO-bank and CPU-memory tests proving hidden `EXWAITCNT` byte writes are ignored, so the remaining highest-leverage gap was execution-level coverage that real ARM and Thumb store-byte instructions do not bypass that rule.
+- This stayed inside the current GBA memory/IO/timing milestone and fit the dependency rules because the work is deterministic GBA machine behavior in `emulation/gba/*`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `48f82fc29cc090dbf83971bb43ac605a2bb044c8`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/hidden_exwaitcnt_execution_timing_tests.rs`.
+- Wrote this session log.
+
+Behavior added:
+- ARM byte stores to the hidden `EXWAITCNT` high-byte location now have execution-level regressions proving that the write is ignored, the hidden halfword remains `0x0D00`, and the following EWRAM ARM fetch stays at the default 6 cycles.
+- Thumb byte stores to the hidden `EXWAITCNT` high-byte location now have execution-level regressions proving that the write is ignored, the hidden halfword remains `0x0D00`, and the following EWRAM Thumb fetch stays at the default 3 cycles.
+
+Implementation notes:
+- I kept the work in the existing `hidden_exwaitcnt_execution_timing_tests.rs` file because it is the dedicated execution seam for hidden waitstate control and already holds the complementary halfword and word coverage.
+- The new regressions target the hidden high-byte address (`0x0400_0803`) rather than the low hidden bytes because that is the only byte write that could incorrectly change EWRAM waitstate timing if the hidden-address byte-write gate regressed.
+- Each test compares a baseline byte value against a timing-changing candidate byte (`0x0C`) so the assertion proves the store-byte path is ignored by execution, not merely that one specific byte happens to preserve the reset timing.
+
+Why this helps:
+- Future timing refactors now have an execution-level guard against accidentally letting byte stores punch through the hidden register abstraction while still leaving lower-level memory tests green.
+- This closes the remaining hidden `EXWAITCNT` execution seam called out by the previous session logs and gives later GBA timing work a stable base before moving on to other mGBA-backed mismatches.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine hidden_exwaitcnt_execution_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/hidden_exwaitcnt_execution_timing_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed inside the existing GBA machine execution-test boundary and did not introduce any new cross-layer dependency.
+
+Next likely task:
+- Move to the next execution-visible GBA timing mismatch beyond hidden `EXWAITCNT`, or check whether any DMA or machine-integration path still lacks equivalent coverage for ignored hidden byte writes if a broader hidden-IO audit is still needed.
