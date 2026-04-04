@@ -358,6 +358,214 @@ fn step_rejects_third_machine_locally_restarted_prepared_normal_8_transfer_befor
 }
 
 #[test]
+fn step_rejects_prepared_normal_8_transfer_timing_reconfigured_by_guest_execution_before_completion() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-8-cycle-mutation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(209);
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&build_branch_to_self_test_bios()),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&build_serial_control_write_test_bios(0x4082)),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+
+            let expected_transfer_cycle_count = session
+                .machine(1)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            let step_error = session.step(64).unwrap_err();
+            let mutated_transfer_cycle_count = session
+                .machine(1)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed machine 1 mutate its prepared Normal8 transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+                )
+            );
+            assert_eq!(
+                session.machine(1).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x22,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .configured_transfer_cycle_count(),
+                Some(mutated_transfer_cycle_count)
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn step_rejects_third_machine_prepared_normal_8_transfer_timing_reconfigured_by_guest_execution_before_completion() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-8-third-machine-cycle-mutation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(210);
+            let reconfigured_timing_bios = build_serial_control_write_test_bios(0x4082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&reconfigured_timing_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+            configure_normal_8_port(&mut session, 2, 0x33, 0x4000);
+
+            let expected_transfer_cycle_count = session
+                .machine(2)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            let step_error = session.step(64).unwrap_err();
+            let mutated_transfer_cycle_count = session
+                .machine(2)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed machine 2 mutate its prepared Normal8 transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+                )
+            );
+            assert_eq!(
+                session.machine(2).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x33,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session
+                    .machine(2)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .configured_transfer_cycle_count(),
+                Some(mutated_transfer_cycle_count)
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn step_rejects_fourth_machine_prepared_normal_8_transfer_timing_reconfigured_by_guest_execution_before_completion() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-8-fourth-machine-cycle-mutation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(211);
+            let reconfigured_timing_bios = build_serial_control_write_test_bios(0x4082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&reconfigured_timing_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+            configure_normal_8_port(&mut session, 2, 0x33, 0x4000);
+            configure_normal_8_port(&mut session, 3, 0x44, 0x4000);
+
+            let expected_transfer_cycle_count = session
+                .machine(3)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            let step_error = session.step(64).unwrap_err();
+            let mutated_transfer_cycle_count = session
+                .machine(3)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed machine 3 mutate its prepared Normal8 transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+                )
+            );
+            assert_eq!(
+                session.machine(3).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x44,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(
+                session
+                    .machine(3)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .configured_transfer_cycle_count(),
+                Some(mutated_transfer_cycle_count)
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn step_rejects_prepared_normal_32_transfer_timing_reconfigured_by_guest_execution_before_completion() {
     std::thread::Builder::new()
         .name("emulation-session-normal-32-guest-mutation-test".to_owned())

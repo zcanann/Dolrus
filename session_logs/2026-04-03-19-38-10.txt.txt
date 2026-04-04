@@ -1,0 +1,51 @@
+Session: 2026-04-03 19:38:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task in the active linked GBA start-validation seam and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent EXECUTION log identified remaining prepared `Normal8` guest-drift parity gaps, with cycle-count reconfiguration called out as the next likely branch family.
+- Repo state showed only one active file in the linked-session normal start-validation guest-execution seam, so continuing there was the smallest high-leverage move.
+- Adding the missing `Normal8` timing-mutation coverage hardens serial coordination ownership rules without introducing new architecture or crossing crate boundaries.
+
+Workspace state at session start:
+- The worktree was clean except for the single targeted test file change made during this session.
+- Current branch: `master`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added 2-machine prepared `Normal8` guest-execution coverage for transfer cycle-count reconfiguration before owner completion.
+- Added 3-machine prepared `Normal8` guest-execution coverage for machine 2 reconfiguring its transfer cycle count before owner completion.
+- Added 4-machine prepared `Normal8` guest-execution coverage for machine 3 reconfiguring its transfer cycle count before owner completion.
+
+Behavior locked in:
+- A guest cannot reconfigure its prepared `Normal8` transfer timing after `Normal8` coordination has been prepared but before the session owner completes it.
+- That rule is now explicitly covered for 2-machine, 3-machine, and 4-machine linked sessions.
+- The prepared active transfer snapshot remains stable while the live serial port timing configuration is allowed to drift, and that drift is reported as an ownership violation.
+
+Implementation notes:
+- This session only expanded regression coverage; no production code changed.
+- The work stayed inside `emulation-session-orchestrator` tests and respected the dependency rules by not moving code across layers or crates.
+- The new assertions mirror the existing multiplayer and `Normal32` timing-mutation coverage to keep the start-validation seam topology-complete.
+
+Why this helps:
+- The `Normal8` prepared-transfer guest-execution seam now has parity with the existing `Normal32` and multiplayer timing-mutation checks.
+- This reduces the chance that cycle-count drift in guest machines slips through while linked GBA serial coordination work continues.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator guest_execution_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the `Normal8` start-validation parity audit in the same guest-execution seam, with the next likely gap being fourth-machine mode-switch coverage after prepared `Normal8` coordination.
