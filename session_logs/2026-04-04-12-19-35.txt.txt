@@ -1,0 +1,93 @@
+Session: 2026-04-04 12:19:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The latest handoff had already narrowed the owner-ROM skip-BIOS crash to a bad indirect branch in an IWRAM IRQ thunk, but the remaining diagnostics still only showed the final thunk near `lr` and not the earlier branch targets that reached it.
+- Re-running the owner-ROM repro confirmed the same failure at `0xE8BD500E`, but the recent control-transfer history now showed the missing path into the thunk:
+- `Arm 0x00000190 -> Arm 0x03000710`
+- `Arm 0x03000748 -> Arm 0x030007D4`
+- `Arm 0x0300080C -> Thumb 0xE8BD500E`
+- An actual behavior fix was still underconstrained because that output showed the wrong state earlier than the final `BX`, but not the live code at those branch targets.
+- The smallest enabling task was therefore to extend the error-only ARM7TDMI diagnostics to print opcode windows for the most recent control-transfer targets so the next repro can expose the straight-line IWRAM code path without adding new hot-path work.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `dd61a498debaedc40efd8cd2be0800fcb9e7d6b6` (`Refine GBA ARM7TDMI diagnostics`).
+
+What changed this session:
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so ARM7TDMI execution errors now also include `recent control transfer target windows:` after the existing transfer history list.
+- Those windows:
+- keep only the three most recent unique target addresses
+- preserve target execution mode so ARM and Thumb windows are rendered at the correct instruction width
+- include the source instruction address in the window header so the branch chain remains attributable
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so the existing unsupported-opcode regression now asserts the new target-window section is present.
+
+Behavior changed:
+- ARM7TDMI execution failures now print compact opcode windows around the most recent control-transfer targets in addition to the existing register snapshot, fetch window, `lr` word window, `sp` word window, and transfer history.
+- Normal execution behavior and hot-path stepping are unchanged; the new work only runs when formatting an execution error.
+
+Why this helps:
+- The owner-ROM skip-BIOS repro now shows the earlier IWRAM branch targets that feed the bad final `BX` instead of only the final thunk.
+- The new repro output exposes the earlier code path directly:
+- `Arm target from Arm 0x00000190 (current=0x03000710):`
+- `  0x03000710: 0xE3A03301`
+- `  0x03000714: 0xE2833C02`
+- `  0x03000718: 0xE5932000`
+- `Arm target from Arm 0x03000748 (current=0x030007D4):`
+- `  0x030007D4: 0xE1C300B2`
+- `  0x030007D8: 0xE59F1058`
+- `  0x030007DC: 0xE1C22000`
+- Combined with the existing failure state:
+- `r1 = 0x00000000`
+- `r3 = 0x2000001F`
+- `r0 = 0xE8BD500F`
+- the next session can inspect whether the corruption happens in the `0x03000710` path before the `0x030007D4` thunk rather than guessing from the last branch alone.
+
+Relevant owner-ROM repro output after this change:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- `recent control transfers:`
+- `  Arm 0x00000190: 0xE510F004 -> Arm 0x03000710`
+- `  Arm 0x03000748: 0x1A000021 -> Arm 0x030007D4`
+- `  Arm 0x0300080C: 0xE12FFF10 -> Thumb 0xE8BD500E`
+- `recent control transfer target windows:`
+- `  Arm target from Arm 0x00000190 (current=0x03000710):`
+- `    0x03000708: 0xE8BD0001`
+- `    0x0300070C: 0xE12FFF1E`
+- `  => 0x03000710: 0xE3A03301`
+- `    0x03000714: 0xE2833C02`
+- `    0x03000718: 0xE5932000`
+- `  Arm target from Arm 0x03000748 (current=0x030007D4):`
+- `    0x030007CC: 0x1543017C`
+- `    0x030007D0: 0x1AFFFFFE`
+- `  => 0x030007D4: 0xE1C300B2`
+- `    0x030007D8: 0xE59F1058`
+- `    0x030007DC: 0xE1C22000`
+
+Interpretation of the new repro:
+- The failure remains an invalid Thumb jump through `0xE8BD500F`, so this session did not change emulated behavior.
+- The new target windows show that the bad state was already present in the earlier IWRAM IRQ path, not only at the final `BX`.
+- The highest-leverage next task is now to inspect the `0x03000710` and `0x030007D4` straight-line instructions against the live registers and compare that flow with mGBA or official skip-BIOS behavior to find where the wrong zero or callback selection first appears.
+
+Verification:
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now with the added target windows above.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-12-19-35.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics/tests and remained error-only instrumentation, which is acceptable here because it did not move deterministic behavior across layers.
+
+Next likely task:
+- Use the new `0x03000710` and `0x030007D4` target windows to inspect the straight-line IWRAM IRQ path and determine where the bad state first appears before the final `0x0300080C -> Thumb 0xE8BD500E` branch.
+- In parallel, compare those instructions and their expected register contract with mGBA’s skip-BIOS IRQ flow to determine whether the mismatch is earlier register corruption, a callback-slot setup error, or another no-BIOS contract gap.

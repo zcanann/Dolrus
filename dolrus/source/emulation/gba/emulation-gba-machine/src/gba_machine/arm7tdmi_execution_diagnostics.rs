@@ -5,6 +5,8 @@ use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTE
 use super::GbaMachine;
 
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT: usize = 8;
+const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = 3;
+const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
 
@@ -85,12 +87,13 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
             self.format_arm7tdmi_stack_word_window(),
             self.arm7tdmi_recent_control_transfer_history.format_for_error(),
+            self.format_arm7tdmi_recent_control_transfer_target_windows(),
         )
     }
 }
@@ -194,6 +197,85 @@ impl GbaMachine {
         formatted_fetch_window.push_str(&format!(" (pc-register=0x{program_counter_value:08X})"));
 
         formatted_fetch_window
+    }
+
+    fn format_arm7tdmi_recent_control_transfer_target_windows(&self) -> String {
+        let mut recent_target_windows = Vec::with_capacity(ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT);
+        for control_transfer in self
+            .arm7tdmi_recent_control_transfer_history
+            .entries
+            .iter()
+            .rev()
+        {
+            let target_window_already_recorded = recent_target_windows
+                .iter()
+                .any(|recorded_control_transfer: &&GbaMachineArm7tdmiRecentControlTransfer| {
+                    recorded_control_transfer.target_execution_mode == control_transfer.target_execution_mode
+                        && recorded_control_transfer.target_instruction_address == control_transfer.target_instruction_address
+                });
+            if target_window_already_recorded {
+                continue;
+            }
+
+            recent_target_windows.push(control_transfer);
+            if recent_target_windows.len() == ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT {
+                break;
+            }
+        }
+
+        if recent_target_windows.is_empty() {
+            return "recent control transfer target windows: none".to_owned();
+        }
+
+        recent_target_windows.reverse();
+        let mut formatted_target_windows = String::from("recent control transfer target windows:");
+        for control_transfer in recent_target_windows {
+            formatted_target_windows.push('\n');
+            formatted_target_windows.push_str(&self.format_arm7tdmi_control_transfer_target_window(control_transfer));
+        }
+
+        formatted_target_windows
+    }
+
+    fn format_arm7tdmi_control_transfer_target_window(
+        &self,
+        control_transfer: &GbaMachineArm7tdmiRecentControlTransfer,
+    ) -> String {
+        let instruction_width_bytes = control_transfer.target_execution_mode.instruction_width_bytes();
+        let half_window_slot_count = (ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT / 2) as u32;
+        let first_window_address = control_transfer
+            .target_instruction_address
+            .wrapping_sub(half_window_slot_count.wrapping_mul(instruction_width_bytes));
+        let opcode_width_hex_digits = match control_transfer.target_execution_mode {
+            ArmExecutionMode::Arm => 8,
+            ArmExecutionMode::Thumb => 4,
+        };
+
+        let mut formatted_window = format!(
+            "  {:?} target from {:?} 0x{:08X} (current=0x{:08X}):",
+            control_transfer.target_execution_mode,
+            control_transfer.source_execution_mode,
+            control_transfer.source_instruction_address,
+            control_transfer.target_instruction_address,
+        );
+        for slot_index in 0..ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT as u32 {
+            let slot_address = first_window_address.wrapping_add(slot_index.wrapping_mul(instruction_width_bytes));
+            let slot_prefix = if slot_address == control_transfer.target_instruction_address {
+                "=>"
+            } else {
+                "  "
+            };
+            match self.load_arm7tdmi_diagnostic_opcode(slot_address, control_transfer.target_execution_mode) {
+                Some(opcode_bits) => {
+                    formatted_window.push_str(&format!("\n{slot_prefix} 0x{slot_address:08X}: 0x{opcode_bits:0opcode_width_hex_digits$X}"));
+                }
+                None => {
+                    formatted_window.push_str(&format!("\n{slot_prefix} 0x{slot_address:08X}: <unavailable>"));
+                }
+            }
+        }
+
+        formatted_window
     }
 
     fn load_arm7tdmi_diagnostic_opcode(

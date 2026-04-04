@@ -152,6 +152,16 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
     assert!(
         execution_error
             .message()
+            .contains("recent control transfer target windows:")
+    );
+    assert!(
+        execution_error
+            .message()
             .contains("Arm 0x02000000: 0xEA00003E -> Arm 0x02000100")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("Arm target from Arm 0x02000000 (current=0x02000100):")
     );
 }
