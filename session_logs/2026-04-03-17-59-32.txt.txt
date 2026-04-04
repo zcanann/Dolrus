@@ -1,0 +1,52 @@
+Session: 2026-04-03 17:59:32
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend max-topology coverage into the remaining generic linked-session in-flight validation seam so 4-machine linked transfer failures are guarded before more GBA link behavior lands on top.
+
+Why this task was chosen:
+- The most recent session log explicitly called out remaining linked-session validation seams that still stopped at 3 machines, especially in-flight multiplayer and normal-link error paths.
+- Repo state showed `gba_linked_session_serial_inflight_validation_tests.rs` still hard-coded 3-machine coverage for several generic failure paths, including a `for machine_index in 0..3` full-clear case.
+- Tightening the generic in-flight validator at the supported 4-machine topology is a small, high-leverage enabling task inside `emulation/emulation-session/*` that matches the dependency rules and protects future porting work from off-by-one regressions.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`.
+- Added 4-machine linked multiplayer in-flight mode-switch validation coverage.
+- Added 4-machine linked normal in-flight mode-switch validation coverage.
+- Added 4-machine linked normal partial-clear and full-clear validation coverage.
+- Added 4-machine linked multiplayer partial-clear and full-clear validation coverage.
+- Added 4-machine in-flight session builders for Normal8, Normal32, and Multiplayer to keep the new tests narrow and explicit.
+
+Behavior locked in:
+- The generic linked-session in-flight validator now has explicit max-topology coverage for machine-3 mode switches while linked Normal32 and Multiplayer transfers are still active.
+- Partial clears now have explicit 4-machine coverage for both Normal8 and Multiplayer transfer tracking, including the expected `3 of 4 attached machines` failure wording.
+- Full clears now have explicit 4-machine coverage for both Normal8 and Multiplayer transfer tracking, including clearing all tracked active transfers across machines `0..=3`.
+
+Implementation notes:
+- No production code changed; this session was intentionally test-only.
+- The work stayed entirely inside `emulation-session-orchestrator` test coverage and did not change crate or layer boundaries.
+- The new helpers mirror the existing 3-machine builders rather than introducing shared abstractions, which keeps the tests straightforward to read and local to the seam being hardened.
+
+Why this helps:
+- Future GBA link behavior ports now have a regression net around the generic in-flight transfer tracker at the repository's declared 4-machine ceiling instead of stopping at 3-machine scenarios.
+- The failure paths most likely to hide count drift or machine-index off-by-one bugs now prove out the full supported topology.
+- This closes a concrete audit item from the previous handoff without inventing new architecture or broadening scope beyond one coherent unit of work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Continue the max-topology audit in the remaining in-flight mutation validators that still stop at 3 machines, especially the separate multiplayer and normal transfer mutation-drift tests where machine-3 request, countdown, or ready-state divergence is not yet covered.
