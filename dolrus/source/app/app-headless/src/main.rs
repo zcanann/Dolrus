@@ -271,6 +271,64 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_runs_a_local_real_gba_rom_through_bios_when_game_library_media_exists() {
+        std::thread::Builder::new()
+            .name("app-headless-main-real-media-bios-smoke-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let Some(cartridge_rom_file_path) = find_local_real_gba_rom_file_path() else {
+                    return;
+                };
+                let Some(bios_file_path) = find_local_real_gba_bios_file_path() else {
+                    return;
+                };
+                let cartridge_source_path_fragment = format!("cartridge-source-path={:?}", cartridge_rom_file_path.display().to_string());
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--completed-frame-publications".to_owned(),
+                    "1".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--bios-file".to_owned(),
+                    format!("0={}", bios_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let frame_publication_line = formatted_output
+                    .lines()
+                    .find(|formatted_line| formatted_line.starts_with("frame-publication session=0 step=0 console=0 kind=GameBoyAdvance"))
+                    .unwrap();
+                let load_report_line = formatted_output
+                    .lines()
+                    .find(|formatted_line| formatted_line.starts_with("load-report session=0 console=0 kind=GameBoyAdvance"))
+                    .unwrap();
+                let final_media_line = formatted_output
+                    .lines()
+                    .find(|formatted_line| formatted_line.starts_with("final-media session=0 console=0 kind=GameBoyAdvance"))
+                    .unwrap();
+                let captured_scanline_count = parse_frame_publication_scanline_count(frame_publication_line).unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Published frames: 1."));
+                assert!(load_report_line.contains("boot=Bios"));
+                assert!(load_report_line.contains("firmware="));
+                assert!(!load_report_line.contains("firmware=none"));
+                assert!(!load_report_line.contains("cartridge=none"));
+                assert!(load_report_line.contains(&cartridge_source_path_fragment));
+                assert!(formatted_output.contains("\nframe-publication-batch session=0 step=0 completed-frame-publications=1 consoles=1 digest=0x"));
+                assert!(final_media_line.contains("boot=Bios"));
+                assert!(final_media_line.contains("firmware="));
+                assert!(!final_media_line.contains("firmware=none"));
+                assert!(captured_scanline_count > 0);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_reports_mixed_media_boot_precedence() {
         std::thread::Builder::new()
             .name("app-headless-main-mixed-media-test".to_owned())
@@ -1121,6 +1179,16 @@ mod tests {
 
         gba_rom_file_paths.sort();
         gba_rom_file_paths.into_iter().next()
+    }
+
+    fn find_local_real_gba_bios_file_path() -> Option<PathBuf> {
+        let repository_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(4)?
+            .to_path_buf();
+        let bios_file_path = repository_root.join("game_library").join("gba_bios.bin");
+
+        bios_file_path.is_file().then_some(bios_file_path)
     }
 
     fn parse_frame_publication_scanline_count(frame_publication_line: &str) -> Option<u16> {

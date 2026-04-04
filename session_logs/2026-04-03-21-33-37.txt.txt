@@ -1,0 +1,50 @@
+Session: 2026-04-03 21:33:37
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions had already converted a BIOS-backed real-ROM crash into a successful manual headless run that published one frame.
+- That left an obvious regression gap: the owner-facing `app-headless` path still only locked in the skip-BIOS local real-media seam.
+- The smallest high-leverage follow-up was therefore to preserve the newly unblocked BIOS-backed boot path with an automated smoke test instead of relying on a manual repro.
+
+Workspace state at session start:
+- The worktree was clean.
+- The latest committed GBA work already routed hidden MMIO through the IO bank, and a direct BIOS-backed `gba-linked-run` repro now completed successfully with one published frame.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+- Wrote this session log.
+
+Behavior locked in:
+- `app-headless` now has a second local real-media smoke test that exercises the owner-facing `gba-linked-run` path with both a local BIOS file and a local `.gba` ROM when those files exist under `game_library/`.
+- The new test confirms the run reports `boot=Bios`, reports a non-`none` firmware description, preserves the owner cartridge source path in output, publishes a frame batch, and records a positive scanline count.
+- The test still stays no-op when the local workstation media is absent, so workspace verification remains portable outside this repository setup.
+
+Implementation notes:
+- I reused the existing thread-based smoke harness pattern in `app-headless` rather than adding a separate test utility module or broadening the test surface.
+- A new helper locates `game_library/gba_bios.bin` relative to `CARGO_MANIFEST_DIR`, matching the existing ROM-discovery helper style.
+- Assertions stay intentionally coarse around firmware identity: they require BIOS boot and a populated firmware description, but they do not freeze the exact firmware label beyond rejecting `firmware=none`.
+
+Why this helps:
+- The repository now has automated coverage for both owner-facing real-ROM boot modes that matter right now: `SkipBios` and BIOS-backed boot.
+- That reduces the chance of regressing the recently unblocked BIOS path while future GBA bring-up work continues in MMIO, timing, or cartridge behavior.
+- It also turns the local real-media first-frame path into a stable canary for later work that pushes BIOS-backed execution farther than the current one-frame smoke target.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_runs_a_local_real_gba_rom_when_game_library_media_exists -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_runs_a_local_real_gba_rom_through_bios_when_game_library_media_exists -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/app/app-headless/src/main.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in `app-headless` test code, which matches the dependency rules for owner-facing execution-path verification.
+
+Next likely task:
+- Use the now-locked BIOS-backed smoke seam as the canary for longer-running or more detailed BIOS-backed real-media validation, then trace the next concrete divergence once execution is pushed beyond the first published frame.
