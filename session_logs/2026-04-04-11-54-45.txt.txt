@@ -1,0 +1,65 @@
+Session: 2026-04-04 11:54:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine and complete the highest-leverage next concrete GBA task from repo state, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two previous sessions intentionally stayed in a real-ROM skip-BIOS bring-up loop and recommended re-running the same owner-ROM repro after each concrete fix.
+- Re-running the repro showed the previous `SWI 0x05` blocker was gone, but execution still stopped immediately afterward on `gba firmware BIOS is read-only at local address 0x00000000`.
+- mGBA's memory model logs bad BIOS stores but does not make them fatal, so the smallest architecture-compatible enabling task was to make runtime BIOS-window stores non-fatal inside `emulation-gba-memory` instead of widening BIOS HLE again.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `207d9621907dbf041fc5e873e51c60d6d0546d0d`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs` so runtime byte, halfword, and word stores into the BIOS window are ignored at the memory-map layer rather than forwarded into the firmware device as hard errors.
+- Kept the lower-level firmware device behavior unchanged, so direct `GbaFirmware::write_u8` calls still report a read-only BIOS and only bus-visible runtime behavior changed.
+- Replaced the old BIOS-write rejection assertion in the memory-map tests with non-fatal BIOS-store coverage and added a new test proving BIOS stores are ignored even when no BIOS image is loaded.
+- Added `ignores_arm_bios_halfword_stores_instead_of_failing_execution` to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`, using the same `STRH` shape that the owner ROM hit (`0xE0C160B2`) to prove ARM execution no longer aborts on that BIOS write path.
+
+Behavior changed:
+- CPU-visible stores to `0x00000000..=0x00003FFF` no longer abort execution with `gba firmware BIOS is read-only ...`.
+- The BIOS window remains read-only in effect because the stores are dropped and the underlying bytes do not change.
+- Direct firmware-device writes still error, so this session only changed runtime bus semantics, not the firmware API contract.
+
+Why this helps:
+- It matches the README goal of staying stable under unexpected software behavior instead of turning a bad store into a hard stop.
+- It mirrors the practical mGBA behavior used as the current no-BIOS reference without inventing new architecture or moving code across layers.
+- It unblocks further owner-ROM skip-BIOS investigation by removing another fatal memory-model mismatch and exposing the next real execution gap.
+
+Verification:
+- `cargo test -p emulation-gba-memory gba_memory_map -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but no longer on the BIOS write. It now fails later with `address 0xE8BD500E is not mapped to a bus device`.
+
+Relevant owner-ROM repro output after this change:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- `registers: r0=0xE8BD500F ... r14=0x03000810 r15=0xE8BD5012 cpsr=0x2000003F`
+- `recent control transfers:`
+- `  Arm 0x00000190: 0xE510F004 -> Arm 0x03000710`
+- `  Arm 0x03000748: 0x1A000021 -> Arm 0x030007D4`
+- `  Arm 0x0300080C: 0xE12FFF10 -> Thumb 0xE8BD500E`
+
+Interpretation of the new repro:
+- The previous fatal BIOS-store seam is resolved.
+- The next blocker is a later control-flow bug where `BX r0` at `0x0300080C` jumps to `Thumb 0xE8BD500E`, which means the branch target register now contains instruction data rather than a valid function pointer.
+- The highest-leverage next task is to inspect the load/use chain around `0x030007F8..0x0300080C` and compare it with the corresponding mGBA skip-BIOS behavior to determine whether the bad target comes from a missing BIOS scratch contract, an IRQ-state mismatch, or an incorrect load/open-bus behavior.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `A session_logs/2026-04-04-11-54-45.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundaries changed.
+- The work stayed inside `emulation-gba-memory` and `emulation-gba-machine`, which matches `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Re-run the same owner-ROM repro from this new breakpoint and analyze the `Arm 0x030007F8..0x0300080C` sequence that produces `BX r0 -> Thumb 0xE8BD500E`.
+- Determine whether that bad branch target is caused by a missing no-BIOS helper/scratch contract, incorrect IRQ return-state handling, or a lower-level memory-load/open-bus mismatch before adding any more BIOS HLE surface.

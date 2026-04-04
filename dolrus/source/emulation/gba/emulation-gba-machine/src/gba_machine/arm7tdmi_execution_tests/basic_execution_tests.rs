@@ -97,6 +97,29 @@ fn executes_arm_loads_through_the_machine_memory_map() {
 }
 
 #[test]
+fn ignores_arm_bios_halfword_stores_instead_of_failing_execution() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0400;
+    write_word(&mut machine, instruction_address, 0xE0C1_60B2);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x0000_0001)?;
+            register_file.write_register(6, 0x0000_A5A5)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), 0xE0C1_60B2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x0000_0003);
+    assert_eq!(machine.memory_map.read_u8(0x0000_0000).unwrap(), 0x00);
+    assert_eq!(machine.memory_map.read_u8(0x0000_0001).unwrap(), 0x00);
+}
+
+#[test]
 fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_instruction_context() {
     let mut machine = GbaMachine::new().unwrap();
     let first_instruction_address = 0x0200_0000;

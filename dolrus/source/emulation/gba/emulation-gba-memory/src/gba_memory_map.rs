@@ -494,6 +494,9 @@ impl GbaMemoryMap {
         address: u32,
         value: u8,
     ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
+        if is_bios_address(address) {
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
         if is_palette_ram_address(address) {
             self.write_repeated_byte_to_aligned_halfword(address, value)?;
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
@@ -527,6 +530,9 @@ impl GbaMemoryMap {
         address: u32,
         value: u8,
     ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
+        if is_bios_address(address) {
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
         if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) {
             return self
                 .cartridge_mut()?
@@ -1001,6 +1007,10 @@ const fn is_unmapped_low_memory_address(address: u32) -> bool {
     address > GBA_BIOS_END_ADDRESS && address < GBA_EWRAM_START_ADDRESS
 }
 
+const fn is_bios_address(address: u32) -> bool {
+    address <= GBA_BIOS_END_ADDRESS
+}
+
 fn is_palette_ram_address(address: u32) -> bool {
     (GBA_PALETTE_RAM_START_ADDRESS..=GBA_PALETTE_RAM_END_ADDRESS).contains(&address)
 }
@@ -1149,11 +1159,26 @@ mod tests {
         memory_map.load_bios_bytes(&bios_bytes).unwrap();
 
         assert_eq!(memory_map.read_u8(0x0000_0002).unwrap(), 0xAE);
+        memory_map.write_u8(0x0000_0000, 0xAA).unwrap();
+        memory_map
+            .store(0x0000_0000, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)
+            .unwrap();
 
-        let write_error = memory_map.write_u8(0x0000_0000, 0xAA).unwrap_err();
-
-        assert_eq!(write_error.message(), "gba firmware BIOS is read-only at local address 0x00000000");
         assert_eq!(memory_map.read_u8(0x0000_0000).unwrap(), 0x7F);
+        assert_eq!(memory_map.read_u8(0x0000_0001).unwrap(), 0x18);
+    }
+
+    #[test]
+    fn ignores_bios_stores_when_no_bios_is_loaded() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map.write_u8(0x0000_0001, 0xAA).unwrap();
+        memory_map
+            .store(0x0000_0000, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)
+            .unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0000_0000).unwrap(), 0x00);
+        assert_eq!(memory_map.read_u8(0x0000_0001).unwrap(), 0x00);
     }
 
     #[test]
