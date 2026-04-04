@@ -1,0 +1,52 @@
+Session: 2026-04-03 18:19:39
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the linked-session max-topology audit by closing the remaining multiplayer start-validation seams that still stopped at 3 attached GBAs where a 4-machine machine-3 path exists.
+
+Why this task was chosen:
+- The two most recent session logs explicitly left multiplayer start-validation as the next highest-leverage seam, especially the pre-start topology/device-id/connected-count checks that still encoded machine-2 / 3-machine assumptions.
+- Repo state showed `gba_linked_session_multiplayer_transfer_start_validation_tests.rs` already had a partial 4-machine audit, but several non-guest-execution start-validation checks still stopped short of the supported 4-machine ceiling.
+- Tightening that seam is a small enabling step inside `emulation/emulation-session/*` that matches the dependency rules and reduces the chance of machine-index drift before more GBA linked-session work lands.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+- Replaced the 3-machine pre-start topology-drift check with 4-machine machine-3 coverage.
+- Replaced the 3-machine pre-start transfer-cycle-count divergence check with 4-machine machine-3 coverage.
+- Replaced the 3-machine already-active connected-count drift check with 4-machine machine-3 coverage.
+- Added a local `build_four_machine_active_multiplayer_start_session` helper so the already-active max-topology setup stays local to this file.
+- Kept the 3-machine out-of-range device-id checks in place after verifying the hardware contract: multiplayer device ids are stored in two bits and masked to `0..=3`, so an out-of-range device id cannot be expressed once all 4 attachment slots are present.
+
+Behavior locked in:
+- At the supported 4-machine ceiling, the multiplayer start validator now rejects machine 3 advertising a stale connected-device count before start propagation.
+- The same seam now proves machine 3 cannot silently diverge from machine 0's configured multiplayer transfer cycle count before start propagation.
+- While coordinating already-active multiplayer transfers at 4 attached machines, the validator now rejects machine 3 reporting a stale connected-device count.
+- The 3-machine out-of-range device-id seam remains intentionally covered because that failure mode only exists when the attached-machine count is below the hardware's 2-bit multiplayer device-id ceiling.
+
+Implementation notes:
+- No production code changed; this session was intentionally test-only.
+- The work stayed inside `emulation-session-orchestrator` test coverage and did not change crate or layer boundaries.
+- I initially tried to extend the out-of-range device-id checks to 4 machines, but `cargo test --workspace` exposed that `set_multiplayer_device_id` masks ids with `0x03` in `emulation-gba-serial`, which made the 4-machine out-of-range case impossible. I restored those tests to 3-machine coverage and kept the session focused on the valid max-topology seams.
+
+Why this helps:
+- Future linked-session porting work now has max-topology regression coverage around more of the multiplayer start-validation entry points, not only the guest-execution coordination window.
+- The session log now records the 2-bit multiplayer device-id constraint explicitly, which should keep future audits from trying to invent a non-existent 4-machine out-of-range failure surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Continue the multiplayer start-validation audit in the remaining start-propagation seams that still stop at 3 attached GBAs where a real 4-machine machine-3 path exists, or move to the remaining normal-transfer start-validation gaps if the multiplayer file no longer has valid max-topology conversions left.

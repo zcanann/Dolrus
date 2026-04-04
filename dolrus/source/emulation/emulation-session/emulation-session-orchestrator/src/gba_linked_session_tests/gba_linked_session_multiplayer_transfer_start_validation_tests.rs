@@ -18,25 +18,25 @@ fn step_rejects_multiplayer_transfers_when_attached_topology_drifted() {
 }
 
 #[test]
-fn step_rejects_third_machine_multiplayer_topology_drift_before_start_propagation() {
-    let mut session = build_three_machine_prepared_multiplayer_start_session(SessionId(161));
+fn step_rejects_fourth_machine_multiplayer_topology_drift_before_start_propagation() {
+    let mut session = build_four_machine_prepared_multiplayer_start_session(SessionId(176));
 
-    session.set_serial_connected_device_count(2, 1).unwrap();
+    session.set_serial_connected_device_count(3, 2).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
     assert_eq!(
         step_error.message(),
-        "gba linked session expected connected device count 2 for 3 attached machines before propagating a multiplayer transfer start, but machine 2 reported 1"
+        "gba linked session expected connected device count 3 for 4 attached machines before propagating a multiplayer transfer start, but machine 3 reported 2"
     );
     assert_eq!(
         session
-            .machine(2)
+            .machine(3)
             .unwrap()
             .serial_port_state()
             .unwrap()
             .connected_device_count(),
-        1
+        2
     );
 }
 
@@ -293,40 +293,40 @@ fn step_rejects_diverged_multiplayer_transfer_cycle_counts_before_start_propagat
 }
 
 #[test]
-fn step_rejects_third_machine_diverged_multiplayer_transfer_cycle_counts_before_start_propagation() {
-    let mut session = build_three_machine_prepared_multiplayer_start_session(SessionId(164));
+fn step_rejects_fourth_machine_diverged_multiplayer_transfer_cycle_counts_before_start_propagation() {
+    let mut session = build_four_machine_prepared_multiplayer_start_session(SessionId(178));
 
-    session.write_serial_control(2, 0x2003).unwrap();
+    session.write_serial_control(3, 0x2003).unwrap();
 
     let master_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
-    let diverged_machine_2_cycle_count = session
-        .machine(2)
+    let diverged_machine_3_cycle_count = session
+        .machine(3)
         .unwrap()
         .serial_port_state()
         .unwrap()
         .configured_transfer_cycle_count()
         .unwrap();
 
-    assert_ne!(diverged_machine_2_cycle_count, master_cycle_count);
+    assert_ne!(diverged_machine_3_cycle_count, master_cycle_count);
 
     let step_error = session.step(0).unwrap_err();
 
     assert_eq!(
         step_error.message(),
         format!(
-            "gba linked session expected machine 2 to expose multiplayer transfer cycle count {master_cycle_count}, but found {diverged_machine_2_cycle_count}"
+            "gba linked session expected machine 3 to expose multiplayer transfer cycle count {master_cycle_count}, but found {diverged_machine_3_cycle_count}"
         )
     );
     assert_eq!(
         session
-            .machine(2)
+            .machine(3)
             .unwrap()
             .serial_port_state()
             .unwrap()
             .configured_transfer_cycle_count(),
-        Some(diverged_machine_2_cycle_count)
+        Some(diverged_machine_3_cycle_count)
     );
-    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(3).unwrap().active_serial_transfer().unwrap(), None);
 }
 
 #[test]
@@ -474,25 +474,25 @@ fn step_rejects_multiplayer_connected_count_drift_when_all_transfers_are_already
 }
 
 #[test]
-fn step_rejects_third_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking() {
-    let mut session = build_three_machine_active_multiplayer_start_session(SessionId(166));
+fn step_rejects_fourth_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking() {
+    let mut session = build_four_machine_active_multiplayer_start_session(SessionId(180));
 
-    session.set_serial_connected_device_count(2, 1).unwrap();
+    session.set_serial_connected_device_count(3, 2).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
     assert_eq!(
         step_error.message(),
-        "gba linked session expected connected device count 2 for 3 attached machines while coordinating already-active multiplayer transfers, but machine 2 reported 1"
+        "gba linked session expected connected device count 3 for 4 attached machines while coordinating already-active multiplayer transfers, but machine 3 reported 2"
     );
     assert_eq!(
         session
-            .machine(2)
+            .machine(3)
             .unwrap()
             .serial_port_state()
             .unwrap()
             .connected_device_count(),
-        1
+        2
     );
 }
 
@@ -1342,6 +1342,16 @@ fn build_four_machine_prepared_multiplayer_start_session(session_id: SessionId) 
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
     configure_multiplayer_port(&mut session, 3, 0x4444, 0x2002);
+
+    session
+}
+
+fn build_four_machine_active_multiplayer_start_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = build_four_machine_prepared_multiplayer_start_session(session_id);
+
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
+    session.activate_secondary_multiplayer_transfer(2).unwrap();
+    session.activate_secondary_multiplayer_transfer(3).unwrap();
 
     session
 }
