@@ -1,0 +1,51 @@
+Session: 2026-04-03 18:08:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove stale 3-machine-only normal-transfer in-flight validation coverage that was still encoding a narrower topology than the current 4-machine audit target.
+
+Why this task was chosen:
+- The recent session logs explicitly left `gba_linked_session_normal_transfer_inflight_validation_tests.rs` as the next seam still stopping at 3 attached GBAs.
+- Repo state showed one local helper and three tests in that file still hard-coded the machine-2 / 3-machine topology for Normal32 in-flight mutation, timing reconfiguration, and local-restart validation.
+- Replacing that narrower seam with 4-machine machine-3 coverage is a controlled-burn change: it deletes obsolete test scaffolding that gets in the way of the max-topology audit while preserving the behavior that future GBA link work needs guarded.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+- Replaced the 3-machine zero-cycle Normal32 builder with a 4-machine builder.
+- Replaced the machine-2 mutation test with machine-3 max-topology coverage for in-flight Normal32 send-data drift.
+- Replaced the machine-2 cycle-count reconfiguration test with machine-3 max-topology coverage.
+- Replaced the machine-2 local-restart test with machine-3 max-topology coverage.
+
+Behavior locked in:
+- The normal-transfer in-flight validator now proves that the supported 4-machine ceiling rejects machine 3 mutating an active Normal32 request payload after propagation.
+- The same seam now proves machine 3 cannot silently reconfigure its in-flight Normal32 cycle count or locally restart the transfer before the session owner completes it.
+- The narrower 3-machine helper is gone, so this seam no longer encourages new coverage to stop short of the supported topology ceiling.
+
+Implementation notes:
+- No production code changed; this session was intentionally test-only.
+- The work stayed inside `emulation-session-orchestrator` test coverage and did not change crate or layer boundaries.
+- The new helper keeps the setup local to this file rather than introducing shared abstractions across unrelated test seams.
+
+Why this helps:
+- Future GBA link porting work now hits a max-topology regression net in the remaining Normal32 in-flight mutation seam instead of inheriting another machine-2-only checkpoint.
+- Removing the obsolete 3-machine helper reduces redundant topology-specific scaffolding in a recently touched area.
+- This continues the max-topology audit without inventing new architecture or broadening beyond one coherent unit of work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Continue the controlled-burn pass in linked-session validation seams that still encode 3-machine-only assumptions, especially the multiplayer and normal transfer start-validation tests whose error paths still stop at 3 attached machines in several cases.

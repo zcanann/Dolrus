@@ -1,0 +1,58 @@
+Session: 2026-04-03 18:13:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend max-topology multiplayer start-validation coverage for the prepared-transfer guest-execution seams that still stopped at 3 attached GBAs.
+
+Why this task was chosen:
+- The recent logs finished the in-flight validation audit but explicitly pointed at remaining multiplayer and normal start-validation seams that still encoded 3-machine ceilings.
+- Repo state showed `gba_linked_session_multiplayer_transfer_start_validation_tests.rs` still had several prepared-transfer guest-execution paths that only validated machine 2 in a 3-machine topology.
+- Tightening that seam is a small enabling step inside `emulation/emulation-session/*` that matches the dependency rules and reduces the chance of machine-index drift before more GBA linked-session behavior lands.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Carried-forward changes were present from the immediately previous session:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `?? session_logs/2026-04-03-18-08-47.txt.txt`
+- I kept those changes because they are coherent with the same max-topology audit and do not conflict with this unit of work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+- Added 4-machine prepared-coordination coverage for machine 3 switching from Multiplayer to JoyBus after coordination was prepared.
+- Added 4-machine prepared-coordination coverage for machine 3 mutating prepared multiplayer send data before the session owner coordinated it.
+- Added 4-machine prepared-coordination coverage for machine 3 clearing its prepared multiplayer transfer before coordination.
+- Added 4-machine prepared-coordination coverage for machine 3 reconfiguring prepared multiplayer timing before coordination.
+- Added 4-machine prepared-coordination coverage for machine 3 locally restarting its prepared multiplayer transfer before coordination.
+- Added 4-machine start-propagation coverage for machine 3 locally starting a multiplayer transfer before the session owner propagated it.
+
+Behavior locked in:
+- At the supported 4-machine ceiling, the multiplayer start validator now rejects machine 3 changing mode, send data, timing, transfer generation, or activation state after the session has prepared coordination but before the owner has coordinated it.
+- The same seam now proves a machine-3 guest-started multiplayer transfer is rejected before session-owned propagation begins.
+- These checks explicitly keep machine 0 ownership and the unaffected secondary-machine state visible in the assertions, so future regressions cannot hide behind a 3-machine-only topology.
+
+Implementation notes:
+- No production code changed; this session was intentionally test-only.
+- The work stayed inside `emulation-session-orchestrator` test coverage and did not change crate or layer boundaries.
+- I left the carried-forward Normal32 in-flight validation change untouched and verified it alongside this session's new start-validation coverage.
+
+Why this helps:
+- Future linked-session porting work now has a max-topology regression net around the prepared multiplayer start window, which is a different failure surface than the already-audited in-flight ownership window.
+- This closes another concrete machine-3 gap without inventing new architecture or broadening scope beyond one coherent validation seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `?? session_logs/2026-04-03-18-08-47.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Continue the max-topology audit in the remaining start-validation gaps, especially the multiplayer pre-start topology/device-id/connected-count seams and any normal-transfer start-validation paths that still stop at 3 attached GBAs.
