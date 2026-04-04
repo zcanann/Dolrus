@@ -1,0 +1,65 @@
+Session: 2026-04-04 15:41:36
+Base commit: 17bbac7
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-15-31-48.txt.txt
+- session_logs/2026-04-04-15-23-40.txt.txt
+
+Milestone context:
+- This is still Phase 1 / early GBA bring-up inside `emulation/gba/emulation-gba-machine`.
+- The active owner-ROM blocker remains the skip-BIOS IRQ path that eventually branches through `Thumb 0xE8BD500E` after the callback literal at `0x0300083C` becomes zero.
+- The recent logs had already isolated the failure to repeated `VBlankIntrWait` calls followed by the later guest IRQ thunk/copy-loop path, so the next smallest defensible task was to tighten Dolrus's no-BIOS `IntrWait` fidelity before touching more speculative ARM or thunk semantics.
+
+Why this task was chosen:
+- mGBA's `src/gba/hle-bios.s` shows concrete skip-BIOS `IntrWait` / `VBlankIntrWait` behavior that Dolrus was not modeling yet:
+  - `r0` is forced to `0` on return.
+  - `VBlankIntrWait` forces `r1 = 1` before falling through to `IntrWait`.
+  - the routine re-enables `IME` before returning or halting.
+- Those calls are on the exact owner-ROM path that repeats immediately before the remaining IRQ-thunk failure.
+- This was a bounded machine-layer behavior fix with direct reference backing, unlike guessing at the later copied IRQ thunk or ARM core semantics.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/no_bios_interrupt_wait.rs`.
+  - Added `apply_vblank_intr_wait`.
+  - Made no-BIOS `IntrWait` force `r0 = 0`.
+  - Made `VBlankIntrWait` force `r1 = GbaInterruptKind::VBlank.bit_mask()`.
+  - Re-enabled `IME` through the IO register bank and synchronized the machine IRQ delivery state before deciding whether to halt or return immediately.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs` to route `VBlankIntrWait` through the new helper.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_interrupt_wait_tests.rs`.
+  - Added explicit assertions that skip-BIOS `IntrWait` and `VBlankIntrWait` now re-enable `IME`.
+  - Added register assertions proving `r0` is zeroed and that `VBlankIntrWait` leaves `r1` equal to the VBlank mask while preserving `r2` and `r3`.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: unchanged.
+  - The run still fails with `address 0xE8BD500E is not mapped to a bus device`.
+  - The later guest IRQ thunk is still the immediate failure path:
+    - `Arm 0x030007F8: load32 0x0300083C -> 0x00000000`
+    - `Arm 0x03000800: load32 0x00000000 -> 0xE8BD500F`
+    - `Arm 0x0300080C: 0xE12FFF10 -> Thumb 0xE8BD500E`
+- The useful conclusion is that these missing `IntrWait` register/IME side effects were real fidelity gaps, but they were not the remaining owner-ROM blocker.
+
+Interpretation:
+- This session intentionally stopped at one coherent skip-BIOS HLE behavior fix with tests.
+- The owner-ROM failure remains in the later guest IRQ thunk/copy-loop path, not in the now-fixed no-BIOS `IntrWait` return-state behavior.
+- No ADR was needed because the work stayed inside the existing GBA machine / skip-BIOS HLE boundary and followed the placement rules in `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_interrupt_wait_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before commit:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_interrupt_wait_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/no_bios_interrupt_wait.rs`
+- `A session_logs/2026-04-04-15-41-36.txt.txt`
+
+Suggested next task:
+- Return to the owner-ROM IRQ thunk seam and inspect the producer state feeding the copied callback literal at `0x0300083C`, because the remaining failure still comes from the later guest-side thunk path after `IntrWait` has already returned.
+- The next smallest defensible unit is to compare the guest stack-backed data and callback-slot producer path around `0x030007D4..0x0300080C` and `0x03000C44..0x03000C64` against mGBA / expected behavior, rather than changing more skip-BIOS SWI behavior.
