@@ -114,6 +114,28 @@ fn wraps_thumb_prefetch_reads_within_the_bios_window() {
     );
 }
 
+#[test]
+fn missing_bios_execution_reads_expose_the_hle_irq_vector_and_trampoline_bytes() {
+    let firmware = GbaFirmware::new();
+
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0018, true).unwrap(), 0xEA00_0059);
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0184, true).unwrap(), 0xE92D_500F);
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0188, true).unwrap(), 0xE3A0_0301);
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0190, true).unwrap(), 0xE510_F004);
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0194, true).unwrap(), 0xE8BD_500F);
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0198, true).unwrap(), 0xE25E_F004);
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0200, true).unwrap(), 0x0000_0000);
+}
+
+#[test]
+fn missing_bios_execution_prefetch_uses_the_hle_irq_trampoline_bytes() {
+    let mut firmware = GbaFirmware::new();
+
+    firmware.latch_sequential_prefetch_word(0x0184, 4).unwrap();
+
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0000, false).unwrap(), 0xE3A0_0301);
+}
+
 fn load_firmware_with_checksum(checksum: u32) -> GbaFirmware {
     let mut firmware = GbaFirmware::new();
     let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];

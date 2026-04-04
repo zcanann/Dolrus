@@ -1,0 +1,58 @@
+Session: 2026-04-04 11:29:52
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine and complete the highest-leverage next concrete GBA porting task from current repo state, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The README milestone and the recent logs both pointed at no-BIOS execution gaps as a current blocker for real ROM progress.
+- The immediately previous diagnostic session narrowed the owner-ROM failure from a vague bad control-transfer problem to a specific IRQ-mode failure during skip-BIOS execution.
+- The smallest architecture-compatible enabling task was therefore to port the missing no-BIOS IRQ vector/trampoline behavior, not to continue adding speculative HLE SWI helpers.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `7c55ad17489a58e03d2c45391857969e33a74547`.
+
+What changed this session:
+- Added a small missing-BIOS HLE surface in `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_hle_bios.rs` that exposes only the GBA IRQ vector and IRQ trampoline bytes needed for skip-BIOS execution.
+- Updated `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware.rs` so instruction fetches and BIOS prefetch reads fall back to those HLE bytes when no BIOS is loaded, while ordinary loaded-BIOS behavior stays unchanged.
+- Wired the new module through `dolrus/source/emulation/gba/emulation-gba-firmware/src/lib.rs`.
+- Added firmware tests in `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_tests.rs` covering:
+- `missing_bios_execution_reads_expose_the_hle_irq_vector_and_trampoline_bytes`
+- `missing_bios_execution_prefetch_uses_the_hle_irq_trampoline_bytes`
+- Added a machine integration test in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs` proving that, without a loaded BIOS, pending IRQs now dispatch through the HLE trampoline and branch via the handler pointer at `0x03FFFFFC` before returning to mainline execution.
+- Removed obsolete direct BIOS execution-read helpers that became redundant once the shared execution-read path started routing through the HLE fallback.
+
+Behavior changed:
+- When no BIOS is loaded, CPU execution reads from the BIOS region no longer collapse to zero for the IRQ entry path.
+- Skip-BIOS IRQ entry now sees the expected vector branch at `0x00000018` and the expected trampoline sequence at `0x00000184`.
+- Machine-level IRQ handling can now reach the EWRAM IRQ handler pointer at `0x03FFFFFC`, preserve/restores the expected register set, and return to mainline execution in the integration test path.
+
+Why this helps:
+- This ports a concrete piece of missing mGBA/Dolphin-era behavior into the repo's current architecture without widening the BIOS HLE surface beyond the currently proven need.
+- It unblocks further real-ROM skip-BIOS investigation by replacing a known broken IRQ entry path with deterministic, test-covered behavior.
+- It stays within the dependency rules by keeping firmware fetch behavior in `emulation-gba-firmware` and validating machine integration in `emulation-gba-machine`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-firmware gba_firmware_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/lib.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_hle_bios.rs`
+- `A session_logs/2026-04-04-11-29-52.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundaries changed.
+- The work stayed within existing firmware and machine crates, matching the placement guardrails in `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Re-run the affected owner-ROM skip-BIOS repro and inspect whether execution now advances past the earlier IRQ-mode failure.
+- If another no-BIOS gap remains, continue with the next smallest concrete behavior visible from that repro rather than expanding BIOS HLE coverage preemptively.

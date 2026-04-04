@@ -1,6 +1,7 @@
 mod gba_firmware;
 mod gba_firmware_hle_software_interrupt;
 mod gba_firmware_image_kind;
+mod gba_hle_bios;
 
 #[cfg(test)]
 mod gba_firmware_tests;
