@@ -3,10 +3,12 @@ use std::collections::VecDeque;
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
 use super::GbaMachine;
+use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT;
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
+const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
 
@@ -104,17 +106,94 @@ impl GbaMachineArm7tdmiRecentControlTransferHistory {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiRecentHleSoftwareInterrupt {
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    repeat_count: u32,
+    software_interrupt: GbaMachineHleSoftwareInterrupt,
+}
+
+#[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRecentHleSoftwareInterrupt>,
+}
+
+impl GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT),
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(crate) fn record_software_interrupt(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) {
+        if let Some(last_software_interrupt) = self.entries.back_mut() {
+            if last_software_interrupt.execution_mode == execution_mode
+                && last_software_interrupt.instruction_address == instruction_address
+                && last_software_interrupt.software_interrupt == software_interrupt
+            {
+                last_software_interrupt.repeat_count = last_software_interrupt.repeat_count.saturating_add(1);
+                return;
+            }
+        }
+
+        if self.entries.len() == ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT {
+            self.entries.pop_front();
+        }
+
+        self.entries
+            .push_back(GbaMachineArm7tdmiRecentHleSoftwareInterrupt {
+                execution_mode,
+                instruction_address,
+                repeat_count: 1,
+                software_interrupt,
+            });
+    }
+
+    fn format_for_error(&self) -> String {
+        if self.entries.is_empty() {
+            return "recent HLE software interrupts: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("recent HLE software interrupts:");
+        for software_interrupt in &self.entries {
+            let repeat_suffix = if software_interrupt.repeat_count == 1 {
+                String::new()
+            } else {
+                format!(" (x{})", software_interrupt.repeat_count)
+            };
+            formatted_history.push_str(&format!(
+                "\n  {:?} 0x{:08X}: {:?}{repeat_suffix}",
+                software_interrupt.execution_mode, software_interrupt.instruction_address, software_interrupt.software_interrupt,
+            ));
+        }
+
+        formatted_history
+    }
+}
+
 impl GbaMachine {
     pub(super) fn decorate_arm7tdmi_execution_error(
         &self,
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
             self.format_arm7tdmi_stack_word_window(),
+            self.arm7tdmi_recent_hle_software_interrupt_history
+                .format_for_error(),
             self.arm7tdmi_recent_control_transfer_history.format_for_error(),
             self.format_arm7tdmi_recent_control_transfer_target_windows(),
         )
@@ -329,7 +408,8 @@ fn current_instruction_address_for_diagnostics(
 mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
-    use super::{GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory};
+    use super::{GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory};
+    use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
     #[test]
     fn recent_control_transfer_history_keeps_only_the_most_recent_entries() {
@@ -414,6 +494,52 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn recent_hle_software_interrupt_history_keeps_only_the_most_recent_entries() {
+        let mut recent_hle_software_interrupt_history = GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new();
+
+        for instruction_index in 0..10u32 {
+            recent_hle_software_interrupt_history.record_software_interrupt(
+                emulation_arm_core::ArmExecutionMode::Thumb,
+                0x0800_0000 + instruction_index * 2,
+                GbaMachineHleSoftwareInterrupt::Sqrt { input: instruction_index },
+            );
+        }
+
+        let formatted_history = recent_hle_software_interrupt_history.format_for_error();
+
+        assert!(!formatted_history.contains("0x08000000"));
+        assert!(!formatted_history.contains("0x08000002"));
+        assert!(formatted_history.contains("0x08000004"));
+        assert!(formatted_history.contains("Sqrt { input: 9 }"));
+    }
+
+    #[test]
+    fn recent_hle_software_interrupt_history_coalesces_consecutive_duplicate_entries() {
+        let mut recent_hle_software_interrupt_history = GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new();
+
+        recent_hle_software_interrupt_history.record_software_interrupt(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0800_0010,
+            GbaMachineHleSoftwareInterrupt::VBlankIntrWait,
+        );
+        recent_hle_software_interrupt_history.record_software_interrupt(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0800_0010,
+            GbaMachineHleSoftwareInterrupt::VBlankIntrWait,
+        );
+        recent_hle_software_interrupt_history.record_software_interrupt(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0800_0010,
+            GbaMachineHleSoftwareInterrupt::VBlankIntrWait,
+        );
+
+        let formatted_history = recent_hle_software_interrupt_history.format_for_error();
+
+        assert_eq!(formatted_history.matches("VBlankIntrWait").count(), 1);
+        assert!(formatted_history.contains("VBlankIntrWait (x3)"));
     }
 
     #[test]

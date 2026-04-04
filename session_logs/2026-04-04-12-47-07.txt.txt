@@ -1,0 +1,65 @@
+Session: 2026-04-04 12:47:07
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next cleanup task from the current GBA milestone work, recent handoff notes, and the current repo state, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The recent handoff still points at the skip-BIOS IRQ path as the live blocker, but the actual behavior fix remains underconstrained even after the new diagnostics landed.
+- The current skip-BIOS SWI regression coverage was concentrated in a single 1386-line `no_bios_hle_software_interrupt_tests.rs` file directly inside that blocker area.
+- That file had grown into a monolith spanning unrelated responsibilities: register reset, `IntrWait`, arithmetic helpers, copy helpers, affine helpers, and multiple decompression families.
+- Splitting that coverage into focused modules was the smallest cleanup that clearly improves folder responsibility boundaries and makes the upcoming no-BIOS IRQ/SWI work easier to extend without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `05aa4825ddb90a784942caab43a13f25b743831e`.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs` with a declarations-only parent module.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs` to centralize:
+- shared imports and type re-exports
+- SWI opcode constants and fallthrough opcode constants
+- shared read helpers and the MIDI frequency expectation helper
+- Split the old monolithic test file into focused child modules:
+- `no_bios_hle_software_interrupt_register_reset_tests.rs`
+- `no_bios_hle_software_interrupt_interrupt_wait_tests.rs`
+- `no_bios_hle_software_interrupt_arithmetic_tests.rs`
+- `no_bios_hle_software_interrupt_memory_transfer_tests.rs`
+- `no_bios_hle_software_interrupt_affine_tests.rs`
+- `no_bios_hle_software_interrupt_decompression_tests.rs`
+
+Behavior changed:
+- No emulator behavior changed.
+- No test expectations changed.
+- This session was structural cleanup only inside the existing `emulation-gba-machine` test tree.
+
+Why this helps:
+- The skip-BIOS SWI and IRQ-adjacent coverage now lives in files whose names match the behavior under test, instead of one large catch-all file.
+- Future work on `IntrWait`, no-BIOS IRQ delivery, or specific SWI families can add or adjust tests in focused locations without extending a 1.5k-line module.
+- The parent module now matches the repo cleanup rule better by acting as an index instead of an implementation dump.
+
+Verification:
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_affine_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_interrupt_wait_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_memory_transfer_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_register_reset_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs`
+- `A session_logs/2026-04-04-12-47-07.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` tests and improved module responsibility boundaries without moving behavior across crates.
+
+Next likely task:
+- Return to the skip-BIOS IRQ behavior investigation with the new diagnostics already in place.
+- The highest-leverage follow-up is still to inspect why the owner-ROM repro branches out of valid IWRAM code into zeroed memory before the later no-BIOS IRQ thunk, then add or adjust focused tests in the new `interrupt_wait` or related modules as the failure becomes concrete.

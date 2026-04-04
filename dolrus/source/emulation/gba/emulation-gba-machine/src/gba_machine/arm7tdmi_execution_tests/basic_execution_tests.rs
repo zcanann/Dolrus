@@ -148,6 +148,11 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
     assert!(execution_error.message().contains("=> 0x02000100: 0x97969594"));
     assert!(execution_error.message().contains("link-register word window"));
     assert!(execution_error.message().contains("stack word window"));
+    assert!(
+        execution_error
+            .message()
+            .contains("recent HLE software interrupts:")
+    );
     assert!(execution_error.message().contains("recent control transfers:"));
     assert!(
         execution_error
@@ -163,5 +168,38 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
         execution_error
             .message()
             .contains("Arm target from Arm 0x02000000 (current=0x02000100):")
+    );
+}
+
+#[test]
+fn unsupported_arm_opcode_errors_include_recent_hle_software_interrupt_history() {
+    const ARM_DIV_SWI_OPCODE: u32 = 0xEF00_0006;
+
+    let mut machine = GbaMachine::new().unwrap();
+    let software_interrupt_instruction_address = 0x0200_0020;
+    let unsupported_instruction_address = software_interrupt_instruction_address + 4;
+    write_word(&mut machine, software_interrupt_instruction_address, ARM_DIV_SWI_OPCODE);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 9)?;
+            register_file.write_register(1, 3)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, software_interrupt_instruction_address + 8)
+        })
+        .unwrap();
+
+    let software_interrupt_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(software_interrupt_step.instruction_address(), software_interrupt_instruction_address);
+    assert!(
+        execution_error
+            .message()
+            .contains("recent HLE software interrupts:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("Arm 0x02000020: Div { denominator: 3, numerator: 9 }")
     );
 }

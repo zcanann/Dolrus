@@ -1,0 +1,93 @@
+Session: 2026-04-04 12:59:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The latest handoff still pointed at the owner-ROM skip-BIOS failure branching into zeroed memory before the later IRQ thunk, but the live diagnostics still did not expose which earlier no-BIOS helper or setup path was last active before that divergence.
+- The branch target at `0x02FC0C64` is a deliberate mirrored-EWRAM branch (`0x1AFF0000` from `0x03000C5C`), so the likely missing behavior is earlier population/setup work rather than the final `BX r0` itself.
+- Jumping into another speculative behavior fix without seeing which no-BIOS helper last ran would still be architecture risk.
+- The smallest enabling task was therefore to extend ARM7TDMI error diagnostics again so failures retain a bounded history of recent HLE software interrupts, with coalescing for repeated identical waits.
+
+Workspace state at session start:
+- The worktree was not clean.
+- It already contained the prior uncommitted cleanup split recorded in `session_logs/2026-04-04-12-47-07.txt.txt`.
+- I kept those existing changes and continued on top of them.
+- The current base commit was `05aa4825ddb90a784942caab43a13f25b743831e`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` to add bounded recent-HLE-software-interrupt history to machine state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` so BIOS, skip-BIOS, multiboot, and reset entry paths clear that new history alongside the existing recent control-transfer history.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs` so each decoded HLE software interrupt is recorded before machine-side HLE execution.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` with:
+- `GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory`
+- bounded storage for recent HLE SWIs
+- error formatting for `recent HLE software interrupts:`
+- coalescing of consecutive identical entries into `(... xN)` form so repeated wait loops do not evict older distinct helpers immediately
+- Added diagnostics unit coverage in `arm7tdmi_execution_diagnostics.rs` for:
+- bounded HLE history retention
+- coalescing consecutive duplicate HLE entries
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so:
+- generic execution-error diagnostics now assert that the new HLE history section is present
+- a new no-BIOS ARM `SWI 0x06` + unsupported-opcode path proves recent HLE history is surfaced in execution errors with the captured SWI arguments
+
+Behavior changed:
+- ARM7TDMI execution failures now include a recent-HLE-software-interrupt section in their error reports.
+- Consecutive duplicate HLE SWIs are collapsed into a counted entry instead of flooding the bounded history with identical wait loops.
+- Normal emulation behavior is unchanged; this session only touched diagnostics and tests.
+
+Why this helps:
+- The owner-ROM repro now answers a concrete question that was still open at session start: the last visible no-BIOS HLE activity before the crash is only repeated `VBlankIntrWait`, not a recent `CpuSet`, decompression helper, or other obvious EWRAM-populating BIOS helper.
+- That keeps the current blocker focused on an earlier non-SWI setup path for mirrored EWRAM code/data at `0x02000C64`, rather than chasing the final `BX r0` or adding more speculative BIOS HLE surface.
+- Coalescing identical waits preserves more history headroom for future distinct helpers if they occur near the failure.
+
+Relevant owner-ROM repro output after this change:
+- `recent HLE software interrupts:`
+- `  Thumb 0x080411F2: VBlankIntrWait (x5)`
+- The failure is still:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- with the same late chain:
+- `Arm 0x03000C5C: 0x1AFF0000 -> Arm 0x02FC0C64`
+- `Arm 0x02FC11C0: 0x8B8A8988 -> Arm 0x012637E8`
+- `Arm 0x00000190: 0xE510F004 -> Arm 0x03000710`
+- `Arm 0x0300080C: 0xE12FFF10 -> Thumb 0xE8BD500E`
+
+Interpretation of the new repro:
+- The repeated-HLE history does not show any recent no-BIOS copy/decompression helper immediately before the failure; only the existing `VBlankIntrWait` loop is visible near the crash.
+- Combined with the deliberate branch into mirrored EWRAM at `0x02FC0C64`, this suggests the next task should inspect an earlier non-SWI setup path that should have populated `0x02000C64`, rather than adding more late IRQ-trampoline HLE.
+- The new history also means future repros can tell quickly whether a distinct HLE helper re-enters the picture without adding more instrumentation first.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now reports `recent HLE software interrupts:` and coalesces the repeated `VBlankIntrWait` loop into `VBlankIntrWait (x5)`.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_affine_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_interrupt_wait_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_memory_transfer_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_register_reset_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs`
+- `A session_logs/2026-04-04-12-47-07.txt.txt`
+- `A session_logs/2026-04-04-12-59-56.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics/tests and remained compatible with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Inspect the earlier non-SWI path that should populate mirrored EWRAM before `Arm 0x03000C5C: 0x1AFF0000 -> Arm 0x02FC0C64`.
+- In practice, that likely means tracing the code/data setup around the `0x03000C44` / `0x03000C48` path or adding one more narrowly targeted diagnostic for earlier memory population, rather than adding more no-BIOS IRQ HLE.
