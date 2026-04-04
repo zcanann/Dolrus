@@ -1,0 +1,49 @@
+Session: 2026-04-03 18:47:43
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend linked-session normal start-validation coverage to the remaining reachable prepared guest-execution ownership branches at the supported 4-machine ceiling.
+
+Why this task was chosen:
+- The two most recent session logs had already expanded max-topology coverage in the same linked-session seam, but `gba_linked_session_normal_transfer_start_validation_tests.rs` still only covered prepared guest execution for send-data mutation and transfer-timing mutation.
+- Repo state showed the normal pre-completion validator also had reachable branches for mode switching, clearing a prepared transfer, and locally restarting a prepared transfer, with no corresponding regression coverage.
+- This stays inside `emulation/emulation-session/*`, matches the dependency rules, and hardens linked GBA coordination behavior without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`.
+- Added 4-machine Normal32 coverage for a guest switching machine 3 from `Normal32` to `JoyBus` after normal coordination was prepared but before the session owner completed it.
+- Added 4-machine Normal32 coverage for a guest clearing machine 3's prepared transfer before completion.
+- Added 4-machine Normal32 coverage for a guest locally restarting machine 3's prepared transfer before completion.
+
+Behavior locked in:
+- At the supported 4-machine ceiling, the linked session now rejects machine 3 switching serial mode from `Normal32` to `JoyBus` after coordination is prepared and preserves the other machines' active transfers for diagnosis.
+- At the same ceiling, the linked session now rejects machine 3 clearing its prepared `Normal32` transfer before the session owner completes the linked transfer.
+- The same seam now rejects machine 3 locally restarting a prepared `Normal32` transfer before completion, while preserving the restarted active transfer state for inspection.
+
+Implementation notes:
+- No production code changed; this session intentionally added regression coverage only.
+- The work stayed local to `emulation-session-orchestrator` tests and did not change crate or layer boundaries.
+- I kept the additions in the existing normal start-validation file because this unit was about closing specific reachable validation branches, not doing another structural split.
+
+Why this helps:
+- Future linked-session GBA work now has max-topology coverage for the remaining reachable prepared normal ownership failures, not only send-data and timing mutation paths.
+- This reduces the chance that guest-executed serial control drift on non-owner machines slips through the normal transfer coordinator while more integration work lands on top of it.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the same normal start-validation audit for any remaining reachable untested branches, or split `gba_linked_session_normal_transfer_start_validation_tests.rs` once additions in this seam start slowing further work.
