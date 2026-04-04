@@ -57,6 +57,37 @@ fn step_rejects_fourth_machine_diverged_normal_remaining_cycle_counts_when_all_t
 }
 
 #[test]
+fn step_rejects_third_machine_diverged_normal_remaining_cycle_counts_when_all_transfers_are_already_active_before_tracking() {
+    let mut session = build_three_machine_active_normal_8_start_session(SessionId(199));
+
+    let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8);
+
+    assert!(!session.advance_serial_transfer_cycles(2, 1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session expected machine 2 to expose Normal8 remaining cycle count {expected_remaining_cycle_count}, but found {}",
+            expected_remaining_cycle_count - 1
+        )
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(2).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count - 1
+    );
+}
+
+#[test]
 fn step_rejects_diverged_normal_transfer_cycle_counts_when_all_transfers_are_already_active_before_tracking() {
     let session_id = SessionId(143);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
@@ -99,6 +130,28 @@ fn step_rejects_fourth_machine_diverged_normal_transfer_cycle_counts_when_all_tr
     assert_eq!(active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32), 256);
     assert_eq!(active_normal_cycle_count(session.machine(2).unwrap(), GbaSerialMode::Normal32), 256);
     assert_eq!(active_normal_cycle_count(session.machine(3).unwrap(), GbaSerialMode::Normal32), 2048);
+}
+
+#[test]
+fn step_rejects_third_machine_diverged_normal_transfer_cycle_counts_when_all_transfers_are_already_active_before_tracking() {
+    let mut session = build_three_machine_prepared_normal_32_start_session(SessionId(200));
+
+    let primary_transfer_cycle_count = active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32);
+
+    session
+        .activate_secondary_normal_transfer(1, primary_transfer_cycle_count)
+        .unwrap();
+    session.activate_secondary_normal_transfer(2, 2048).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session expected machine 2 to expose Normal32 transfer cycle count 256, but found 2048"
+    );
+    assert_eq!(active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 256);
+    assert_eq!(active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32), 256);
+    assert_eq!(active_normal_cycle_count(session.machine(2).unwrap(), GbaSerialMode::Normal32), 2048);
 }
 
 #[test]

@@ -1,0 +1,52 @@
+Session: 2026-04-03 19:17:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state after the recent normal in-flight validation additions.
+
+Why this task was chosen:
+- The recent sessions were still focused on linked GBA serial validation inside `emulation-session-orchestrator`, with the immediate work concentrated on closing parity gaps between multiplayer and normal transfer coverage.
+- After the latest in-flight additions, the next obvious reachable gap was in normal transfer start validation for already-active tracking: the seam covered 2-machine and 4-machine divergence for `Normal8` remaining-cycle drift and `Normal32` transfer-cycle drift, but still skipped the 3-machine guest branch.
+- Closing those two 3-machine branches is small, architecture-safe work inside the active milestone and reduces the chance that a guest-only countdown mismatch slips through while linked GBA coordination work continues.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/test_support.rs`.
+- Added a 3-machine prepared helper for `Normal8` start validation.
+- Added a 3-machine already-active helper for `Normal8` start validation.
+- Added a 3-machine prepared helper for `Normal32` start validation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+- Added 3-machine `Normal8` already-active tracking coverage for guest remaining-cycle drift before tracking completes.
+- Added 3-machine `Normal32` already-active tracking coverage for guest transfer-cycle-count mismatch before tracking completes.
+
+Behavior locked in:
+- When three linked GBAs begin already-active `Normal8` coordination before tracking, machine 2 is now explicitly required to keep the same remaining cycle count as the owner until tracking succeeds.
+- When three linked GBAs begin already-active `Normal32` coordination before tracking, machine 2 is now explicitly required to expose the owner-matched transfer cycle count instead of a guest-only mismatch.
+
+Implementation notes:
+- No production code changed; this session only expanded regression coverage and small local builders used by that seam.
+- The work stayed inside `emulation-session-orchestrator` tests and did not change crate or layer boundaries.
+- I added the 3-machine helpers to the existing normal start-validation test support module instead of inlining setup in each test so future parity additions in the same seam stay cheaper.
+
+Why this helps:
+- Normal already-active tracking now has better topology parity with nearby 4-machine coverage and with the broader multiplayer validation strategy.
+- The new 3-machine helpers make the remaining normal start-validation parity work easier if another guest-specific branch appears.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the normal already-active parity audit for any remaining 3-machine guest-validation gaps, or return to the in-flight seam if a new asymmetry appears there first.
