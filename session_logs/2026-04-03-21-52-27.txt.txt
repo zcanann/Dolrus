@@ -1,0 +1,49 @@
+Session: 2026-04-03 21:52:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete cleanup/removal task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The last two sessions strengthened the owner-facing BIOS-backed `app-headless` smoke path, culminating in a 30-frame local real-media test.
+- In the same recently touched area, `app-headless` still kept an older 1-frame BIOS local-media smoke test that covered the same boot path with weaker assertions.
+- That older test had become redundant maintenance and runtime surface. Removing it was the smallest controlled-burn change that reduced noise without inventing architecture or weakening the stronger BIOS-backed coverage.
+
+Workspace state at session start:
+- The worktree was clean.
+- Recent GBA work had already added a stronger multi-frame BIOS-backed smoke test in `app-headless`, but the older single-frame BIOS smoke test was still present alongside it.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- Removed the redundant single-frame local real-media BIOS smoke test from `app-headless`.
+- Expanded the remaining 30-frame BIOS-backed local real-media smoke test so it also verifies the BIOS boot mode, firmware presence, cartridge presence, and cartridge source path in the load report.
+- The surviving multi-frame test now also checks the final media line still reports BIOS-backed media rather than only checking frame count and digest drift.
+
+Implementation notes:
+- I kept the change inside `app-headless` test code, which matches the dependency rules for owner-facing verification work and avoids touching deterministic emulation crates for a cleanup-only session.
+- This was a controlled-burn removal rather than a behavior-porting session: the goal was to reduce duplicate test surface in a recently touched owner-facing seam while preserving meaningful coverage.
+- I did not remove the skip-BIOS local real-media smoke test because it still covers a distinct boot path.
+
+Why this helps:
+- The BIOS-backed owner-path smoke coverage now lives in one stronger test instead of two overlapping ones.
+- This trims redundant local-media runtime and reduces the chance that future updates will keep two near-identical BIOS tests in sync.
+- The remaining test is a better handoff seam for future BIOS-backed bring-up because it still exercises sustained execution while retaining the earlier boot/load/final-media assertions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_sustains_a_local_real_gba_bios_boot_for_multiple_frames_when_game_library_media_exists -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/app/app-headless/src/main.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside app-layer test code and did not alter placement boundaries or crate dependencies.
+
+Next likely task:
+- Continue controlled burn in recently touched owner-facing GBA test code by removing or consolidating other duplicated local temp-directory/test scaffolding if it can be done without weakening distinct coverage seams.

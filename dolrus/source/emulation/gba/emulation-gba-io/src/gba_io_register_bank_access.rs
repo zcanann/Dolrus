@@ -25,6 +25,12 @@ impl GbaIoRegisterBank {
         local_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
+        let checked_local_address = checked_local_address(local_address)?;
+        let _ = next_local_address(local_address)?;
+        if self.write_hidden_local_halfword(checked_local_address, value) {
+            return Ok(());
+        }
+
         let [lower_byte, upper_byte] = value.to_le_bytes();
         self.write_u8(local_address, lower_byte)?;
         self.write_u8(next_local_address(local_address)?, upper_byte)
@@ -107,6 +113,22 @@ fn out_of_range_error(local_address: u32) -> DolrusError {
 }
 
 impl GbaIoRegisterBank {
+    fn write_hidden_local_halfword(
+        &mut self,
+        local_address: u16,
+        value: u16,
+    ) -> bool {
+        match local_address {
+            GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET => true,
+            GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET => {
+                let [_lower_byte, upper_byte] = value.to_le_bytes();
+                self.write_local_byte(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET + 1, upper_byte);
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn read_local_byte(
         &self,
         local_address: u16,
@@ -127,11 +149,6 @@ impl GbaIoRegisterBank {
     ) {
         if visible_local_index(local_address).is_some() {
             self.write_local_byte(local_address, value);
-            return;
-        }
-
-        if let Some(mirrored_local_address) = hidden_exwait_write_target(local_address) {
-            self.write_local_byte(mirrored_local_address, value);
         }
     }
 }
@@ -146,13 +163,6 @@ fn hidden_exwait_read_target(local_address: u16) -> Option<u16> {
         GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET => Some(GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET),
         local_address if local_address == GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET + 1 => Some(GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET + 1),
         GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET),
-        local_address if local_address == GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET + 1 => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET + 1),
-        _ => None,
-    }
-}
-
-fn hidden_exwait_write_target(local_address: u16) -> Option<u16> {
-    match local_address {
         local_address if local_address == GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET + 1 => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET + 1),
         _ => None,
     }

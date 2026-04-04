@@ -1,0 +1,59 @@
+Session: 2026-04-03 22:00:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The last execution session wired hidden `EXWAITCNT_HI` into effective EWRAM timing and left the next likely task as tracing whether more hidden waitstate behavior or later timing-sensitive CPU/MMIO behavior still diverged.
+- Local mGBA source review showed there is not another hidden waitstate register to port next, but it also exposed a narrower behavioral rule: hidden `EXWAITCNT` sits outside the normal 0x400-byte IO write window, so standalone byte stores to the hidden offsets are ignored there even though 16-bit writes to `EXWAITCNT_HI` remain meaningful.
+- Dolrus already handled hidden halfword writes and timing at the IO-bank/unit-test level, so the highest-leverage next step was to correct that byte-write mismatch and lock it down through the CPU memory seam that BIOS-backed boot actually uses.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Carried-forward changes from the previous session were present in `dolrus/source/app/app-headless/src/main.rs`.
+- The previous session log `session_logs/2026-04-03-21-52-27.txt.txt` was still untracked.
+- I kept those prior changes and treated them as intentional workspace state rather than discarding or rewriting them.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory_tests.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- Hidden `EXWAITCNT` byte writes are now ignored, matching local mGBA behavior for accesses outside the normal IO byte window.
+- Hidden `EXWAITCNT_HI` halfword writes still update the mirrored internal register and still change effective EWRAM waitstate timing.
+- CPU-side ARM7TDMI MMIO writes now preserve the distinction between ignored hidden byte stores and effective hidden halfword stores before later EWRAM fetch timing is measured.
+
+Implementation notes:
+- I kept the fix inside `emulation-gba-io` and `emulation-gba-machine`, which matches the dependency rules: hidden register storage policy stays in GBA IO, while the machine-side regression stays in the deterministic emulation layer.
+- `GbaIoRegisterBank::write_halfword` now special-cases hidden `EXWAITCNT` halfword writes instead of relying on the byte-write path. That lets hidden halfword writes keep working while standalone hidden byte writes do nothing.
+- I did not broaden hidden-register support beyond the existing `EXWAITCNT` aliases. The session goal was to correct an mGBA-compatible access-width rule, not to invent new hidden IO semantics.
+
+Why this helps:
+- BIOS-backed bring-up now rests on a CPU/MMIO seam that better matches the reference behavior instead of accidentally accepting a write shape mGBA ignores.
+- This reduces the chance that future timing work will be validated against a too-permissive hidden-register path and later fail when more realistic boot code depends on access width.
+- The new regressions pin both the low-level IO behavior and the CPU-visible timing consequence, which makes the next timing comparison step narrower and safer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-io ignores_hidden_exwaitcnt_byte_writes_while_preserving_hidden_halfword_updates -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine hidden_exwaitcnt_halfword_stores_change_following_ewram_fetch_timing -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine hidden_exwaitcnt_byte_stores_are_ignored_by_the_cpu_memory_view -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/app/app-headless/src/main.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory_tests.rs`
+- `?? session_logs/2026-04-03-21-52-27.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within existing GBA IO and machine seams and did not introduce new crate boundaries or upward dependencies.
+
+Next likely task:
+- Continue the BIOS-backed timing trace from the CPU/MMIO seam by checking whether the next remaining divergence is a later waitstate-related access-width rule or a different timing-sensitive MMIO behavior after hidden `EXWAITCNT` byte stores no longer take effect.

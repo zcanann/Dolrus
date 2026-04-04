@@ -629,6 +629,49 @@ fn preserves_effective_ewram_timing_when_hidden_exwaitcnt_hi_requests_zero_waits
 }
 
 #[test]
+fn ignores_hidden_exwaitcnt_byte_writes_while_preserving_hidden_halfword_updates() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_u8(u32::from(GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET), 0xAA)
+        .unwrap();
+    register_bank
+        .write_u8(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0xBB)
+        .unwrap();
+    register_bank
+        .write_u8(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET + 1), 0x0C)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET))
+            .unwrap(),
+        0x0020
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET))
+            .unwrap(),
+        0x0D00
+    );
+    assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 2);
+    assert_eq!(register_bank.ewram_word_waitstate_cycles(), 5);
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0C00)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET))
+            .unwrap(),
+        0x0C00
+    );
+    assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
+    assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
+}
+
+#[test]
 fn reports_out_of_range_accesses_past_the_16_bit_io_window() {
     let register_bank = GbaIoRegisterBank::new();
 
