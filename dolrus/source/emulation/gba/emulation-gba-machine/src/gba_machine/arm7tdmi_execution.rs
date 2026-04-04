@@ -1,6 +1,9 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_thumb_opcode};
-use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile, ArmProgramStatusRegister};
+use emulation_arm_core::{
+    ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister,
+    ArmRegisterFile,
+};
 use emulation_arm_interpreter::{ArmExceptionKind, should_execute_arm_opcode};
 use emulation_gba_firmware::GbaFirmwareHleSoftwareInterrupt;
 
@@ -43,6 +46,16 @@ impl GbaMachine {
         let previous_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
         let bios_loaded = self.memory_map.bios_loaded()?;
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
+        let current_execution_mode = self
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        let current_instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, current_execution_mode)?;
+        self.arm7tdmi_sequential_fetch_queue
+            .ensure_primed(&mut self.memory_map, current_execution_mode, current_instruction_address);
+        let prefetched_opcode_bits = self
+            .arm7tdmi_sequential_fetch_queue
+            .current_opcode_bits(current_execution_mode, current_instruction_address);
         let execution_result = self.with_arm7tdmi_execution_context(|register_file, memory| {
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
@@ -50,7 +63,8 @@ impl GbaMachine {
 
             let (opcode_bits, execution_outcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
-                    let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
+                    let fetched_opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
+                    let opcode_bits = prefetched_opcode_bits.unwrap_or(fetched_opcode_bits);
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
                         accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
@@ -71,7 +85,8 @@ impl GbaMachine {
                     (opcode_bits, execution_outcome)
                 }
                 ArmExecutionMode::Thumb => {
-                    let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+                    let fetched_opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+                    let opcode_bits = prefetched_opcode_bits.unwrap_or(fetched_opcode_bits);
                     let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
                     wait_cycle_count = accumulate_internal_wait_cycles(
                         wait_cycle_count,
@@ -132,6 +147,7 @@ impl GbaMachine {
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         if instruction_step.writes_program_counter() {
+            self.arm7tdmi_sequential_fetch_queue.clear();
             let target_execution_mode = self
                 .arm7tdmi_register_file
                 .program_status_register()
@@ -146,6 +162,9 @@ impl GbaMachine {
                         target_instruction_address,
                     );
             }
+        } else {
+            self.arm7tdmi_sequential_fetch_queue
+                .advance_after_sequential_execution(&mut self.memory_map, instruction_step.execution_mode(), instruction_step.instruction_address());
         }
         if let Some(pending_hle_software_interrupt) = instruction_step.hle_software_interrupt() {
             synthesize_hle_software_interrupt_exception_state(
@@ -349,8 +368,7 @@ fn synthesize_hle_software_interrupt_exception_state(
         register_file.set_saved_program_status_register(caller_program_status_register)?;
         return register_file.write_register(
             ARM_LINK_REGISTER_INDEX,
-            ArmExceptionKind::SoftwareInterrupt
-                .return_link_register_value(caller_program_counter, caller_program_status_register.execution_mode()),
+            ArmExceptionKind::SoftwareInterrupt.return_link_register_value(caller_program_counter, caller_program_status_register.execution_mode()),
         );
     }
 
@@ -358,8 +376,7 @@ fn synthesize_hle_software_interrupt_exception_state(
     register_file.set_saved_program_status_register(caller_program_status_register)?;
     register_file.write_register(
         ARM_LINK_REGISTER_INDEX,
-        ArmExceptionKind::SoftwareInterrupt
-            .return_link_register_value(caller_program_counter, caller_program_status_register.execution_mode()),
+        ArmExceptionKind::SoftwareInterrupt.return_link_register_value(caller_program_counter, caller_program_status_register.execution_mode()),
     )?;
     register_file.apply_cpsr(current_program_status_register)
 }

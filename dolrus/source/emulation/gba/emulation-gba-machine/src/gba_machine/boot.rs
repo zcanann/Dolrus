@@ -70,6 +70,7 @@ impl GbaMachine {
         self.arm7tdmi_execution_enabled = true;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
         self.arm7tdmi_low_power_state = None;
+        self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_recent_control_transfer_history.clear();
         self.arm7tdmi_recent_data_load_history.clear();
         self.arm7tdmi_recent_general_register_write_history.clear();
@@ -139,6 +140,7 @@ impl GbaMachine {
         self.arm7tdmi_execution_enabled = true;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
         self.arm7tdmi_low_power_state = None;
+        self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_recent_control_transfer_history.clear();
         self.arm7tdmi_recent_data_load_history.clear();
         self.arm7tdmi_recent_general_register_write_history.clear();
@@ -166,6 +168,7 @@ impl GbaMachine {
         self.arm7tdmi_execution_enabled = false;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
         self.arm7tdmi_low_power_state = None;
+        self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_recent_control_transfer_history.clear();
         self.arm7tdmi_recent_data_load_history.clear();
         self.arm7tdmi_recent_general_register_write_history.clear();

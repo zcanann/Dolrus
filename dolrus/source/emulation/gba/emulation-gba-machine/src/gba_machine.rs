@@ -3,6 +3,7 @@ mod arm7tdmi_execution_diagnostics;
 mod arm7tdmi_irq_delivery;
 mod arm7tdmi_low_power_state;
 mod arm7tdmi_memory;
+mod arm7tdmi_sequential_fetch_queue;
 mod arm7tdmi_timing;
 mod audio_dma_request;
 pub(crate) mod audio_mmio_replay;
@@ -51,6 +52,7 @@ use self::arm7tdmi_execution_diagnostics::{
     GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 };
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
+use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;
 use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
@@ -65,6 +67,7 @@ pub struct GbaMachine {
     arm7tdmi_execution_enabled: bool,
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
     arm7tdmi_low_power_state: Option<GbaMachineArm7tdmiLowPowerState>,
+    arm7tdmi_sequential_fetch_queue: GbaMachineArm7tdmiSequentialFetchQueue,
     arm7tdmi_recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory,
     arm7tdmi_recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory,
     arm7tdmi_recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
@@ -100,6 +103,7 @@ impl GbaMachine {
             arm7tdmi_execution_enabled: false,
             arm7tdmi_irq_entry_delay_remaining_cycles: None,
             arm7tdmi_low_power_state: None,
+            arm7tdmi_sequential_fetch_queue: GbaMachineArm7tdmiSequentialFetchQueue::new(),
             arm7tdmi_recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory::new(),
             arm7tdmi_recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory::new(),
             arm7tdmi_recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new(),

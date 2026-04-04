@@ -1,0 +1,62 @@
+Execution runbook session: preserve prefetched ARM opcodes across self-modifying IWRAM writes
+
+Context:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two latest requested session logs.
+- Recent work had narrowed the live skip-BIOS owner-ROM failure to the self-modifying loop around `0x03000C44..0x03000C68`, where `strh` at `0x03000C54` rewrites the later branch slot at `0x03000C5C`.
+- The current interpreter still fetched each sequential opcode directly from memory at execution time, which meant a same-pipeline code write could be observed too early compared with ARM7TDMI prefetch behavior.
+
+Why this task:
+- This was the smallest architecture-safe behavior fix that directly matched the current owner-ROM breakpoint instead of adding more diagnostics or speculating about unrelated HLE paths.
+- The failure signature was specifically about self-modifying code rewriting a branch two instructions ahead, which is a fetch/pipeline seam inside `emulation-gba-machine`.
+- Tightening sequential fetch behavior here is broadly useful for future GBA bring-up because self-modifying startup and IRQ thunks are common in commercial code.
+
+Changes made:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`.
+  - Introduced a small three-entry sequential fetch queue that models the current ARM7TDMI instruction plus the next two prefetched sequential opcodes.
+  - Queue refills use raw memory-map reads so they do not pollute timing or diagnostics.
+  - Queue entries are cleared on boot/reset transitions and on control-transfer pipeline refills.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` to store the new queue in `GbaMachine`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Prime the sequential fetch queue before instruction execution.
+  - Keep the existing memory fetch for timing/side effects, but prefer the queued prefetched opcode bits when available.
+  - Advance the queue after straight-line sequential execution and clear it on control-transfer writes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` to clear the queue in BIOS boot, skip-BIOS boot, and reset paths.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs` and added:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/cached_sequential_fetch_tests.rs`
+  - New regression: an ARM halfword store rewrites the low halfword of a branch two instructions ahead, and the branch still executes once with the old prefetched opcode before the rewritten opcode becomes visible.
+
+Behavior changed:
+- Sequential ARM7TDMI execution no longer immediately re-reads same-pipeline rewritten opcodes from memory when those opcodes should already be in the prefetched stream.
+- This specifically tightens self-modifying IWRAM code behavior for the pattern currently visible in the owner-ROM skip-BIOS repro.
+
+Verification:
+- Focused regression:
+  - `cargo test -p emulation-gba-machine cached_sequential_fetch_tests -- --nocapture`
+  - Passed.
+- Full runbook verification from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test --workspace`
+  - Passed.
+
+Owner-ROM repro check:
+- Re-ran:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result:
+  - still fails at `address 0xE8BD500E is not mapped to a bus device`.
+- Useful changed signal:
+  - before this session, the rewritten branch at `0x03000C5C` was being observed too aggressively;
+  - after this session, recent control-transfer history now shows the old prefetched branch opcode `0x1AFFFFF9` executing twice before the rewritten `0x1AFF0000` branch is finally observed;
+  - this confirms the interpreter is now preserving already-prefetched sequential opcodes across the same self-modifying loop instead of refetching immediately.
+
+Interpretation:
+- This session fixed a real ARM7TDMI fetch-fidelity gap in the exact owner-ROM hot path.
+- The owner-ROM crash remains, but the remaining divergence is now later/narrower than the previous immediate-refetch behavior.
+- The sharper remaining lead is still the no-BIOS IRQ thunk path and the stack-backed data it eventually copies into `0x0300083C`, but that work should now proceed on top of more realistic self-modifying-code fetch semantics.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed inside `emulation/gba/emulation-gba-machine`, consistent with `docs/architecture/dependency-rules.md`.
+- No crate boundaries changed.
+
+Next likely task:
+- Stay on the same owner-ROM skip-BIOS path and inspect the remaining stack-backed data source for the callback/thunk values now that the self-modifying branch fetch behavior is closer to hardware.
+- In practice, the next highest-leverage unit is likely a tighter machine-level regression around the IRQ thunk’s copied stack data or mode/stack state, not more generic diagnostics.

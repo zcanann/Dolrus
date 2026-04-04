@@ -2,6 +2,7 @@ mod arm_game_pak_control_transfer_tests;
 mod arm_game_pak_exception_tests;
 mod basic_control_transfer_tests;
 mod basic_execution_tests;
+mod cached_sequential_fetch_tests;
 mod control_transfer_test_assertions;
 mod exception_test_assertions;
 mod execution_test_support;
