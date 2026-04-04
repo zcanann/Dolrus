@@ -156,17 +156,14 @@ impl GbaMachineArm7tdmiInstructionStep {
         self.execution_outcome.hle_software_interrupt()
     }
 
-    #[cfg(test)]
     pub(crate) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
     }
 
-    #[cfg(test)]
     pub(crate) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }
 
-    #[cfg(test)]
     pub(crate) const fn opcode_bits(&self) -> u32 {
         self.opcode_bits
     }

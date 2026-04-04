@@ -1,0 +1,67 @@
+Session: 2026-04-04 11:07:26
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The latest two session logs explicitly said the remaining small no-BIOS SWI helpers were no longer the highest-leverage guess and that the next step should probe the real skip-BIOS owner-ROM failure path.
+- Reproducing the current owner-ROM failure still stopped at `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`, which gave almost no information about the real cause.
+- A narrow execution-diagnostics seam inside `emulation-gba-machine` fit the current milestone and dependency rules: it stays in deterministic GBA emulation code, does not invent new architecture, and directly unblocks the next implementation by exposing the actual bad execution path.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `6b7975af61d4517142c82a632e85139faf4e5fd7`.
+
+What changed this session:
+- Added `src/gba_machine/arm7tdmi_execution_diagnostics.rs` in `emulation-gba-machine`.
+- Added a fixed-size recent ARM7TDMI instruction history to `GbaMachine` and clear it on boot/reset initialization paths so diagnostics reflect the current run only.
+- Updated `execute_next_arm7tdmi_instruction` to:
+  - preserve recent successful instruction summaries,
+  - decorate any ARM7TDMI execution error with register state, a current fetch window, and recent instruction history before returning it.
+- Made `GbaMachineArm7tdmiInstructionStep` expose execution mode, instruction address, and opcode bits for internal diagnostic recording instead of test-only access.
+- Added focused regression coverage for:
+  - recent-instruction history truncation,
+  - register snapshot formatting for modes with and without SPSR,
+  - execution-level unsupported-opcode errors including register, fetch-window, and recent-instruction context.
+
+Behavior changed:
+- ARM7TDMI execution errors now carry richer diagnostic context instead of only the base message.
+- On the current owner-ROM repro, the error now shows:
+  - CPSR/SPSR and all general registers,
+  - the current fetch window around `0x020011CC`,
+  - the last eight executed instructions.
+
+Why this helps:
+- The owner-ROM failure is now clearly not just a single missing ARM opcode decode. The diagnostic rerun shows execution already walking through EWRAM words like:
+  - `0x80808080`
+  - `0x83828180`
+  - `0x8F8E8D8C`
+  - `0x97969594`
+- That means the machine is entering a byte-ramp/data region in EWRAM rather than a sane code stream, which sharply narrows the next implementation target to the path that copied/constructed that region or branched into it.
+- This avoids another speculative BIOS-helper session and gives the next session a concrete boundary to investigate.
+
+Verification:
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now with enriched diagnostics showing the EWRAM byte-ramp execution stream and register context.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`
+- `A session_logs/2026-04-04-11-07-26.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation/gba/emulation-gba-machine`, which matches the deterministic-core placement rules.
+
+Next likely task:
+- Use the new diagnostics to find the last valid control-transfer or data-construction step before execution enters the EWRAM byte ramp near `0x020011AC`.
+- The most likely next smallest enabling task is a targeted fix in the path that writes or branches into that region, such as a remaining copy/decompression/HLE mismatch or a bad control-transfer target, rather than another new BIOS helper.

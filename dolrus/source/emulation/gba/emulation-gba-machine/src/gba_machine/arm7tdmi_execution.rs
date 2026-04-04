@@ -40,7 +40,7 @@ impl GbaMachine {
         };
         let bios_loaded = self.memory_map.bios_loaded()?;
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let (instruction_step, game_pak_prefetch_state) = self.with_arm7tdmi_execution_context(|register_file, memory| {
+        let execution_result = self.with_arm7tdmi_execution_context(|register_file, memory| {
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
             memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state);
@@ -121,9 +121,15 @@ impl GbaMachine {
                 ),
                 timing_outcome.game_pak_prefetch_state(),
             ))
-        })?;
+        });
+        let (instruction_step, game_pak_prefetch_state) = match execution_result {
+            Ok(execution_outcome) => execution_outcome,
+            Err(error) => return Err(DolrusError::new(self.decorate_arm7tdmi_execution_error(error.message()))),
+        };
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        self.arm7tdmi_recent_instruction_history
+            .record_instruction_step(&instruction_step);
         if let Some(pending_hle_software_interrupt) = instruction_step.hle_software_interrupt() {
             self.apply_hle_software_interrupt(pending_hle_software_interrupt)?;
         }
