@@ -1,0 +1,76 @@
+Session: 2026-04-04 10:29:14
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The prior two sessions closed the remaining obvious RAM-transform BIOS helpers used by skip-BIOS bring-up, but the real owner-ROM repro still died at the same invalid ARM word `0x97969594` from `0x020011CC`.
+- That made the next smallest plausible deterministic gap the arithmetic/checksum BIOS helper cluster that many games depend on early in startup: `Div`, `DivArm`, `Sqrt`, `ArcTan`, `ArcTan2`, and `GetBiosChecksum`.
+- This stayed inside the current GBA porting order and placement guardrails because the work remained in the existing firmware-decode to machine-execution HLE seam under `emulation/gba/*`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `7c13d4a5ae895a997784ef0f57d015d066d1663b`.
+
+What changed this session:
+- Extended `emulation-gba-firmware` HLE SWI decode to recognize:
+  - `SWI 0x06 Div`
+  - `SWI 0x07 DivArm`
+  - `SWI 0x08 Sqrt`
+  - `SWI 0x09 ArcTan`
+  - `SWI 0x0A ArcTan2`
+  - `SWI 0x0D GetBiosChecksum`
+- Extended `emulation-gba-machine` HLE payload mapping with machine-side variants for those helpers:
+  - `Div` sourced from `r0`/`r1`
+  - `DivArm` sourced from `r1`/`r0`
+  - `Sqrt` sourced from `r0`
+  - `ArcTan` sourced from `r0`
+  - `ArcTan2` sourced from `r0`/`r1`
+  - `GetBiosChecksum` as a register-only helper
+- Added machine-side execution for those helpers that:
+  - reproduces mGBA-style division edge cases for divide-by-zero and `INT_MIN / -1`
+  - computes the BIOS polynomial helpers for `ArcTan` and `ArcTan2`
+  - returns the official BIOS checksum tuple expected by BIOS callers
+  - keeps the existing split where firmware owns SWI decode and machine owns deterministic register/memory mutation
+- Added focused no-BIOS regression coverage for:
+  - ARM `Div`
+  - Thumb `DivArm`
+  - ARM `Sqrt`
+  - Thumb `ArcTan`
+  - ARM `ArcTan2`
+  - Thumb `GetBiosChecksum`
+
+Behavior changed:
+- When no BIOS is loaded, `SWI 0x06`, `0x07`, `0x08`, `0x09`, `0x0A`, and `0x0D` now execute through HLE instead of falling through to BIOS exception behavior.
+- The new helpers update the ARM7TDMI register file with mGBA-style result and scratch-register semantics while preserving normal instruction fallthrough.
+- This broadens the deterministic skip-BIOS helper surface beyond memory transforms into register-only BIOS math/checksum services.
+
+Why this helps:
+- These helpers are widely reused and are cheap to validate compared with larger machine-level behavior.
+- Closing them removes another concrete class of skip-BIOS divergence without inventing new architecture or leaking behavior outside `emulation/gba/*`.
+- Even though the real owner-ROM failure did not move yet, this eliminates another likely early-boot BIOS dependency cluster from the search space.
+
+Verification:
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The change remained entirely inside `emulation/gba/*`.
+
+Next likely task:
+- The skip-BIOS failure boundary is unchanged after both the RAM-transform helpers and this arithmetic/checksum cluster, so the next step should stop guessing by helper family.
+- The most likely follow-up is a narrow probe or comparison around the real owner-ROM path before `0x020011CC` to identify which remaining BIOS-visible behavior still diverges.
+- If another helper implementation is chosen before adding instrumentation, `MidiKey2Freq` is the remaining small register/data helper that still fits the current seam.

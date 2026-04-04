@@ -1,12 +1,17 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaFirmwareHleSoftwareInterrupt {
+    ArcTan,
+    ArcTan2,
     BgAffineSet,
     BitUnPack,
     CpuFastSet,
     CpuSet,
+    Div,
+    DivArm,
     Diff16BitUnFilter,
     Diff8BitUnFilterVram,
     Diff8BitUnFilterWram,
+    GetBiosChecksum,
     HuffUnComp,
     Lz77UnCompVram,
     Lz77UnCompWram,
@@ -14,6 +19,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     RegisterRamReset,
     RlUnCompVram,
     RlUnCompWram,
+    Sqrt,
 }
 
 impl GbaFirmwareHleSoftwareInterrupt {
@@ -35,13 +41,18 @@ impl GbaFirmwareHleSoftwareInterrupt {
 
     const fn decode_immediate(immediate: u32) -> Option<Self> {
         match immediate {
+            0x09 => Some(Self::ArcTan),
+            0x0A => Some(Self::ArcTan2),
             0x0E => Some(Self::BgAffineSet),
             0x10 => Some(Self::BitUnPack),
             0x0B => Some(Self::CpuSet),
             0x0C => Some(Self::CpuFastSet),
+            0x06 => Some(Self::Div),
+            0x07 => Some(Self::DivArm),
             0x18 => Some(Self::Diff16BitUnFilter),
             0x17 => Some(Self::Diff8BitUnFilterVram),
             0x16 => Some(Self::Diff8BitUnFilterWram),
+            0x0D => Some(Self::GetBiosChecksum),
             0x13 => Some(Self::HuffUnComp),
             0x11 => Some(Self::Lz77UnCompWram),
             0x12 => Some(Self::Lz77UnCompVram),
@@ -49,6 +60,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x14 => Some(Self::RlUnCompWram),
             0x15 => Some(Self::RlUnCompVram),
             0x01 => Some(Self::RegisterRamReset),
+            0x08 => Some(Self::Sqrt),
             _ => None,
         }
     }
@@ -87,6 +99,58 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0C),
             Some(GbaFirmwareHleSoftwareInterrupt::CpuFastSet)
+        );
+    }
+
+    #[test]
+    fn decodes_arithmetic_and_checksum_helpers_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0006),
+            Some(GbaFirmwareHleSoftwareInterrupt::Div)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF06),
+            Some(GbaFirmwareHleSoftwareInterrupt::Div)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0007),
+            Some(GbaFirmwareHleSoftwareInterrupt::DivArm)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF07),
+            Some(GbaFirmwareHleSoftwareInterrupt::DivArm)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0008),
+            Some(GbaFirmwareHleSoftwareInterrupt::Sqrt)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF08),
+            Some(GbaFirmwareHleSoftwareInterrupt::Sqrt)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0009),
+            Some(GbaFirmwareHleSoftwareInterrupt::ArcTan)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF09),
+            Some(GbaFirmwareHleSoftwareInterrupt::ArcTan)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_000A),
+            Some(GbaFirmwareHleSoftwareInterrupt::ArcTan2)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0A),
+            Some(GbaFirmwareHleSoftwareInterrupt::ArcTan2)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_000D),
+            Some(GbaFirmwareHleSoftwareInterrupt::GetBiosChecksum)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0D),
+            Some(GbaFirmwareHleSoftwareInterrupt::GetBiosChecksum)
         );
     }
 

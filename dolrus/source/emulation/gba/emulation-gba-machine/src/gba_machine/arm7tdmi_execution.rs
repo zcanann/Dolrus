@@ -163,6 +163,13 @@ fn map_firmware_hle_software_interrupt(
     register_file: &ArmRegisterFile,
 ) -> GbaMachineHleSoftwareInterrupt {
     match software_interrupt {
+        GbaFirmwareHleSoftwareInterrupt::ArcTan => GbaMachineHleSoftwareInterrupt::ArcTan {
+            input: register_file.read_register(0).unwrap_or(0),
+        },
+        GbaFirmwareHleSoftwareInterrupt::ArcTan2 => GbaMachineHleSoftwareInterrupt::ArcTan2 {
+            x: register_file.read_register(0).unwrap_or(0),
+            y: register_file.read_register(1).unwrap_or(0),
+        },
         GbaFirmwareHleSoftwareInterrupt::BgAffineSet => GbaMachineHleSoftwareInterrupt::BgAffineSet {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
@@ -183,6 +190,14 @@ fn map_firmware_hle_software_interrupt(
             destination_address: register_file.read_register(1).unwrap_or(0),
             control: register_file.read_register(2).unwrap_or(0),
         },
+        GbaFirmwareHleSoftwareInterrupt::Div => GbaMachineHleSoftwareInterrupt::Div {
+            numerator: register_file.read_register(0).unwrap_or(0),
+            denominator: register_file.read_register(1).unwrap_or(0),
+        },
+        GbaFirmwareHleSoftwareInterrupt::DivArm => GbaMachineHleSoftwareInterrupt::DivArm {
+            numerator: register_file.read_register(1).unwrap_or(0),
+            denominator: register_file.read_register(0).unwrap_or(0),
+        },
         GbaFirmwareHleSoftwareInterrupt::Diff16BitUnFilter => GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
@@ -195,6 +210,7 @@ fn map_firmware_hle_software_interrupt(
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
         },
+        GbaFirmwareHleSoftwareInterrupt::GetBiosChecksum => GbaMachineHleSoftwareInterrupt::GetBiosChecksum,
         GbaFirmwareHleSoftwareInterrupt::HuffUnComp => GbaMachineHleSoftwareInterrupt::HuffUnComp {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
@@ -223,6 +239,9 @@ fn map_firmware_hle_software_interrupt(
         GbaFirmwareHleSoftwareInterrupt::RlUnCompWram => GbaMachineHleSoftwareInterrupt::RlUnCompWram {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
+        },
+        GbaFirmwareHleSoftwareInterrupt::Sqrt => GbaMachineHleSoftwareInterrupt::Sqrt {
+            input: register_file.read_register(0).unwrap_or(0),
         },
     }
 }

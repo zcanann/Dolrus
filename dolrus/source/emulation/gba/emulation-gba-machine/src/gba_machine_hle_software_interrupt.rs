@@ -1,5 +1,12 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GbaMachineHleSoftwareInterrupt {
+    ArcTan {
+        input: u32,
+    },
+    ArcTan2 {
+        x: u32,
+        y: u32,
+    },
     BgAffineSet {
         destination_address: u32,
         source_address: u32,
@@ -20,6 +27,14 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         destination_address: u32,
         source_address: u32,
     },
+    Div {
+        denominator: u32,
+        numerator: u32,
+    },
+    DivArm {
+        denominator: u32,
+        numerator: u32,
+    },
     Diff16BitUnFilter {
         destination_address: u32,
         source_address: u32,
@@ -32,6 +47,7 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         destination_address: u32,
         source_address: u32,
     },
+    GetBiosChecksum,
     HuffUnComp {
         destination_address: u32,
         source_address: u32,
@@ -60,5 +76,8 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
     RlUnCompWram {
         destination_address: u32,
         source_address: u32,
+    },
+    Sqrt {
+        input: u32,
     },
 }
