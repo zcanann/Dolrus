@@ -10,6 +10,7 @@ mod multiplayer_transfer;
 mod normal_transfer;
 mod program_loading;
 mod serial_inflight_transfer_validation;
+mod serial_multiplayer_ready_stability;
 mod serial_port_state;
 mod serial_prepared_multiplayer_validation;
 mod serial_prepared_normal_request_validation;

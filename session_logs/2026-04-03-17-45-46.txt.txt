@@ -1,0 +1,55 @@
+Session: 2026-04-03 17:45:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the active GBA linked-session orchestrator cleanup by extracting the remaining in-flight multiplayer ready-state mutation validation into its own narrow helper.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the same linked GBA serial coordination seam inside `emulation-session-orchestrator`.
+- The latest log explicitly called out the remaining multiplayer-ready mutation check in `serial_inflight_transfer_validation.rs` as the last likely shared validation seam worth extracting before shifting to another behavior port.
+- This remains deterministic emulation orchestration work inside `emulation/emulation-session/*`, matches the dependency guardrails, and leaves the in-flight validator fully split by concern for future GBA link work.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+- Registered a new `serial_multiplayer_ready_stability` module for linked multiplayer ready-state mutation validation.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_multiplayer_ready_stability.rs`.
+- Introduced `GbaSerialMultiplayerReadyStabilityContext` plus `validate_multiplayer_ready_stability(...)` to centralize ready-state equality/error handling.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`.
+- Routed the in-flight multiplayer ready-state mutation check through the new helper while preserving the existing tracked-transfer clearing behavior and error wording.
+
+Behavior locked in:
+- No public behavior changed.
+- In-flight multiplayer validation still reports the same ready-state mutation error text.
+- In-flight validation still clears tracked ownership when the ready-state mutation check fails.
+- Request mutation, identity stability, and ready-state stability now each live in separate narrow helpers.
+
+Implementation notes:
+- The new helper stays in `emulation/emulation-session/*`, which matches deterministic emulation placement rules in `docs/architecture/dependency-rules.md`.
+- I kept the helper limited to ready-state comparison/error construction instead of merging it into the broader request or identity validators.
+- Existing end-to-end linked-session tests already cover the preserved behavior, so no new public API or architecture decision was needed.
+
+Why this helps:
+- The in-flight serial validator now has one dedicated helper per mutation category instead of one remaining inline multiplayer-only branch.
+- Future multiplayer link behavior changes can reuse or extend the ready-state seam without reopening the larger in-flight validator.
+- This keeps the recent linked-session cleanup direction consistent and should reduce drift risk as more GBA link behavior is ported.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_multiplayer_ready_stability.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Shift from linked-session validation cleanup to the next concrete GBA link behavior port that benefits from the narrower seams, unless another small shared validator emerges directly from that implementation work.

@@ -3,6 +3,7 @@ use emulation_gba_serial::GbaSerialPortState;
 
 use super::{
     GbaLinkedSession, GbaTrackedInflightTransfer,
+    serial_multiplayer_ready_stability::{GbaSerialMultiplayerReadyStabilityContext, validate_multiplayer_ready_stability},
     serial_transfer_identity_stability::{GbaSerialTransferStabilityContext, validate_transfer_identity_stability},
     serial_transfer_request_stability::{GbaSerialTransferRequestStabilityContext, validate_transfer_request_stability},
 };
@@ -26,6 +27,10 @@ impl GbaLinkedSession {
         let request_stability_context = GbaSerialTransferRequestStabilityContext {
             owner_completion_verb: "completed it",
             transfer_label: format!("in-flight {tracked_inflight_transfer_mode:?}"),
+        };
+        let multiplayer_ready_stability_context = GbaSerialMultiplayerReadyStabilityContext {
+            owner_completion_verb: "completed it",
+            ready_state_label: "in-flight Multiplayer".to_owned(),
         };
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
@@ -77,12 +82,14 @@ impl GbaLinkedSession {
                 }
 
                 if let Some(expected_multiplayer_ready) = tracked_inflight_transfer.multiplayer_ready {
-                    let current_multiplayer_ready = serial_port_state.multiplayer_ready();
-                    if current_multiplayer_ready != expected_multiplayer_ready {
+                    if let Err(validation_error) = validate_multiplayer_ready_stability(
+                        machine_index,
+                        expected_multiplayer_ready,
+                        serial_port_state.multiplayer_ready(),
+                        &multiplayer_ready_stability_context,
+                    ) {
                         self.tracked_inflight_transfers = None;
-                        return Err(DolrusError::new(format!(
-                            "gba linked session observed machine {machine_index} mutate its in-flight Multiplayer ready state from {expected_multiplayer_ready} to {current_multiplayer_ready} before the session owner completed it"
-                        )));
+                        return Err(validation_error);
                     }
                 }
             }
