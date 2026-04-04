@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
 
-use super::{GBA_LINKED_MAX_MACHINE_COUNT, GbaLinkedSession, GbaLinkedSessionSerialStepPlan};
+use super::{GbaLinkedSession, GbaLinkedSessionSerialStepPlan};
 
 impl GbaLinkedSession {
     pub(super) fn prepare_serial_step(
@@ -73,44 +73,11 @@ impl GbaLinkedSession {
         &self,
         serial_port_states: &[GbaSerialPortState],
     ) -> Result<(), DolrusError> {
-        let machine_count = self.machines.len();
-        let expected_connected_device_count = (machine_count - 1) as u8;
-        let mut seen_device_ids = [false; GBA_LINKED_MAX_MACHINE_COUNT];
-
-        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
-            if serial_port_state.connected_device_count() != expected_connected_device_count {
-                return Err(DolrusError::new(format!(
-                    "gba linked session expected connected device count {expected_connected_device_count} for {machine_count} attached machines while coordinating already-active multiplayer transfers, but machine {machine_index} reported {}",
-                    serial_port_state.connected_device_count()
-                )));
-            }
-
-            let device_id = serial_port_state.multiplayer_device_id();
-            let device_index = usize::from(device_id);
-            if device_index >= machine_count {
-                return Err(DolrusError::new(format!(
-                    "gba linked session observed multiplayer device id {device_id} outside the {machine_count} attached machines while coordinating already-active multiplayer transfers"
-                )));
-            }
-            if seen_device_ids[device_index] {
-                return Err(DolrusError::new(format!(
-                    "gba linked session observed duplicate multiplayer device id {device_id} while coordinating already-active multiplayer transfers"
-                )));
-            }
-            seen_device_ids[device_index] = true;
-        }
-
-        if !seen_device_ids[..machine_count]
-            .iter()
-            .all(|device_seen| *device_seen)
-        {
-            return Err(DolrusError::new(format!(
-                "gba linked session expected multiplayer device ids 0..={} across {machine_count} attached machines while coordinating already-active multiplayer transfers",
-                machine_count - 1
-            )));
-        }
-
-        Ok(())
+        self.validate_multiplayer_topology(
+            serial_port_states,
+            "while coordinating already-active multiplayer transfers",
+            "while coordinating already-active multiplayer transfers",
+        )
     }
 
     fn prepare_normal_transfer_step(

@@ -1,0 +1,54 @@
+Session: 2026-04-03 17:12:26
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Remove impossible multiplayer-start and already-active topology branches from the linked GBA session orchestrator so the multiplayer coordination seam only models states that can actually occur.
+
+Why this task was chosen:
+- The recent sessions hardened linked multiplayer timing and validation coverage in `emulation-session-orchestrator`, so the highest-leverage follow-up was to simplify the adjacent production path those tests now constrain.
+- In `gba_linked_session/multiplayer_transfer.rs` and `gba_linked_session/serial_step_preparation.rs`, duplicate/out-of-range device-id checks and the `GbaSerialTransferRequest::Multiplayer` shape already ruled out several later fallback branches.
+- Keeping impossible branches in this coordination seam makes future GBA link porting harder to reason about and invites tests or callers to target states the orchestrator cannot actually produce.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`.
+- Replaced the multiplayer master bookkeeping with `active_master_cycle_counts` plus `expected_active_transfer_cycle_count`, removing impossible fallback handling for:
+- multiple active masters after unique device-id validation,
+- missing machine-0 remaining/total cycle counts once a `Multiplayer` transfer is already matched,
+- a final “expected device ids 0..=N” branch that cannot trigger after iterating exactly `machine_count` unique in-range ids.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`.
+- Removed the matching unreachable “expected multiplayer device ids 0..=N” branch from already-active multiplayer topology validation.
+
+Behavior locked in:
+- No runtime behavior changed for reachable states.
+- Linked multiplayer start propagation still rejects duplicate device ids, out-of-range device ids, topology drift, cycle-count drift, and missing active machine-0 transfers exactly as before.
+- The orchestrator now exposes fewer impossible error branches, which makes the multiplayer coordination surface more faithful to the actual invariants enforced earlier in the step pipeline.
+
+Implementation notes:
+- This was production Rust cleanup inside `emulation/emulation-session/*`; no layer or crate boundaries changed.
+- I intentionally did not add new tests for the removed branches because the task was eliminating states that existing invariants make unreachable, not redefining reachable behavior.
+- Existing linked-session coverage remained the verification surface for this change.
+
+Why this helps:
+- It reduces false complexity in a still-evolving GBA link coordination seam.
+- It keeps future porting work focused on reachable multiplayer states and real timing contracts.
+- It lowers the chance that future sessions spend time writing regressions or defensive code for impossible branches.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within deterministic emulation orchestration under `emulation/*` and did not conflict with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue tightening linked multiplayer production code by checking whether the remaining validation logic in `gba_linked_session/multiplayer_transfer.rs` and the corresponding start/inflight tests still contain helper duplication or defensive branches that no longer represent reachable session states.

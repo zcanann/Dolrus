@@ -1,0 +1,70 @@
+Session: 2026-04-03 17:18:11
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Collapse duplicated multiplayer topology validation inside the linked GBA session orchestrator and add the missing already-active out-of-range regression coverage.
+
+Why this task was chosen:
+- The two most recent sessions were tightening linked multiplayer coordination behavior in `emulation-session-orchestrator`, and the latest log explicitly pointed at remaining validation duplication in the same seam.
+- `multiplayer_transfer.rs` and `serial_step_preparation.rs` were both enforcing the same connected-device-count and unique/in-range device-id invariants with separate copies of the logic.
+- Keeping those checks split increases the chance that future GBA serial/link porting changes update one path but miss the other, which is avoidable complexity in an active bring-up area.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Inherited changes were already present in:
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`
+- `session_logs/2026-04-03-17-12-26.txt.txt`
+- I kept those inherited changes and extended the same linked multiplayer seam rather than switching to an unrelated task.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+- Registered a new `multiplayer_topology_validation` module for the linked-session multiplayer seam.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_topology_validation.rs`.
+- Introduced `GbaLinkedSession::validate_multiplayer_topology(...)` to centralize:
+- expected connected device counts for the attached machine count,
+- multiplayer device-id range checks,
+- duplicate multiplayer device-id detection.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`.
+- Routed the transfer-start propagation path through the shared topology validator after preserving its existing start-specific error wording.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`.
+- Routed already-active multiplayer topology validation through the same helper, removing the duplicated local loop.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+- Added `step_rejects_out_of_range_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking`.
+- Added `step_rejects_third_machine_out_of_range_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking`.
+
+Behavior locked in:
+- Multiplayer start propagation and already-active multiplayer coordination now share one deterministic topology-validation implementation.
+- Existing error-message contracts for the start-propagation path were preserved exactly, even though the checks now come from the shared helper.
+- Already-active multiplayer coordination now has explicit two-machine and three-machine regressions for out-of-range device ids, matching the duplicate-id and connected-count coverage that already existed.
+
+Implementation notes:
+- This stayed entirely within `emulation/emulation-session/*`, which matches the deterministic emulation placement rules from `docs/architecture/dependency-rules.md`.
+- No new architecture was invented; this was a consolidation of existing multiplayer invariants.
+- The first verification pass caught a missing `GBA_LINKED_MAX_MACHINE_COUNT` import after the refactor. I restored that import and reran the workspace tests successfully.
+
+Why this helps:
+- It gives future linked multiplayer work one topology invariant surface instead of two drift-prone copies.
+- It closes the remaining obvious already-active validation gap without expanding the orchestrator's public behavior.
+- It reduces the chance that subsequent GBA serial/link porting sessions accidentally keep start propagation and already-active coordination out of sync.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_topology_validation.rs`
+- `?? session_logs/2026-04-03-17-12-26.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change remained within deterministic linked-session emulation orchestration and did not conflict with the dependency rules.
+
+Next likely task:
+- Audit whether the remaining multiplayer and normal linked-transfer ownership validations can share additional internal helpers without changing their distinct error contracts, especially around prepared-state and in-flight-state mutation checks.

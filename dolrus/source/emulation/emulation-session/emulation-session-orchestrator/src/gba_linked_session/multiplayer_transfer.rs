@@ -84,13 +84,10 @@ impl GbaLinkedSession {
         }
 
         let machine_count = self.machines.len();
-        let expected_connected_device_count = (machine_count - 1) as u8;
-        let mut active_master_machine_index = None;
         let mut configured_cycle_counts = Vec::with_capacity(machine_count);
         let mut inactive_machine_indices = Vec::new();
-        let mut master_remaining_cycle_count = None;
-        let mut master_total_cycle_count = None;
-        let mut seen_device_ids = [false; GBA_LINKED_MAX_MACHINE_COUNT];
+        let mut expected_active_transfer_cycle_count = None;
+        let mut active_master_cycle_counts = None;
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
             if serial_port_state.mode() != GbaSerialMode::Multiplayer {
@@ -99,26 +96,6 @@ impl GbaLinkedSession {
                     serial_port_state.mode()
                 )));
             }
-            if serial_port_state.connected_device_count() != expected_connected_device_count {
-                return Err(DolrusError::new(format!(
-                    "gba linked session expected connected device count {expected_connected_device_count} for {machine_count} attached machines before propagating a multiplayer transfer start, but machine {machine_index} reported {}",
-                    serial_port_state.connected_device_count()
-                )));
-            }
-
-            let device_id = serial_port_state.multiplayer_device_id();
-            let device_index = usize::from(device_id);
-            if device_index >= machine_count {
-                return Err(DolrusError::new(format!(
-                    "gba linked session observed multiplayer device id {device_id} outside the {machine_count} attached machines while propagating a transfer start"
-                )));
-            }
-            if seen_device_ids[device_index] {
-                return Err(DolrusError::new(format!(
-                    "gba linked session observed duplicate multiplayer device id {device_id} while propagating a transfer start"
-                )));
-            }
-            seen_device_ids[device_index] = true;
 
             let configured_cycle_count = serial_port_state.transfer_cycle_count().ok_or_else(|| {
                 DolrusError::new(format!(
@@ -134,26 +111,18 @@ impl GbaLinkedSession {
                     total_cycle_count,
                     ..
                 }) => {
-                    if let Some(expected_master_cycle_count) = master_total_cycle_count {
+                    if let Some(expected_master_cycle_count) = expected_active_transfer_cycle_count {
                         if total_cycle_count != expected_master_cycle_count {
                             return Err(DolrusError::new(format!(
                                 "gba linked session expected machine {machine_index} to expose multiplayer transfer cycle count {expected_master_cycle_count}, but found {total_cycle_count}"
                             )));
                         }
                     } else {
-                        master_total_cycle_count = Some(total_cycle_count);
+                        expected_active_transfer_cycle_count = Some(total_cycle_count);
                     }
 
                     if device_id == 0 {
-                        if active_master_machine_index.is_some() {
-                            return Err(DolrusError::new(
-                                "gba linked session observed more than one active multiplayer master while propagating a transfer start",
-                            ));
-                        }
-
-                        active_master_machine_index = Some(machine_index);
-                        master_remaining_cycle_count = Some(remaining_cycle_count);
-                        master_total_cycle_count = Some(total_cycle_count);
+                        active_master_cycle_counts = Some((remaining_cycle_count, total_cycle_count));
                     }
                 }
                 Some(GbaSerialTransferRequest::Normal8 { .. }) | Some(GbaSerialTransferRequest::Normal32 { .. }) => {
@@ -164,16 +133,11 @@ impl GbaLinkedSession {
                 None => inactive_machine_indices.push(machine_index),
             }
         }
-
-        if !seen_device_ids[..machine_count]
-            .iter()
-            .all(|device_seen| *device_seen)
-        {
-            return Err(DolrusError::new(format!(
-                "gba linked session expected multiplayer device ids 0..={} across {machine_count} attached machines",
-                machine_count - 1
-            )));
-        }
+        self.validate_multiplayer_topology(
+            &serial_port_states,
+            "before propagating a multiplayer transfer start",
+            "while propagating a transfer start",
+        )?;
 
         if inactive_machine_indices.is_empty() {
             return Ok(false);
@@ -184,20 +148,9 @@ impl GbaLinkedSession {
                 "gba linked session observed {active_machine_count} active multiplayer transfers across {machine_count} attached machines before start propagation; expected only machine 0 to be active"
             )));
         }
-        if active_master_machine_index.is_none() {
+        let Some((master_remaining_cycle_count, master_total_cycle_count)) = active_master_cycle_counts else {
             return Err(DolrusError::new(
                 "gba linked session cannot propagate a multiplayer transfer start because no active machine 0 transfer was found",
-            ));
-        }
-
-        let Some(master_remaining_cycle_count) = master_remaining_cycle_count else {
-            return Err(DolrusError::new(
-                "gba linked session cannot propagate a multiplayer transfer start because machine 0 did not report remaining cycle count",
-            ));
-        };
-        let Some(master_total_cycle_count) = master_total_cycle_count else {
-            return Err(DolrusError::new(
-                "gba linked session cannot propagate a multiplayer transfer start because machine 0 did not report total cycle count",
             ));
         };
         for (machine_index, configured_cycle_count) in configured_cycle_counts.iter().enumerate() {
