@@ -1,0 +1,72 @@
+Session: 2026-04-04 14:26:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The prior session had narrowed the owner-ROM skip-BIOS failure to `Arm 0x030007F8` loading `0x0300083C` as zero, but the fixed watched-address report still showed `none` for that slot because the general tracked-write history is bounded.
+- Static inspection during this session showed the owner ROM explicitly copies a large startup image from ROM into IWRAM very early, so the bounded tracker could no longer distinguish “never written” from “written early and later evicted from history.”
+- The smallest enabling task was therefore to make the watched-address diagnostics retain dedicated last-write state for the fixed IRQ-thunk addresses across arbitrary later history eviction.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so `GbaMachineArm7tdmiTrackedWorkRamWriteHistory` now keeps persistent dedicated last-write slots for:
+- `0x03000838`
+- `0x0300083C`
+- `0x03000188`
+- `0x03FFFFFC (iwram=0x03007FFC)`
+- Kept the existing bounded general tracked-write history for recent control-transfer endpoints unchanged.
+- Added unit coverage proving watched-address tracking survives general tracked-history eviction.
+
+Behavior changed:
+- ARM7TDMI execution failures still print the same `tracked work RAM writes for watched addresses:` section, but those watched-address results now persist across long startup copy sequences instead of falling back to `none` after eviction from the general 256-entry tracked history.
+- Normal emulation behavior was not intentionally changed; this session only strengthened diagnostics retention and test coverage.
+
+Why this helps:
+- Re-running the owner-ROM repro now disproves the earlier “missing startup copy” suspicion.
+- The owner ROM does seed the IRQ-thunk area during startup, and the watched addresses now show concrete later writes:
+- `0x03000838: Arm 0x08000100: store16 0x03000838 <- 0x000020F4`
+- `0x0300083C: Arm 0x03000C54: store16 0x0300883C (iwram=0x0300083C) <- 0x00000000`
+- `0x03000188: Arm 0x08000100: store16 0x03000188 <- 0x00009D1D`
+- `0x03FFFFFC (iwram=0x03007FFC): Arm 0x08000130: store16 0x03007FFC <- 0x00000710`
+- That means the failure is no longer best explained by an absent initial ROM-to-IWRAM image. The decisive new fact is that `0x0300083C` is actively zeroed later by guest code at `Arm 0x03000C54` through a mirrored IWRAM store.
+
+Relevant owner-ROM repro output after this change:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- `tracked work RAM writes for watched addresses:`
+- `0x03000838: Arm 0x08000100: store16 0x03000838 <- 0x000020F4`
+- `0x0300083C: Arm 0x03000C54: store16 0x0300883C (iwram=0x0300083C) <- 0x00000000`
+- `0x03000188: Arm 0x08000100: store16 0x03000188 <- 0x00009D1D`
+- `0x03FFFFFC (iwram=0x03007FFC): Arm 0x08000130: store16 0x03007FFC <- 0x00000710`
+
+Additional reference work performed this session:
+- Decoded the owner-ROM reset path locally and confirmed the cart executes an early ROM-to-IWRAM copy loop:
+- `Arm 0x080000F0..0x08000108` copies ROM `0x087AC4CC..` into IWRAM `0x03000000..0x03002ED4`.
+- `Arm 0x08000128..0x08000130` writes the IRQ-entry pointer into `0x03007FFC`.
+- This corroborates the new watched-address evidence that startup population exists and the relevant regression is later in execution.
+
+Interpretation of the new repro:
+- The concrete next bug target is the `Arm 0x03000C54` path that zeroes `0x0300083C`, not the earlier startup copy loop.
+- The next session should inspect the decoded instruction at `0x03000C54`, its addressing mode, and the live register state around `0x03000C48..0x03000C5C` to determine whether Dolrus is mis-executing that mirrored IWRAM halfword store or whether the subsequent callback-base expectation is elsewhere.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails at the same invalid Thumb branch, but now shows that `0x0300083C` is explicitly zeroed by `Arm 0x03000C54`.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `A session_logs/2026-04-04-14-26-27.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics, consistent with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Inspect and, if justified by the instruction semantics, fix the `Arm 0x03000C54` mirrored-IWRAM store path that zeroes `0x0300083C`.
+- Concretely, decode the surrounding instructions at `0x03000C48..0x03000C5C`, compare their expected address/value calculation with Dolrus’s ARM store behavior, and add the smallest focused regression that locks the real cause in place before changing execution semantics.
