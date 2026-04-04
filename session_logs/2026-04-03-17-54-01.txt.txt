@@ -1,0 +1,55 @@
+Session: 2026-04-03 17:54:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add max-topology linked GBA session coverage for the supported 4-machine path so future link behavior ports are guarded at the full configured machine count.
+
+Why this task was chosen:
+- Recent sessions finished the narrow linked-transfer validator extractions and explicitly called out shifting from cleanup to the next concrete GBA link behavior task.
+- The linked session already advertises support for up to 4 attached GBAs via `GBA_LINKED_MAX_MACHINE_COUNT`, but the active coordination and validation coverage was still concentrated on 2- and 3-machine cases.
+- Extending coverage to the maximum supported topology is a small, high-leverage enabling task inside `emulation/emulation-session/*` that matches the dependency rules and reduces risk for future multiplayer/link behavior ports.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+- Added 4-machine linked Normal8 coordination coverage.
+- Added 4-machine linked Normal32 coordination coverage.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+- Added 4-machine linked Multiplayer coordination coverage, including full receive-slot population across all four machines.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+- Added a 4-machine prepared multiplayer helper and a max-topology duplicate-device-id validation test for start propagation.
+
+Behavior locked in:
+- Linked normal transfers now have explicit test coverage for the full 4-machine supported topology.
+- Linked multiplayer transfers now have explicit test coverage for the full 4-machine supported topology and verify all four receive slots are populated in order.
+- Start-propagation validation now has explicit 4-machine duplicate-device-id coverage at the maximum supported topology.
+
+Implementation notes:
+- No production code changed; this session deliberately tightened the active link-session safety net before more behavior is ported on top of it.
+- While drafting a 4-machine out-of-range multiplayer device-id case, I confirmed the hardware-visible device-id field only represents `0..=3`, so the meaningful max-topology failure mode is duplicate ids, not an unattainable `4`.
+- The work stays entirely in `emulation/emulation-session/*` test coverage and does not alter crate boundaries or placement.
+
+Why this helps:
+- Future linked-session work now has regression coverage at the repository’s declared maximum attached GBA count instead of stopping at 3-machine scenarios.
+- The full normal ring and multiplayer slot-fill paths are now exercised at 4 machines, which is where array sizing and off-by-one mistakes are most likely to surface.
+- The max-topology device-id finding documents a practical constraint of the current serial model without requiring a new ADR.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Extend the same max-topology audit into the remaining linked-session validation seams that still stop at 3 machines, especially in-flight multiplayer and normal-link error paths where 4-machine clearing or mutation drift could still hide off-by-one assumptions.

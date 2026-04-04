@@ -102,6 +102,67 @@ fn step_coordinates_multiplayer_transfers_across_attached_machines() {
 }
 
 #[test]
+fn step_coordinates_multiplayer_transfers_across_four_attached_machines() {
+    let session_id = SessionId(150);
+    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
+
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
+    configure_multiplayer_port(&mut session, 3, 0x4444, 0x2002);
+
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    let step_outcome = session.step(total_cycle_count).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 4);
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert_eq!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(0)
+    );
+    for machine_index in 0..4 {
+        assert!(
+            !step_outcome
+                .machine_step_outcome(machine_index)
+                .unwrap()
+                .serial_step_outcome()
+                .advanced_transfer()
+        );
+    }
+
+    for machine_index in 0..4 {
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .multiplayer_receive_data(),
+            [0x1111, 0x2222, 0x3333, 0x4444]
+        );
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            None
+        );
+    }
+}
+
+#[test]
 fn step_completes_multiplayer_transfers_that_are_already_active_before_tracking() {
     let session_id = SessionId(129);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();

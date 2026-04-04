@@ -200,6 +200,29 @@ fn step_rejects_third_machine_out_of_range_multiplayer_device_ids_before_start_p
 }
 
 #[test]
+fn step_rejects_fourth_machine_duplicate_multiplayer_device_ids_before_start_propagation() {
+    let mut session = build_four_machine_prepared_multiplayer_start_session(SessionId(169));
+
+    assert_eq!(session.set_serial_multiplayer_device_id(3, 2).unwrap(), 2);
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed duplicate multiplayer device id 2 while propagating a transfer start"
+    );
+    assert_eq!(
+        session
+            .machine(3)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_device_id(),
+        2
+    );
+}
+
+#[test]
 fn step_rejects_partially_started_multiplayer_transfers_before_start_propagation() {
     let session_id = SessionId(126);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
@@ -929,6 +952,17 @@ fn build_three_machine_active_multiplayer_start_session(session_id: SessionId) -
 
     session.activate_secondary_multiplayer_transfer(1).unwrap();
     session.activate_secondary_multiplayer_transfer(2).unwrap();
+
+    session
+}
+
+fn build_four_machine_prepared_multiplayer_start_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
+
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
+    configure_multiplayer_port(&mut session, 3, 0x4444, 0x2002);
 
     session
 }
