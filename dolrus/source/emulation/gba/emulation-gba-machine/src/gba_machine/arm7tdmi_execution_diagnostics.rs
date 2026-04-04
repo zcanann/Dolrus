@@ -6,6 +6,7 @@ use super::GbaMachine;
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 
 const ARM7TDMI_RECENT_INSTRUCTION_HISTORY_LIMIT: usize = 8;
+const ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -67,15 +68,87 @@ impl GbaMachineArm7tdmiRecentInstructionHistory {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiRecentControlTransfer {
+    source_execution_mode: ArmExecutionMode,
+    source_instruction_address: u32,
+    source_opcode_bits: u32,
+    target_execution_mode: ArmExecutionMode,
+    target_instruction_address: u32,
+}
+
+#[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiRecentControlTransferHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRecentControlTransfer>,
+}
+
+impl GbaMachineArm7tdmiRecentControlTransferHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT),
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(crate) fn record_control_transfer(
+        &mut self,
+        source_execution_mode: ArmExecutionMode,
+        source_instruction_address: u32,
+        source_opcode_bits: u32,
+        target_execution_mode: ArmExecutionMode,
+        target_instruction_address: u32,
+    ) {
+        if self.entries.len() == ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT {
+            self.entries.pop_front();
+        }
+
+        self.entries.push_back(GbaMachineArm7tdmiRecentControlTransfer {
+            source_execution_mode,
+            source_instruction_address,
+            source_opcode_bits,
+            target_execution_mode,
+            target_instruction_address,
+        });
+    }
+
+    fn format_for_error(&self) -> String {
+        if self.entries.is_empty() {
+            return "recent control transfers: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("recent control transfers:");
+        for control_transfer in &self.entries {
+            let opcode_width_hex_digits = match control_transfer.source_execution_mode {
+                ArmExecutionMode::Arm => 8,
+                ArmExecutionMode::Thumb => 4,
+            };
+            formatted_history.push_str(&format!(
+                "\n  {:?} 0x{:08X}: 0x{:0opcode_width_hex_digits$X} -> {:?} 0x{:08X}",
+                control_transfer.source_execution_mode,
+                control_transfer.source_instruction_address,
+                control_transfer.source_opcode_bits,
+                control_transfer.target_execution_mode,
+                control_transfer.target_instruction_address,
+            ));
+        }
+
+        formatted_history
+    }
+}
+
 impl GbaMachine {
     pub(super) fn decorate_arm7tdmi_execution_error(
         &self,
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
+            self.arm7tdmi_recent_control_transfer_history.format_for_error(),
             self.arm7tdmi_recent_instruction_history.format_for_error(),
         )
     }
@@ -182,7 +255,7 @@ fn current_instruction_address_for_diagnostics(
 mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
-    use super::GbaMachineArm7tdmiRecentInstructionHistory;
+    use super::{GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentInstructionHistory};
     use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 
     #[test]
@@ -211,6 +284,28 @@ mod tests {
         assert!(!formatted_history.contains("0x08000004"));
         assert!(formatted_history.contains("0x08000008"));
         assert!(formatted_history.contains("0x08000024"));
+    }
+
+    #[test]
+    fn recent_control_transfer_history_keeps_only_the_most_recent_entries() {
+        let mut recent_control_transfer_history = GbaMachineArm7tdmiRecentControlTransferHistory::new();
+
+        for instruction_index in 0..10u32 {
+            recent_control_transfer_history.record_control_transfer(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0800_0000 + instruction_index * 4,
+                0xEA00_0000 + instruction_index,
+                emulation_arm_core::ArmExecutionMode::Thumb,
+                0x0200_0000 + instruction_index * 2,
+            );
+        }
+
+        let formatted_history = recent_control_transfer_history.format_for_error();
+
+        assert!(!formatted_history.contains("0x08000000"));
+        assert!(!formatted_history.contains("0x08000004"));
+        assert!(formatted_history.contains("0x08000008"));
+        assert!(formatted_history.contains("-> Thumb 0x02000012"));
     }
 
     #[test]

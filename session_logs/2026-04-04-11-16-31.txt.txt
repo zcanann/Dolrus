@@ -1,0 +1,80 @@
+Session: 2026-04-04 11:16:31
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The last two sessions had already concluded that another speculative BIOS-helper port was no longer the highest-leverage move.
+- The prior diagnostic work exposed the bad EWRAM fetch stream, but it still did not reveal the last valid control transfer that led there.
+- A focused execution-diagnostics extension inside `emulation-gba-machine` stayed within deterministic core emulation, matched the current milestone, and was the smallest change that could turn the owner-ROM failure into an actionable implementation target.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `adb4b31f54d24c64bd7404aa076d2b11cd33dcd9`.
+
+What changed this session:
+- Added recent ARM7TDMI control-transfer history tracking to `emulation-gba-machine` alongside the existing recent-instruction history.
+- Updated `GbaMachine` boot/reset initialization paths to clear the new control-transfer history so diagnostics only describe the current run.
+- Updated `execute_next_arm7tdmi_instruction` to record successful PC-writing instructions with:
+  - source execution mode,
+  - source instruction address,
+  - source opcode bits,
+  - target execution mode,
+  - target instruction address.
+- Extended execution error decoration to print recent control transfers before recent instruction history.
+- Added regression coverage for:
+  - recent control-transfer history truncation,
+  - unsupported-opcode error formatting that now includes the last branch target.
+- Added a small `GbaMachineArm7tdmiInstructionStep::writes_program_counter` helper to keep the recording hook local to the machine execution boundary.
+
+Behavior changed:
+- ARM7TDMI execution errors now include recent control-transfer history in addition to register snapshots, the current fetch window, and recent instructions.
+- Successful PC-writing instructions now leave a bounded provenance trail that survives until boot/reset or the next diagnostics-producing failure.
+
+Why this helps:
+- Re-running the owner-ROM skip-BIOS repro now shows the crash is occurring in IRQ mode, not only “after some bad branch”:
+  - `cpsr=0x00000092`
+  - `spsr=0x0000003F`
+- The new control-transfer history does not show a normal branch into EWRAM. The most recent recorded control transfer before the bad stream is:
+  - `Thumb 0x08022B60: 0xFCC5 -> Thumb 0x0801A4EC`
+- Combined with the IRQ-mode CPSR/SPSR, that strongly suggests the missing path is no longer “another ordinary HLE SWI helper” but instead a skip-BIOS IRQ entry/vector/trampoline behavior that eventually lands execution in EWRAM.
+- This sharply narrows the next implementation target toward the no-BIOS interrupt path and away from more speculative decompression/helper work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now with recent control-transfer history showing the last normal branch path before the IRQ-mode EWRAM execution stream.
+
+Relevant owner-ROM repro output:
+- `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`
+- `recent control transfers:`
+- `  Thumb 0x0801A960: 0xFAC9 -> Thumb 0x08040EF4`
+- `  Thumb 0x08040EF4: 0x4700 -> Thumb 0x0803289C`
+- `  Thumb 0x080328B0: 0xF813 -> Thumb 0x080198D8`
+- `  Thumb 0x080198DC: 0xD108 -> Thumb 0x080198F0`
+- `  Thumb 0x080198F6: 0x4770 -> Thumb 0x080328B2`
+- `  Thumb 0x080328B6: 0xF934 -> Thumb 0x08022B20`
+- `  Thumb 0x08022B34: 0xD810 -> Thumb 0x08022B58`
+- `  Thumb 0x08022B60: 0xFCC5 -> Thumb 0x0801A4EC`
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`
+- `A session_logs/2026-04-04-11-16-31.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation/gba/emulation-gba-machine`, which matches the deterministic-core placement rules.
+
+Next likely task:
+- Inspect the skip-BIOS interrupt path rather than another HLE SWI helper.
+- The most likely next smallest enabling task is to compare the no-BIOS IRQ entry/vector/trampoline behavior against expected GBA skip-BIOS state, especially around IRQ-mode entry and the path that can redirect execution into EWRAM after `0x0801A4EC`.

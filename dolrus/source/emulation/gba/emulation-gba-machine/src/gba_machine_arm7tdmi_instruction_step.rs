@@ -168,6 +168,10 @@ impl GbaMachineArm7tdmiInstructionStep {
         self.opcode_bits
     }
 
+    pub(crate) const fn writes_program_counter(&self) -> bool {
+        self.execution_outcome.writes_program_counter()
+    }
+
     #[cfg(test)]
     pub(crate) const fn execution_outcome(&self) -> GbaMachineArm7tdmiInstructionExecutionOutcome {
         self.execution_outcome

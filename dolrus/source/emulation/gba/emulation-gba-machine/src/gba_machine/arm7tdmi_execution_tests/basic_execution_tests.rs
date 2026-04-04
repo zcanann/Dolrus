@@ -100,9 +100,9 @@ fn executes_arm_loads_through_the_machine_memory_map() {
 fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_instruction_context() {
     let mut machine = GbaMachine::new().unwrap();
     let first_instruction_address = 0x0200_0000;
-    let unsupported_instruction_address = first_instruction_address + 4;
-    write_word(&mut machine, first_instruction_address, 0xE3A0_0001);
-    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    let branch_target_address = 0x0200_0100;
+    write_word(&mut machine, first_instruction_address, 0xEA00_003E);
+    write_word(&mut machine, branch_target_address, 0x9796_9594);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, first_instruction_address + 8))
         .unwrap();
@@ -114,16 +114,21 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_instruction_c
     assert!(
         execution_error
             .message()
-            .contains("gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x02000004")
+            .contains("gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x02000100")
     );
     assert!(execution_error.message().contains("registers:"));
-    assert!(execution_error.message().contains("r0=0x00000001"));
     assert!(
         execution_error
             .message()
-            .contains("current fetch window (Arm, current=0x02000004):")
+            .contains("current fetch window (Arm, current=0x02000100):")
     );
-    assert!(execution_error.message().contains("=> 0x02000004: 0x97969594"));
+    assert!(execution_error.message().contains("=> 0x02000100: 0x97969594"));
+    assert!(execution_error.message().contains("recent control transfers:"));
+    assert!(
+        execution_error
+            .message()
+            .contains("Arm 0x02000000: 0xEA00003E -> Arm 0x02000100")
+    );
     assert!(execution_error.message().contains("recent instructions:"));
-    assert!(execution_error.message().contains("Arm 0x02000000: 0xE3A00001"));
+    assert!(execution_error.message().contains("Arm 0x02000000: 0xEA00003E"));
 }

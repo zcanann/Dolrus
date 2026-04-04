@@ -128,6 +128,22 @@ impl GbaMachine {
         };
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        if instruction_step.writes_program_counter() {
+            let target_execution_mode = self
+                .arm7tdmi_register_file
+                .program_status_register()
+                .execution_mode();
+            if let Ok(target_instruction_address) = instruction_address_for_execution(&self.arm7tdmi_register_file, target_execution_mode) {
+                self.arm7tdmi_recent_control_transfer_history
+                    .record_control_transfer(
+                        instruction_step.execution_mode(),
+                        instruction_step.instruction_address(),
+                        instruction_step.opcode_bits(),
+                        target_execution_mode,
+                        target_instruction_address,
+                    );
+            }
+        }
         self.arm7tdmi_recent_instruction_history
             .record_instruction_step(&instruction_step);
         if let Some(pending_hle_software_interrupt) = instruction_step.hle_software_interrupt() {
