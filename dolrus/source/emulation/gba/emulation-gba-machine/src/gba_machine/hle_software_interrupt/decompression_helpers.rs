@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
 use super::{
     super::GbaMachine,
@@ -77,8 +77,7 @@ impl GbaMachine {
                 node = root_node;
 
                 if used_output_bit_count == 32 {
-                    self.memory_map
-                        .store(destination_address, Arm7tdmiMemoryAccessWidth::Word, packed_output_word)?;
+                    self.store_hle_value(destination_address, Arm7tdmiMemoryAccessWidth::Word, packed_output_word)?;
                     destination_address = checked_transfer_address(destination_address, 4, "Huff destination")?;
                     packed_output_word = 0;
                     used_output_bit_count = 0;
@@ -129,23 +128,20 @@ impl GbaMachine {
                 packed_halfword >>= 8;
                 packed_halfword |= next_value << 8;
                 if source_address & 0x1 != 0 {
-                    self.memory_map
-                        .store(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(packed_halfword))?;
+                    self.store_hle_value(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(packed_halfword))?;
                     destination_address = checked_transfer_address(destination_address, output_access_width.byte_count(), "DiffUnFilter destination")?;
                     remaining_byte_count = remaining_byte_count
                         .checked_sub(output_access_width.byte_count())
                         .ok_or_else(|| DolrusError::new("gba machine DiffUnFilter remaining byte count underflowed"))?;
                 }
             } else if output_access_width == Arm7tdmiMemoryAccessWidth::Byte {
-                self.memory_map
-                    .write_u8(destination_address, next_value as u8)?;
+                self.write_hle_byte(destination_address, next_value as u8)?;
                 destination_address = checked_transfer_address(destination_address, output_access_width.byte_count(), "DiffUnFilter destination")?;
                 remaining_byte_count = remaining_byte_count
                     .checked_sub(output_access_width.byte_count())
                     .ok_or_else(|| DolrusError::new("gba machine DiffUnFilter remaining byte count underflowed"))?;
             } else if output_access_width == Arm7tdmiMemoryAccessWidth::Halfword {
-                self.memory_map
-                    .store(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(next_value))?;
+                self.store_hle_value(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(next_value))?;
                 destination_address = checked_transfer_address(destination_address, output_access_width.byte_count(), "DiffUnFilter destination")?;
                 remaining_byte_count = remaining_byte_count
                     .checked_sub(output_access_width.byte_count())
@@ -201,13 +197,7 @@ impl GbaMachine {
 
                 while copied_byte_count != 0 && remaining_byte_count != 0 {
                     let copied_byte = read_decompressed_byte(&self.memory_map, copy_source_address, destination_access_width)?;
-                    write_decompressed_byte(
-                        &mut self.memory_map,
-                        destination_address,
-                        destination_access_width,
-                        copied_byte,
-                        &mut pending_halfword_low_byte,
-                    )?;
+                    write_decompressed_byte(self, destination_address, destination_access_width, copied_byte, &mut pending_halfword_low_byte)?;
                     copy_source_address = checked_transfer_address(copy_source_address, 1, "Lz77 copy source")?;
                     destination_address = checked_transfer_address(destination_address, 1, "Lz77 destination")?;
                     copied_byte_count -= 1;
@@ -216,13 +206,7 @@ impl GbaMachine {
             } else {
                 let copied_byte = self.memory_map.read_u8(source_address)?;
                 source_address = checked_transfer_address(source_address, 1, "Lz77 source")?;
-                write_decompressed_byte(
-                    &mut self.memory_map,
-                    destination_address,
-                    destination_access_width,
-                    copied_byte,
-                    &mut pending_halfword_low_byte,
-                )?;
+                write_decompressed_byte(self, destination_address, destination_access_width, copied_byte, &mut pending_halfword_low_byte)?;
                 destination_address = checked_transfer_address(destination_address, 1, "Lz77 destination")?;
                 remaining_byte_count -= 1;
             }
@@ -262,7 +246,7 @@ impl GbaMachine {
                 let mut repeated_byte_count = u32::from(block_header) + 3;
                 while repeated_byte_count != 0 && remaining_byte_count != 0 {
                     write_decompressed_byte(
-                        &mut self.memory_map,
+                        self,
                         destination_address,
                         destination_access_width,
                         repeated_byte,
@@ -278,7 +262,7 @@ impl GbaMachine {
                     let literal_byte = self.memory_map.read_u8(source_address)?;
                     source_address = checked_transfer_address(source_address, 1, "Rl source")?;
                     write_decompressed_byte(
-                        &mut self.memory_map,
+                        self,
                         destination_address,
                         destination_access_width,
                         literal_byte,
@@ -298,14 +282,13 @@ impl GbaMachine {
             }
 
             while trailing_padding_byte_count != 0 {
-                self.memory_map
-                    .store(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, 0)?;
+                self.store_hle_value(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, 0)?;
                 destination_address = checked_transfer_address(destination_address, 2, "Rl destination")?;
                 trailing_padding_byte_count = trailing_padding_byte_count.saturating_sub(2);
             }
         } else {
             while trailing_padding_byte_count != 0 {
-                self.memory_map.write_u8(destination_address, 0)?;
+                self.write_hle_byte(destination_address, 0)?;
                 destination_address = checked_transfer_address(destination_address, 1, "Rl destination")?;
                 trailing_padding_byte_count -= 1;
             }

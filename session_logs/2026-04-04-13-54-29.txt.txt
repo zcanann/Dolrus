@@ -1,0 +1,83 @@
+Session: 2026-04-04 13:54:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The last two logs narrowed the owner-ROM skip-BIOS failure to the rewritten branch at `0x03000C5C`, but the new live repro also showed execution later reaching nonzero mirrored EWRAM at `0x02FC11C0`.
+- That changed the blocker: the existing tracked work-RAM history only covered CPU stores, so it still could not answer whether HLE software-interrupt copy/decompression helpers had written the recent EWRAM control-transfer targets.
+- The smallest enabling task was therefore to extend the existing work-RAM diagnostics so HLE software-interrupt writes are tracked and formatted alongside CPU writes, instead of adding another speculative behavior fix.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` to store the active HLE software-interrupt execution context while the helper runs.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs` so HLE execution context is set before applying a skip-BIOS HLE software interrupt and cleared immediately after.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` so boot/reset entry paths also clear any active HLE diagnostic context.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so recent/tracked work-RAM histories can retain either:
+- CPU write context
+- HLE software-interrupt write context with compact labels like `CpuSet`, `Lz77UnCompWram`, `HuffUnComp`, etc.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs` with machine-local HLE store wrappers:
+- `store_hle_value`
+- `write_hle_byte`
+- active-context recording into recent/tracked work-RAM write histories
+- Updated HLE helper modules so their RAM writes flow through those wrappers instead of bypassing diagnostics:
+- `hle_software_interrupt/affine_helpers.rs`
+- `hle_software_interrupt/decompression_helpers.rs`
+- `hle_software_interrupt/memory_access_helpers.rs`
+- `hle_software_interrupt/memory_transfer_helpers.rs`
+- Added diagnostics unit coverage in `arm7tdmi_execution_diagnostics.rs` for:
+- formatting HLE write context in `recent work RAM writes:`
+- formatting HLE write context in `tracked work RAM writes for recent control transfer addresses:`
+- Extended `arm7tdmi_execution_tests/basic_execution_tests.rs` with a focused skip-BIOS `CpuSet` + branch-to-EWRAM + unsupported-opcode path that proves recent control-transfer target tracking now surfaces HLE writes.
+
+Behavior changed:
+- Work-RAM diagnostics now track writes performed by skip-BIOS HLE software interrupts, not only direct CPU stores.
+- Execution failures can now report entries like `Arm 0x08000000 HLE CpuSet: store32 0x02000200 <- 0x97969594` when an HLE helper populated a recent work-RAM control-transfer source/target address.
+- No emulation behavior was intentionally changed outside diagnostics plumbing.
+
+Why this helps:
+- The owner-ROM failure now has a stronger negative result: the bad mirrored EWRAM branch targets still show `none` even after HLE-aware write tracking, so the next fix can stop guessing that recent `CpuSet`/decompression HLE writes populated `0x02000C64` or `0x020011C0`.
+- That narrows the next concrete investigation away from “maybe our HLE copy helpers wrote the wrong thing here” and toward another population path, likely non-HLE execution or another earlier memory movement seam.
+
+Relevant owner-ROM repro output after this change:
+- The failure is still:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- The bad branch is still:
+- `Arm 0x03000C5C: 0x1AFF0000 -> Arm 0x02FC0C64`
+- The tracked-work-RAM section still reports:
+- `target Arm 0x02FC0C64 (ewram=0x02000C64): none`
+- `source Arm 0x02FC11C0 (ewram=0x020011C0): none`
+- That means neither recent CPU writes nor recent HLE software-interrupt writes explain those exact recent EWRAM control-transfer endpoints.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails at the same bad branch/Thumb target, but now confirms no tracked HLE writes for the recent EWRAM control-transfer endpoints either.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/affine_helpers.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/memory_access_helpers.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/memory_transfer_helpers.rs`
+- `A session_logs/2026-04-04-13-54-29.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work remained inside `emulation-gba-machine` diagnostics and skip-BIOS HLE helper plumbing, consistent with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Instrument or test the non-HLE path that eventually places or derives the bad indirect Thumb target near `0x02FC11C4`, because the recent control-transfer endpoints are still unexplained after both CPU and HLE write tracking.
+- Concretely, the next high-leverage step is to trace the producer of the pointer/function table read by `Arm 0x03000800: 0xE5910000`, since that load feeds the final `BX r0` into `Thumb 0xE8BD500E`.

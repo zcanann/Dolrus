@@ -153,7 +153,14 @@ impl GbaMachine {
                     instruction_step.instruction_address(),
                     pending_hle_software_interrupt,
                 );
-            self.apply_hle_software_interrupt(pending_hle_software_interrupt)?;
+            self.arm7tdmi_active_hle_software_interrupt = Some((
+                instruction_step.execution_mode(),
+                instruction_step.instruction_address(),
+                pending_hle_software_interrupt,
+            ));
+            let hle_result = self.apply_hle_software_interrupt(pending_hle_software_interrupt);
+            self.arm7tdmi_active_hle_software_interrupt = None;
+            hle_result?;
         }
         let current_program_status_register = self.arm7tdmi_register_file.program_status_register();
         let current_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();

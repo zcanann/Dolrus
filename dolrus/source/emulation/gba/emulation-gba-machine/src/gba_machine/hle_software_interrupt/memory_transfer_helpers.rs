@@ -35,8 +35,7 @@ impl GbaMachine {
                     transfer_word_index.wrapping_mul(Arm7tdmiMemoryAccessWidth::Word.byte_count()),
                     "CpuFastSet destination",
                 )?;
-                self.memory_map
-                    .store(word_address, Arm7tdmiMemoryAccessWidth::Word, fill_word)?;
+                self.store_hle_value(word_address, Arm7tdmiMemoryAccessWidth::Word, fill_word)?;
             }
             self.arm7tdmi_register_file.write_register(
                 1,
@@ -50,8 +49,7 @@ impl GbaMachine {
                 let copied_word = self
                     .memory_map
                     .load(source_word_address, Arm7tdmiMemoryAccessWidth::Word)?;
-                self.memory_map
-                    .store(destination_word_address, Arm7tdmiMemoryAccessWidth::Word, copied_word)?;
+                self.store_hle_value(destination_word_address, Arm7tdmiMemoryAccessWidth::Word, copied_word)?;
             }
             self.arm7tdmi_register_file.write_register(
                 0,
@@ -113,8 +111,7 @@ impl GbaMachine {
             used_destination_bit_count += destination_width;
 
             if used_destination_bit_count == 32 {
-                self.memory_map
-                    .store(destination_address, Arm7tdmiMemoryAccessWidth::Word, packed_destination_bits)?;
+                self.store_hle_value(destination_address, Arm7tdmiMemoryAccessWidth::Word, packed_destination_bits)?;
                 destination_address = checked_transfer_address(destination_address, 4, "BitUnPack destination")?;
                 packed_destination_bits = 0;
                 used_destination_bit_count = 0;
@@ -151,8 +148,7 @@ impl GbaMachine {
                     transfer_unit_index.wrapping_mul(transfer_access_width.byte_count()),
                     "CpuSet destination",
                 )?;
-                self.memory_map
-                    .store(transfer_address, transfer_access_width, fill_value)?;
+                self.store_hle_value(transfer_address, transfer_access_width, fill_value)?;
             }
         } else {
             for transfer_unit_index in 0..transfer_unit_count {
@@ -162,8 +158,7 @@ impl GbaMachine {
                 let copied_value = self
                     .memory_map
                     .load(source_transfer_address, transfer_access_width)?;
-                self.memory_map
-                    .store(destination_transfer_address, transfer_access_width, copied_value)?;
+                self.store_hle_value(destination_transfer_address, transfer_access_width, copied_value)?;
             }
         }
 

@@ -52,29 +52,29 @@ impl GbaMachine {
             let translate_x = origin_x - (matrix_a * center_x + matrix_b * center_y);
             let translate_y = origin_y - (matrix_c * center_x + matrix_d * center_y);
 
-            store_signed_halfword(&mut self.memory_map, destination_address, (matrix_a * 256.0) as i16)?;
+            store_signed_halfword(self, destination_address, (matrix_a * 256.0) as i16)?;
             store_signed_halfword(
-                &mut self.memory_map,
+                self,
                 checked_transfer_address(destination_address, 2, "BgAffineSet destination")?,
                 (matrix_b * 256.0) as i16,
             )?;
             store_signed_halfword(
-                &mut self.memory_map,
+                self,
                 checked_transfer_address(destination_address, 4, "BgAffineSet destination")?,
                 (matrix_c * 256.0) as i16,
             )?;
             store_signed_halfword(
-                &mut self.memory_map,
+                self,
                 checked_transfer_address(destination_address, 6, "BgAffineSet destination")?,
                 (matrix_d * 256.0) as i16,
             )?;
             store_signed_word(
-                &mut self.memory_map,
+                self,
                 checked_transfer_address(destination_address, 8, "BgAffineSet destination")?,
                 (translate_x * 256.0) as i32,
             )?;
             store_signed_word(
-                &mut self.memory_map,
+                self,
                 checked_transfer_address(destination_address, 12, "BgAffineSet destination")?,
                 (translate_y * 256.0) as i32,
             )?;
@@ -116,14 +116,14 @@ impl GbaMachine {
             let matrix_c = (sin_theta * scale_y * 256.0) as i16;
             let matrix_d = (cos_theta * scale_y * 256.0) as i16;
 
-            store_signed_halfword(&mut self.memory_map, destination_address, matrix_a)?;
+            store_signed_halfword(self, destination_address, matrix_a)?;
             store_signed_halfword(
-                &mut self.memory_map,
+                self,
                 checked_transfer_address(destination_address, destination_stride, "ObjAffineSet destination")?,
                 matrix_b,
             )?;
             store_signed_halfword(
-                &mut self.memory_map,
+                self,
                 checked_transfer_address(
                     destination_address,
                     destination_stride
@@ -134,7 +134,7 @@ impl GbaMachine {
                 matrix_c,
             )?;
             store_signed_halfword(
-                &mut self.memory_map,
+                self,
                 checked_transfer_address(
                     destination_address,
                     destination_stride

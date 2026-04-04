@@ -34,7 +34,7 @@ mod machine_integration_tests;
 
 use common_errors::DolrusError;
 use common_types::FrameIndex;
-use emulation_arm_core::ArmRegisterFile;
+use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_cartridge::{GbaCartridgeEReaderScanStatus, GbaCartridgeHeader, GbaCartridgeSaveType};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
@@ -52,6 +52,7 @@ use self::arm7tdmi_execution_diagnostics::{
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
+use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 
 #[derive(Debug)]
@@ -68,6 +69,7 @@ pub struct GbaMachine {
     arm7tdmi_recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
     arm7tdmi_recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     arm7tdmi_tracked_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    arm7tdmi_active_hle_software_interrupt: Option<(ArmExecutionMode, u32, GbaMachineHleSoftwareInterrupt)>,
     active_game_pak_irq_entry_delay_cycles: Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: Option<u32>,
     arm7tdmi_game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -100,6 +102,7 @@ impl GbaMachine {
             arm7tdmi_recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
             arm7tdmi_recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory::new(),
             arm7tdmi_tracked_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new(),
+            arm7tdmi_active_hle_software_interrupt: None,
             active_game_pak_irq_entry_delay_cycles: None,
             pending_game_pak_irq_entry_delay_cycles: None,
             arm7tdmi_game_pak_prefetch_state: None,

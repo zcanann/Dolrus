@@ -328,6 +328,7 @@ enum GbaMachineArm7tdmiWorkRamRegion {
 struct GbaMachineArm7tdmiRecentWorkRamWrite {
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
+    software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
     access_width: Arm7tdmiMemoryAccessWidth,
     bus_address: u32,
     canonical_address: u32,
@@ -359,6 +360,30 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
+        self.record_write_with_context(execution_mode, instruction_address, None, access_width, bus_address, value);
+    }
+
+    pub(crate) fn record_hle_write(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
+        self.record_write_with_context(execution_mode, instruction_address, Some(software_interrupt), access_width, bus_address, value);
+    }
+
+    fn record_write_with_context(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
         let Some((region, canonical_address)) = canonical_work_ram_address(bus_address) else {
             return;
         };
@@ -370,6 +395,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         self.entries.push_back(GbaMachineArm7tdmiRecentWorkRamWrite {
             execution_mode,
             instruction_address,
+            software_interrupt,
             access_width,
             bus_address,
             canonical_address,
@@ -385,24 +411,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
 
         let mut formatted_history = String::from("recent work RAM writes:");
         for work_ram_write in &self.entries {
-            let width_label = match work_ram_write.access_width {
-                Arm7tdmiMemoryAccessWidth::Byte => "store8",
-                Arm7tdmiMemoryAccessWidth::Halfword => "store16",
-                Arm7tdmiMemoryAccessWidth::Word => "store32",
-            };
-            let region_label = match work_ram_write.region {
-                GbaMachineArm7tdmiWorkRamRegion::Ewram => "ewram",
-                GbaMachineArm7tdmiWorkRamRegion::Iwram => "iwram",
-            };
-            let canonical_suffix = if work_ram_write.bus_address == work_ram_write.canonical_address {
-                String::new()
-            } else {
-                format!(" ({region_label}=0x{:08X})", work_ram_write.canonical_address)
-            };
-            formatted_history.push_str(&format!(
-                "\n  {:?} 0x{:08X}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
-                work_ram_write.execution_mode, work_ram_write.instruction_address, work_ram_write.bus_address, work_ram_write.value,
-            ));
+            formatted_history.push_str(&format!("\n  {}", format_recent_work_ram_write(work_ram_write)));
         }
 
         formatted_history
@@ -433,6 +442,30 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
+        self.record_write_with_context(execution_mode, instruction_address, None, access_width, bus_address, value);
+    }
+
+    pub(crate) fn record_hle_write(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
+        self.record_write_with_context(execution_mode, instruction_address, Some(software_interrupt), access_width, bus_address, value);
+    }
+
+    fn record_write_with_context(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
         let Some((region, canonical_address)) = canonical_work_ram_address(bus_address) else {
             return;
         };
@@ -450,6 +483,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         self.entries.push_back(GbaMachineArm7tdmiRecentWorkRamWrite {
             execution_mode,
             instruction_address,
+            software_interrupt,
             access_width,
             bus_address,
             canonical_address,
@@ -561,10 +595,48 @@ fn format_recent_work_ram_write(work_ram_write: &GbaMachineArm7tdmiRecentWorkRam
         format!(" ({region_label}=0x{:08X})", work_ram_write.canonical_address)
     };
 
+    let write_context = match work_ram_write.software_interrupt {
+        Some(software_interrupt) => format!(
+            "{:?} 0x{:08X} HLE {}",
+            work_ram_write.execution_mode,
+            work_ram_write.instruction_address,
+            hle_software_interrupt_label(software_interrupt),
+        ),
+        None => format!("{:?} 0x{:08X}", work_ram_write.execution_mode, work_ram_write.instruction_address),
+    };
+
     format!(
-        "{:?} 0x{:08X}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
-        work_ram_write.execution_mode, work_ram_write.instruction_address, work_ram_write.bus_address, work_ram_write.value,
+        "{write_context}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
+        work_ram_write.bus_address, work_ram_write.value,
     )
+}
+
+fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterrupt) -> &'static str {
+    match software_interrupt {
+        GbaMachineHleSoftwareInterrupt::ArcTan { .. } => "ArcTan",
+        GbaMachineHleSoftwareInterrupt::ArcTan2 { .. } => "ArcTan2",
+        GbaMachineHleSoftwareInterrupt::BgAffineSet { .. } => "BgAffineSet",
+        GbaMachineHleSoftwareInterrupt::BitUnPack { .. } => "BitUnPack",
+        GbaMachineHleSoftwareInterrupt::CpuFastSet { .. } => "CpuFastSet",
+        GbaMachineHleSoftwareInterrupt::CpuSet { .. } => "CpuSet",
+        GbaMachineHleSoftwareInterrupt::Div { .. } => "Div",
+        GbaMachineHleSoftwareInterrupt::DivArm { .. } => "DivArm",
+        GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter { .. } => "Diff16BitUnFilter",
+        GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterVram { .. } => "Diff8BitUnFilterVram",
+        GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterWram { .. } => "Diff8BitUnFilterWram",
+        GbaMachineHleSoftwareInterrupt::GetBiosChecksum => "GetBiosChecksum",
+        GbaMachineHleSoftwareInterrupt::HuffUnComp { .. } => "HuffUnComp",
+        GbaMachineHleSoftwareInterrupt::IntrWait { .. } => "IntrWait",
+        GbaMachineHleSoftwareInterrupt::Lz77UnCompVram { .. } => "Lz77UnCompVram",
+        GbaMachineHleSoftwareInterrupt::Lz77UnCompWram { .. } => "Lz77UnCompWram",
+        GbaMachineHleSoftwareInterrupt::MidiKey2Freq { .. } => "MidiKey2Freq",
+        GbaMachineHleSoftwareInterrupt::ObjAffineSet { .. } => "ObjAffineSet",
+        GbaMachineHleSoftwareInterrupt::RegisterRamReset { .. } => "RegisterRamReset",
+        GbaMachineHleSoftwareInterrupt::RlUnCompVram { .. } => "RlUnCompVram",
+        GbaMachineHleSoftwareInterrupt::RlUnCompWram { .. } => "RlUnCompWram",
+        GbaMachineHleSoftwareInterrupt::Sqrt { .. } => "Sqrt",
+        GbaMachineHleSoftwareInterrupt::VBlankIntrWait => "VBlankIntrWait",
+    }
 }
 
 fn collect_recent_unique_work_ram_endpoint(
@@ -1034,6 +1106,30 @@ mod tests {
     }
 
     #[test]
+    fn recent_work_ram_write_history_formats_hle_write_contexts() {
+        let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
+
+        recent_work_ram_write_history.record_hle_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_0000,
+            GbaMachineHleSoftwareInterrupt::CpuSet {
+                source_address: 0x0800_0100,
+                destination_address: 0x0200_0200,
+                control: 0x0400_0001,
+            },
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0200_0200,
+            0x9796_9594,
+        );
+
+        let formatted_history = recent_work_ram_write_history.format_for_error();
+
+        assert!(formatted_history.contains("Arm 0x08000000 HLE CpuSet:"));
+        assert!(formatted_history.contains("store32 0x02000200"));
+        assert!(formatted_history.contains("0x97969594"));
+    }
+
+    #[test]
     fn recent_work_ram_write_history_ignores_non_ram_addresses() {
         let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
 
@@ -1101,6 +1197,36 @@ mod tests {
         assert!(formatted_history.contains("tracked work RAM writes for recent control transfer addresses:"));
         assert!(formatted_history.contains("source Arm 0x03000C5C: Arm 0x03000BFC: store32 0x03000C5C <- 0x1AFF0000"));
         assert!(formatted_history.contains("target Arm 0x02FC0C64 (ewram=0x02000C64): none"));
+    }
+
+    #[test]
+    fn tracked_work_ram_write_history_formats_hle_writes_for_recent_control_transfer_targets() {
+        let mut recent_control_transfer_history = GbaMachineArm7tdmiRecentControlTransferHistory::new();
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+        recent_control_transfer_history.record_control_transfer(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0004,
+            0xEA00_007D,
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0200,
+        );
+        tracked_work_ram_write_history.record_hle_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_0000,
+            GbaMachineHleSoftwareInterrupt::CpuSet {
+                source_address: 0x0800_0100,
+                destination_address: 0x0200_0200,
+                control: 0x0400_0001,
+            },
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0200_0200,
+            0x9796_9594,
+        );
+
+        let formatted_history = tracked_work_ram_write_history.format_for_recent_control_transfer_addresses(&recent_control_transfer_history);
+
+        assert!(formatted_history.contains("target Arm 0x02000200: Arm 0x08000000 HLE CpuSet: store32 0x02000200 <- 0x97969594"));
     }
 
     #[test]

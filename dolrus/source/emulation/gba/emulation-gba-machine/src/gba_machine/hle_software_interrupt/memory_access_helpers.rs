@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_gba_memory::GbaMemoryMap;
+
+use super::super::GbaMachine;
 
 pub(super) fn checked_transfer_address(
     base_address: u32,
@@ -33,19 +35,19 @@ pub(super) fn read_little_endian_word(
 }
 
 pub(super) fn store_signed_halfword(
-    memory_map: &mut GbaMemoryMap,
+    machine: &mut GbaMachine,
     address: u32,
     value: i16,
 ) -> Result<(), DolrusError> {
-    memory_map.store(address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value as u16))
+    machine.store_hle_value(address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value as u16))
 }
 
 pub(super) fn store_signed_word(
-    memory_map: &mut GbaMemoryMap,
+    machine: &mut GbaMachine,
     address: u32,
     value: i32,
 ) -> Result<(), DolrusError> {
-    memory_map.store(address, Arm7tdmiMemoryAccessWidth::Word, value as u32)
+    machine.store_hle_value(address, Arm7tdmiMemoryAccessWidth::Word, value as u32)
 }
 
 pub(super) fn bit_unpack_mask(width: u32) -> Result<u32, DolrusError> {
@@ -78,14 +80,14 @@ pub(super) fn read_decompressed_byte(
 }
 
 pub(super) fn write_decompressed_byte(
-    memory_map: &mut GbaMemoryMap,
+    machine: &mut GbaMachine,
     address: u32,
     destination_access_width: Arm7tdmiMemoryAccessWidth,
     byte_value: u8,
     pending_halfword_low_byte: &mut Option<u8>,
 ) -> Result<(), DolrusError> {
     if destination_access_width == Arm7tdmiMemoryAccessWidth::Byte {
-        return memory_map.write_u8(address, byte_value);
+        return machine.write_hle_byte(address, byte_value);
     }
 
     if address & 0x1 == 0 {
@@ -94,5 +96,5 @@ pub(super) fn write_decompressed_byte(
     }
 
     let halfword_value = u16::from(pending_halfword_low_byte.take().unwrap_or(0)) | (u16::from(byte_value) << 8);
-    memory_map.store(address & !0x1, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(halfword_value))
+    machine.store_hle_value(address & !0x1, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(halfword_value))
 }

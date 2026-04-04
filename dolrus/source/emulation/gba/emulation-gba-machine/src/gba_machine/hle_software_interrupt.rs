@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_interrupts::GbaInterruptKind;
 
 mod affine_helpers;
@@ -15,6 +15,43 @@ use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 pub(super) const GBA_CPU_SET_R3_CLOBBER_VALUE: u32 = 0x0000_0170;
 
 impl GbaMachine {
+    fn record_active_hle_work_ram_write(
+        &mut self,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        let Some((execution_mode, instruction_address, software_interrupt)) = self.arm7tdmi_active_hle_software_interrupt else {
+            return;
+        };
+
+        self.arm7tdmi_recent_work_ram_write_history
+            .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+        self.arm7tdmi_tracked_work_ram_write_history
+            .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+    }
+
+    pub(super) fn store_hle_value(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.memory_map.store(address, access_width, value)?;
+        self.record_active_hle_work_ram_write(access_width, address, value);
+        Ok(())
+    }
+
+    pub(super) fn write_hle_byte(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<(), DolrusError> {
+        self.memory_map.write_u8(address, value)?;
+        self.record_active_hle_work_ram_write(Arm7tdmiMemoryAccessWidth::Byte, address, u32::from(value));
+        Ok(())
+    }
+
     pub(super) fn apply_hle_software_interrupt(
         &mut self,
         software_interrupt: GbaMachineHleSoftwareInterrupt,

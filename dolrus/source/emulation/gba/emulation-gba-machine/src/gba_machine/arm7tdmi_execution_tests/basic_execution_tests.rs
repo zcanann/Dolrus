@@ -315,3 +315,43 @@ fn unsupported_arm_opcode_errors_track_the_last_work_ram_write_for_a_recent_bran
             .contains("target Arm 0x02000100: Arm 0x02000080: store16 0x02000100 <- 0x00009594")
     );
 }
+
+#[test]
+fn unsupported_arm_opcode_errors_track_hle_work_ram_writes_for_a_recent_branch_target() {
+    let mut rom_bytes = vec![0xFF; 0x200];
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEF00_000Bu32.to_le_bytes());
+    rom_bytes[0x0100..0x0104].copy_from_slice(&0x9796_9594u32.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0800_0100)?;
+            register_file.write_register(1, 0x0200_0200)?;
+            register_file.write_register(2, 0x0400_0001)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let software_interrupt_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let branch_instruction_address = 0x0200_0000;
+    write_word(&mut machine, branch_instruction_address, 0xEA00_007E);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, branch_instruction_address + 8))
+        .unwrap();
+    let branch_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(software_interrupt_step.instruction_address(), 0x0800_0000);
+    assert_eq!(branch_instruction_step.instruction_address(), branch_instruction_address);
+    assert!(
+        execution_error
+            .message()
+            .contains("tracked work RAM writes for recent control transfer addresses:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("target Arm 0x02000200: Arm 0x08000000 HLE CpuSet: store32 0x02000200 <- 0x97969594")
+    );
+}
