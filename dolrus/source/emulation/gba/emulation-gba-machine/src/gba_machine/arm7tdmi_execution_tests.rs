@@ -9,6 +9,7 @@ mod game_pak_prefetch_exception_tests;
 mod game_pak_prefetch_test_support;
 mod game_pak_prefetch_tests;
 mod game_pak_transfer_timing_tests;
+mod hidden_exwaitcnt_execution_timing_tests;
 mod instruction_wait_cycle_tests;
 mod thumb_game_pak_control_transfer_tests;
 mod thumb_game_pak_exception_tests;

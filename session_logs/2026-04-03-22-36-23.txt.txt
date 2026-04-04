@@ -1,0 +1,51 @@
+Session: 2026-04-03 22:36:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The most recent execution work pinned hidden `EXWAITCNT` behavior through direct CPU memory access and DMA routing, but it still left an execution-level seam: whether a real ARM/Thumb instruction stream applies the hidden EWRAM waitstate change at the correct fetch boundary.
+- The current milestone still sits in the GBA memory/IO/timing bring-up path, and this test seam directly unblocks future timing and MMIO porting by confirming that the execution engine, not just helper APIs, observes the new waitstate on the following EWRAM fetch.
+- This stayed within `emulation/gba/*` and matched the dependency rules because the work is deterministic GBA machine behavior, not runtime or app tooling.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `43ccc4f956f2c63fc80830744fa7609a10cd2d4b`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/hidden_exwaitcnt_execution_timing_tests.rs`.
+- Wrote this session log.
+
+Behavior added:
+- ARM halfword stores from EWRAM-resident code to hidden `EXWAITCNT_HI` now have execution-level regressions proving that the following EWRAM instruction fetch changes from 6 cycles to 8 cycles.
+- ARM word stores to hidden `EXWAITCNT_LO` now have execution-level regressions proving that the hidden low halfword remains mirrored as `0x0020` while the following EWRAM instruction fetch still changes from 6 cycles to 8 cycles.
+- Thumb halfword stores from EWRAM-resident code to hidden `EXWAITCNT_HI` now have execution-level regressions proving that the following EWRAM instruction fetch changes from 3 cycles to 4 cycles.
+
+Implementation notes:
+- I kept the new coverage in a dedicated `hidden_exwaitcnt_execution_timing_tests.rs` file so the existing execution test root remains declaration-focused and the new seam is easy to find.
+- The new tests reuse the same proven ARM/Thumb store opcodes already used by the visible `WAITCNT` execution helpers, but they execute directly from EWRAM because hidden `EXWAITCNT` changes EWRAM fetch timing rather than Game Pak timing.
+- Each regression compares a baseline write that preserves the default hidden high halfword (`0x0D00`) against a rewritten value (`0x0C00`) so the first store instruction stays constant while only the following fetch timing changes.
+
+Why this helps:
+- Future timing work now has a regression that spans MMIO store execution, hidden waitstate application, and the very next ARM/Thumb fetch boundary.
+- This reduces the risk of later timing refactors accidentally keeping the raw register state correct while applying the new EWRAM waitstate one instruction too early or too late.
+- The new test file gives later hidden-IO timing work a focused home instead of further expanding the broader visible `WAITCNT` execution suite.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine hidden_exwaitcnt_execution_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/hidden_exwaitcnt_execution_timing_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed inside the existing GBA machine boundary and did not introduce any new cross-layer or cross-crate dependency.
+
+Next likely task:
+- Continue the hidden waitstate-control seam by adding the complementary execution-level regression for ignored hidden `EXWAITCNT` byte writes, or move outward to the next mGBA-backed GBA timing mismatch once this execution boundary is considered stable enough.
