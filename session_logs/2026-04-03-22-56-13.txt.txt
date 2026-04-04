@@ -1,0 +1,61 @@
+Session: 2026-04-03 22:56:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions closed the hidden `EXWAITCNT` execution seam, so I re-probed the owner-facing real-media paths instead of guessing at the next synthetic timing rule.
+- That probe showed a concrete remaining bug: BIOS-backed local ROM boot now sustains at least 120 frames, but the skip-BIOS local ROM path still crashes once it runs past the current 1-frame smoke coverage.
+- Narrowing the probe showed the failure boundary clearly: 8 completed frames passed, while 9 completed frames failed with `address 0x00004000 is not mapped to a bus device`.
+- Fixing that stability gap was higher leverage than adding another hidden-register regression because it removes a real owner-facing crash in the active GBA boot/memory bring-up path.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `1574291ad011c2a4621ab1794645f2d541bb330e`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_unmapped_low_memory_tests.rs`.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- The currently unmapped low-memory gap between BIOS and EWRAM now reads as zero-filled inert space instead of hard-failing the bus lookup.
+- Writes into that same low-memory gap are now ignored instead of surfacing an unmapped-device error.
+- The owner-facing skip-BIOS local real-ROM smoke path is now locked in for 12 completed frames, which specifically covers the previous 9-frame crash window.
+
+Implementation notes:
+- I kept the fallback in `emulation-gba-memory`, which matches the dependency rules because this is deterministic bus behavior inside the GBA emulation layer.
+- The new memory-map tests live in a dedicated `gba_memory_map_unmapped_low_memory_tests.rs` file so `lib.rs` stays declaration-focused and the recently split memory-map seams stay easy to navigate.
+- In `app-headless`, I strengthened the existing local skip-BIOS real-media smoke test instead of adding another overlapping owner-path test. The updated test now requests 12 frames, checks load/final-media state, verifies every published scanline count stays positive, and pins the final frame index.
+- This zero-filled low-memory fallback is a pragmatic stability choice derived from current repo goals and probe results, not a claim that final low-memory open-bus fidelity is complete.
+
+Why this helps:
+- The owner-facing skip-BIOS path no longer dies on an unmapped low-memory fetch shortly after booting a real ROM, which makes real-media probing more useful again.
+- Future GBA boot and BIOS/HLE work can now continue from a stable skip-BIOS baseline instead of rediscovering the same hard crash after the first few frames.
+- The new regression pair protects both the low-level memory policy and the app-layer real-media symptom that exposed the gap.
+
+Verification:
+- Manual real-media probe before the fix from `C:\Projects\Dolrus\dolrus`:
+  - `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 8 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: passed.
+  - `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 9 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: failed with `address 0x00004000 is not mapped to a bus device`.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-memory unmapped_low_memory -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_sustains_a_local_real_gba_skip_bios_boot_for_multiple_frames_when_game_library_media_exists -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/app/app-headless/src/main.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_unmapped_low_memory_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The fallback stays within the documented GBA memory/bus ownership. If future work needs cycle-accurate low-memory open-bus behavior instead of zero-filled stability, that can be refined later without changing crate placement.
+
+Next likely task:
+- Continue real-media boot tracing from the now-stable skip-BIOS and BIOS-backed owner paths by checking which firmware/HLE or low-memory fidelity gap appears next once longer skip-BIOS runs no longer abort on the first low-memory fetch.

@@ -8,6 +8,8 @@ mod gba_vram_access_policy;
 
 #[cfg(test)]
 mod gba_memory_map_mmio_tests;
+#[cfg(test)]
+mod gba_memory_map_unmapped_low_memory_tests;
 
 pub use gba_detached_memory::GbaDetachedMemory;
 pub use gba_memory_map::GbaCartridgeGamePakInterruptRequest;

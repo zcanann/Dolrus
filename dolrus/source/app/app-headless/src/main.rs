@@ -231,40 +231,58 @@ mod tests {
     }
 
     #[test]
-    fn run_headless_app_with_arguments_runs_a_local_real_gba_rom_when_game_library_media_exists() {
+    fn run_headless_app_with_arguments_sustains_a_local_real_gba_skip_bios_boot_for_multiple_frames_when_game_library_media_exists() {
         std::thread::Builder::new()
-            .name("app-headless-main-real-media-smoke-test".to_owned())
+            .name("app-headless-main-real-media-skip-bios-multi-frame-smoke-test".to_owned())
             .stack_size(8 * 1024 * 1024)
             .spawn(|| {
                 let Some(cartridge_rom_file_path) = find_local_real_gba_rom_file_path() else {
                     return;
                 };
+                let expected_frame_count = 12usize;
                 let cartridge_source_path_fragment = format!("cartridge-source-path={:?}", cartridge_rom_file_path.display().to_string());
                 let arguments = vec![
                     "gba-linked-run".to_owned(),
                     "--completed-frame-publications".to_owned(),
-                    "1".to_owned(),
+                    expected_frame_count.to_string(),
                     "--detailed-report".to_owned(),
                     "--cartridge-rom-file".to_owned(),
                     format!("0={}", cartridge_rom_file_path.display()),
                 ];
 
                 let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
-                let frame_publication_line = formatted_output
+                let frame_publication_lines = formatted_output
                     .lines()
-                    .find(|formatted_line| formatted_line.starts_with("frame-publication session=0 step=0 console=0 kind=GameBoyAdvance"))
+                    .filter(|formatted_line| formatted_line.starts_with("frame-publication session=0 "))
+                    .collect::<Vec<_>>();
+                let load_report_line = formatted_output
+                    .lines()
+                    .find(|formatted_line| formatted_line.starts_with("load-report session=0 console=0 kind=GameBoyAdvance"))
                     .unwrap();
-                let captured_scanline_count = parse_frame_publication_scanline_count(frame_publication_line).unwrap();
+                let final_media_line = formatted_output
+                    .lines()
+                    .find(|formatted_line| formatted_line.starts_with("final-media session=0 console=0 kind=GameBoyAdvance"))
+                    .unwrap();
+                let final_frame_index = frame_publication_lines
+                    .last()
+                    .and_then(|frame_publication_line| parse_frame_publication_index(frame_publication_line))
+                    .unwrap();
 
                 assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
                 assert!(formatted_output.contains("Program load reports: 1."));
-                assert!(formatted_output.contains("Published frames: 1."));
-                assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge="));
-                assert!(!formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=none"));
-                assert!(formatted_output.contains(&cartridge_source_path_fragment));
-                assert!(formatted_output.contains("\nframe-publication-batch session=0 step=0 completed-frame-publications=1 consoles=1 digest=0x"));
-                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge="));
-                assert!(captured_scanline_count > 0);
+                assert!(formatted_output.contains(&format!("Published frames: {expected_frame_count}.")));
+                assert!(load_report_line.contains("boot=SkipBios"));
+                assert!(load_report_line.contains("firmware=none"));
+                assert!(!load_report_line.contains("cartridge=none"));
+                assert!(load_report_line.contains(&cartridge_source_path_fragment));
+                assert!(final_media_line.contains("boot=SkipBios"));
+                assert!(final_media_line.contains("firmware=none"));
+                assert!(!final_media_line.contains("cartridge=none"));
+                assert_eq!(frame_publication_lines.len(), expected_frame_count);
+                assert!(frame_publication_lines.iter().all(|frame_publication_line| {
+                    parse_frame_publication_scanline_count(frame_publication_line).is_some_and(|scanline_count| scanline_count > 0)
+                }));
+                assert_eq!(final_frame_index, (expected_frame_count - 1) as u32);
             })
             .unwrap()
             .join()

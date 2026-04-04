@@ -433,6 +433,9 @@ impl GbaMemoryMap {
         if is_vram_address(address) && self.vram_reads_as_zero(address)? {
             return Ok(0);
         }
+        if is_unmapped_low_memory_address(address) {
+            return Ok(0);
+        }
 
         self.mapped_bus.read_u8(address)
     }
@@ -511,6 +514,9 @@ impl GbaMemoryMap {
                 .cartridge_mut()?
                 .write_u8_and_report_game_pak_interrupt(cartridge_local_address, value);
         }
+        if is_unmapped_low_memory_address(address) {
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
 
         self.mapped_bus.write_u8(address, value)?;
         Ok(GbaCartridgeGamePakInterruptRequest::none())
@@ -525,6 +531,9 @@ impl GbaMemoryMap {
             return self
                 .cartridge_mut()?
                 .write_u8_and_report_game_pak_interrupt(cartridge_local_address, value);
+        }
+        if is_unmapped_low_memory_address(address) {
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
 
         self.mapped_bus.write_u8(address, value)?;
@@ -986,6 +995,10 @@ fn touches_joybus_receive_register_window(
     let joybus_receive_end_address = u32::from(GBA_IO_REGISTER_JOY_RECV_HI_OFFSET) + 1;
 
     local_address <= joybus_receive_end_address && access_end_address >= joybus_receive_start_address
+}
+
+const fn is_unmapped_low_memory_address(address: u32) -> bool {
+    address > GBA_BIOS_END_ADDRESS && address < GBA_EWRAM_START_ADDRESS
 }
 
 fn is_palette_ram_address(address: u32) -> bool {
