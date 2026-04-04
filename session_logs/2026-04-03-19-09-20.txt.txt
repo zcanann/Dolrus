@@ -1,0 +1,53 @@
+Session: 2026-04-03 19:09:20
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state after the recent normal start-validation split.
+
+Why this task was chosen:
+- Recent sessions were still focused on GBA linked-session serial validation, and the repo history showed that seam remained the active work surface.
+- Comparing the in-flight validation coverage showed multiplayer already had 2-, 3-, and 4-machine mutation/restart coverage, but `gba_linked_session_normal_transfer_inflight_validation_tests.rs` only pinned the equivalent `Normal8` in-flight branches for the 2-machine case.
+- Extending `Normal8` in-flight coverage is a small, reachable, public-API regression task inside `emulation/emulation-session/*` that hardens existing coordination behavior without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+- Added 3-machine `Normal8` in-flight coverage for secondary send-data mutation after zero-cycle propagation.
+- Added 4-machine `Normal8` in-flight coverage for secondary send-data mutation after zero-cycle propagation.
+- Added 3-machine `Normal8` in-flight coverage for transfer-cycle reconfiguration after zero-cycle propagation.
+- Added 4-machine `Normal8` in-flight coverage for transfer-cycle reconfiguration after zero-cycle propagation.
+- Added 3-machine `Normal8` in-flight coverage for local transfer restart after zero-cycle propagation.
+- Added 4-machine `Normal8` in-flight coverage for local transfer restart after zero-cycle propagation.
+- Added local 3-machine and 4-machine zero-cycle propagation builders for `Normal8` in-flight tests.
+
+Behavior locked in:
+- After a zero-cycle linked `Normal8` propagation, machine 2 and machine 3 are now explicitly covered for send-data mutation drift before owner completion.
+- The same seam now explicitly rejects machine 2 and machine 3 reconfiguring their `Normal8` transfer timing while keeping the already-active transfer alive.
+- The same seam now explicitly rejects machine 2 and machine 3 locally restarting an in-flight `Normal8` transfer before the session owner completes it.
+
+Implementation notes:
+- No production code changed; this session intentionally added regression coverage only.
+- The work stayed within `emulation-session-orchestrator` tests and did not change crate or layer boundaries.
+- I kept the additions in the existing in-flight validation file because this unit was about closing a specific multi-machine parity gap, not restructuring the seam.
+
+Why this helps:
+- Normal in-flight validation now has better topology parity with multiplayer for the `Normal8` path, which reduces the chance of multi-machine guest drift slipping through while linked GBA work continues.
+- The new helper builders make the next `Normal8` in-flight additions cheaper if another reachable branch turns up.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the linked-session in-flight audit for any remaining reachable multi-machine normal-transfer gaps, or split `gba_linked_session_normal_transfer_inflight_validation_tests.rs` once further additions start getting in the way.
