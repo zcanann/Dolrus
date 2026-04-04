@@ -1,11 +1,12 @@
 use emulation_common_bus::BusDevice;
 
 use crate::{
-    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET,
-    GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET, GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET,
-    GBA_IO_REGISTER_BLDY_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA0CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET,
-    GBA_IO_REGISTER_HALTCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
-    GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_MOSAIC_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
+    GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET,
+    GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET, GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PD_OFFSET,
+    GBA_IO_REGISTER_BG3VOFS_OFFSET, GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET, GBA_IO_REGISTER_BLDY_OFFSET,
+    GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA0CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_HALTCNT_OFFSET,
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
+    GBA_IO_REGISTER_MOSAIC_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
     GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
     GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WIN1H_OFFSET,
@@ -541,10 +542,72 @@ fn clears_the_stop_request_bit_from_visible_system_control_storage() {
 }
 
 #[test]
-fn reports_out_of_range_accesses() {
+fn treats_hidden_io_offsets_as_inert_zero_filled_space() {
     let register_bank = GbaIoRegisterBank::new();
 
-    let read_error = register_bank.read_u8(0x400).unwrap_err();
+    assert_eq!(register_bank.read_u8(0x400).unwrap(), 0x00);
+    assert_eq!(register_bank.read_halfword(0x410).unwrap(), 0x0000);
+}
 
-    assert_eq!(read_error.message(), "gba io local address 0x00000400 is out of range");
+#[test]
+fn ignores_writes_to_hidden_io_offsets_without_touching_visible_storage() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank.write_u8(0x410, 0xAA).unwrap();
+    register_bank.write_halfword(0x410, 0xBEEF).unwrap();
+
+    assert_eq!(register_bank.read_u8(0x410).unwrap(), 0x00);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+}
+
+#[test]
+fn mirrors_hidden_exwaitcnt_offsets_into_internal_storage() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET))
+            .unwrap(),
+        0x0020
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET))
+            .unwrap(),
+        0x0D00
+    );
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET), 0xABCD)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0xABCD)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET))
+            .unwrap(),
+        0x0020
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET))
+            .unwrap(),
+        0xAB00
+    );
+}
+
+#[test]
+fn reports_out_of_range_accesses_past_the_16_bit_io_window() {
+    let register_bank = GbaIoRegisterBank::new();
+
+    let read_error = register_bank.read_u8(0x1_0000).unwrap_err();
+
+    assert_eq!(read_error.message(), "gba io local address 0x00010000 is out of range");
 }

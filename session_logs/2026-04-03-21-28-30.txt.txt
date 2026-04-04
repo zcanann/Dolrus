@@ -1,0 +1,62 @@
+Session: 2026-04-03 21:28:30
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The most recent session established a concrete BIOS-backed real-ROM blocker on `0x04000410`, which meant the next highest-leverage task was no longer speculative.
+- The current architecture already has a GBA IO register bank and 16-bit local MMIO offset plumbing, so the smallest enabling fix was to widen IO-region routing and make hidden offsets inert instead of bus-failing.
+- This stays within the existing GBA emulation layers and unblocks future BIOS-backed bring-up without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+- Recent committed work already included a real-media headless smoke path, which made the BIOS-backed repro easy to validate locally.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_reset.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_dma_memory_view.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- The GBA memory map now routes the full `0x0400_0000..=0x0400_FFFF` IO region through the MMIO device instead of treating `0x0400_0400+` as unmapped bus space.
+- The GBA IO register bank still preserves the existing visible `0x000..=0x3FF` behavior, but hidden offsets now read as inert zero-filled space and ignore writes instead of erroring.
+- Hidden EXWAIT aliases at `0x0800/0x0802` now mirror onto internal storage in the unused visible window, with reset values matching the mGBA-backed investigation (`0x0020` low, `0x0D00` high) and write behavior restricted to the writable high-byte path.
+- Detached DMA/MMIO ownership checks now treat the full 16-bit GBA IO region as IO, which keeps detached-memory paths from silently misclassifying hidden MMIO addresses as normal memory.
+
+Implementation notes:
+- I kept the IO storage array at `0x400` bytes. Hidden MMIO is handled in access logic rather than by expanding register-bank storage, which avoids exposing a fake giant register file.
+- This means visible register masking and ownership rules remain unchanged for the actual documented register window.
+- The EXWAIT aliasing uses internal bytes inside the existing visible storage window, so the reset state is stable and future timing work can read from the same bank without further architectural changes.
+
+Why this helps:
+- The original owner-path repro no longer fails on `address 0x04000410 is not mapped to a bus device`.
+- BIOS-backed real-ROM boot can now step far enough to publish a frame through `app-headless`, which turns a hard bus-coverage failure into a usable bring-up path for the next round of porting.
+- This also removes a broad class of false-negative MMIO holes for hidden GBA IO accesses, which should reduce churn while porting BIOS and hardware init behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 1 --detailed-report --bios-file 0=C:\Projects\Dolrus\game_library\gba_bios.bin --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: passed and published one frame under BIOS boot.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_reset.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/gba_dma_memory_view.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays inside GBA IO, memory, and machine crates, which matches the current dependency guardrails.
+
+Next likely task:
+- Trace the next BIOS-backed real-ROM divergence after hidden MMIO routing, most likely around timing-sensitive waitstate behavior or later hidden register semantics, and continue closing that gap with the same real-media repro.

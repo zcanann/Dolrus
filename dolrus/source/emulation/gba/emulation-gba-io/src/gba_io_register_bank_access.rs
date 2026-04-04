@@ -1,8 +1,11 @@
 use common_errors::DolrusError;
 use emulation_common_bus::BusDevice;
 
-use crate::GBA_IO_REGISTER_WINDOW_BYTE_COUNT;
 use crate::gba_io_register_bank::GbaIoRegisterBank;
+use crate::{
+    GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET,
+    GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
+};
 
 const GBA_IO_REGION_NAME: &str = "gba io";
 
@@ -67,8 +70,8 @@ impl BusDevice for GbaIoRegisterBank {
         &self,
         address: u32,
     ) -> Result<u8, DolrusError> {
-        let local_index = checked_local_index(address)?;
-        Ok(self.bytes[local_index])
+        let local_address = checked_local_address(address)?;
+        Ok(self.read_local_byte(local_address))
     }
 
     fn write_u8(
@@ -77,23 +80,17 @@ impl BusDevice for GbaIoRegisterBank {
         value: u8,
     ) -> Result<(), DolrusError> {
         let local_address = checked_local_address(address)?;
-        self.write_local_byte(local_address, value);
+        self.write_hidden_aware_local_byte(local_address, value);
         Ok(())
     }
 }
 
 fn checked_local_address(address: u32) -> Result<u16, DolrusError> {
-    checked_local_index(address)?;
-    Ok(address as u16)
-}
-
-fn checked_local_index(address: u32) -> Result<usize, DolrusError> {
-    let local_index = address as usize;
-    if local_index >= GBA_IO_REGISTER_WINDOW_BYTE_COUNT {
+    if address as usize >= GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT {
         return Err(out_of_range_error(address));
     }
 
-    Ok(local_index)
+    Ok(address as u16)
 }
 
 fn next_local_address(local_address: u32) -> Result<u32, DolrusError> {
@@ -104,4 +101,56 @@ fn next_local_address(local_address: u32) -> Result<u32, DolrusError> {
 
 fn out_of_range_error(local_address: u32) -> DolrusError {
     DolrusError::new(format!("{GBA_IO_REGION_NAME} local address 0x{local_address:08X} is out of range"))
+}
+
+impl GbaIoRegisterBank {
+    fn read_local_byte(
+        &self,
+        local_address: u16,
+    ) -> u8 {
+        if let Some(local_index) = visible_local_index(local_address) {
+            return self.bytes[local_index];
+        }
+
+        hidden_exwait_read_target(local_address)
+            .map(|mirrored_local_address| self.read_byte_unchecked(mirrored_local_address))
+            .unwrap_or(0)
+    }
+
+    fn write_hidden_aware_local_byte(
+        &mut self,
+        local_address: u16,
+        value: u8,
+    ) {
+        if visible_local_index(local_address).is_some() {
+            self.write_local_byte(local_address, value);
+            return;
+        }
+
+        if let Some(mirrored_local_address) = hidden_exwait_write_target(local_address) {
+            self.write_local_byte(mirrored_local_address, value);
+        }
+    }
+}
+
+fn visible_local_index(local_address: u16) -> Option<usize> {
+    let local_index = usize::from(local_address);
+    (local_index < GBA_IO_REGISTER_WINDOW_BYTE_COUNT).then_some(local_index)
+}
+
+fn hidden_exwait_read_target(local_address: u16) -> Option<u16> {
+    match local_address {
+        GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET => Some(GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET),
+        local_address if local_address == GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET + 1 => Some(GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET + 1),
+        GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET),
+        local_address if local_address == GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET + 1 => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET + 1),
+        _ => None,
+    }
+}
+
+fn hidden_exwait_write_target(local_address: u16) -> Option<u16> {
+    match local_address {
+        local_address if local_address == GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET + 1 => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET + 1),
+        _ => None,
+    }
 }

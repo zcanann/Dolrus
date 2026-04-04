@@ -8,7 +8,7 @@ use crate::gba_memory_device::GbaMemoryDevice;
 use crate::gba_vram_access_policy;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
-const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+const GBA_IO_END_ADDRESS: u32 = 0x0400_FFFF;
 const GBA_GAME_PAK_ROM2_EX_START_ADDRESS: u32 = 0x0D00_0000;
 const GBA_GAME_PAK_ROM2_EX_END_ADDRESS: u32 = 0x0DFF_FFFF;
 const GBA_GAME_PAK_SAVE_START_ADDRESS: u32 = 0x0E00_0000;

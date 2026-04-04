@@ -20,7 +20,7 @@ use super::mmio_store::{store_machine_mmio_halfword, store_machine_mmio_word};
 use super::system_control::write_system_control_halfword;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
-const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+const GBA_IO_END_ADDRESS: u32 = 0x0400_FFFF;
 const GBA_IO_SYSTEM_CONTROL_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_POSTFLG_OFFSET as u32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

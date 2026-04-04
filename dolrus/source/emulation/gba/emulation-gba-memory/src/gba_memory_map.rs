@@ -32,7 +32,7 @@ const GBA_IWRAM_END_ADDRESS: u32 = 0x03FF_FFFF;
 const GBA_IWRAM_BYTE_COUNT: usize = 0x0000_8000;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
-const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+const GBA_IO_END_ADDRESS: u32 = 0x0400_FFFF;
 const GBA_JOYBUS_RECEIVE_STATUS_MASK: u16 = 0x0002;
 const GBA_JOYBUS_TRANSFER_PENDING_STATUS_MASK: u16 = 0x0008;
 
@@ -1194,6 +1194,29 @@ mod tests {
                 .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_IE_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
                 .unwrap(),
             0x3FFF
+        );
+    }
+
+    #[test]
+    fn routes_hidden_mmio_addresses_through_the_gba_io_register_bank_without_bus_failures() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0400_0410, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0000
+        );
+
+        memory_map
+            .store(0x0400_0410, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0400_0410, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0000
         );
     }
 
