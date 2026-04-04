@@ -581,12 +581,14 @@ fn mirrors_hidden_exwaitcnt_offsets_into_internal_storage() {
             .unwrap(),
         0x0D00
     );
+    assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 2);
+    assert_eq!(register_bank.ewram_word_waitstate_cycles(), 5);
 
     register_bank
         .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET), 0xABCD)
         .unwrap();
     register_bank
-        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0xABCD)
+        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0C00)
         .unwrap();
 
     assert_eq!(
@@ -599,8 +601,31 @@ fn mirrors_hidden_exwaitcnt_offsets_into_internal_storage() {
         register_bank
             .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET))
             .unwrap(),
-        0xAB00
+        0x0C00
     );
+    assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
+    assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
+}
+
+#[test]
+fn preserves_effective_ewram_timing_when_hidden_exwaitcnt_hi_requests_zero_waitstates() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0C00)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0F00)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET))
+            .unwrap(),
+        0x0F00
+    );
+    assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
+    assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
 }
 
 #[test]

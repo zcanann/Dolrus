@@ -104,9 +104,9 @@ fn waitstate_cycle_count(
         0x0 => 0,
         0x2 => {
             if access_width == Arm7tdmiMemoryAccessWidth::Word {
-                5
+                u32::from(register_bank.ewram_word_waitstate_cycles())
             } else {
-                2
+                u32::from(register_bank.ewram_halfword_waitstate_cycles())
             }
         }
         0x3 | 0x4 => 0,

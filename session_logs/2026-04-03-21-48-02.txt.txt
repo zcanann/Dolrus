@@ -1,0 +1,60 @@
+Session: 2026-04-03 21:48:02
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The last three sessions had already converted a BIOS-backed real-ROM hard failure into a stable owner-facing smoke seam, first by routing hidden MMIO and then by locking BIOS-backed boot into `app-headless` tests.
+- The next likely task recorded in the hidden-MMIO session was to trace the next BIOS-backed divergence around timing-sensitive waitstate behavior or later hidden-register semantics.
+- The smallest enabling step in that direction was to make the newly exposed hidden `EXWAITCNT_HI` path actually affect ARM7TDMI EWRAM timing instead of leaving EWRAM hardcoded at its default timing forever.
+
+Workspace state at session start:
+- The worktree was clean.
+- Recent committed GBA work already exposed hidden `EXWAITCNT` aliases through the IO bank, but ARM7TDMI timing still treated EWRAM as a fixed 3-cycle halfword / 6-cycle word region regardless of the hidden register state.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/access_cycles.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- `GbaIoRegisterBank` now tracks effective EWRAM waitstate timing alongside raw IO bytes, seeded from the hidden `EXWAITCNT_HI` reset value.
+- Writes to the hidden `EXWAITCNT_HI` high byte now update effective EWRAM halfword/word waitstate counts used by CPU timing, while still preserving the raw hidden register bytes for readback.
+- Invalid zero-wait EWRAM requests (`0x0F00` in the hidden high register) now preserve the previous effective waitstate timing instead of collapsing EWRAM timing to an impossible zero-wait model.
+- ARM7TDMI access timing now consumes those effective EWRAM waitstate counts instead of hardcoding the default EWRAM wait cost.
+
+Implementation notes:
+- I kept the change inside the existing GBA IO and GBA machine timing crates, which matches the dependency rules and avoids pushing timing state into higher layers.
+- The effective EWRAM waitstate value is stored as decoded timing on the IO bank rather than recomputed blindly from raw bytes every time; that lets the raw hidden register preserve invalid values while timing retains the previous valid setting, which matches the local mGBA reference behavior.
+- I did not broaden the public API surface for hidden register offsets across crates; the machine-side test uses the literal hidden offset locally rather than exporting a private IO detail.
+
+Why this helps:
+- Hidden `EXWAITCNT_HI` is no longer just a bus-coverage fix or readback mirror; it now drives actual CPU timing where BIOS-backed bring-up is likely to care next.
+- This reduces the chance that sustained BIOS-backed boot work will be masked by default-only EWRAM timing while hidden waitstate writes silently do nothing.
+- The repository now has regression coverage for both the raw hidden register behavior and the timing consequence that future BIOS and machine bring-up work will depend on.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-io mirrors_hidden_exwaitcnt_offsets_into_internal_storage -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-io preserves_effective_ewram_timing_when_hidden_exwaitcnt_hi_requests_zero_waitstates -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine counts_hidden_exwaitcnt_adjusted_ewram_instruction_fetch_cycles -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/access_cycles.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in the GBA emulation layer and followed the existing placement of deterministic timing logic in the machine/timing seam and register-backed control state in GBA IO.
+
+Next likely task:
+- Trace whether BIOS-backed real-media bring-up now depends on any additional hidden waitstate semantics beyond `EXWAITCNT_HI`, or on later timing-sensitive CPU/MMIO behavior that still diverges after EWRAM timing is no longer hardcoded.

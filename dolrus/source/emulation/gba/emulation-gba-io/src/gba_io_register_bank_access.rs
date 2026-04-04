@@ -52,6 +52,9 @@ impl GbaIoRegisterBank {
         value: u8,
     ) {
         self.bytes[usize::from(local_address)] = value;
+        if local_address == GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET + 1 {
+            self.update_ewram_waitstate_cycles_from_internal_exwait_high_byte(value);
+        }
     }
 
     pub(crate) fn write_halfword_unchecked(

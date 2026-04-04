@@ -16,10 +16,12 @@ use crate::{
 const GBA_IO_SKIP_BIOS_VCOUNT_VALUE: u16 = 0x007E;
 const GBA_IO_SOUNDCNT_X_MASTER_ENABLE_LOW_BYTE_MASK: u8 = 0x80;
 const GBA_IO_SOUNDCNT_X_STATUS_MASK: u8 = 0x0F;
+const GBA_IO_DEFAULT_EWRAM_HALFWORD_WAITSTATE_CYCLES: u8 = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaIoRegisterBank {
     pub(crate) bytes: [u8; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
+    ewram_halfword_waitstate_cycles: u8,
 }
 
 impl Default for GbaIoRegisterBank {
@@ -32,6 +34,7 @@ impl GbaIoRegisterBank {
     pub fn new() -> Self {
         let mut register_bank = Self {
             bytes: [0; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
+            ewram_halfword_waitstate_cycles: GBA_IO_DEFAULT_EWRAM_HALFWORD_WAITSTATE_CYCLES,
         };
 
         register_bank.reset_to_power_on_defaults();
@@ -218,4 +221,28 @@ impl GbaIoRegisterBank {
     pub fn waitstate_control_register(&self) -> GbaWaitstateControl {
         GbaWaitstateControl::new(self.waitstate_control())
     }
+
+    pub fn ewram_halfword_waitstate_cycles(&self) -> u8 {
+        self.ewram_halfword_waitstate_cycles
+    }
+
+    pub fn ewram_word_waitstate_cycles(&self) -> u8 {
+        self.ewram_halfword_waitstate_cycles
+            .saturating_mul(2)
+            .saturating_add(1)
+    }
+
+    pub(crate) fn update_ewram_waitstate_cycles_from_internal_exwait_high_byte(
+        &mut self,
+        internal_exwait_high_byte: u8,
+    ) {
+        if let Some(waitstate_cycles) = ewram_waitstate_halfword_cycles_from_internal_high_byte(internal_exwait_high_byte) {
+            self.ewram_halfword_waitstate_cycles = waitstate_cycles;
+        }
+    }
+}
+
+const fn ewram_waitstate_halfword_cycles_from_internal_high_byte(internal_exwait_high_byte: u8) -> Option<u8> {
+    let waitstate_cycles = 15u8.saturating_sub(internal_exwait_high_byte & 0x0F);
+    if waitstate_cycles == 0 { None } else { Some(waitstate_cycles) }
 }

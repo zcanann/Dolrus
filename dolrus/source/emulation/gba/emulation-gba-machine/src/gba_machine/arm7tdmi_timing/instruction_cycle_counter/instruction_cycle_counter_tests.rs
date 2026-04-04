@@ -10,6 +10,7 @@ use super::{
 use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 
 const EWRAM_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
+const HIDDEN_EXWAITCNT_HI_OFFSET: u32 = 0x0802;
 const NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS: u32 = 0x0300_0100;
 const GAME_PAK_REGION_1_DATA_ADDRESS: u32 = 0x0A00_0100;
 const GAME_PAK_REGION_2_DATA_ADDRESS: u32 = 0x0C00_0100;
@@ -1088,6 +1089,22 @@ fn counts_default_ewram_instruction_fetch_cycles() {
         .unwrap();
 
     assert_eq!(cycle_counter.finish().total_cycle_count(), 6);
+}
+
+#[test]
+fn counts_hidden_exwaitcnt_adjusted_ewram_instruction_fetch_cycles() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank
+        .write_halfword(HIDDEN_EXWAITCNT_HI_OFFSET, 0x0C00)
+        .unwrap();
+    let mut cycle_counter =
+        GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_00C0, ArmExecutionMode::Arm, None);
+
+    cycle_counter
+        .record_load(&register_bank, 0x0200_00C0, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap();
+
+    assert_eq!(cycle_counter.finish().total_cycle_count(), 8);
 }
 
 #[test]
