@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
 use super::GbaMachine;
@@ -10,8 +11,15 @@ const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = ARM7TDMI_REC
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
+const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
+const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
+const GBA_EWRAM_END_ADDRESS: u32 = 0x02FF_FFFF;
+const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
+const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
+const GBA_IWRAM_END_ADDRESS: u32 = 0x03FF_FFFF;
+const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiRecentControlTransfer {
@@ -273,19 +281,111 @@ impl GbaMachineArm7tdmiRecentProgramStatusRegisterHistory {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaMachineArm7tdmiWorkRamRegion {
+    Ewram,
+    Iwram,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiRecentWorkRamWrite {
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    bus_address: u32,
+    canonical_address: u32,
+    region: GbaMachineArm7tdmiWorkRamRegion,
+    value: u32,
+}
+
+#[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiRecentWorkRamWriteHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRecentWorkRamWrite>,
+}
+
+impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT),
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(crate) fn record_write(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
+        let Some((region, canonical_address)) = canonical_work_ram_address(bus_address) else {
+            return;
+        };
+
+        if self.entries.len() == ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT {
+            self.entries.pop_front();
+        }
+
+        self.entries.push_back(GbaMachineArm7tdmiRecentWorkRamWrite {
+            execution_mode,
+            instruction_address,
+            access_width,
+            bus_address,
+            canonical_address,
+            region,
+            value,
+        });
+    }
+
+    fn format_for_error(&self) -> String {
+        if self.entries.is_empty() {
+            return "recent work RAM writes: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("recent work RAM writes:");
+        for work_ram_write in &self.entries {
+            let width_label = match work_ram_write.access_width {
+                Arm7tdmiMemoryAccessWidth::Byte => "store8",
+                Arm7tdmiMemoryAccessWidth::Halfword => "store16",
+                Arm7tdmiMemoryAccessWidth::Word => "store32",
+            };
+            let region_label = match work_ram_write.region {
+                GbaMachineArm7tdmiWorkRamRegion::Ewram => "ewram",
+                GbaMachineArm7tdmiWorkRamRegion::Iwram => "iwram",
+            };
+            let canonical_suffix = if work_ram_write.bus_address == work_ram_write.canonical_address {
+                String::new()
+            } else {
+                format!(" ({region_label}=0x{:08X})", work_ram_write.canonical_address)
+            };
+            formatted_history.push_str(&format!(
+                "\n  {:?} 0x{:08X}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
+                work_ram_write.execution_mode, work_ram_write.instruction_address, work_ram_write.bus_address, work_ram_write.value,
+            ));
+        }
+
+        formatted_history
+    }
+}
+
 impl GbaMachine {
     pub(super) fn decorate_arm7tdmi_execution_error(
         &self,
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
             self.format_arm7tdmi_stack_word_window(),
             self.arm7tdmi_recent_program_status_register_history
                 .format_for_error(),
+            self.arm7tdmi_recent_work_ram_write_history.format_for_error(),
             self.arm7tdmi_recent_hle_software_interrupt_history
                 .format_for_error(),
             self.arm7tdmi_recent_control_transfer_history.format_for_error(),
@@ -505,13 +605,28 @@ fn current_instruction_address_for_diagnostics(
     Some(biased_program_counter.wrapping_sub(pipeline_bias))
 }
 
+fn canonical_work_ram_address(address: u32) -> Option<(GbaMachineArm7tdmiWorkRamRegion, u32)> {
+    if (GBA_EWRAM_START_ADDRESS..=GBA_EWRAM_END_ADDRESS).contains(&address) {
+        let local_address = (address - GBA_EWRAM_START_ADDRESS) % GBA_EWRAM_BYTE_COUNT;
+        return Some((GbaMachineArm7tdmiWorkRamRegion::Ewram, GBA_EWRAM_START_ADDRESS + local_address));
+    }
+
+    if (GBA_IWRAM_START_ADDRESS..=GBA_IWRAM_END_ADDRESS).contains(&address) {
+        let local_address = (address - GBA_IWRAM_START_ADDRESS) % GBA_IWRAM_BYTE_COUNT;
+        return Some((GbaMachineArm7tdmiWorkRamRegion::Iwram, GBA_IWRAM_START_ADDRESS + local_address));
+    }
+
+    None
+}
+
 #[cfg(test)]
 mod tests {
+    use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
     use super::{
         GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
-        GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
+        GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     };
     use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
@@ -688,6 +803,60 @@ mod tests {
             recent_program_status_register_history.format_for_error(),
             "recent program status register changes: none"
         );
+    }
+
+    #[test]
+    fn recent_work_ram_write_history_keeps_only_the_most_recent_ram_entries() {
+        let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
+
+        for instruction_index in 0..18u32 {
+            recent_work_ram_write_history.record_write(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000 + instruction_index * 4,
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_1000 + instruction_index * 4,
+                0xA0A0_0000 + instruction_index,
+            );
+        }
+
+        let formatted_history = recent_work_ram_write_history.format_for_error();
+
+        assert!(!formatted_history.contains("0x02000000: store32 0x02001000"));
+        assert!(!formatted_history.contains("0x02000004: store32 0x02001004"));
+        assert!(formatted_history.contains("0x02000008: store32 0x02001008"));
+        assert!(formatted_history.contains("0x02000044: store32 0x02001044"));
+    }
+
+    #[test]
+    fn recent_work_ram_write_history_formats_mirrored_addresses_with_canonical_targets() {
+        let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
+
+        recent_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0060,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x02FC_0C64,
+            0x1234_5678,
+        );
+
+        let formatted_history = recent_work_ram_write_history.format_for_error();
+
+        assert!(formatted_history.contains("Arm 0x03000060: store32 0x02FC0C64 (ewram=0x02000C64) <- 0x12345678"));
+    }
+
+    #[test]
+    fn recent_work_ram_write_history_ignores_non_ram_addresses() {
+        let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
+
+        recent_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0800_0010,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0400_0000,
+            0x0000_BEEF,
+        );
+
+        assert_eq!(recent_work_ram_write_history.format_for_error(), "recent work RAM writes: none");
     }
 
     #[test]

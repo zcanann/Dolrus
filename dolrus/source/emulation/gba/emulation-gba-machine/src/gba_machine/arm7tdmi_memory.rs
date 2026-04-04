@@ -12,6 +12,7 @@ use emulation_gba_timers::GbaTimerController;
 
 use super::{
     GbaMachine,
+    arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_timing::{
@@ -39,6 +40,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
     arm7tdmi_irq_entry_delay_remaining_cycles: &'machine mut Option<u32>,
     arm7tdmi_low_power_state: &'machine mut Option<GbaMachineArm7tdmiLowPowerState>,
+    arm7tdmi_recent_work_ram_write_history: &'machine mut GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     active_game_pak_irq_entry_delay_cycles: &'machine mut Option<u32>,
     current_instruction_address: Option<u32>,
     current_instruction_execution_mode: Option<ArmExecutionMode>,
@@ -72,6 +74,7 @@ impl GbaMachine {
             audio_dma_bindings: &mut self.audio_dma_bindings,
             arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
             arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
+            arm7tdmi_recent_work_ram_write_history: &mut self.arm7tdmi_recent_work_ram_write_history,
             active_game_pak_irq_entry_delay_cycles: &mut self.active_game_pak_irq_entry_delay_cycles,
             current_instruction_address: None,
             current_instruction_execution_mode: None,
@@ -465,8 +468,26 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         if game_pak_interrupt_requested.requested() {
             self.request_game_pak_interrupt_from_memory_side_effect(game_pak_interrupt_requested.additional_irq_entry_delay_cycles())?;
         }
+        self.record_recent_work_ram_write(address, access_width, value);
 
         Ok(())
+    }
+
+    fn record_recent_work_ram_write(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) {
+        let Some(instruction_address) = self.current_instruction_address else {
+            return;
+        };
+        let Some(execution_mode) = self.current_instruction_execution_mode else {
+            return;
+        };
+
+        self.arm7tdmi_recent_work_ram_write_history
+            .record_write(execution_mode, instruction_address, access_width, address, value);
     }
 
     fn request_game_pak_interrupt_from_memory_side_effect(

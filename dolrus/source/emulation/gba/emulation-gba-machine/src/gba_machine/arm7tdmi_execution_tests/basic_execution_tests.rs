@@ -1,3 +1,4 @@
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::GbaMachine;
@@ -153,6 +154,7 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
             .message()
             .contains("recent program status register changes:")
     );
+    assert!(execution_error.message().contains("recent work RAM writes:"));
     assert!(
         execution_error
             .message()
@@ -238,4 +240,39 @@ fn unsupported_arm_opcode_errors_include_recent_program_status_register_history(
             .message()
             .contains("cpsr 0x0000001F -> 0x6000001F")
     );
+}
+
+#[test]
+fn unsupported_arm_opcode_errors_include_recent_work_ram_write_history() {
+    let mut machine = GbaMachine::new().unwrap();
+    let store_instruction_address = 0x0200_0060;
+    let unsupported_instruction_address = store_instruction_address + 4;
+    write_word(&mut machine, store_instruction_address, 0xE581_0000);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x1234_5678)?;
+            register_file.write_register(1, 0x02FC_0C64)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, store_instruction_address + 8)
+        })
+        .unwrap();
+
+    let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0200_0C64, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1234_5678
+    );
+    assert!(execution_error.message().contains("recent work RAM writes:"));
+    assert!(execution_error.message().contains("Arm 0x02000060:"));
+    assert!(execution_error.message().contains("store16 0x02FC0C64"));
+    assert!(execution_error.message().contains("store16 0x02FC0C66"));
+    assert!(execution_error.message().contains("ewram=0x02000C64"));
+    assert!(execution_error.message().contains("0x00005678"));
+    assert!(execution_error.message().contains("0x00001234"));
 }

@@ -1,0 +1,94 @@
+Session: 2026-04-04 13:24:30
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two latest logs already narrowed the live skip-BIOS owner-ROM failure to a deliberate branch into mirrored EWRAM at `0x02FC0C64`, but they still did not answer whether that mirrored target had ever been populated before the crash.
+- I checked the current ARM data-processing flag code, the skip-BIOS bootstrap, `RegisterRamReset`, and mGBA's skip-BIOS/reset surfaces before editing. None of those immediately exposed a defensible behavior fix, which meant another generic code change would have been speculative.
+- The smallest enabling task was therefore to extend execution diagnostics with bounded recent work-RAM write history, focused on EWRAM/IWRAM population, so the next behavior fix can target the actual missing store path instead of guessing between flags, HLE, or bootstrap state.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `57b57b6606d5e1680942d8b83fb54e9daf2509ae`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` to add bounded recent work-RAM write history to machine state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` so BIOS, skip-BIOS, multiboot, and reset entry paths clear the new work-RAM write history together with the existing execution diagnostics.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so successful CPU non-MMIO stores record recent EWRAM/IWRAM writes with the executing instruction context.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` with:
+- `GbaMachineArm7tdmiRecentWorkRamWriteHistory`
+- bounded recent-history retention
+- EWRAM/IWRAM filtering only
+- mirrored-address canonicalization, so bus addresses like `0x02FC0C64` also report their canonical target `0x02000C64`
+- error formatting under `recent work RAM writes:`
+- Added diagnostics unit coverage in `arm7tdmi_execution_diagnostics.rs` for:
+- bounded recent work-RAM write retention
+- mirrored-address canonical formatting
+- ignoring non-RAM writes
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so:
+- generic execution-error diagnostics now assert that the new work-RAM write section is present
+- a focused `STR` + unsupported-opcode path proves recent mirrored-EWRAM writes surface in execution errors
+
+Behavior changed:
+- ARM7TDMI execution failures now include a bounded `recent work RAM writes:` section that reports the latest CPU writes into EWRAM/IWRAM, including canonical mirrored addresses when the bus write used a mirror window.
+- Normal emulation behavior is unchanged; this session only added diagnostics and tests.
+
+Why this helps:
+- The owner-ROM repro now answers the exact remaining memory-population question from the last handoff: immediately before the crash, the recent work-RAM write history contains only IRQ-stack/IWRAM activity and does not show any writes populating `0x02000C64` / `0x02FC0C64`.
+- That materially narrows the next implementation task away from generic CPSR work and toward the earlier code path that should have written executable data into mirrored EWRAM before `Arm 0x03000C5C: 0x1AFF0000 -> Arm 0x02FC0C64`.
+- The new history should also make future real-ROM failures that jump into RAM much faster to triage because the report now shows whether recent CPU writes touched the eventual RAM execution target region at all.
+
+Relevant owner-ROM repro output after this change:
+- `recent work RAM writes:`
+- `  Arm 0x00000184: store16 0x03007F98 <- 0x00000000`
+- `  Arm 0x00000184: store16 0x03007F9A <- 0x00000000`
+- `  Arm 0x00000184: store16 0x03007F9C <- 0x0000E0B0`
+- `  Arm 0x00000184: store16 0x03007F9E <- 0x0000012B`
+- `  Arm 0x03000724: store16 0x03007F74 <- 0x0000001F`
+- `  Arm 0x03000724: store16 0x03007F76 <- 0x0000A000`
+- `  Arm 0x03000724: store16 0x03007F78 <- 0x00000001`
+- `  Arm 0x03000724: store16 0x03007F7A <- 0x00000000`
+- `  Arm 0x03000724: store16 0x03007F7C <- 0x00000011`
+- `  Arm 0x03000724: store16 0x03007F7E <- 0x00000001`
+- `  Arm 0x03000724: store16 0x03007F80 <- 0x00000200`
+- `  Arm 0x03000724: store16 0x03007F82 <- 0x00000400`
+- `  Arm 0x03000724: store16 0x03007F84 <- 0x00000194`
+- `  Arm 0x03000724: store16 0x03007F86 <- 0x00000000`
+- `  Arm 0x03000804: store16 0x03007E60 <- 0x000011C4`
+- `  Arm 0x03000804: store16 0x03007E62 <- 0x000002FC`
+- The failure is still:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- with the same mirrored-EWRAM branch:
+- `Arm 0x03000C5C: 0x1AFF0000 -> Arm 0x02FC0C64`
+
+Interpretation of the new repro:
+- The recent bounded write history does not show any CPU stores into EWRAM near `0x02000C64` before the crash.
+- That makes the next task much more concrete: inspect the instructions between `0x03000C48` and `0x03000C68` for the missing EWRAM population/store path or compare that path against mGBA, instead of adding more generic skip-BIOS diagnostics.
+- The remaining hot question is now "which earlier instruction sequence should have written the RAM code/data that the branch expects?" rather than "did we branch with the wrong flags?".
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now reports bounded recent work-RAM writes before the crash.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `A session_logs/2026-04-04-13-24-30.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics/tests and remained a machine-local enabling task compatible with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Decode and inspect the instruction path from `0x03000C48` through `0x03000C68`, then compare the expected EWRAM population/store behavior against mGBA for the same owner-ROM skip-BIOS repro.
+- In practice, the highest-leverage follow-up is to add a focused execution test or behavior fix for the exact load/transform/store sequence that should populate `0x02000C64` before the branch into mirrored EWRAM occurs.
