@@ -1,0 +1,55 @@
+Session: 2026-04-05 10:43:59 -07:00
+Base commit: 0b452d4
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-39-05.txt.txt
+- session_logs/2026-04-05-10-35-17.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- Recent sessions pruned GBA-machine owner-ROM IRQ-thunk regressions whenever they only re-proved lower ARM execution or GBA memory semantics.
+- Per `docs/architecture/dependency-rules.md`, generic ARM load/store semantics belong in the ARM crates and mirror rules belong in GBA memory, while `emulation-gba-machine` should retain only focused machine-level integration proof.
+
+Chosen task
+- Remove the remaining owner-ROM copy-loop regression `owner_rom_irq_thunk_copy_loop_can_zero_the_mirrored_callback_literal_slot`.
+- Replace its machine coverage with a smaller focused integration test that proves the machine can execute an ARM halfword store through the mirrored IWRAM window.
+- Reason: the owner-ROM copy-loop test had become a bundle of lower-seam behavior that was already covered elsewhere:
+  - ARM halfword load/store execution and post-index writeback in `emulation-arm-arm7tdmi`.
+  - Generic data-processing and branch semantics in the ARM interpreter layer.
+  - IWRAM mirroring in `emulation-gba-memory`.
+  - Generic machine instruction dispatch through the memory map in existing `basic_execution_tests`.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+- Added `executes_arm_halfword_stores_through_mirrored_iwram_window`.
+- The new test executes `strh r6, [r1], #2` through `GbaMachine`, targets mirrored IWRAM address `0x0300_883C`, and asserts:
+  - the store lands in canonical IWRAM at `0x0300_083C`,
+  - post-index writeback advances `r1`,
+  - and the machine advances the ARM biased program counter.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Deleted `owner_rom_irq_thunk_copy_loop_can_zero_the_mirrored_callback_literal_slot`.
+- Removed the now-unused owner-ROM copy-loop constants.
+
+Why this helps
+- The machine layer now keeps a direct proof of the integration seam it owns instead of a large owner-ROM reconstruction.
+- Shared ARM and memory semantics stay proved once in their lower crates.
+- Future owner-ROM cleanup is simpler because the remaining regression in `owner_rom_irq_thunk_regression_tests.rs` still covers a machine-visible unmapped-store failure that lower seams do not own.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was test placement cleanup, not a new architecture decision.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess whether the remaining owner-ROM unmapped-store regression can be partially reduced further by moving any still-generic setup behavior into lower ARM or memory seams while preserving the actual machine-owned unmapped-access outcome in `emulation-gba-machine`.

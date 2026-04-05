@@ -121,6 +121,46 @@ fn ignores_arm_bios_halfword_stores_instead_of_failing_execution() {
 }
 
 #[test]
+fn executes_arm_halfword_stores_through_mirrored_iwram_window() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0410;
+    let mirrored_iwram_destination_address = 0x0300_883C;
+    let canonical_iwram_destination_address = 0x0300_083C;
+    write_word(&mut machine, instruction_address, 0xE0C1_60B2);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, mirrored_iwram_destination_address)?;
+            register_file.write_register(6, 0x0000_29FC)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), 0xE0C1_60B2);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(canonical_iwram_destination_address, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x29FC
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(1).unwrap(),
+        mirrored_iwram_destination_address + 2
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 12
+    );
+}
+
+#[test]
 fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_transfer_context() {
     let mut machine = GbaMachine::new().unwrap();
     let first_instruction_address = 0x0200_0000;
