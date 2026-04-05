@@ -1,0 +1,55 @@
+Session: 2026-04-04 20:02:10
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-19-50-58.txt.txt
+- session_logs/2026-04-04-19-38-13.txt.txt
+
+Why this task:
+- The active GBA bring-up blocker remained the owner-ROM skip-BIOS IRQ failure, but the next concrete bug location was still ambiguous after the recent BIOS-window fixes.
+- The existing ARM7TDMI diagnostics tracked fixed watched stack slots, but they did not surface the current stack halfwords around `sp` that feed the failing unaligned load at `0x03007DE6`.
+- Extending diagnostics inside the existing GBA machine layer was the smallest architecture-safe enabling task because it turns the remaining full-ROM repro into a direct producer chain instead of requiring more blind guesswork.
+
+Work completed:
+- Added a dynamic current-stack halfword tracking window to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Added reusable tracked-work-RAM grouping helpers so diagnostics can group arbitrary canonical address sets by producer instruction instead of only the fixed watched-stack list.
+- Extended the ARM7TDMI execution error report with three new sections:
+  - `tracked work RAM writes for current stack window addresses`
+  - `current stack window producer instruction windows`
+  - `current stack window producer source loads`
+- Added regression coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs` to lock in:
+  - the current stack window includes `0x03007DE4` and `0x03007DE6` for the owner-ROM repro stack position,
+  - adjacent current-stack halfword writes group under the same producer instruction,
+  - the formatted diagnostics include both halfword slots.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics`
+- Result: passed.
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Observed owner-ROM repro status after the diagnostics change:
+- Ran from `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: still fails at `address 0x7DEE0300 is not mapped to a bus device`.
+- The new diagnostics now expose the previously missing current-stack producer chain:
+  - `tracked work RAM writes for current stack window addresses` shows:
+    - `0x03007DE4: Arm 0x03002680: store16 0x03007DE4 <- 0x00007DEE`
+    - `0x03007DE6: Arm 0x03002680: store16 0x03007DE6 <- 0x00000300`
+  - `current stack window producer instruction windows` identifies the producer opcode at `Arm 0x03002680` as `0xE50B2034`.
+  - `current stack window producer source loads` reports `none` for `Arm 0x03002680`, which means the bad pointer is not being copied from another hidden memory source at that instruction; it is arriving in registers before the store.
+
+Notes:
+- No ADR was added. This was a diagnostics enhancement inside the existing GBA machine implementation boundary, not an architecture decision.
+- This session intentionally stopped after one coherent enabling unit once the current-stack producer chain was exposed, covered, and re-verified.
+
+Next follow-up:
+- Stay on the owner-ROM skip-BIOS IRQ path.
+- Start from the now-exposed arithmetic/store chain around `Arm 0x03002674`, `Arm 0x03002678`, and `Arm 0x03002680` instead of the broader stack window.
+- Determine why `r2` becomes `0x03007DEE` before `0xE50B2034` stores it, and whether the downstream `load32 0x03007DE6 -> 0x7DEE0300` mismatch is caused by:
+  - incorrect register arithmetic before the store,
+  - the wrong consumer address/alignment expectation,
+  - or an earlier producer that seeded the frame pointer-relative locals with the wrong convention.

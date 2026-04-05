@@ -25,6 +25,7 @@ const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
+const ARM7TDMI_CURRENT_STACK_HALFWORD_WINDOW_WORD_SLOT_COUNT: usize = 11;
 const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 31] = [
     0x0300_7DCC,
     0x0300_7DCE,
@@ -1216,21 +1217,56 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     }
 
     fn watched_stack_latest_writes_grouped_by_instruction(&self) -> Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> {
+        self.group_latest_writes_by_instruction(
+            ARM7TDMI_WATCHED_STACK_ADDRESSES
+                .into_iter()
+                .filter_map(|watched_stack_address| {
+                    self.latest_write_for_canonical_address(watched_stack_address)
+                        .copied()
+                        .map(|last_write| (watched_stack_address, last_write))
+                }),
+        )
+    }
+
+    fn latest_writes_for_canonical_addresses(
+        &self,
+        canonical_addresses: &[u32],
+    ) -> Vec<(u32, GbaMachineArm7tdmiRecentWorkRamWrite)> {
+        canonical_addresses
+            .iter()
+            .filter_map(|canonical_address| {
+                self.latest_write_for_canonical_address(*canonical_address)
+                    .copied()
+                    .map(|last_write| (*canonical_address, last_write))
+            })
+            .collect()
+    }
+
+    fn latest_writes_grouped_by_instruction_for_canonical_addresses(
+        &self,
+        canonical_addresses: &[u32],
+    ) -> Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> {
+        self.group_latest_writes_by_instruction(
+            self.latest_writes_for_canonical_addresses(canonical_addresses)
+                .into_iter(),
+        )
+    }
+
+    fn group_latest_writes_by_instruction(
+        &self,
+        latest_writes: impl IntoIterator<Item = (u32, GbaMachineArm7tdmiRecentWorkRamWrite)>,
+    ) -> Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> {
         let mut grouped_writes: Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> = Vec::new();
 
-        for (watched_stack_address_index, watched_stack_address) in ARM7TDMI_WATCHED_STACK_ADDRESSES.into_iter().enumerate() {
-            let Some(last_write) = self.watched_stack_last_writes[watched_stack_address_index] else {
-                continue;
-            };
-
+        for (canonical_address, last_write) in latest_writes {
             if let Some((_, grouped_addresses)) = grouped_writes.iter_mut().find(|(grouped_write, _)| {
                 grouped_write.execution_mode == last_write.execution_mode
                     && grouped_write.instruction_address == last_write.instruction_address
                     && grouped_write.software_interrupt == last_write.software_interrupt
             }) {
-                grouped_addresses.push(watched_stack_address);
+                grouped_addresses.push(canonical_address);
             } else {
-                grouped_writes.push((last_write, vec![watched_stack_address]));
+                grouped_writes.push((last_write, vec![canonical_address]));
             }
         }
 
@@ -1271,7 +1307,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -1298,8 +1334,11 @@ impl GbaMachine {
             self.arm7tdmi_execution_diagnostics
                 .tracked_work_ram_write_history
                 .format_for_watched_stack_addresses(),
+            self.format_arm7tdmi_current_stack_window_work_ram_writes(),
             self.format_arm7tdmi_watched_stack_producer_instruction_windows(),
             self.format_arm7tdmi_watched_stack_producer_source_loads(),
+            self.format_arm7tdmi_current_stack_window_producer_instruction_windows(),
+            self.format_arm7tdmi_current_stack_window_producer_source_loads(),
             self.arm7tdmi_execution_diagnostics
                 .recent_hle_software_interrupt_history
                 .format_for_error(),
@@ -1355,6 +1394,19 @@ fn format_watched_stack_address_list(watched_stack_addresses: &[u32]) -> String 
         .map(|watched_stack_address| format!("0x{watched_stack_address:08X}"))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn surrounding_word_window_addresses(
+    center_address: u32,
+    slot_count: usize,
+) -> Vec<u32> {
+    let aligned_center_address = center_address & !0b11;
+    let half_window_slot_count = (slot_count / 2) as u32;
+    let first_window_address = aligned_center_address.wrapping_sub(half_window_slot_count.wrapping_mul(ArmExecutionMode::Arm.instruction_width_bytes()));
+
+    (0..slot_count as u32)
+        .map(|slot_index| first_window_address.wrapping_add(slot_index.wrapping_mul(ArmExecutionMode::Arm.instruction_width_bytes())))
+        .collect()
 }
 
 fn surrounding_instruction_window_addresses(
@@ -1846,6 +1898,16 @@ impl GbaMachine {
         self.format_arm7tdmi_word_window("stack word window", 13)
     }
 
+    fn arm7tdmi_current_stack_halfword_window_addresses(&self) -> Option<Vec<u32>> {
+        let stack_pointer = self.arm7tdmi_register_file.read_register(13).ok()?;
+        Some(
+            surrounding_word_window_addresses(stack_pointer, ARM7TDMI_CURRENT_STACK_HALFWORD_WINDOW_WORD_SLOT_COUNT)
+                .into_iter()
+                .flat_map(|word_address| [word_address, word_address.wrapping_add(2)])
+                .collect(),
+        )
+    }
+
     fn format_arm7tdmi_word_window(
         &self,
         label: &str,
@@ -1855,13 +1917,9 @@ impl GbaMachine {
             Ok(center_address) => center_address,
             Err(error) => return format!("{label}: unavailable ({})", error.message()),
         };
-        let aligned_center_address = center_address & !0b11;
-        let half_window_slot_count = (ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT / 2) as u32;
-        let first_window_address = aligned_center_address.wrapping_sub(half_window_slot_count.wrapping_mul(ArmExecutionMode::Arm.instruction_width_bytes()));
-
         let mut formatted_window = format!("{label} (current=0x{center_address:08X}):");
-        for slot_index in 0..ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT as u32 {
-            let slot_address = first_window_address.wrapping_add(slot_index.wrapping_mul(ArmExecutionMode::Arm.instruction_width_bytes()));
+        for slot_address in surrounding_word_window_addresses(center_address, ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT) {
+            let aligned_center_address = center_address & !0b11;
             let slot_prefix = if slot_address == aligned_center_address { "=>" } else { "  " };
             match self.load_arm7tdmi_diagnostic_word(slot_address) {
                 Some(word_value) => {
@@ -1981,17 +2039,7 @@ impl GbaMachine {
             .arm7tdmi_execution_diagnostics
             .tracked_work_ram_write_history
             .watched_stack_latest_writes_grouped_by_instruction();
-        if watched_stack_latest_writes.is_empty() {
-            return "watched stack producer instruction windows: none".to_owned();
-        }
-
-        let mut formatted_windows = String::from("watched stack producer instruction windows:");
-        for (tracked_write, watched_stack_addresses) in watched_stack_latest_writes {
-            formatted_windows.push('\n');
-            formatted_windows.push_str(&self.format_arm7tdmi_watched_stack_producer_instruction_window(&tracked_write, &watched_stack_addresses));
-        }
-
-        formatted_windows
+        self.format_arm7tdmi_work_ram_write_producer_instruction_windows("watched stack producer instruction windows", watched_stack_latest_writes)
     }
 
     fn format_arm7tdmi_watched_stack_producer_instruction_window(
@@ -2039,12 +2087,80 @@ impl GbaMachine {
             .arm7tdmi_execution_diagnostics
             .tracked_work_ram_write_history
             .watched_stack_latest_writes_grouped_by_instruction();
-        if watched_stack_latest_writes.is_empty() {
-            return "watched stack producer source loads: none".to_owned();
+        self.format_arm7tdmi_work_ram_write_producer_source_loads("watched stack producer source loads", watched_stack_latest_writes)
+    }
+
+    fn format_arm7tdmi_current_stack_window_work_ram_writes(&self) -> String {
+        let Some(current_stack_window_addresses) = self.arm7tdmi_current_stack_halfword_window_addresses() else {
+            return "tracked work RAM writes for current stack window addresses: unavailable".to_owned();
+        };
+        let latest_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_writes_for_canonical_addresses(&current_stack_window_addresses);
+        if latest_writes.is_empty() {
+            return "tracked work RAM writes for current stack window addresses: none".to_owned();
         }
 
-        let mut formatted_source_loads = String::from("watched stack producer source loads:");
-        for (tracked_write, watched_stack_addresses) in watched_stack_latest_writes {
+        let mut formatted_history = String::from("tracked work RAM writes for current stack window addresses:");
+        for (canonical_address, last_write) in latest_writes {
+            formatted_history.push_str(&format!("\n  0x{canonical_address:08X}: {}", format_recent_work_ram_write(&last_write)));
+        }
+
+        formatted_history
+    }
+
+    fn format_arm7tdmi_current_stack_window_producer_instruction_windows(&self) -> String {
+        let Some(current_stack_window_addresses) = self.arm7tdmi_current_stack_halfword_window_addresses() else {
+            return "current stack window producer instruction windows: unavailable".to_owned();
+        };
+        let current_stack_latest_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_writes_grouped_by_instruction_for_canonical_addresses(&current_stack_window_addresses);
+        self.format_arm7tdmi_work_ram_write_producer_instruction_windows("current stack window producer instruction windows", current_stack_latest_writes)
+    }
+
+    fn format_arm7tdmi_current_stack_window_producer_source_loads(&self) -> String {
+        let Some(current_stack_window_addresses) = self.arm7tdmi_current_stack_halfword_window_addresses() else {
+            return "current stack window producer source loads: unavailable".to_owned();
+        };
+        let current_stack_latest_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_writes_grouped_by_instruction_for_canonical_addresses(&current_stack_window_addresses);
+        self.format_arm7tdmi_work_ram_write_producer_source_loads("current stack window producer source loads", current_stack_latest_writes)
+    }
+
+    fn format_arm7tdmi_work_ram_write_producer_instruction_windows(
+        &self,
+        label: &str,
+        grouped_writes: Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)>,
+    ) -> String {
+        if grouped_writes.is_empty() {
+            return format!("{label}: none");
+        }
+
+        let mut formatted_windows = format!("{label}:");
+        for (tracked_write, watched_stack_addresses) in grouped_writes {
+            formatted_windows.push('\n');
+            formatted_windows.push_str(&self.format_arm7tdmi_watched_stack_producer_instruction_window(&tracked_write, &watched_stack_addresses));
+        }
+
+        formatted_windows
+    }
+
+    fn format_arm7tdmi_work_ram_write_producer_source_loads(
+        &self,
+        label: &str,
+        grouped_writes: Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)>,
+    ) -> String {
+        if grouped_writes.is_empty() {
+            return format!("{label}: none");
+        }
+
+        let mut formatted_source_loads = format!("{label}:");
+        for (tracked_write, watched_stack_addresses) in grouped_writes {
             formatted_source_loads.push('\n');
             formatted_source_loads.push_str(&self.format_arm7tdmi_watched_stack_producer_source_load_group(&tracked_write, &watched_stack_addresses));
         }

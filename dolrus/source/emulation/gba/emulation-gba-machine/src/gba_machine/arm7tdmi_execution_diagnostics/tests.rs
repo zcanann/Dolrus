@@ -7,6 +7,7 @@ use super::{
     GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedDataLoadHistory,
     GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 };
+use crate::GbaMachine;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 #[test]
@@ -845,6 +846,81 @@ fn watched_stack_latest_writes_are_grouped_by_producer_instruction() {
     assert_eq!(grouped_writes[0].1, vec![0x0300_7E64]);
     assert_eq!(grouped_writes[1].0.instruction_address, 0x0300_0BBC);
     assert_eq!(grouped_writes[1].1, vec![0x0300_7E6A, 0x0300_7E6E]);
+}
+
+#[test]
+fn current_stack_halfword_window_addresses_include_the_owner_rom_pointer_word_above_the_active_stack_pointer() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, 0x0300_7DD2))
+        .unwrap();
+
+    let current_stack_window_addresses = machine
+        .arm7tdmi_current_stack_halfword_window_addresses()
+        .unwrap();
+
+    assert!(current_stack_window_addresses.contains(&0x0300_7DE4));
+    assert!(current_stack_window_addresses.contains(&0x0300_7DE6));
+}
+
+#[test]
+fn current_stack_halfword_window_writes_are_grouped_by_the_producer_instruction() {
+    let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+    tracked_work_ram_write_history.record_write(
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2680,
+        Arm7tdmiMemoryAccessWidth::Halfword,
+        0x0300_7DE4,
+        0x0000_7DEE,
+    );
+    tracked_work_ram_write_history.record_write(
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2680,
+        Arm7tdmiMemoryAccessWidth::Halfword,
+        0x0300_7DE6,
+        0x0000_0300,
+    );
+
+    let grouped_writes = tracked_work_ram_write_history.latest_writes_grouped_by_instruction_for_canonical_addresses(&[0x0300_7DE4, 0x0300_7DE6]);
+
+    assert_eq!(grouped_writes.len(), 1);
+    assert_eq!(grouped_writes[0].0.instruction_address, 0x0300_2680);
+    assert_eq!(grouped_writes[0].1, vec![0x0300_7DE4, 0x0300_7DE6]);
+}
+
+#[test]
+fn current_stack_window_work_ram_write_format_includes_adjacent_halfword_slots() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, 0x0300_7DD2))
+        .unwrap();
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_2680,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7DE4,
+            0x0000_7DEE,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_2680,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7DE6,
+            0x0000_0300,
+        );
+
+    let formatted_history = machine.format_arm7tdmi_current_stack_window_work_ram_writes();
+
+    assert!(formatted_history.contains("tracked work RAM writes for current stack window addresses:"));
+    assert!(formatted_history.contains("0x03007DE4: Arm 0x03002680: store16 0x03007DE4 <- 0x00007DEE"));
+    assert!(formatted_history.contains("0x03007DE6: Arm 0x03002680: store16 0x03007DE6 <- 0x00000300"));
 }
 
 #[test]
