@@ -1051,6 +1051,28 @@ fn format_recent_data_load(data_load: &GbaMachineArm7tdmiRecentDataLoad) -> Stri
     )
 }
 
+fn format_arm7tdmi_data_load_alignment_detail(tracked_load: &GbaMachineArm7tdmiRecentDataLoad) -> Option<String> {
+    let aligned_source_address = tracked_load.access_width.aligned_address(tracked_load.address);
+    if aligned_source_address == tracked_load.address {
+        return None;
+    }
+
+    let width_label = match tracked_load.access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => "load8",
+        Arm7tdmiMemoryAccessWidth::Halfword => "load16",
+        Arm7tdmiMemoryAccessWidth::Word => "load32",
+    };
+    let rotation_bits = tracked_load
+        .access_width
+        .load_rotation_bits(tracked_load.address);
+    let raw_loaded_value = tracked_load.value.rotate_left(rotation_bits);
+
+    Some(format!(
+        "alignment detail: unaligned {width_label} at 0x{:08X} used aligned source 0x{aligned_source_address:08X}, raw 0x{raw_loaded_value:08X}, rotate-right {rotation_bits} -> 0x{:08X}",
+        tracked_load.address, tracked_load.value,
+    ))
+}
+
 fn format_watched_stack_address_list(watched_stack_addresses: &[u32]) -> String {
     watched_stack_addresses
         .iter()
@@ -2443,6 +2465,9 @@ impl GbaMachine {
                 self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[offset_register_index], depth)
             ));
         }
+        if let Some(alignment_detail) = format_arm7tdmi_data_load_alignment_detail(tracked_load) {
+            formatted_provenance.push_str(&format!("\n        {alignment_detail}"));
+        }
 
         formatted_provenance
     }
@@ -2534,6 +2559,9 @@ impl GbaMachine {
                 self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[offset_register_index], depth)
             ));
         }
+        if let Some(alignment_detail) = format_arm7tdmi_data_load_alignment_detail(tracked_load) {
+            formatted_provenance.push_str(&format!("\n        {alignment_detail}"));
+        }
 
         formatted_provenance
     }
@@ -2597,6 +2625,9 @@ impl GbaMachine {
                 "\n        offset register source: {}",
                 self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[offset_register_index], depth)
             ));
+        }
+        if let Some(alignment_detail) = format_arm7tdmi_data_load_alignment_detail(tracked_load) {
+            formatted_provenance.push_str(&format!("\n        {alignment_detail}"));
         }
 
         formatted_provenance
@@ -3719,54 +3750,101 @@ impl GbaMachine {
         tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
         depth: usize,
     ) -> String {
-        let Some((_, canonical_address)) = canonical_work_ram_address(tracked_load.address) else {
+        let aligned_source_address = tracked_load.access_width.aligned_address(tracked_load.address);
+        let Some((_, first_canonical_address)) = canonical_work_ram_address(aligned_source_address) else {
             return "write: not tracked (non-work-RAM source)".to_owned();
         };
+        let (source_write_prefix, last_write) = if aligned_source_address == tracked_load.address {
+            let last_write = self
+                .arm7tdmi_execution_diagnostics
+                .tracked_work_ram_write_history
+                .latest_write_for_canonical_address_before_instruction_sequence_number(first_canonical_address, tracked_load.instruction_sequence_number)
+                .or_else(|| {
+                    self.arm7tdmi_execution_diagnostics
+                        .tracked_work_ram_write_history
+                        .latest_write_for_canonical_address(first_canonical_address)
+                        .filter(|latest_retained_write| {
+                            latest_retained_write
+                                .instruction_sequence_number
+                                .is_some_and(|latest_instruction_sequence_number| latest_instruction_sequence_number < tracked_load.instruction_sequence_number)
+                        })
+                });
 
-        let last_write = self
-            .arm7tdmi_execution_diagnostics
-            .tracked_work_ram_write_history
-            .latest_write_for_canonical_address_before_instruction_sequence_number(canonical_address, tracked_load.instruction_sequence_number)
-            .or_else(|| {
-                self.arm7tdmi_execution_diagnostics
-                    .tracked_work_ram_write_history
-                    .latest_write_for_canonical_address(canonical_address)
-                    .filter(|latest_retained_write| {
-                        latest_retained_write
-                            .instruction_sequence_number
-                            .is_some_and(|latest_instruction_sequence_number| latest_instruction_sequence_number < tracked_load.instruction_sequence_number)
-                    })
-            });
+            match last_write {
+                Some(last_write) => ("write: ", *last_write),
+                None => {
+                    let Some(latest_retained_write) = self
+                        .arm7tdmi_execution_diagnostics
+                        .tracked_work_ram_write_history
+                        .latest_write_for_canonical_address(first_canonical_address)
+                    else {
+                        return self.append_arm7tdmi_data_load_source_region_write_history("write: none".to_owned(), tracked_load, depth);
+                    };
 
-        let (source_write_prefix, last_write) = match last_write {
-            Some(last_write) => ("write: ", last_write),
-            None => {
-                let Some(latest_retained_write) = self
-                    .arm7tdmi_execution_diagnostics
-                    .tracked_work_ram_write_history
-                    .latest_write_for_canonical_address(canonical_address)
-                else {
-                    return self.append_arm7tdmi_data_load_source_region_write_history("write: none".to_owned(), tracked_load, depth);
-                };
+                    let source_write_prefix = match latest_retained_write.instruction_sequence_number {
+                        Some(latest_instruction_sequence_number) if latest_instruction_sequence_number >= tracked_load.instruction_sequence_number => {
+                            "write: none before load; latest retained write is later: "
+                        }
+                        Some(_) => "write: ",
+                        None => "write: none before load; latest retained write has no instruction sequence: ",
+                    };
 
-                let source_write_prefix = match latest_retained_write.instruction_sequence_number {
-                    Some(latest_instruction_sequence_number) if latest_instruction_sequence_number >= tracked_load.instruction_sequence_number => {
-                        "write: none before load; latest retained write is later: "
-                    }
-                    Some(_) => "write: ",
-                    None => "write: none before load; latest retained write has no instruction sequence: ",
-                };
+                    (source_write_prefix, *latest_retained_write)
+                }
+            }
+        } else {
+            let source_region_byte_count = tracked_load.access_width.byte_count();
+            let last_write = self
+                .arm7tdmi_execution_diagnostics
+                .tracked_work_ram_write_history
+                .latest_writes_touching_canonical_address_range_before_instruction_sequence_number(
+                    first_canonical_address,
+                    source_region_byte_count,
+                    tracked_load.instruction_sequence_number,
+                    1,
+                )
+                .into_iter()
+                .next()
+                .copied();
 
-                (source_write_prefix, latest_retained_write)
+            match last_write {
+                Some(last_write) => ("write: ", last_write),
+                None => {
+                    let Some(earliest_retained_write_after_load) = self
+                        .arm7tdmi_execution_diagnostics
+                        .tracked_work_ram_write_history
+                        .earliest_writes_touching_canonical_address_range_from_instruction_sequence_number(
+                            first_canonical_address,
+                            source_region_byte_count,
+                            tracked_load.instruction_sequence_number,
+                            1,
+                        )
+                        .into_iter()
+                        .next()
+                        .copied()
+                    else {
+                        return self.append_arm7tdmi_data_load_source_region_write_history("write: none".to_owned(), tracked_load, depth);
+                    };
+
+                    let source_write_prefix = match earliest_retained_write_after_load.instruction_sequence_number {
+                        Some(earliest_instruction_sequence_number) if earliest_instruction_sequence_number >= tracked_load.instruction_sequence_number => {
+                            "write: none before load; earliest retained write after load: "
+                        }
+                        Some(_) => "write: ",
+                        None => "write: none before load; retained write has no instruction sequence: ",
+                    };
+
+                    (source_write_prefix, earliest_retained_write_after_load)
+                }
             }
         };
 
-        let mut formatted_source_write = format!("{source_write_prefix}{}", format_recent_work_ram_write(last_write));
+        let mut formatted_source_write = format!("{source_write_prefix}{}", format_recent_work_ram_write(&last_write));
         if depth >= ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT {
             return formatted_source_write;
         }
 
-        let Some(write_provenance) = self.format_arm7tdmi_work_ram_write_provenance(last_write, depth) else {
+        let Some(write_provenance) = self.format_arm7tdmi_work_ram_write_provenance(&last_write, depth) else {
             return self.append_arm7tdmi_data_load_source_region_write_history(formatted_source_write, tracked_load, depth);
         };
 

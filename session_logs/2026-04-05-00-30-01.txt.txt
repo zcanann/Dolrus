@@ -1,0 +1,37 @@
+Session: 2026-04-05 00:30:01 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-00-17-38.txt.txt
+- session_logs/2026-04-05-00-12-06.txt.txt
+
+Chosen task
+- Improve ARM7TDMI diagnostics for unaligned GBA word loads so the owner-ROM failure path can report the aligned source word and the rotated result instead of leaving the `0x03007DE6 -> 0x7DEE0300` step ambiguous.
+- Reason: the previous session had already established that default ARM7TDMI unaligned word-load rotation matched the observed live value, so the highest-leverage next step was not another semantic change in the CPU core. The blocker was that diagnostics still resolved source writes by the raw misaligned address, which hid the actual aligned producer for unaligned loads and made the surviving stack-window corruption harder to follow.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` to append explicit unaligned-load detail to ARM and Thumb load provenance formatting. The formatter now reports the aligned source address, the raw loaded value before rotation, and the rotate-right amount for unaligned loads.
+- Corrected `format_arm7tdmi_data_load_source_write` so aligned loads keep the existing exact-address source-write lookup, while unaligned loads resolve source writes against the aligned source region instead. This preserves the prior diagnostics behavior for aligned loads and fixes the missing producer linkage for rotated word loads.
+- Added `current_stack_base_register_value_sources_report_unaligned_word_load_rotation_details` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs` to lock the exact `0x03007DE6 -> 0x7DEE0300` style case into a regression test.
+- Kept the work inside the existing GBA machine diagnostics seam. No crate boundaries changed and no new architecture was introduced.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_base_register_value_sources_report_unaligned_word_load_rotation_details -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I did not rerun the owner-ROM headless repro in this session. The coherent unit here was tightening diagnostics after confirming the existing memory semantics were already correct and after verifying the new diagnostics behavior with focused and workspace tests.
+- The aligned-load fallback had to be preserved explicitly. A first pass that used aligned-region source-write lookup for every word load caused existing diagnostics tests to start preferring later halfword writes in aligned stack windows, which was noisier than the previous behavior.
+
+Next likely task
+- Re-run the owner-ROM repro and inspect the updated diagnostics around the `Arm 0x03002680 / Arm 0x03002698` path now that unaligned loads explain their aligned source word and rotation directly.
+- If that confirms the active producer is still the earlier `Arm 0x0300245C -> Arm 0x0300250C` stack-frame chain, the next smallest implementation step is to trace or test that producer path rather than changing generic ARM load semantics.

@@ -646,6 +646,124 @@ fn current_stack_base_register_value_sources_report_live_register_provenance() {
 }
 
 #[test]
+fn current_stack_base_register_value_sources_report_unaligned_word_load_rotation_details() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(11, 0x7DEE_0300)?;
+            register_file.write_register(13, 0x0300_7DD2)
+        })
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0300_2680, Arm7tdmiMemoryAccessWidth::Word, 0xE581_2000)
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0300_2698, Arm7tdmiMemoryAccessWidth::Word, 0xE591_B000)
+        .unwrap();
+
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(31),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_2680,
+            &[
+                0,
+                0x0300_7DE4,
+                0x0300_7DEE,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0x0300_7E1A,
+                0,
+                0x0300_7DD2,
+                0,
+                0x0300_2688,
+            ],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7DE4,
+            0x0300_7DEE,
+        );
+
+    let load_instruction_general_register_values = [
+        0,
+        0x0300_7DE6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0300_7E1E,
+        0,
+        0x0300_7DD2,
+        0,
+        0x0300_26A0,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_data_load_history
+        .record_load(
+            32,
+            &load_instruction_general_register_values,
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_2698,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7DE6,
+            0x7DEE_0300,
+        );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        32,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2698,
+        0xE591_B000,
+        None,
+        &load_instruction_general_register_values,
+        &[
+            0,
+            0x0300_7DE6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x7DEE_0300,
+            0,
+            0x0300_7DD2,
+            0,
+            0x0300_26A0,
+        ],
+    );
+
+    let formatted_sources = machine.format_arm7tdmi_current_stack_base_register_value_sources();
+
+    assert!(formatted_sources.contains("r11=0x7DEE0300"));
+    assert!(formatted_sources.contains("source load: Arm 0x03002698: load32 0x03007DE6 -> 0x7DEE0300"));
+    assert!(
+        formatted_sources
+            .contains("alignment detail: unaligned load32 at 0x03007DE6 used aligned source 0x03007DE4, raw 0x03007DEE, rotate-right 16 -> 0x7DEE0300")
+    );
+    assert!(formatted_sources.contains("source write: Arm 0x03002680: store32 0x03007DE4 <- 0x03007DEE"));
+}
+
+#[test]
 fn current_stack_base_register_value_sources_preserve_arithmetic_source_snapshots() {
     let mut machine = GbaMachine::new().unwrap();
     machine
