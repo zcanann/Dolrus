@@ -1329,7 +1329,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -1344,6 +1344,7 @@ impl GbaMachine {
                 .recent_general_register_write_history
                 .format_for_error(),
             self.format_arm7tdmi_recent_stack_base_register_writes(),
+            self.format_arm7tdmi_current_stack_base_register_value_sources(),
             self.arm7tdmi_execution_diagnostics
                 .recent_work_ram_write_history
                 .format_for_error(),
@@ -1927,6 +1928,39 @@ impl GbaMachine {
         self.arm7tdmi_execution_diagnostics
             .recent_general_register_write_history
             .format_for_selected_registers("recent stack-base register writes", &[11, 12, 13])
+    }
+
+    fn format_arm7tdmi_current_stack_base_register_value_sources(&self) -> String {
+        self.format_arm7tdmi_current_register_value_sources("current stack-base register value sources", &[11, 12, 13])
+    }
+
+    fn format_arm7tdmi_current_register_value_sources(
+        &self,
+        label: &str,
+        register_indices: &[usize],
+    ) -> String {
+        let mut formatted_sources = format!("{label}:");
+        for &register_index in register_indices {
+            match self.arm7tdmi_register_file.read_register(register_index) {
+                Ok(register_value) => {
+                    formatted_sources.push_str(&format!("\n  r{register_index}=0x{register_value:08X}"));
+                    formatted_sources.push('\n');
+                    formatted_sources.push_str(&indent_multiline_text(
+                        &self.format_arm7tdmi_register_value_source(
+                            self.arm7tdmi_execution_diagnostics
+                                .latest_general_register_value_sources[register_index],
+                            0,
+                        ),
+                        "    ",
+                    ));
+                }
+                Err(error) => {
+                    formatted_sources.push_str(&format!("\n  r{register_index}=<unavailable:{}>", error.message()));
+                }
+            }
+        }
+
+        formatted_sources
     }
 
     fn arm7tdmi_current_stack_halfword_window_addresses(&self) -> Option<Vec<u32>> {

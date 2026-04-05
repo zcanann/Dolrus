@@ -497,6 +497,195 @@ fn recent_general_register_write_history_can_focus_on_stack_base_registers() {
 }
 
 #[test]
+fn current_stack_base_register_value_sources_report_live_register_provenance() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(11, 0x0300_7E1A)?;
+            register_file.write_register(13, 0x0300_7DD2)
+        })
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0300_2680, Arm7tdmiMemoryAccessWidth::Word, 0xE581_2000)
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0300_2698, Arm7tdmiMemoryAccessWidth::Word, 0xE591_B000)
+        .unwrap();
+
+    let mut source_execution_diagnostics = super::GbaMachineArm7tdmiExecutionDiagnostics::new();
+    source_execution_diagnostics.record_register_changes(
+        29,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2670,
+        0xE3A0_1D7D,
+        None,
+        &[0; ARM_GENERAL_REGISTER_COUNT],
+        &[0, 0x0300_7DE4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    );
+    source_execution_diagnostics.record_register_changes(
+        30,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2674,
+        0xE1A0_200B,
+        None,
+        &[
+            0,
+            0x0300_7DE4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0,
+            0,
+            0,
+            0,
+        ],
+        &[
+            0,
+            0x0300_7DE4,
+            0x0300_7E1A,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0,
+            0,
+            0,
+            0,
+        ],
+    );
+    let store_register_value_sources = source_execution_diagnostics.latest_general_register_value_sources;
+    let store_instruction_general_register_values = [
+        0,
+        0x0300_7DE4,
+        0x0300_7E1A,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0300_7E1E,
+        0,
+        0x0300_7DD2,
+        0,
+        0x0300_2688,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(31),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_2680,
+            &store_instruction_general_register_values,
+            &store_register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7DE4,
+            0x0300_7E1A,
+        );
+
+    let load_instruction_general_register_values = [
+        0,
+        0x0300_7DE4,
+        0x0300_7E1A,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0300_7E1E,
+        0,
+        0x0300_7DD2,
+        0,
+        0x0300_26A0,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_data_load_history
+        .record_load(
+            32,
+            &load_instruction_general_register_values,
+            &store_register_value_sources,
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_2698,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7DE4,
+            0x0300_7E1A,
+        );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        32,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2698,
+        0xE591_B000,
+        None,
+        &[
+            0,
+            0x0300_7DE4,
+            0x0300_7E1A,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0,
+            0x0300_7DD2,
+            0,
+            0x0300_2698,
+        ],
+        &[
+            0,
+            0x0300_7DE4,
+            0x0300_7E1A,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0,
+            0x0300_7DD2,
+            0,
+            0x0300_2698,
+        ],
+    );
+
+    let formatted_sources = machine.format_arm7tdmi_current_stack_base_register_value_sources();
+
+    assert!(formatted_sources.contains("current stack-base register value sources:"));
+    assert!(formatted_sources.contains("r11=0x03007E1A"));
+    assert!(formatted_sources.contains("Arm 0x03002698: 0xE591B000 r11 0x03007E1E -> 0x03007E1A"));
+    assert!(formatted_sources.contains("source load: Arm 0x03002698: load32 0x03007DE4 -> 0x03007E1A"));
+    assert!(formatted_sources.contains("source write: Arm 0x03002680: store32 0x03007DE4 <- 0x03007E1A"));
+    assert!(formatted_sources.contains("r13=0x03007DD2"));
+}
+
+#[test]
 fn recent_work_ram_write_history_keeps_only_the_most_recent_ram_entries() {
     let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
 

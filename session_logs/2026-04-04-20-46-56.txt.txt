@@ -1,0 +1,21 @@
+Summary:
+- Added a dedicated `current stack-base register value sources` section to ARM7TDMI execution error decoration so live `r11`, `r12`, and `r13` values now report their latest known provenance chains instead of only recent write history.
+- Added a focused unit test that exercises a live `r11` source chain through a tracked load and a tracked work-RAM write.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine current_stack_base_register_value_sources_report_live_register_provenance`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Re-ran owner ROM repro:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+
+Observed repro output:
+- The new section now appears in the real failure report.
+- It shows:
+  `r11=0x03007E1A` from `Arm 0x03002574: 0xE24CB004 r11 0x03007E3E -> 0x03007E1A`
+  `r12=0x00000000` from `Arm 0x03002600: 0xE5D7C01E r12 0x03007E1E -> 0x00000000`
+  `r13=0x03007DD2` from `Arm 0x0300244C: 0xE8BD0030 r13 0x03007DCA -> 0x03007DD2`
+- The original crash remains the same unmapped access around the `0x7DEE0300` pointer construction, but the active stack-base provenance is now explicit.
+
+Next likely task:
+- Extend register provenance past plain load-backed writes so arithmetic and block-transfer stack-base producers like `0x03002574` and `0x0300244C` can explain where their inputs came from. That should expose the first bad producer on the owner ROM path.
