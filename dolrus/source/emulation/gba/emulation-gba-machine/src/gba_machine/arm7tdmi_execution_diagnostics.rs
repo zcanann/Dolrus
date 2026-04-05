@@ -24,7 +24,13 @@ const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
-const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 10] = [
+const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 16] = [
+    0x0300_7DCC,
+    0x0300_7DCE,
+    0x0300_7E0C,
+    0x0300_7E0E,
+    0x0300_7E2C,
+    0x0300_7E2E,
     0x0300_7E60,
     0x0300_7E62,
     0x0300_7E64,
@@ -1216,6 +1222,10 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
             .iter()
             .rev()
             .find(|entry| entry.canonical_address == canonical_address)
+            .or_else(|| {
+                watched_stack_address_index(canonical_address)
+                    .and_then(|watched_stack_address_index| self.watched_stack_last_writes[watched_stack_address_index].as_ref())
+            })
     }
 }
 
@@ -3192,6 +3202,13 @@ mod tests {
 
         tracked_work_ram_write_history.record_write(
             emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_245C,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7DCC,
+            0x0000_7E1A,
+        );
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
             0x0300_0804,
             Arm7tdmiMemoryAccessWidth::Halfword,
             0x0300_7E62,
@@ -3208,6 +3225,12 @@ mod tests {
         let formatted_history = tracked_work_ram_write_history.format_for_watched_stack_addresses();
 
         assert!(formatted_history.contains("tracked work RAM writes for watched stack addresses:"));
+        assert!(formatted_history.contains("0x03007DCC: Arm 0x0300245C: store16 0x03007DCC <- 0x00007E1A"));
+        assert!(formatted_history.contains("0x03007DCE: none"));
+        assert!(formatted_history.contains("0x03007E0C: none"));
+        assert!(formatted_history.contains("0x03007E0E: none"));
+        assert!(formatted_history.contains("0x03007E2C: none"));
+        assert!(formatted_history.contains("0x03007E2E: none"));
         assert!(formatted_history.contains("0x03007E60: none"));
         assert!(formatted_history.contains("0x03007E62: Arm 0x03000804: store16 0x03007E62 <- 0x000002FC"));
         assert!(formatted_history.contains("0x03007E66: none"));
@@ -3222,10 +3245,10 @@ mod tests {
 
         tracked_work_ram_write_history.record_write(
             emulation_arm_core::ArmExecutionMode::Arm,
-            0x0300_0804,
+            0x0300_2A0C,
             Arm7tdmiMemoryAccessWidth::Halfword,
-            0x0300_7E6A,
-            0x0000_0300,
+            0x0300_7E2C,
+            0x0000_0000,
         );
         for write_index in 0..ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT as u32 {
             tracked_work_ram_write_history.record_write(
@@ -3239,7 +3262,37 @@ mod tests {
 
         let formatted_history = tracked_work_ram_write_history.format_for_watched_stack_addresses();
 
-        assert!(formatted_history.contains("0x03007E6A: Arm 0x03000804: store16 0x03007E6A <- 0x00000300"));
+        assert!(formatted_history.contains("0x03007E2C: Arm 0x03002A0C: store16 0x03007E2C <- 0x00000000"));
+    }
+
+    #[test]
+    fn watched_stack_lookup_falls_back_after_tracked_history_eviction() {
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_29A8,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E2C,
+            0x0000_0000,
+        );
+        for write_index in 0..ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT as u32 {
+            tracked_work_ram_write_history.record_write(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000 + write_index * 4,
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_1000 + write_index * 4,
+                0xABCD_0000 + write_index,
+            );
+        }
+
+        let latest_write = tracked_work_ram_write_history
+            .latest_write_for_canonical_address(0x0300_7E2C)
+            .unwrap();
+
+        assert_eq!(latest_write.instruction_address, 0x0300_29A8);
+        assert_eq!(latest_write.bus_address, 0x0300_7E2C);
+        assert_eq!(latest_write.value, 0x0000_0000);
     }
 
     #[test]

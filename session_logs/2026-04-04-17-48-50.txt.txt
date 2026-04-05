@@ -1,0 +1,95 @@
+Session: 2026-04-04 17:48:50
+Base commit: 93186f6
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-17-42-20.txt.txt
+- session_logs/2026-04-04-17-28-40.txt.txt
+
+Milestone context:
+- This stayed on the active Phase 1 / early GBA bring-up blocker in `emulation/gba/emulation-gba-machine`.
+- The owner-ROM no-BIOS IRQ failure still ends at `address 0xE8BD500E is not mapped to a bus device`.
+- The prior session had already traced the bad zero through:
+  - `Arm 0x03000C54: store16 0x0300883C (iwram=0x0300083C) <- 0x00000000`
+  - `Arm 0x03002A0C: load32 0x03007E2C -> 0x00000000`
+  - `Arm 0x030025D8: load32 0x03007E0C -> 0x03007E3E`
+  - `Arm 0x0300250C: load32 0x03007DCC -> 0x03007E1A`
+- The remaining blind spot was still the write side for those earlier stack words, because the decorated report ended each of those loads with `source write: none`.
+
+Why this task was chosen:
+- The next behavior fix was still blocked by missing provenance for the stack-frame words that feed the failing `LDMDB` chain.
+- The highest-leverage bounded task was to preserve those specific stack source slots under the existing watched-stack retention path and teach source-write lookup to fall back to that retained data after generic tracked-write eviction.
+- This stayed inside existing machine diagnostics responsibilities and did not require any architecture decision or crate movement.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Expanded `ARM7TDMI_WATCHED_STACK_ADDRESSES` to retain the deeper owner-ROM source stack slots:
+    - `0x03007DCC`
+    - `0x03007DCE`
+    - `0x03007E0C`
+    - `0x03007E0E`
+    - `0x03007E2C`
+    - `0x03007E2E`
+  - Changed `latest_write_for_canonical_address` so watched-stack retention acts as a fallback when the generic tracked-write deque has evicted an otherwise interesting stack source address.
+  - Added/updated focused regression coverage proving:
+    - the deeper source slots appear in watched-stack formatting,
+    - those slots survive generic tracked-write eviction,
+    - source-write lookup can still recover a watched stack write after generic eviction.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The final failure is unchanged, but the decorated report now preserves the missing stack-source producers instead of dropping them:
+  - `tracked work RAM writes for watched stack addresses:` now includes:
+    - `0x03007DCC: Arm 0x0300245C: store16 0x03007DCC <- 0x00007E1A`
+    - `0x03007DCE: Arm 0x0300245C: store16 0x03007DCE <- 0x00000300`
+    - `0x03007E0C: Arm 0x03002570: store16 0x03007E0C <- 0x00007E3E`
+    - `0x03007E0E: Arm 0x03002570: store16 0x03007E0E <- 0x00000300`
+    - `0x03007E2C: Arm 0x030029A8: store16 0x03007E2C <- 0x00000000`
+    - `0x03007E2E: Arm 0x030029A8: store16 0x03007E2E <- 0x00000000`
+  - The nested source-write chain for the bad zero now continues through the earlier stack loads:
+    - `Arm 0x0300250C: load32 0x03007DCC -> 0x03007E1A`
+      - `source write: Arm 0x0300245C: store16 0x03007DCC <- 0x00007E1A`
+    - `Arm 0x030025D8: load32 0x03007E0C -> 0x03007E3E`
+      - `source write: Arm 0x03002570: store16 0x03007E0C <- 0x00007E3E`
+    - `Arm 0x03002A0C: load32 0x03007E2C -> 0x00000000`
+      - `source write: Arm 0x030029A8: store16 0x03007E2C <- 0x00000000`
+- That materially sharpens the next behavior task:
+  - the failing zero is not just “missing from the stack”,
+  - it is actively materialized at `0x03007E2C` by `Arm 0x030029A8: 0xE92DD870`,
+  - after earlier stack frame construction at `0x0300245C: 0xE92D0FF0` and `0x03002570: 0xE92DDFF0`.
+
+Interpretation:
+- This was an enabling diagnostics unit, not a behavior fix.
+- The next investigation should stop guessing about later `LDMDB` consumers and instead inspect the earlier stack-building instructions:
+  - `0x0300245C`
+  - `0x03002570`
+  - `0x030029A8`
+- Those three instructions now form the concrete behavior seam for the owner-ROM no-BIOS IRQ bug.
+
+Verification:
+- `cargo test -p emulation-gba-machine tracked_work_ram_write_history_formats_watched_stack_addresses -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine watched_stack_addresses_survive_tracked_history_eviction -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine watched_stack_lookup_falls_back_after_tracked_history_eviction -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: failed in `app-headless` due stack overflows in:
+  - `headless_gba_linked_session_program_media_output_formatter::tests::applied_program_cartridge_state_formatter_reports_e_reader_scan_control_updates`
+  - `headless_gba_linked_session_program_media_output_formatter::tests::applied_program_cartridge_state_formatter_reports_combined_save_and_scan_updates`
+- The owner-ROM repro command above still fails at the same final invalid Thumb branch, but now includes the deeper stack-source write chain described above.
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `A session_logs/2026-04-04-17-48-50.txt.txt`
+
+Next follow-up:
+- Return to the owner-ROM no-BIOS IRQ path and inspect why these stack-building block transfers produce:
+  - `0x03007DCC -> 0x03007E1A`
+  - `0x03007E0C -> 0x03007E3E`
+  - `0x03007E2C -> 0x00000000`
+- The next highest-leverage behavior task is now to compare Dolrus’s execution around `0x0300245C`, `0x03002570`, and `0x030029A8` against expected guest state or mGBA behavior, instead of continuing to instrument the later consumer chain.
+
+Stop condition:
+- Stopped after one coherent diagnostics unit, ran the required Rust verification command, recorded the remaining workspace-test blocker, and left the repo ready for the next behavior investigation step.
