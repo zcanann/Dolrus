@@ -1,0 +1,62 @@
+Session: 2026-04-05 16:51:25 -07:00
+Base commit: 77028e1
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-16-44-39.txt.txt
+- session_logs/2026-04-05-16-39-03.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in the GBA linked-session multiplayer coordination validation seam inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The two most recent sessions had already closed second-machine (`machine 1`) larger-topology asymmetries in multiplayer start-propagation and ready-completion validation.
+- Repo state still had the next adjacent asymmetry in guest-started multiplayer later-completion validation: three-machine and four-machine rejection cases still mostly exercised only the last guest for each behavior category.
+
+Chosen task
+- Add the missing second-machine coverage in larger guest-started multiplayer later-completion validation for:
+  - send-data mutation;
+  - transfer cycle-count reconfiguration;
+  - ready-state drift;
+  - local restart;
+  - mode switch; and
+  - partial transfer disappearance.
+- Refactor the repeated validation setup and post-mutation assertions onto shared local helper runners so the file stops hand-coding the same bodies per topology.
+- Reason: this was the highest-leverage next concrete cleanup task because it closes the same real `machine 1` vs. last-guest asymmetry the previous sessions were removing, while also simplifying one of the larger adjacent test files without changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests.rs`.
+  - Added second-machine three-machine and four-machine guest-started later-completion rejection coverage for:
+    - send-data mutation;
+    - transfer cycle-count reconfiguration;
+    - ready-state drift;
+    - local restart;
+    - mode switch; and
+    - partial transfer disappearance.
+  - Refactored the existing primary/second/third/fourth validation cases for repeated mutation categories onto shared local helpers:
+    - `run_guest_started_multiplayer_send_data_mutation_validation_test`
+    - `run_guest_started_multiplayer_transfer_cycle_count_reconfiguration_validation_test`
+    - `run_guest_started_multiplayer_ready_state_drift_validation_test`
+    - `run_guest_started_multiplayer_local_restart_validation_test`
+
+Behavior learned and locked down
+- In guest-started larger-topology multiplayer later-completion flows, machine 1 can diverge in the same ways as the last guest before the session owner completes the coordinated transfer.
+- Guest-started later-completion now explicitly rejects second-machine send-data mutation, cycle-count reconfiguration, ready-state drift, local restart, mode switch, and partial disappearance in both three-machine and four-machine sessions.
+- The refactor kept the existing validation behavior intact while making the topology-specific intent much easier to scan.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded and simplified existing emulation-layer validation coverage.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue closing larger-topology second-machine asymmetries in adjacent guest-started later-completion seams, especially any remaining normal-transfer guest-start validation or completion files that still exercise only the last guest for three-machine and four-machine mutation paths.

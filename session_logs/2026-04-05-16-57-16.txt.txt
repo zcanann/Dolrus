@@ -1,0 +1,62 @@
+Session: 2026-04-05 16:57:16 -07:00
+Base commit: 77028e1
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-16-51-25.txt.txt
+- session_logs/2026-04-05-16-44-39.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- It already contained the prior iteration's uncommitted guest-started multiplayer later-completion validation expansion in `emulation-session-orchestrator`, plus its matching session log.
+- I kept that prior work after confirming it matched the recorded session log and current linked-session coordination milestone.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The immediately preceding uncommitted session had just closed larger-topology machine-1 asymmetries in guest-started multiplayer later-completion validation.
+- The next adjacent asymmetry in repo state was the normal-transfer guest-started later-completion seam, where the 8-bit and 32-bit validation files still mostly exercised only the last guest for three-machine and four-machine mutation paths.
+
+Chosen task
+- Add the missing second-machine larger-topology guest-started later-completion rejection coverage in both normal-transfer variants for:
+  - partial transfer disappearance;
+  - send-data mutation;
+  - transfer cycle-count reconfiguration;
+  - local restart; and
+  - mode switch.
+- Reason: this was the highest-leverage next concrete task because it closes the same machine-1 vs. last-guest asymmetry in the adjacent normal-transfer seam without inventing new architecture or changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests.rs`.
+  - Added second-machine three-machine and four-machine rejection coverage for:
+    - partial disappearance;
+    - send-data mutation;
+    - cycle-count reconfiguration;
+    - local restart; and
+    - mode switch.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests.rs`.
+  - Added second-machine three-machine and four-machine rejection coverage for:
+    - partial disappearance;
+    - send-data mutation;
+    - cycle-count reconfiguration;
+    - local restart; and
+    - mode switch.
+
+Behavior learned and locked down
+- In guest-started later-completion normal-link flows, machine 1 can diverge in the same ways as the last guest before the session owner completes the coordinated transfer.
+- Both Normal8 and Normal32 later-completion validation now explicitly reject second-machine partial disappearance, send-data mutation, cycle-count reconfiguration, local restart, and mode switch in both three-machine and four-machine sessions.
+- The previously pending multiplayer later-completion validation expansion remained intact and passed as part of the same workspace verification run.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer validation coverage inside existing linked-session orchestration behavior.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue auditing adjacent GBA linked-session serial coordination seams for remaining machine-1 vs. later-guest asymmetries, especially any normal-transfer start-validation paths that still only exercise the last guest in larger topologies.

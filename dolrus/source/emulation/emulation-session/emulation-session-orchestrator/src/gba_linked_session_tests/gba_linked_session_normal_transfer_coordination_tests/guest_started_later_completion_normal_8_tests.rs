@@ -75,6 +75,26 @@ fn step_rejects_fully_cleared_four_machine_guest_started_normal_8_transfer_befor
 }
 
 #[test]
+fn step_rejects_second_machine_partial_guest_started_normal_8_transfer_disappearance_before_later_completion_in_three_machine_sessions() {
+    run_guest_started_normal_8_later_completion_partial_disappearance_test(
+        "emulation-session-second-machine-three-machine-guest-start-normal-8-partial-disappearance-test",
+        SessionId(433),
+        &[0x11, 0x22, 0x33],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_partial_guest_started_normal_8_transfer_disappearance_before_later_completion_in_four_machine_sessions() {
+    run_guest_started_normal_8_later_completion_partial_disappearance_test(
+        "emulation-session-second-machine-four-machine-guest-start-normal-8-partial-disappearance-test",
+        SessionId(434),
+        &[0x11, 0x22, 0x33, 0x44],
+        1,
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_partial_guest_started_normal_8_transfer_disappearance_before_later_completion() {
     run_guest_started_normal_8_later_completion_partial_disappearance_test(
         "emulation-session-three-machine-guest-start-normal-8-partial-disappearance-test",
@@ -113,6 +133,28 @@ fn step_rejects_second_machine_guest_started_normal_8_send_data_mutation_before_
         &[0x11, 0x22],
         1,
         0x44,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_send_data_mutation_before_later_completion_in_three_machine_sessions() {
+    run_guest_started_normal_8_later_completion_request_mutation_test(
+        "emulation-session-second-machine-three-machine-guest-start-normal-8-send-data-mutation-test",
+        SessionId(435),
+        &[0x11, 0x22, 0x33],
+        1,
+        0x44,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_send_data_mutation_before_later_completion_in_four_machine_sessions() {
+    run_guest_started_normal_8_later_completion_request_mutation_test(
+        "emulation-session-second-machine-four-machine-guest-start-normal-8-send-data-mutation-test",
+        SessionId(436),
+        &[0x11, 0x22, 0x33, 0x44],
+        1,
+        0x55,
     );
 }
 
@@ -159,6 +201,26 @@ fn step_rejects_second_machine_guest_started_normal_8_transfer_cycle_count_recon
 }
 
 #[test]
+fn step_rejects_second_machine_guest_started_normal_8_transfer_cycle_count_reconfiguration_before_later_completion_in_three_machine_sessions() {
+    run_guest_started_normal_8_later_completion_cycle_count_mutation_test(
+        "emulation-session-second-machine-three-machine-guest-start-normal-8-cycle-count-reconfiguration-test",
+        SessionId(437),
+        &[0x11, 0x22, 0x33],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_transfer_cycle_count_reconfiguration_before_later_completion_in_four_machine_sessions() {
+    run_guest_started_normal_8_later_completion_cycle_count_mutation_test(
+        "emulation-session-second-machine-four-machine-guest-start-normal-8-cycle-count-reconfiguration-test",
+        SessionId(438),
+        &[0x11, 0x22, 0x33, 0x44],
+        1,
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_guest_started_normal_8_transfer_cycle_count_reconfiguration_before_later_completion() {
     run_guest_started_normal_8_later_completion_cycle_count_mutation_test(
         "emulation-session-three-machine-guest-start-normal-8-cycle-count-reconfiguration-test",
@@ -199,6 +261,26 @@ fn step_rejects_second_machine_guest_started_normal_8_local_restart_before_later
 }
 
 #[test]
+fn step_rejects_second_machine_guest_started_normal_8_local_restart_before_later_completion_in_three_machine_sessions() {
+    run_guest_started_normal_8_later_completion_local_restart_test(
+        "emulation-session-second-machine-three-machine-guest-start-normal-8-restart-test",
+        SessionId(439),
+        &[0x11, 0x22, 0x33],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_local_restart_before_later_completion_in_four_machine_sessions() {
+    run_guest_started_normal_8_later_completion_local_restart_test(
+        "emulation-session-second-machine-four-machine-guest-start-normal-8-restart-test",
+        SessionId(440),
+        &[0x11, 0x22, 0x33, 0x44],
+        1,
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_guest_started_normal_8_local_restart_before_later_completion() {
     run_guest_started_normal_8_later_completion_local_restart_test(
         "emulation-session-three-machine-guest-start-normal-8-restart-test",
@@ -234,6 +316,26 @@ fn step_rejects_second_machine_guest_started_normal_8_mode_switch_before_later_c
         "emulation-session-second-machine-guest-start-normal-8-mode-switch-test",
         SessionId(309),
         &[0x11, 0x22],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_mode_switch_before_later_completion_in_three_machine_sessions() {
+    run_guest_started_normal_8_later_completion_mode_switch_test(
+        "emulation-session-second-machine-three-machine-guest-start-normal-8-mode-switch-test",
+        SessionId(441),
+        &[0x11, 0x22, 0x33],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_mode_switch_before_later_completion_in_four_machine_sessions() {
+    run_guest_started_normal_8_later_completion_mode_switch_test(
+        "emulation-session-second-machine-four-machine-guest-start-normal-8-mode-switch-test",
+        SessionId(442),
+        &[0x11, 0x22, 0x33, 0x44],
         1,
     );
 }
