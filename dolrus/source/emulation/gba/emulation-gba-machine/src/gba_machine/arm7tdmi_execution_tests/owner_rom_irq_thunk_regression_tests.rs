@@ -41,6 +41,10 @@ const OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_INITIAL_STACK_POINTER: u32 = 0x030
 const OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_ARM_RETURN_ADDRESS: u32 = OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_ARM_START_ADDRESS + 0x0C;
 const OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_PUSHED_LINK_REGISTER_VALUE: u32 = 0x0803_D265;
 const OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_BANKED_IRQ_STACK_POINTER: u32 = 0x0300_7F74;
+const OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS: u32 = 0x0200_1400;
+const OWNER_ROM_THUMB_STACK_POINTER_CHAIN_INITIAL_STACK_POINTER: u32 = 0x0300_7E42;
+const OWNER_ROM_THUMB_STACK_POINTER_CHAIN_OUTER_RETURN_ADDRESS: u32 = 0x0802_7729;
+const OWNER_ROM_THUMB_STACK_POINTER_CHAIN_INNER_RETURN_ADDRESS: u32 = 0x0802_7DEB;
 
 const OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_ARM_OPCODES: [u32; 5] = [
     0xE92D_D870, // stmdb r13!, {r4-r6, r11-r12, r14-r15}
@@ -54,6 +58,15 @@ const OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_THUMB_OPCODES: [u16; 3] = [
     0xB500, // push {lr}
     0xBC02, // pop {r1}
     0x4710, // bx r2
+];
+
+const OWNER_ROM_THUMB_STACK_POINTER_CHAIN_OPCODES: [u16; 6] = [
+    0xB530, // push {r4, r5, lr}
+    0xB570, // push {r4, r5, r6, lr}
+    0xBC70, // pop {r4, r5, r6}
+    0xBC01, // pop {r0}
+    0xBC30, // pop {r4, r5}
+    0xBC01, // pop {r0}
 ];
 
 const OWNER_ROM_IRQ_THUNK_UNMAPPED_STORE_REPRO_ARM_OPCODES: [u32; 11] = [
@@ -325,6 +338,168 @@ fn owner_rom_irq_thunk_cross_mode_stack_pointer_chain_uses_the_system_stack_with
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn owner_rom_thumb_stack_pointer_chain_preserves_the_incoming_misaligned_stack_pointer() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    for (opcode_index, opcode) in OWNER_ROM_THUMB_STACK_POINTER_CHAIN_OPCODES
+        .into_iter()
+        .enumerate()
+    {
+        write_halfword(
+            &mut machine,
+            OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS + (opcode_index as u32 * 2),
+            opcode,
+        );
+    }
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(4, 0x4444_4444)?;
+            register_file.write_register(5, 0x5555_5555)?;
+            register_file.write_register(6, 0x6666_6666)?;
+            register_file.write_register(13, OWNER_ROM_THUMB_STACK_POINTER_CHAIN_INITIAL_STACK_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_THUMB_STACK_POINTER_CHAIN_OUTER_RETURN_ADDRESS)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS + 4)
+        })
+        .unwrap();
+
+    let outer_push_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(outer_push_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(outer_push_step.instruction_address(), OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), 0x0300_7E36);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0300_7E34, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x4444_4444
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0300_7E38, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x5555_5555
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0300_7E3C, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_OUTER_RETURN_ADDRESS
+    );
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(4, 0x1111_1111)?;
+            register_file.write_register(5, 0x2222_2222)?;
+            register_file.write_register(6, 0x3333_3333)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_THUMB_STACK_POINTER_CHAIN_INNER_RETURN_ADDRESS)
+        })
+        .unwrap();
+
+    let inner_push_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(inner_push_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(inner_push_step.instruction_address(), OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS + 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), 0x0300_7E26);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0300_7E24, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1111_1111
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0300_7E28, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x2222_2222
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0300_7E2C, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x3333_3333
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0300_7E30, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_INNER_RETURN_ADDRESS
+    );
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0xDEAD_BEEF)?;
+            register_file.write_register(4, 0xAAAA_AAAA)?;
+            register_file.write_register(5, 0xBBBB_BBBB)?;
+            register_file.write_register(6, 0xCCCC_CCCC)
+        })
+        .unwrap();
+
+    let inner_pop_registers_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(inner_pop_registers_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(
+        inner_pop_registers_step.instruction_address(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS + 4
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), 0x0300_7E32);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 0x1111_1111);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 0x2222_2222);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x3333_3333);
+
+    let inner_pop_return_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(inner_pop_return_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(
+        inner_pop_return_step.instruction_address(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS + 6
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), 0x0300_7E36);
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(0).unwrap(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_INNER_RETURN_ADDRESS
+    );
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(4, 0xDDDD_DDDD)?;
+            register_file.write_register(5, 0xEEEE_EEEE)
+        })
+        .unwrap();
+
+    let outer_pop_registers_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(outer_pop_registers_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(
+        outer_pop_registers_step.instruction_address(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS + 8
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), 0x0300_7E3E);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 0x4444_4444);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 0x5555_5555);
+
+    let outer_pop_return_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(outer_pop_return_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(
+        outer_pop_return_step.instruction_address(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_START_ADDRESS + 10
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(13).unwrap(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_INITIAL_STACK_POINTER
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(0).unwrap(),
+        OWNER_ROM_THUMB_STACK_POINTER_CHAIN_OUTER_RETURN_ADDRESS
+    );
 }
 
 #[test]

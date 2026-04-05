@@ -1,0 +1,71 @@
+Session: 2026-04-05 09:55:44 -07:00
+Base commit: 6745157
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-09-45-08.txt.txt
+- session_logs/2026-04-05-09-38-57.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo is still in GBA bring-up and behavior-locking work, not feature-complete emulation.
+- The recent sessions had already shown that the owner-ROM unmapped store is downstream of a misaligned `r11=0x03007E1A` frame base and that the CPSR bank swap itself is not the proven fault.
+- The detailed headless report now shows the bad `r11` is already live before `Arm 0x0300245C -> Arm 0x0300250C`; that later stack save/restore pair just preserves it.
+
+Chosen task
+- Add a fast owner-ROM regression for the earlier Thumb stack-pointer chain that feeds the later ARM thunk.
+- Reason: the most recent evidence ruled out the obvious `0x0300245C -> 0x0300250C` block-transfer lane suspicion. The next smallest enabling step was to lock the newly exposed earlier Thumb save/restore chain into a deterministic test so future work can focus before `Arm 0x030029A8` instead of re-questioning the later seams.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Added Thumb-side owner-ROM chain constants for the earlier nested frame path.
+- Added `owner_rom_thumb_stack_pointer_chain_preserves_the_incoming_misaligned_stack_pointer`.
+- The new regression:
+  - executes the owner-ROM-style Thumb sequence `0xB530`, `0xB570`, `0xBC70`, `0xBC01`, `0xBC30`, `0xBC01`
+  - starts from the same misaligned stack pointer seen in the live report: `r13 = 0x03007E42`
+  - simulates distinct outer and inner return addresses so the nested pushes/pops are easy to distinguish
+  - asserts the exact stack-pointer chain:
+    - `0x03007E42 -> 0x03007E36`
+    - `0x03007E36 -> 0x03007E26`
+    - `0x03007E26 -> 0x03007E32`
+    - `0x03007E32 -> 0x03007E36`
+    - `0x03007E36 -> 0x03007E3E`
+    - `0x03007E3E -> 0x03007E42`
+  - asserts the stored outer and inner frame words land in the expected aligned stack slots
+  - asserts the nested pops restore the expected register values and return-address words without normalizing the incoming misalignment away
+
+Why this helps
+- The earlier Thumb frame path that produces the `0x03007E42` entry state for `Arm 0x030029A8` is now reproducible in a sub-second unit test.
+- This narrows the remaining investigation: if the live owner-ROM still fails, the next likely divergence is before this Thumb chain or in the state that enters it, not in the later `0x0300245C -> 0x0300250C` save/restore pair.
+- The work stayed inside the emulation layer and used the existing GBA-machine execution-test seam, matching the dependency rules and the GBA porting order.
+
+Runtime evidence gathered this session
+- Re-ran from `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file '0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba'`
+- The failure remains:
+  - `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+- The detailed report now clearly shows:
+  - `r11=0x03007E1A` still comes from `Arm 0x03002574: 0xE24CB004`
+  - that `r11` source flows from `Arm 0x0300256C` -> `Thumb 0x0803D262` -> `Thumb 0x0803D22C` -> `Arm 0x030029B0` -> `Arm 0x030029A8`
+  - the later `Arm 0x0300245C -> Arm 0x0300250C` pair preserves the already-bad `r11` rather than introducing it
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_thumb_stack_pointer_chain_preserves_the_incoming_misaligned_stack_pointer -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I did not change runtime behavior in this session.
+- No ADR was added. This remained a targeted execution regression in the existing GBA machine seam.
+
+Next likely task
+- Follow the surviving owner-ROM state one step earlier than the new Thumb regression, focusing on what makes `r13` enter that chain as `0x03007E42`.
+- The next smallest implementation step is likely either:
+  - a focused regression around the pre-`0x080276E4` caller path that seeds `0x03007E42`, or
+  - a targeted no-BIOS IRQ/bootstrap-state comparison against mGBA for the same pre-chain entry state if a concrete mismatch can be isolated without inventing new architecture.
