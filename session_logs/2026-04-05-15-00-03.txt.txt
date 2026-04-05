@@ -1,0 +1,52 @@
+Session: 2026-04-05 15:00:03 -07:00
+Base commit: 47f2a00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-14-55-22.txt.txt
+- session_logs/2026-04-05-14-49-31.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already locked down guest-started multiplayer later-completion IRQ timing and guest-started normal later-completion mutation coverage.
+- The adjacent gap was guest-started linked normal serial IRQ timing: prepared normal transfers already had IRQ deferral coverage, but guest-started normal transfers did not.
+
+Chosen task
+- Add guest-started linked normal serial IRQ timing coverage for Normal8 and Normal32 later-completion coordination.
+- Reason: this was the highest-leverage next task in the current seam because it closes the remaining IRQ-sensitive regression gap for guest-started linked normal transfers without introducing new architecture or leaving the current emulation-layer boundary.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added `run_guest_started_normal_8_serial_irq_timing_test(...)` and `run_guest_started_normal_32_serial_irq_timing_test(...)`.
+  - Added a shared `run_guest_started_normal_serial_irq_timing_test(...)` helper that:
+    - boots machine 0 with a guest-start BIOS that enables IE/IME and writes the requested normal serial control register;
+    - boots secondary machines with the existing serial IRQ waiting BIOS;
+    - waits for the linked session to observe and propagate the guest-started transfer;
+    - asserts register `r7` stays `0` through the later session-owned completion step and becomes `0x77` only after extra post-completion cycles are stepped.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests.rs`.
+  - Added two-, three-, and four-machine guest-started Normal8 serial IRQ timing regressions.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests.rs`.
+  - Added two-, three-, and four-machine guest-started Normal32 serial IRQ timing regressions.
+
+Behavior learned and locked down
+- Guest-started linked Normal8 and Normal32 transfers preserve the same post-completion IRQ deferral contract as prepared linked normal transfers and guest-started multiplayer transfers.
+- When the linked session owns later completion, `completed_transfer_post_event_cycle_count == Some(3)` and each machine reports `transfer_ready_post_event_cycle_count == Some(3)` before any guest IRQ handler runs.
+- The guest-start BIOS helper added in the previous session is now exercised across both multiplayer and normal serial later-completion timing seams.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This session only tightened regression coverage inside the existing emulation-layer linked-session architecture.
+- Diff summary for this unit: 3 files changed, 221 insertions.
+
+Next likely task
+- Continue the linked-session serial seam by tightening any remaining guest-execution IRQ-sensitive gaps outside normal/multiplayer later-completion coverage, or switch to controlled burn by deduplicating the now-parallel guest-started IRQ timing harnesses if that duplication starts slowing follow-on work.

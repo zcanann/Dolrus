@@ -29,6 +29,33 @@ fn step_completes_four_machine_guest_started_normal_32_transfers_on_a_later_sess
 }
 
 #[test]
+fn step_consumes_post_completion_cycles_for_guest_started_normal_32_serial_irqs() {
+    run_guest_started_normal_32_serial_irq_timing_test(
+        "emulation-session-guest-start-normal-32-serial-irq-timing-test",
+        SessionId(393),
+        &[0x1122_3344, 0x5566_7788],
+    );
+}
+
+#[test]
+fn step_consumes_post_completion_cycles_for_three_machine_guest_started_normal_32_serial_irqs() {
+    run_guest_started_normal_32_serial_irq_timing_test(
+        "emulation-session-three-machine-guest-start-normal-32-serial-irq-timing-test",
+        SessionId(394),
+        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC],
+    );
+}
+
+#[test]
+fn step_consumes_post_completion_cycles_for_four_machine_guest_started_normal_32_serial_irqs() {
+    run_guest_started_normal_32_serial_irq_timing_test(
+        "emulation-session-four-machine-guest-start-normal-32-serial-irq-timing-test",
+        SessionId(395),
+        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
+    );
+}
+
+#[test]
 fn step_rejects_fully_cleared_guest_started_normal_32_transfer_before_later_completion() {
     run_guest_started_normal_32_later_completion_full_disappearance_test(
         "emulation-session-guest-start-normal-32-full-disappearance-test",

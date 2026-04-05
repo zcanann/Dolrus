@@ -25,6 +25,29 @@ fn step_completes_four_machine_guest_started_normal_8_transfers_on_a_later_sessi
 }
 
 #[test]
+fn step_consumes_post_completion_cycles_for_guest_started_normal_8_serial_irqs() {
+    run_guest_started_normal_8_serial_irq_timing_test("emulation-session-guest-start-normal-8-serial-irq-timing-test", SessionId(390), &[0x11, 0x22]);
+}
+
+#[test]
+fn step_consumes_post_completion_cycles_for_three_machine_guest_started_normal_8_serial_irqs() {
+    run_guest_started_normal_8_serial_irq_timing_test(
+        "emulation-session-three-machine-guest-start-normal-8-serial-irq-timing-test",
+        SessionId(391),
+        &[0x11, 0x22, 0x33],
+    );
+}
+
+#[test]
+fn step_consumes_post_completion_cycles_for_four_machine_guest_started_normal_8_serial_irqs() {
+    run_guest_started_normal_8_serial_irq_timing_test(
+        "emulation-session-four-machine-guest-start-normal-8-serial-irq-timing-test",
+        SessionId(392),
+        &[0x11, 0x22, 0x33, 0x44],
+    );
+}
+
+#[test]
 fn step_rejects_fully_cleared_guest_started_normal_8_transfer_before_later_completion() {
     run_guest_started_normal_8_later_completion_full_disappearance_test(
         "emulation-session-guest-start-normal-8-full-disappearance-test",
