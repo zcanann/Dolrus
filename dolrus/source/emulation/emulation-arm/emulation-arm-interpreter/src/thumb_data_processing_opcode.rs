@@ -12,7 +12,7 @@ const THUMB_ADD_SUBTRACT_SUBTRACT_BIT: u16 = 1 << 9;
 const THUMB_SHIFT_OPERATION_MASK: u16 = 0x1800;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ThumbDataProcessingOpcode {
+pub enum ThumbDataProcessingOpcode {
     ShiftByImmediate {
         destination_register_index: usize,
         shifted_operand_spec: ArmShiftedRegisterOperandSpec,
@@ -31,20 +31,20 @@ pub(crate) enum ThumbDataProcessingOpcode {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ThumbAddSubtractSecondOperand {
+pub enum ThumbAddSubtractSecondOperand {
     Register(usize),
     Immediate(u8),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ThumbImmediateDataProcessingOperation {
+pub enum ThumbImmediateDataProcessingOperation {
     Move,
     Compare,
     Add,
     Subtract,
 }
 
-pub(crate) fn decode_thumb_data_processing_opcode(opcode: u16) -> Option<ThumbDataProcessingOpcode> {
+pub fn decode_thumb_data_processing_opcode(opcode: u16) -> Option<ThumbDataProcessingOpcode> {
     if opcode & THUMB_IMMEDIATE_DATA_PROCESSING_CLASS_MASK == THUMB_IMMEDIATE_DATA_PROCESSING_CLASS_BITS {
         return decode_thumb_immediate_data_processing_opcode(opcode);
     }

@@ -1,0 +1,64 @@
+Session date: 2026-04-04 21:20:46 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-21-10-38.txt.txt
+- session_logs/2026-04-04-21-02-31.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep this work in early GBA bring-up, with the active blocker centered on the owner-ROM no-BIOS IRQ repro rather than a new subsystem port.
+- Repo state and the two latest logs showed the highest-leverage next step was still diagnostics work inside the existing GBA machine path: the failure report had reached raw Thumb arithmetic producers (`0x18D0`, `0x18D3`) that were not yet explained.
+- I selected a bounded diagnostics extension across `emulation-arm-interpreter` and `emulation-gba-machine` so the owner-ROM investigation can continue through concrete register provenance instead of stopping at opaque Thumb opcodes.
+
+Work completed:
+- Promoted Thumb data-processing and Thumb address-operation decode surfaces from `emulation-arm-interpreter` so other emulation crates can consume the existing Rust-native opcode model instead of re-encoding instruction classes ad hoc.
+- Extended `emulation-gba-machine` tracked-register provenance formatting for Thumb writes to cover:
+  - shift-by-immediate writes,
+  - add/subtract register and immediate writes,
+  - move/add/sub immediate writes,
+  - address-generation writes (`add rd, pc/sp, #imm` and `add/sub sp, #imm`),
+  - existing Thumb block-transfer writeback formatting remains intact.
+- Added nested provenance output for Thumb add/subtract register writes, including both source register chains when the second operand is register-backed.
+- Added nested provenance output for Thumb address-generation base-register chains so SP-relative/store-base construction can be traced through prior writes.
+- Added focused regression tests proving:
+  - Thumb add/subtract register producers expand through both operand source chains.
+  - Thumb address-operation producers expand through the base-register source chain.
+
+Observed owner-ROM repro impact:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The high-level failure is unchanged:
+  `address 0x7DEE0300 is not mapped to a bus device`
+- The failure report no longer bottoms out at raw Thumb arithmetic opcodes. The active stack-word producers now decode as:
+  - `Thumb 0x0803D242: add r0, r2, r3; pre r2=0x00000228, pre r3=0x02000450, result r0=0x02000678`
+  - `Thumb 0x0803D23C: add r3, r2, r3; pre r2=0x00000228, pre r3=0x02000000, result r3=0x02000228`
+- That moves the live blind spot downstream to the load-backed producers feeding those operands (`Thumb 0x0803D238: 0x681A`, `Thumb 0x0803D240: 0x4B14`, `Thumb 0x0803D23A: 0x4B15`) rather than to missing Thumb arithmetic formatting.
+
+Files changed:
+- dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_data_processing_opcode.rs
+- dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_address_operation_opcode.rs
+- dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_decodes_thumb_add_subtract_register_source_chains -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_decodes_thumb_address_operation_base_sources -- --nocapture`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- From `dolrus/`: `cargo test --workspace`
+
+Verification result:
+- `cargo test --workspace` passed.
+- The live owner-ROM repro still fails on the same unmapped `0x7DEE0300` access, but the report now includes decoded Thumb arithmetic/address provenance instead of raw Thumb opcode blind spots.
+
+Notes:
+- This stayed within the current milestone and dependency guardrails. The new cross-crate decode reuse is still entirely within the emulation layer, and the behavioral change is diagnostics-only.
+- No architecture decision record was needed. This was reuse of existing interpreter decode models rather than a new placement decision.
+
+Next likely task:
+- Follow the newly decoded Thumb add chains into the remaining operand loads (`0x681A`, `0x4B14`, `0x4B15`) and determine whether the next missing detail is a deeper load/write provenance hop or an actual bad producer value.
+- If the current provenance depth cap is what hides the next hop in this owner-ROM path, make the smallest diagnostics change that exposes one more load-backed step without broadening runtime behavior.

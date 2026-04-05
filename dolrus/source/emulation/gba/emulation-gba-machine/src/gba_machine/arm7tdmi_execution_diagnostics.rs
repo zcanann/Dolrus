@@ -7,8 +7,18 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
-use emulation_arm_interpreter::{ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec};
+use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_interpreter::{
+    ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec, ThumbAddSubtractSecondOperand, ThumbAddressOperationOpcode, ThumbDataProcessingOpcode,
+    ThumbImmediateDataProcessingOperation, decode_thumb_address_operation_opcode, decode_thumb_data_processing_opcode,
+};
+
+mod work_ram_history;
+
+use self::work_ram_history::{
+    GbaMachineArm7tdmiRecentWorkRamWrite, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    GbaMachineArm7tdmiWorkRamRegion,
+};
 
 use super::GbaMachine;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
@@ -67,6 +77,7 @@ const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
 const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
 const GBA_IWRAM_END_ADDRESS: u32 = 0x03FF_FFFF;
 const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
+const THUMB_PROGRAM_COUNTER_RELATIVE_BASE_MASK: u32 = 0xFFFF_FFFC;
 
 #[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
@@ -1021,394 +1032,6 @@ fn tracked_general_register_write_key(register_write: &GbaMachineArm7tdmiRecentG
     (register_write.instruction_sequence_number, register_write.register_index)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum GbaMachineArm7tdmiWorkRamRegion {
-    Ewram,
-    Iwram,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiRecentWorkRamWrite {
-    instruction_sequence_number: Option<u64>,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
-    software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
-    instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
-    instruction_general_register_value_sources: Option<[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT]>,
-    access_width: Arm7tdmiMemoryAccessWidth,
-    bus_address: u32,
-    canonical_address: u32,
-    region: GbaMachineArm7tdmiWorkRamRegion,
-    value: u32,
-}
-
-#[derive(Debug)]
-pub(crate) struct GbaMachineArm7tdmiRecentWorkRamWriteHistory {
-    entries: VecDeque<GbaMachineArm7tdmiRecentWorkRamWrite>,
-}
-
-impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
-    pub(crate) fn new() -> Self {
-        Self {
-            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT),
-        }
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.entries.clear();
-    }
-
-    pub(crate) fn record_write(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        access_width: Arm7tdmiMemoryAccessWidth,
-        bus_address: u32,
-        value: u32,
-    ) {
-        self.record_write_with_context(None, execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
-    }
-
-    fn record_write_with_instruction_snapshot(
-        &mut self,
-        instruction_sequence_number: Option<u64>,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
-        access_width: Arm7tdmiMemoryAccessWidth,
-        bus_address: u32,
-        value: u32,
-    ) {
-        self.record_write_with_context(
-            instruction_sequence_number,
-            execution_mode,
-            instruction_address,
-            None,
-            Some(*instruction_general_register_values),
-            Some(*instruction_general_register_value_sources),
-            access_width,
-            bus_address,
-            value,
-        );
-    }
-
-    pub(crate) fn record_hle_write(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        software_interrupt: GbaMachineHleSoftwareInterrupt,
-        access_width: Arm7tdmiMemoryAccessWidth,
-        bus_address: u32,
-        value: u32,
-    ) {
-        self.record_write_with_context(
-            None,
-            execution_mode,
-            instruction_address,
-            Some(software_interrupt),
-            None,
-            None,
-            access_width,
-            bus_address,
-            value,
-        );
-    }
-
-    fn record_write_with_context(
-        &mut self,
-        instruction_sequence_number: Option<u64>,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
-        instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
-        instruction_general_register_value_sources: Option<[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT]>,
-        access_width: Arm7tdmiMemoryAccessWidth,
-        bus_address: u32,
-        value: u32,
-    ) {
-        let Some((region, canonical_address)) = canonical_work_ram_address(bus_address) else {
-            return;
-        };
-
-        if self.entries.len() == ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT {
-            self.entries.pop_front();
-        }
-
-        self.entries.push_back(GbaMachineArm7tdmiRecentWorkRamWrite {
-            instruction_sequence_number,
-            execution_mode,
-            instruction_address,
-            software_interrupt,
-            instruction_general_register_values,
-            instruction_general_register_value_sources,
-            access_width,
-            bus_address,
-            canonical_address,
-            region,
-            value,
-        });
-    }
-
-    fn format_for_error(&self) -> String {
-        if self.entries.is_empty() {
-            return "recent work RAM writes: none".to_owned();
-        }
-
-        let mut formatted_history = String::from("recent work RAM writes:");
-        for work_ram_write in &self.entries {
-            formatted_history.push_str(&format!("\n  {}", format_recent_work_ram_write(work_ram_write)));
-        }
-
-        formatted_history
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
-    entries: VecDeque<GbaMachineArm7tdmiRecentWorkRamWrite>,
-    watched_stack_last_writes: [Option<GbaMachineArm7tdmiRecentWorkRamWrite>; ARM7TDMI_WATCHED_STACK_ADDRESSES.len()],
-}
-
-impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
-    pub(crate) fn new() -> Self {
-        Self {
-            entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT),
-            watched_stack_last_writes: [None; ARM7TDMI_WATCHED_STACK_ADDRESSES.len()],
-        }
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.entries.clear();
-        self.watched_stack_last_writes.fill(None);
-    }
-
-    pub(crate) fn record_write(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        access_width: Arm7tdmiMemoryAccessWidth,
-        bus_address: u32,
-        value: u32,
-    ) {
-        self.record_write_with_context(None, execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
-    }
-
-    fn record_write_with_instruction_snapshot(
-        &mut self,
-        instruction_sequence_number: Option<u64>,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
-        access_width: Arm7tdmiMemoryAccessWidth,
-        bus_address: u32,
-        value: u32,
-    ) {
-        self.record_write_with_context(
-            instruction_sequence_number,
-            execution_mode,
-            instruction_address,
-            None,
-            Some(*instruction_general_register_values),
-            Some(*instruction_general_register_value_sources),
-            access_width,
-            bus_address,
-            value,
-        );
-    }
-
-    pub(crate) fn record_hle_write(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        software_interrupt: GbaMachineHleSoftwareInterrupt,
-        access_width: Arm7tdmiMemoryAccessWidth,
-        bus_address: u32,
-        value: u32,
-    ) {
-        self.record_write_with_context(
-            None,
-            execution_mode,
-            instruction_address,
-            Some(software_interrupt),
-            None,
-            None,
-            access_width,
-            bus_address,
-            value,
-        );
-    }
-
-    fn record_write_with_context(
-        &mut self,
-        instruction_sequence_number: Option<u64>,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
-        instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
-        instruction_general_register_value_sources: Option<[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT]>,
-        access_width: Arm7tdmiMemoryAccessWidth,
-        bus_address: u32,
-        value: u32,
-    ) {
-        let Some((region, canonical_address)) = canonical_work_ram_address(bus_address) else {
-            return;
-        };
-        let recorded_write = GbaMachineArm7tdmiRecentWorkRamWrite {
-            instruction_sequence_number,
-            execution_mode,
-            instruction_address,
-            software_interrupt,
-            instruction_general_register_values,
-            instruction_general_register_value_sources,
-            access_width,
-            bus_address,
-            canonical_address,
-            region,
-            value,
-        };
-
-        if let Some(watched_stack_address_index) = watched_stack_address_index(canonical_address) {
-            self.watched_stack_last_writes[watched_stack_address_index] = Some(recorded_write);
-        }
-
-        if self.entries.len() == ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT {
-            self.entries.pop_front();
-        }
-
-        self.entries.push_back(recorded_write);
-    }
-
-    fn format_for_recent_control_transfer_addresses(
-        &self,
-        recent_control_transfer_history: &GbaMachineArm7tdmiRecentControlTransferHistory,
-    ) -> String {
-        let recent_work_ram_endpoints = recent_control_transfer_history.recent_unique_work_ram_endpoints();
-        if recent_work_ram_endpoints.is_empty() {
-            return "tracked work RAM writes for recent control transfer addresses: none".to_owned();
-        }
-
-        let mut formatted_history = String::from("tracked work RAM writes for recent control transfer addresses:");
-        for work_ram_endpoint in recent_work_ram_endpoints {
-            let endpoint_kind_label = match work_ram_endpoint.kind {
-                GbaMachineArm7tdmiRecentControlTransferWorkRamEndpointKind::Source => "source",
-                GbaMachineArm7tdmiRecentControlTransferWorkRamEndpointKind::Target => "target",
-            };
-            let endpoint_address = format_work_ram_endpoint_address(work_ram_endpoint.bus_address);
-            formatted_history.push_str(&format!(
-                "\n  {endpoint_kind_label} {:?} {endpoint_address}: ",
-                work_ram_endpoint.execution_mode
-            ));
-            if let Some(last_write) = self.latest_write_for_canonical_address(work_ram_endpoint.canonical_address) {
-                formatted_history.push_str(&format_recent_work_ram_write(last_write));
-            } else {
-                formatted_history.push_str("none");
-            }
-        }
-
-        formatted_history
-    }
-
-    fn format_for_watched_stack_addresses(&self) -> String {
-        let mut formatted_history = String::from("tracked work RAM writes for watched stack addresses:");
-        for (watched_stack_address_index, watched_stack_address) in ARM7TDMI_WATCHED_STACK_ADDRESSES.into_iter().enumerate() {
-            formatted_history.push_str(&format!("\n  0x{watched_stack_address:08X}: "));
-            if let Some(last_write) = self.watched_stack_last_writes[watched_stack_address_index].as_ref() {
-                formatted_history.push_str(&format_recent_work_ram_write(last_write));
-            } else {
-                formatted_history.push_str("none");
-            }
-        }
-
-        formatted_history
-    }
-
-    fn watched_stack_latest_writes_grouped_by_instruction(&self) -> Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> {
-        self.group_latest_writes_by_instruction(
-            ARM7TDMI_WATCHED_STACK_ADDRESSES
-                .into_iter()
-                .filter_map(|watched_stack_address| {
-                    self.latest_write_for_canonical_address(watched_stack_address)
-                        .copied()
-                        .map(|last_write| (watched_stack_address, last_write))
-                }),
-        )
-    }
-
-    fn latest_writes_for_canonical_addresses(
-        &self,
-        canonical_addresses: &[u32],
-    ) -> Vec<(u32, GbaMachineArm7tdmiRecentWorkRamWrite)> {
-        canonical_addresses
-            .iter()
-            .filter_map(|canonical_address| {
-                self.latest_write_for_canonical_address(*canonical_address)
-                    .copied()
-                    .map(|last_write| (*canonical_address, last_write))
-            })
-            .collect()
-    }
-
-    fn latest_writes_grouped_by_instruction_for_canonical_addresses(
-        &self,
-        canonical_addresses: &[u32],
-    ) -> Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> {
-        self.group_latest_writes_by_instruction(
-            self.latest_writes_for_canonical_addresses(canonical_addresses)
-                .into_iter(),
-        )
-    }
-
-    fn group_latest_writes_by_instruction(
-        &self,
-        latest_writes: impl IntoIterator<Item = (u32, GbaMachineArm7tdmiRecentWorkRamWrite)>,
-    ) -> Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> {
-        let mut grouped_writes: Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> = Vec::new();
-
-        for (canonical_address, last_write) in latest_writes {
-            if let Some((_, grouped_addresses)) = grouped_writes.iter_mut().find(|(grouped_write, _)| {
-                grouped_write.execution_mode == last_write.execution_mode
-                    && grouped_write.instruction_address == last_write.instruction_address
-                    && grouped_write.software_interrupt == last_write.software_interrupt
-            }) {
-                grouped_addresses.push(canonical_address);
-            } else {
-                grouped_writes.push((last_write, vec![canonical_address]));
-            }
-        }
-
-        grouped_writes
-    }
-
-    fn latest_write_for_canonical_address(
-        &self,
-        canonical_address: u32,
-    ) -> Option<&GbaMachineArm7tdmiRecentWorkRamWrite> {
-        self.entries
-            .iter()
-            .rev()
-            .find(|entry| entry.canonical_address == canonical_address)
-            .or_else(|| {
-                watched_stack_address_index(canonical_address)
-                    .and_then(|watched_stack_address_index| self.watched_stack_last_writes[watched_stack_address_index].as_ref())
-            })
-    }
-
-    fn latest_write_for_canonical_address_before_instruction_sequence_number(
-        &self,
-        canonical_address: u32,
-        instruction_sequence_number: u64,
-    ) -> Option<&GbaMachineArm7tdmiRecentWorkRamWrite> {
-        self.entries.iter().rev().find(|entry| {
-            entry.canonical_address == canonical_address
-                && entry
-                    .instruction_sequence_number
-                    .is_some_and(|entry_sequence_number| entry_sequence_number < instruction_sequence_number)
-        })
-    }
-}
-
 impl GbaMachine {
     pub(super) fn decorate_arm7tdmi_execution_error(
         &self,
@@ -1777,7 +1400,31 @@ fn format_load_destination_register_index_from_opcode_bits(
                 Some(Arm7tdmiArmSingleDataTransferOpcode::Store { .. }) | None => None,
             }
         }
-        ArmExecutionMode::Thumb => None,
+        ArmExecutionMode::Thumb => match decode_arm7tdmi_thumb_load_store_opcode(opcode_bits as u16) {
+            Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
+                destination_register_index, ..
+            }) => Some(destination_register_index),
+            Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+                data_register_index,
+                operation,
+                ..
+            })
+            | Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+                data_register_index,
+                operation,
+                ..
+            }) => match operation {
+                Arm7tdmiThumbLoadStoreOperation::LoadWord
+                | Arm7tdmiThumbLoadStoreOperation::LoadByte
+                | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+                | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
+                | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => Some(data_register_index),
+                Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword => {
+                    None
+                }
+            },
+            None => None,
+        },
     }
 }
 
@@ -2502,8 +2149,11 @@ impl GbaMachine {
         if let Some(opcode) = decode_arm7tdmi_thumb_block_data_transfer_opcode(opcode_bits) {
             return self.format_arm7tdmi_thumb_block_data_load_register_provenance(tracked_load, opcode, depth);
         }
+        if let Some(opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) {
+            return self.format_arm7tdmi_thumb_load_store_data_load_register_provenance(tracked_load, opcode, depth);
+        }
 
-        format!("provenance: opcode 0x{opcode_bits:04X} is not a decoded Thumb block-data load")
+        format!("provenance: opcode 0x{opcode_bits:04X} is not a decoded Thumb load/store class")
     }
 
     fn format_arm7tdmi_arm_block_data_load_register_provenance(
@@ -2593,6 +2243,110 @@ impl GbaMachine {
             "\n        base register source: {}",
             self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[base_register_index], depth)
         ));
+
+        formatted_provenance
+    }
+
+    fn format_arm7tdmi_thumb_load_store_data_load_register_provenance(
+        &self,
+        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+        opcode: Arm7tdmiThumbLoadStoreOpcode,
+        depth: usize,
+    ) -> String {
+        match opcode {
+            Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
+                destination_register_index,
+                immediate_offset,
+            } => {
+                let program_counter_value = tracked_load.instruction_general_register_values[ARM_PROGRAM_COUNTER_REGISTER_INDEX];
+                let aligned_base_value = program_counter_value & THUMB_PROGRAM_COUNTER_RELATIVE_BASE_MASK;
+                let destination_register_value = tracked_load.value;
+                let mut formatted_provenance = format!(
+                    "provenance: ldr r{destination_register_index}, [r{ARM_PROGRAM_COUNTER_REGISTER_INDEX}, +#0x{immediate_offset:X}]; pre r{ARM_PROGRAM_COUNTER_REGISTER_INDEX}=0x{program_counter_value:08X}, aligned base=0x{aligned_base_value:08X}, effective 0x{:08X}, loaded r{destination_register_index}=0x{destination_register_value:08X}",
+                    tracked_load.address,
+                );
+                formatted_provenance.push_str(&format!(
+                    "\n        base register source: {}",
+                    self.format_arm7tdmi_register_value_source(
+                        tracked_load.instruction_general_register_value_sources[ARM_PROGRAM_COUNTER_REGISTER_INDEX],
+                        depth,
+                    )
+                ));
+
+                formatted_provenance
+            }
+            Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+                base_register_index,
+                offset_register_index,
+                data_register_index,
+                operation,
+            } => self.format_arm7tdmi_thumb_single_data_load_register_provenance(
+                tracked_load,
+                base_register_index,
+                data_register_index,
+                Some(offset_register_index),
+                format!(
+                    "r{offset_register_index}=0x{:08X}",
+                    tracked_load.instruction_general_register_values[offset_register_index]
+                ),
+                operation,
+                depth,
+            ),
+            Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+                base_register_index,
+                data_register_index,
+                immediate_offset,
+                operation,
+            } => self.format_arm7tdmi_thumb_single_data_load_register_provenance(
+                tracked_load,
+                base_register_index,
+                data_register_index,
+                None,
+                format!("#0x{immediate_offset:X}"),
+                operation,
+                depth,
+            ),
+        }
+    }
+
+    fn format_arm7tdmi_thumb_single_data_load_register_provenance(
+        &self,
+        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+        base_register_index: usize,
+        destination_register_index: usize,
+        offset_register_index: Option<usize>,
+        offset_description: String,
+        operation: Arm7tdmiThumbLoadStoreOperation,
+        depth: usize,
+    ) -> String {
+        let transfer_label = match operation {
+            Arm7tdmiThumbLoadStoreOperation::LoadWord => "ldr",
+            Arm7tdmiThumbLoadStoreOperation::LoadByte => "ldrb",
+            Arm7tdmiThumbLoadStoreOperation::LoadHalfword => "ldrh",
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => "ldrsb",
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => "ldrsh",
+            Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword => {
+                return "provenance: tracked load did not decode as a Thumb single-data load".to_owned();
+            }
+        };
+
+        let base_register_value = tracked_load.instruction_general_register_values[base_register_index];
+        let destination_register_value = tracked_load.value;
+        let addressing_operand = format_arm7tdmi_addressing_operand(base_register_index, true, true, &offset_description);
+        let mut formatted_provenance = format!(
+            "provenance: {transfer_label} r{destination_register_index}, {addressing_operand}; pre r{base_register_index}=0x{base_register_value:08X}, effective 0x{:08X}, loaded r{destination_register_index}=0x{destination_register_value:08X}",
+            tracked_load.address,
+        );
+        formatted_provenance.push_str(&format!(
+            "\n        base register source: {}",
+            self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[base_register_index], depth)
+        ));
+        if let Some(offset_register_index) = offset_register_index {
+            formatted_provenance.push_str(&format!(
+                "\n        offset register source: {}",
+                self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[offset_register_index], depth)
+            ));
+        }
 
         formatted_provenance
     }
@@ -3221,8 +2975,195 @@ impl GbaMachine {
         tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
         depth: usize,
     ) -> Option<String> {
-        decode_arm7tdmi_thumb_block_data_transfer_opcode(tracked_write.register_write.opcode_bits as u16)
-            .and_then(|opcode| self.format_arm7tdmi_thumb_block_transfer_writeback_register_provenance(tracked_write, opcode, depth))
+        self.format_arm7tdmi_thumb_data_processing_register_write_provenance(tracked_write, depth)
+            .or_else(|| self.format_arm7tdmi_thumb_address_operation_register_write_provenance(tracked_write, depth))
+            .or_else(|| {
+                decode_arm7tdmi_thumb_block_data_transfer_opcode(tracked_write.register_write.opcode_bits as u16)
+                    .and_then(|opcode| self.format_arm7tdmi_thumb_block_transfer_writeback_register_provenance(tracked_write, opcode, depth))
+            })
+    }
+
+    fn format_arm7tdmi_thumb_data_processing_register_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        depth: usize,
+    ) -> Option<String> {
+        let opcode = decode_thumb_data_processing_opcode(tracked_write.register_write.opcode_bits as u16)?;
+
+        match opcode {
+            ThumbDataProcessingOpcode::ShiftByImmediate {
+                destination_register_index,
+                shifted_operand_spec,
+            } => {
+                if destination_register_index != tracked_write.register_write.register_index {
+                    return None;
+                }
+
+                let ArmShiftAmount::Immediate(shift_amount) = shifted_operand_spec.shift_amount else {
+                    return None;
+                };
+                let source_register_index = shifted_operand_spec.source_register_index;
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                let result_register_value = tracked_write.register_write.current_value;
+                let mnemonic = match shifted_operand_spec.shift_type {
+                    ArmShiftType::LogicalLeft => "lsl",
+                    ArmShiftType::LogicalRight => "lsr",
+                    ArmShiftType::ArithmeticRight => "asr",
+                    ArmShiftType::RotateRight => return None,
+                };
+                let mut formatted_provenance = format!(
+                    "provenance: {mnemonic} r{destination_register_index}, r{source_register_index}, #0x{shift_amount:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                );
+                formatted_provenance.push_str(&format!(
+                    "\n        source register source: {}",
+                    self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[source_register_index], depth,)
+                ));
+
+                Some(formatted_provenance)
+            }
+            ThumbDataProcessingOpcode::AddSubtract {
+                source_register_index,
+                destination_register_index,
+                second_operand,
+                subtract,
+            } => {
+                if destination_register_index != tracked_write.register_write.register_index {
+                    return None;
+                }
+
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                let result_register_value = tracked_write.register_write.current_value;
+                let mnemonic = if subtract { "sub" } else { "add" };
+                let formatted_provenance = match second_operand {
+                    ThumbAddSubtractSecondOperand::Register(second_operand_register_index) => {
+                        let second_operand_register_value = tracked_write.instruction_general_register_values[second_operand_register_index];
+                        let mut formatted_provenance = format!(
+                            "provenance: {mnemonic} r{destination_register_index}, r{source_register_index}, r{second_operand_register_index}; pre r{source_register_index}=0x{source_register_value:08X}, pre r{second_operand_register_index}=0x{second_operand_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                        );
+                        formatted_provenance.push_str(&format!(
+                            "\n        source register source: {}",
+                            self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[source_register_index], depth,)
+                        ));
+                        formatted_provenance.push_str(&format!(
+                            "\n        second operand source: {}",
+                            self.format_arm7tdmi_register_value_source(
+                                tracked_write.instruction_general_register_value_sources[second_operand_register_index],
+                                depth,
+                            )
+                        ));
+                        formatted_provenance
+                    }
+                    ThumbAddSubtractSecondOperand::Immediate(immediate_value) => {
+                        let mut formatted_provenance = format!(
+                            "provenance: {mnemonic} r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                        );
+                        formatted_provenance.push_str(&format!(
+                            "\n        source register source: {}",
+                            self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[source_register_index], depth,)
+                        ));
+                        formatted_provenance
+                    }
+                };
+
+                Some(formatted_provenance)
+            }
+            ThumbDataProcessingOpcode::Immediate {
+                register_index,
+                immediate,
+                operation,
+            } => {
+                if register_index != tracked_write.register_write.register_index {
+                    return None;
+                }
+
+                let result_register_value = tracked_write.register_write.current_value;
+                match operation {
+                    ThumbImmediateDataProcessingOperation::Move => Some(format!(
+                        "provenance: mov r{register_index}, #0x{immediate:X}; result r{register_index}=0x{result_register_value:08X}"
+                    )),
+                    ThumbImmediateDataProcessingOperation::Compare => None,
+                    ThumbImmediateDataProcessingOperation::Add | ThumbImmediateDataProcessingOperation::Subtract => {
+                        let source_register_value = tracked_write.instruction_general_register_values[register_index];
+                        let mnemonic = match operation {
+                            ThumbImmediateDataProcessingOperation::Add => "add",
+                            ThumbImmediateDataProcessingOperation::Subtract => "sub",
+                            ThumbImmediateDataProcessingOperation::Move | ThumbImmediateDataProcessingOperation::Compare => {
+                                return None;
+                            }
+                        };
+                        let mut formatted_provenance = format!(
+                            "provenance: {mnemonic} r{register_index}, #0x{immediate:X}; pre r{register_index}=0x{source_register_value:08X}, result r{register_index}=0x{result_register_value:08X}"
+                        );
+                        formatted_provenance.push_str(&format!(
+                            "\n        source register source: {}",
+                            self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[register_index], depth,)
+                        ));
+
+                        Some(formatted_provenance)
+                    }
+                }
+            }
+        }
+    }
+
+    fn format_arm7tdmi_thumb_address_operation_register_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        depth: usize,
+    ) -> Option<String> {
+        let opcode = decode_thumb_address_operation_opcode(tracked_write.register_write.opcode_bits as u16)?;
+
+        match opcode {
+            ThumbAddressOperationOpcode::AddToRegister {
+                destination_register_index,
+                base_register_index,
+                immediate_offset,
+            } => {
+                if destination_register_index != tracked_write.register_write.register_index {
+                    return None;
+                }
+
+                let base_register_value = tracked_write.instruction_general_register_values[base_register_index];
+                let result_register_value = tracked_write.register_write.current_value;
+                let mut formatted_provenance = if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+                    let aligned_base_value = base_register_value & THUMB_PROGRAM_COUNTER_RELATIVE_BASE_MASK;
+                    format!(
+                        "provenance: add r{destination_register_index}, r{base_register_index}, #0x{immediate_offset:X}; pre r{base_register_index}=0x{base_register_value:08X}, aligned base=0x{aligned_base_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                    )
+                } else {
+                    format!(
+                        "provenance: add r{destination_register_index}, r{base_register_index}, #0x{immediate_offset:X}; pre r{base_register_index}=0x{base_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                    )
+                };
+                formatted_provenance.push_str(&format!(
+                    "\n        base register source: {}",
+                    self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[base_register_index], depth,)
+                ));
+
+                Some(formatted_provenance)
+            }
+            ThumbAddressOperationOpcode::AdjustStackPointer { subtract, immediate_offset } => {
+                if tracked_write.register_write.register_index != ARM_STACK_POINTER_REGISTER_INDEX {
+                    return None;
+                }
+
+                let stack_pointer_value = tracked_write.instruction_general_register_values[ARM_STACK_POINTER_REGISTER_INDEX];
+                let result_register_value = tracked_write.register_write.current_value;
+                let mnemonic = if subtract { "sub" } else { "add" };
+                let mut formatted_provenance = format!(
+                    "provenance: {mnemonic} r{ARM_STACK_POINTER_REGISTER_INDEX}, #0x{immediate_offset:X}; pre r{ARM_STACK_POINTER_REGISTER_INDEX}=0x{stack_pointer_value:08X}, result r{ARM_STACK_POINTER_REGISTER_INDEX}=0x{result_register_value:08X}"
+                );
+                formatted_provenance.push_str(&format!(
+                    "\n        source register source: {}",
+                    self.format_arm7tdmi_register_value_source(
+                        tracked_write.instruction_general_register_value_sources[ARM_STACK_POINTER_REGISTER_INDEX],
+                        depth,
+                    )
+                ));
+
+                Some(formatted_provenance)
+            }
+        }
     }
 
     fn format_arm7tdmi_arm_data_processing_immediate_register_write_provenance(

@@ -1,0 +1,49 @@
+Session date: 2026-04-04 21:34:12 -07:00
+
+Context reviewed:
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-21-20-46.txt.txt
+- session_logs/2026-04-04-21-10-38.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep the repo in early GBA bring-up, but this run followed the CODE CLEANUP RUNBOOK rather than adding another diagnostics feature.
+- The latest touched area was `emulation-gba-machine` ARM7TDMI diagnostics, where recent sessions had concentrated more owner-ROM failure analysis into a single large file.
+- The highest-leverage cleanup step from current repo state was to split one concrete responsibility boundary out of `arm7tdmi_execution_diagnostics.rs` without inventing new architecture: work-RAM write tracking/history state.
+
+Work completed:
+- Extracted the work-RAM diagnostics history types from `arm7tdmi_execution_diagnostics.rs` into a dedicated submodule:
+  `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs`
+- Moved the following responsibilities into the new file:
+  - work-RAM region typing,
+  - recent work-RAM write recording,
+  - tracked work-RAM write retention,
+  - watched-stack last-write tracking,
+  - grouping and formatting helpers owned by the work-RAM history layer.
+- Updated `arm7tdmi_execution_diagnostics.rs` to import those types instead of carrying their implementations inline, reducing the monolithic diagnostics file and tightening folder responsibility boundaries around the exact area the recent owner-ROM diagnostics work depends on.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+
+Verification result:
+- `cargo test --workspace` passed.
+
+Notes:
+- This stayed within the emulation layer and did not move code across crate boundaries, so it remained inside the placement rules from `docs/architecture/dependency-rules.md`.
+- I left pre-existing uncommitted diagnostics changes in:
+  - `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs`
+  - `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_address_operation_opcode.rs`
+  - `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_data_processing_opcode.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+  untouched unless required by formatting/compilation context.
+- No ADR was needed. This was a file-responsibility cleanup inside an existing module boundary.
+
+Next likely task:
+- Continue splitting `arm7tdmi_execution_diagnostics.rs` along the same responsibility lines, with the next likely seam being load/register history state or provenance formatting helpers, so the diagnostics entry file stops accumulating unrelated responsibilities while the owner-ROM investigation continues.

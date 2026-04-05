@@ -1,0 +1,81 @@
+Session date: 2026-04-04 21:41:09 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-21-34-12.txt.txt
+- session_logs/2026-04-04-21-20-46.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep active work in early GBA bring-up, with the current blocker centered on the owner-ROM no-BIOS IRQ repro rather than a new subsystem port.
+- Repo state showed uncommitted diagnostics work from the prior iteration in the same `emulation-gba-machine` area. I kept that work and chose the smallest enabling continuation that directly unblocks the investigation: teach diagnostics to follow Thumb load/store register producers instead of stopping at raw `0x681A` / `0x4B14` / `0x4B15` writes.
+
+Work completed:
+- Extended `arm7tdmi_execution_diagnostics.rs` so Thumb load/store loads now participate in register-value provenance and destination-register matching:
+  - literal loads,
+  - register-offset loads,
+  - immediate-offset loads,
+  - stack-pointer-relative word loads.
+- Added Thumb load/store data-load provenance formatting, including:
+  - decoded load mnemonics,
+  - effective addresses,
+  - aligned PC base reporting for literal loads,
+  - nested base/offset register source chains.
+- Added a focused regression that proves current stack-window producer provenance expands through both:
+  - a Thumb immediate word load (`0x681A`), and
+  - a Thumb literal word load (`0x4B14`),
+  before the downstream Thumb add/store path.
+- Preserved the prior uncommitted diagnostics work in:
+  - `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs`
+  - `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_address_operation_opcode.rs`
+  - `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_data_processing_opcode.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs`
+  and committed them as part of the same diagnostics-focused unit.
+
+Observed owner-ROM repro impact:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The high-level failure is unchanged:
+  `address 0x7DEE0300 is not mapped to a bus device`
+- The diagnostics report now exposes the previously opaque Thumb load-backed source chain. In the active stack-word path, the report now includes nested entries like:
+  - `source register source: Thumb 0x0803D238: 0x681A r2 0x00000001 -> 0x00000228`
+  - `source load: Thumb 0x0803D238: load32 0x020008A0 -> 0x00000228`
+  - `provenance: ldr r2, [r3, +#0x0]; pre r3=0x020008A0, effective 0x020008A0, loaded r2=0x00000228`
+  - `second operand source: Thumb 0x0803D23A: 0x4B15 r3 0x020008A0 -> 0x02000000`
+  - `source load: Thumb 0x0803D23A: load32 0x0803D290 -> 0x02000000`
+  - `provenance: ldr r3, [r15, +#0x54]; pre r15=0x0803D23E, aligned base=0x0803D23C, effective 0x0803D290, loaded r3=0x02000000`
+- That moves the remaining blind spot past missing Thumb load decode and into the actual value flow feeding `0x020008A0` and the later work-RAM/stack materialization.
+
+Files changed:
+- dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs
+- dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_address_operation_opcode.rs
+- dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_data_processing_opcode.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+- session_logs/2026-04-04-21-20-46.txt.txt
+- session_logs/2026-04-04-21-34-12.txt.txt
+- session_logs/2026-04-04-21-41-09.txt.txt
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_decodes_thumb_load_store_source_chains -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_decodes_thumb_add_subtract_register_source_chains -- --nocapture`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- From `dolrus/`: `cargo test --workspace`
+
+Verification result:
+- `cargo test --workspace` passed.
+- The live owner-ROM repro still fails on the same unmapped `0x7DEE0300` access, but the report now includes the missing Thumb load/store provenance that was blocking the next debugging step.
+
+Notes:
+- This stayed inside the emulation layer and within the existing diagnostics boundary, so it remained within the placement guardrails from `docs/architecture/dependency-rules.md`.
+- No ADR was needed. This was a diagnostics capability extension using existing interpreter decode surfaces rather than a new placement or dependency decision.
+
+Next likely task:
+- Follow the newly exposed `0x020008A0` / literal-pool value chain one step deeper and determine whether the bad `0x7DEE0300` composition comes from a wrong loaded value, a later arithmetic/store mistake, or a stale/retained work-RAM source write.
+- If the next missing detail is not another decode gap, add the smallest targeted diagnostic around the `0x020008A0` source word and its write history rather than broadening runtime behavior.

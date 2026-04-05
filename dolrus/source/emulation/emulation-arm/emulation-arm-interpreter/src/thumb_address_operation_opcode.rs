@@ -8,7 +8,7 @@ const THUMB_ADDRESS_BASE_STACK_POINTER_BIT: u16 = 1 << 11;
 const THUMB_STACK_POINTER_ADJUST_SUBTRACT_BIT: u16 = 1 << 7;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ThumbAddressOperationOpcode {
+pub enum ThumbAddressOperationOpcode {
     AddToRegister {
         destination_register_index: usize,
         base_register_index: usize,
@@ -20,7 +20,7 @@ pub(crate) enum ThumbAddressOperationOpcode {
     },
 }
 
-pub(crate) fn decode_thumb_address_operation_opcode(opcode: u16) -> Option<ThumbAddressOperationOpcode> {
+pub fn decode_thumb_address_operation_opcode(opcode: u16) -> Option<ThumbAddressOperationOpcode> {
     if opcode & THUMB_ADDRESS_REGISTER_CLASS_MASK == THUMB_ADDRESS_REGISTER_CLASS_BITS {
         let base_register_index = if opcode & THUMB_ADDRESS_BASE_STACK_POINTER_BIT != 0 {
             ARM_STACK_POINTER_REGISTER_INDEX
