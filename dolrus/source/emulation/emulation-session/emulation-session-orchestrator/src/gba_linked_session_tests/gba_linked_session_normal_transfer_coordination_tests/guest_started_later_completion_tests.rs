@@ -71,6 +71,17 @@ fn step_rejects_fourth_machine_partial_guest_started_normal_8_transfer_disappear
 }
 
 #[test]
+fn step_rejects_primary_guest_started_normal_8_send_data_mutation_before_later_completion() {
+    run_guest_started_normal_8_later_completion_request_mutation_test(
+        "emulation-session-primary-guest-start-normal-8-send-data-mutation-test",
+        SessionId(301),
+        &[0x11, 0x22],
+        0,
+        0x44,
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_guest_started_normal_8_send_data_mutation_before_later_completion() {
     run_guest_started_normal_8_later_completion_request_mutation_test(
         "emulation-session-three-machine-guest-start-normal-8-send-data-mutation-test",
@@ -89,6 +100,16 @@ fn step_rejects_fourth_machine_guest_started_normal_8_send_data_mutation_before_
         &[0x11, 0x22, 0x33, 0x44],
         3,
         0x55,
+    );
+}
+
+#[test]
+fn step_rejects_primary_guest_started_normal_8_transfer_cycle_count_reconfiguration_before_later_completion() {
+    run_guest_started_normal_8_later_completion_cycle_count_mutation_test(
+        "emulation-session-primary-guest-start-normal-8-cycle-count-reconfiguration-test",
+        SessionId(302),
+        &[0x11, 0x22],
+        0,
     );
 }
 
@@ -149,6 +170,16 @@ fn step_rejects_fourth_machine_guest_started_normal_8_local_restart_before_later
         SessionId(288),
         &[0x11, 0x22, 0x33, 0x44],
         3,
+    );
+}
+
+#[test]
+fn step_rejects_primary_guest_started_normal_8_mode_switch_before_later_completion() {
+    run_guest_started_normal_8_later_completion_mode_switch_test(
+        "emulation-session-primary-guest-start-normal-8-mode-switch-test",
+        SessionId(303),
+        &[0x11, 0x22],
+        0,
     );
 }
 
@@ -247,6 +278,17 @@ fn step_rejects_fourth_machine_partial_guest_started_normal_32_transfer_disappea
 }
 
 #[test]
+fn step_rejects_primary_guest_started_normal_32_send_data_mutation_before_later_completion() {
+    run_guest_started_normal_32_later_completion_request_mutation_test(
+        "emulation-session-primary-guest-start-normal-32-send-data-mutation-test",
+        SessionId(304),
+        &[0x1122_3344, 0x5566_7788],
+        0,
+        0x1234_5678,
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_guest_started_normal_32_send_data_mutation_before_later_completion() {
     run_guest_started_normal_32_later_completion_request_mutation_test(
         "emulation-session-three-machine-guest-start-normal-32-send-data-mutation-test",
@@ -265,6 +307,16 @@ fn step_rejects_fourth_machine_guest_started_normal_32_send_data_mutation_before
         &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
         3,
         0x1234_5678,
+    );
+}
+
+#[test]
+fn step_rejects_primary_guest_started_normal_32_transfer_cycle_count_reconfiguration_before_later_completion() {
+    run_guest_started_normal_32_later_completion_cycle_count_mutation_test(
+        "emulation-session-primary-guest-start-normal-32-cycle-count-reconfiguration-test",
+        SessionId(305),
+        &[0x1122_3344, 0x5566_7788],
+        0,
     );
 }
 
@@ -325,6 +377,16 @@ fn step_rejects_fourth_machine_guest_started_normal_32_local_restart_before_late
         SessionId(294),
         &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
         3,
+    );
+}
+
+#[test]
+fn step_rejects_primary_guest_started_normal_32_mode_switch_before_later_completion() {
+    run_guest_started_normal_32_later_completion_mode_switch_test(
+        "emulation-session-primary-guest-start-normal-32-mode-switch-test",
+        SessionId(306),
+        &[0x1122_3344, 0x5566_7788],
+        0,
     );
 }
 
@@ -608,9 +670,10 @@ fn run_guest_started_normal_8_later_completion_cycle_count_mutation_test(
             let expected_configured_transfer_cycle_count = initial_machine_state.configured_transfer_cycle_count().unwrap();
             let expected_transfer_generation = initial_machine_state.active_transfer_generation().unwrap();
             let expected_active_transfer_cycle_count = active_normal_cycle_count(session.machine(mutated_machine_index).unwrap(), GbaSerialMode::Normal8);
+            let reconfigured_control_value = if mutated_machine_index == 0 { 0x4080 } else { 0x4082 };
 
             session
-                .write_serial_control(mutated_machine_index, 0x4082)
+                .write_serial_control(mutated_machine_index, reconfigured_control_value)
                 .unwrap();
 
             let reconfigured_machine_state = session
@@ -1041,9 +1104,10 @@ fn run_guest_started_normal_32_later_completion_cycle_count_mutation_test(
             let expected_configured_transfer_cycle_count = initial_machine_state.configured_transfer_cycle_count().unwrap();
             let expected_transfer_generation = initial_machine_state.active_transfer_generation().unwrap();
             let expected_active_transfer_cycle_count = active_normal_cycle_count(session.machine(mutated_machine_index).unwrap(), GbaSerialMode::Normal32);
+            let reconfigured_control_value = if mutated_machine_index == 0 { 0x5080 } else { 0x5082 };
 
             session
-                .write_serial_control(mutated_machine_index, 0x5082)
+                .write_serial_control(mutated_machine_index, reconfigured_control_value)
                 .unwrap();
 
             let reconfigured_machine_state = session

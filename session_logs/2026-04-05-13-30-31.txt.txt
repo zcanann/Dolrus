@@ -1,0 +1,47 @@
+Session: 2026-04-05 13:30:31 -07:00
+Base commit: f355150
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-24-14.txt.txt
+- session_logs/2026-04-05-13-16-40.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions closed guest-started normal later-completion restart classification gaps and expanded restart regressions.
+- The remaining uncovered owner-side later-completion drift cases were primary-machine request mutation, transfer-cycle reconfiguration, and mode switching for linked normal transfers.
+
+Chosen task
+- Extend guest-started normal later-completion coverage with primary-machine request-mutation, transfer-cycle reconfiguration, and mode-switch regressions for `Normal8` and `Normal32`.
+- Reason: this was the smallest remaining high-leverage unit in the active seam, it stayed within existing orchestrator behavior, and it closed owner-side validation gaps that future linked-session porting would otherwise have to rediscover.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added primary-machine guest-started later-completion request-mutation regressions for `Normal8` and `Normal32` in the two-machine seam.
+  - Added primary-machine guest-started later-completion transfer-cycle reconfiguration regressions for `Normal8` and `Normal32` in the two-machine seam.
+  - Added primary-machine guest-started later-completion mode-switch regressions for `Normal8` and `Normal32` in the two-machine seam.
+  - Refined the shared later-completion transfer-cycle mutation helpers so owner-side timing reconfiguration uses the primary-machine control values (`0x4080` / `0x5080`) while secondary-machine timing reconfiguration keeps using the existing propagated-side control values (`0x4082` / `0x5082`).
+
+Behavior learned and locked down
+- Guest-started linked normal later-completion validation now explicitly covers owner-side send-data mutation, transfer-cycle reconfiguration, and mode switching for both normal transfer widths.
+- Owner-side timing reconfiguration is not driven by the same control write used for secondary machines: the primary machine needs the owner-side control mutation that changes configured timing without changing transfer generation.
+- The later-completion helpers now model that owner/secondary asymmetry directly, which keeps the owner-side tests aligned with the existing prepared-transfer validation seam.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- The first `cargo test --workspace` run failed only in the new primary timing-reconfiguration regressions because the helper reused the secondary-machine control write and therefore did not actually mutate the primary configured cycle count.
+- I fixed that helper mismatch and reran the full workspace successfully.
+- I did not add an ADR. This session stayed inside the existing emulation-layer linked-session architecture and only extended regression coverage plus the test helper needed to model owner-side timing drift correctly.
+
+Next likely task
+- Extend guest-started normal later-completion coverage with the remaining two-machine secondary-machine request-mutation, transfer-cycle reconfiguration, and mode-switch cases if we want the owner/secondary two-machine seam to be fully explicit instead of relying on the existing three-machine and four-machine secondary coverage.
