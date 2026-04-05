@@ -1,0 +1,60 @@
+Session: 2026-04-05 16:44:39 -07:00
+Base commit: 2ecc121
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-16-39-03.txt.txt
+- session_logs/2026-04-05-16-33-27.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in larger-topology multiplayer validation asymmetries inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The two most recent sessions had already closed machine-1 asymmetries in already-active tracking and start-propagation validation.
+- Repo state still had the next adjacent asymmetry in ready-to-complete multiplayer coordination: three-machine and four-machine completion rejection paths still mostly exercised only the last guest for identity/count drift before `complete_ready_multiplayer_transfer_for_test`.
+
+Chosen task
+- Add the missing larger-topology machine-1 ready-to-complete multiplayer completion validation coverage for:
+  - duplicate multiplayer device ids in three-machine and four-machine sessions;
+  - out-of-range multiplayer device ids in three-machine sessions; and
+  - connected-device-count drift in three-machine and four-machine sessions.
+- Refactor the larger-topology ready-to-complete completion validation cases onto shared local helpers so the file stops repeating the same session preparation and assertion bodies.
+- Reason: this was the highest-leverage next concrete task because it closes another real machine-1 vs. last-guest asymmetry in the active linked-session seam without changing production behavior or inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Added helper-based machine-1 ready-completion rejection coverage for:
+    - duplicate multiplayer device ids in three-machine sessions;
+    - duplicate multiplayer device ids in four-machine sessions;
+    - out-of-range multiplayer device ids in three-machine sessions; and
+    - connected-device-count drift in three-machine and four-machine sessions.
+  - Refactored the existing three-machine/four-machine duplicate-device-id, out-of-range-device-id, and connected-count-drift completion cases onto shared local helpers:
+    - `run_multiplayer_duplicate_device_id_completion_rejection_test`
+    - `run_multiplayer_out_of_range_device_id_completion_rejection_test`
+    - `run_multiplayer_connected_count_drift_completion_rejection_test`
+    - `build_three_machine_ready_multiplayer_completion_session`
+    - `build_ready_multiplayer_completion_session`
+
+Behavior learned and locked down
+- Machine 1 in larger ready-to-complete multiplayer sessions can drift in the same identity and topology ways as the later guest machines, and the orchestrator rejects those states before completing the coordinated transfer.
+- Ready-to-complete completion now explicitly rejects machine-1 duplicate device ids in both three-machine and four-machine sessions.
+- Ready-to-complete completion now explicitly rejects machine-1 out-of-range device ids in three-machine sessions.
+- Ready-to-complete completion now explicitly rejects machine-1 connected-device-count drift in both three-machine and four-machine sessions.
+- Four-machine out-of-range device-id validation remains intentionally absent here for the same reason documented in earlier sessions: the hardware-facing multiplayer device id is masked to two bits, so a four-machine session cannot represent an out-of-range id through this interface.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded and simplified existing emulation-layer validation coverage.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue closing the remaining machine-1 vs. later-guest asymmetries in adjacent multiplayer completion-validation seams, especially guest-started later-completion coverage where larger topologies still hand-code only one mutated guest per behavior category.
