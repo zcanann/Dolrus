@@ -2,7 +2,6 @@ use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::GbaDmaController;
 use emulation_gba_io::GbaIoRegisterBank;
-use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
@@ -25,19 +24,19 @@ impl GbaMachine {
         reset_flags: u8,
     ) -> Result<(), DolrusError> {
         if GbaIoRegisterBank::register_ram_reset_clears_work_ram(reset_flags) {
-            clear_memory_range(&mut self.memory_map, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_END_ADDRESS)?;
+            clear_memory_range(self, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_END_ADDRESS)?;
         }
         if GbaIoRegisterBank::register_ram_reset_clears_internal_ram(reset_flags) {
-            clear_memory_range(&mut self.memory_map, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_GENERAL_PURPOSE_END_ADDRESS)?;
+            clear_memory_range(self, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_GENERAL_PURPOSE_END_ADDRESS)?;
         }
         if GbaIoRegisterBank::register_ram_reset_clears_palette_ram(reset_flags) {
-            clear_memory_range(&mut self.memory_map, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_END_ADDRESS)?;
+            clear_memory_range(self, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_END_ADDRESS)?;
         }
         if GbaIoRegisterBank::register_ram_reset_clears_vram(reset_flags) {
-            clear_memory_range(&mut self.memory_map, GBA_VRAM_START_ADDRESS, GBA_VRAM_END_ADDRESS)?;
+            clear_memory_range(self, GBA_VRAM_START_ADDRESS, GBA_VRAM_END_ADDRESS)?;
         }
         if GbaIoRegisterBank::register_ram_reset_clears_oam(reset_flags) {
-            clear_memory_range(&mut self.memory_map, GBA_OAM_START_ADDRESS, GBA_OAM_END_ADDRESS)?;
+            clear_memory_range(self, GBA_OAM_START_ADDRESS, GBA_OAM_END_ADDRESS)?;
         }
 
         if GbaIoRegisterBank::register_ram_reset_resets_serial_state(reset_flags) {
@@ -63,12 +62,12 @@ impl GbaMachine {
 }
 
 fn clear_memory_range(
-    memory_map: &mut GbaMemoryMap,
+    machine: &mut GbaMachine,
     start_address: u32,
     end_address: u32,
 ) -> Result<(), DolrusError> {
     for address in start_address..end_address {
-        memory_map.write_u8(address, 0)?;
+        machine.write_hle_byte(address, 0)?;
     }
 
     Ok(())

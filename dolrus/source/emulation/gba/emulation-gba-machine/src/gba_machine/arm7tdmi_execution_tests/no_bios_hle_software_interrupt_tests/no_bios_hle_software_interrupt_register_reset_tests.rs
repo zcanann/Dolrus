@@ -138,3 +138,37 @@ fn thumb_register_ram_reset_uses_hle_without_a_loaded_bios_and_keeps_thumb_fallt
     assert_eq!(fallthrough_step.opcode_bits(), u32::from(THUMB_FALLTHROUGH_MOVS_R1_OPCODE));
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
 }
+
+#[test]
+fn arm_skip_bios_register_ram_reset_records_work_ram_clears_in_execution_diagnostics() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_REGISTER_RAM_RESET_OPCODE.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&0x9796_9594u32.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.memory_map.write_u8(0x0203_FFFF, 0xA5).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x01)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert!(matches!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::RegisterRamReset { reset_flags: 0x01 })
+    ));
+    assert_eq!(machine.memory_map.read_u8(0x0203_FFFF).unwrap(), 0x00);
+
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+    assert!(execution_error.message().contains("recent work RAM writes:"));
+    assert!(
+        execution_error
+            .message()
+            .contains("Arm 0x08000000 HLE RegisterRamReset: store8 0x0203FFFF <- 0x00000000")
+    );
+}
