@@ -1,0 +1,70 @@
+Session: 2026-04-05 00:56:47 -07:00
+Base commit: fc803c3
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-00-50-25.txt.txt
+- session_logs/2026-04-05-00-43-46.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Observed repro state before the change
+- Re-ran from `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file '0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba'`
+- It still fails with:
+  - `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+- The current decorated report still ties the bad address back to the same cross-mode stack-pointer provenance:
+  - `Arm 0x030029A8: 0xE92DD870 r13 0x03007E42 -> 0x03007E26`
+  - `Arm 0x030029B0: 0xE24DD008 r13 0x03007E26 -> 0x03007E1E`
+  - `Thumb 0x0803D22C: 0xB500 r13 0x03007E1E -> 0x03007E1A`
+  - `Thumb 0x0803D262: 0xBC02 r13 0x03007E1A -> 0x03007E1E`
+  - `Arm 0x03002574: 0xE24CB004 r11 0x03007E3E -> 0x03007E1A`
+
+Chosen task
+- Add a deterministic mixed ARM/Thumb owner-ROM regression for the surviving `0x030029A8 -> 0x030029B0 -> 0x0803D22C -> 0x0803D262 -> 0x0300256C -> 0x03002574` stack-pointer chain.
+- Reason: the previous session already locked the later `r11 -> r2 -> misaligned local slot load` behavior. The current report shows the next unresolved seam is the earlier cross-mode stack-base producer. A focused regression here is the smallest enabling step before attempting another runtime behavior fix.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Added `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_preserves_the_frame_base`.
+- The regression builds a minimal mixed-mode program that models the active owner-ROM provenance:
+  - ARM `stmdb r13!, {r4-r6, r11-r12, r14-r15}`
+  - ARM `sub r13, r13, #0x8`
+  - ARM `bx r0` into Thumb code
+  - Thumb `push {lr}`
+  - Thumb `pop {r1}`
+  - Thumb `bx r2` back to ARM
+  - ARM `mov r12, r13`
+  - ARM `sub r11, r12, #0x4`
+- The test asserts each key stack-pointer transition and the final frame-base result:
+  - `0x03007E42 -> 0x03007E26`
+  - `0x03007E26 -> 0x03007E1E`
+  - `0x03007E1E -> 0x03007E1A`
+  - `0x03007E1A -> 0x03007E1E`
+  - final `r11 = 0x03007E1A`
+- It also asserts the Thumb push/pop path preserves the pushed link-register value through `r1`.
+
+Why this helps
+- It locks the exact cross-mode producer path currently feeding the bad owner-ROM frame base into a fast deterministic unit test.
+- Future work can now change ARM/Thumb interworking, stack semantics, or surrounding machine integration while immediately seeing whether this specific stack-base chain regresses.
+- The change stays inside the existing `emulation-gba-machine` execution-test seam and does not invent new architecture.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_irq_thunk_cross_mode_stack_pointer_chain_preserves_the_frame_base -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I did not rerun the owner-ROM real-media repro after adding the regression because this unit only adds test coverage and does not change runtime behavior.
+- No ADR was added. This was a targeted regression inside the existing GBA machine execution-test seam.
+
+Next likely task
+- Use the new regression plus the real-ROM decorated report to determine whether the remaining divergence is in ARM/Thumb control-transfer behavior around the thunk itself or in the memory/state producer that makes `0x03007E1A` the live frame base.
+- The next smallest enabling implementation step is likely either:
+  - another focused regression around the data/state source that makes this frame base live in the owner-ROM path, or
+  - a direct runtime fix once a specific mismatch in the cross-mode thunk path is proven.
