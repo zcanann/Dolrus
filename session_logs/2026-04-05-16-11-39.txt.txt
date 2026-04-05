@@ -1,0 +1,61 @@
+Session: 2026-04-05 16:11:39 -07:00
+Base commit: c998812
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-15-59-28.txt.txt
+- session_logs/2026-04-05-15-53-59.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent session had already landed `c998812`, so I continued from the linked-session multiplayer guest-execution start-validation seam instead of carrying forward uncommitted work.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had closed guest-started multiplayer propagation and machine-1 local-start validation gaps.
+- Repo state still had a prepared-coordination guest-execution asymmetry: three-machine and four-machine multiplayer start-validation coverage checked the last guest machine for prepared mode-switch, send-data mutation, transfer-clear, timing-reconfiguration, and local-restart failures, but did not cover machine 1 in those larger topologies.
+
+Chosen task
+- Add missing machine-1 prepared-coordination guest-execution validation coverage for three-machine and four-machine multiplayer sessions.
+- Reason: this stayed inside the current multiplayer coordination milestone, continued directly from the recent start-validation work, and closed a real larger-topology asymmetry without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Added three-machine and four-machine machine-1 validation tests for:
+    - prepared multiplayer mode switch before coordination;
+    - prepared multiplayer send-data mutation before coordination;
+    - prepared multiplayer transfer clear before coordination;
+    - prepared multiplayer transfer timing reconfiguration before coordination; and
+    - prepared multiplayer local restart before coordination.
+  - Refactored the existing machine-2 and machine-3 versions of those validations onto new local helpers:
+    - `run_prepared_secondary_multiplayer_mode_switch_validation_test`
+    - `build_prepared_secondary_multiplayer_validation_session`
+    - `run_prepared_secondary_multiplayer_send_data_mutation_validation_test`
+    - `run_prepared_secondary_multiplayer_transfer_cleared_validation_test`
+    - `run_prepared_secondary_multiplayer_transfer_timing_reconfigured_validation_test`
+    - `run_prepared_secondary_multiplayer_local_restart_validation_test`
+
+Behavior learned and locked down
+- In prepared multiplayer coordination for three-machine and four-machine sessions, machine 1 is just as capable as the last guest machine of drifting before the session owner advances coordination.
+- The orchestrator rejects the same guest-execution failure classes for machine 1 that it already rejected for later guest indices:
+  - switching to JoyBus after coordination is prepared;
+  - mutating prepared send data;
+  - clearing the prepared transfer;
+  - reconfiguring the prepared transfer cycle count; and
+  - locally restarting the prepared transfer.
+- These failures remain part of the start-validation seam rather than later-completion or in-flight validation, because they occur while coordination is still in the prepared state.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work only expanded emulation-layer validation coverage and reduced duplication inside the existing multiplayer start-validation test seam.
+- No production Rust behavior changed; this unit only added and consolidated orchestrator tests.
+
+Next likely task
+- Continue checking adjacent multiplayer validation seams for the same machine-1 larger-topology asymmetry, especially the in-flight multiplayer validation tests that still appear to focus on machine 1 for two machines and the last guest machine for larger topologies.
