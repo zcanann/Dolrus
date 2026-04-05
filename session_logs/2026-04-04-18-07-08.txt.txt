@@ -1,0 +1,36 @@
+Session: 2026-04-04 18:07:08
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-17-58-15.txt.txt
+- session_logs/2026-04-04-17-48-50.txt.txt
+
+Why this task:
+- Recent sessions narrowed the active blocker to owner-ROM no-BIOS IRQ behavior in emulation-gba-machine.
+- The highest-leverage bounded task was to tighten Dolrus no-BIOS IntrWait behavior against known mGBA HLE behavior before continuing deeper IRQ-handler tracing.
+
+Work completed:
+- Updated no-BIOS IntrWait handling in dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/no_bios_interrupt_wait.rs.
+- IntrWait now forces IME off during the acknowledge check, consumes requested acknowledge bits using mGBA-style remaining-mask semantics, restores IME, and only enters HALT when no requested bit was already acknowledged.
+- Added a helper to write the no-BIOS IRQ acknowledge scratch word and reused it from record_no_bios_irq_acknowledge_flags.
+- Added a focused regression test in dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_interrupt_wait_tests.rs covering the remaining-requested-mask rewrite behavior.
+
+Verification:
+- Ran from dolrus/: cargo fmt --all
+- Ran from dolrus/: cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_interrupt_wait -- --nocapture
+- Result: passed, including the new IntrWait remaining-mask test.
+- Ran from dolrus/: cargo test --workspace
+- Result: failed in app-headless with a pre-existing stack overflow in headless_gba_linked_session_program_media_output_formatter::tests::applied_program_load_formatter_quotes_source_path.
+
+Owner-ROM repro status:
+- Re-ran:
+  cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"
+- Result: still fails later with address 0xE8BD500E is not mapped to a bus device.
+- Current trace still indicates the game IRQ handler eventually loads a null secondary callback pointer from 0x0300083C and branches via open-bus garbage.
+
+Next follow-up:
+- Continue owner-ROM no-BIOS IRQ investigation from the still-null 0x0300083C callback path in the game IRQ handler.
+- Keep changes scoped to existing architecture; avoid inventing new IRQ/firmware structure outside current placement rules.

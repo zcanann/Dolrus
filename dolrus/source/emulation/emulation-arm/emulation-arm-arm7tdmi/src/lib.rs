@@ -57,6 +57,7 @@ pub(crate) use arm7tdmi_thumb_block_data_transfer_execution::try_execute_arm7tdm
 pub use arm7tdmi_thumb_block_data_transfer_execution_outcome::{
     Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferProgramCounterLoad,
 };
+pub use arm7tdmi_thumb_block_data_transfer_opcode::{Arm7tdmiThumbBlockDataTransferOpcode, decode_arm7tdmi_thumb_block_data_transfer_opcode};
 pub(crate) use arm7tdmi_thumb_exception_execution::try_execute_arm7tdmi_thumb_exception_opcode;
 pub use arm7tdmi_thumb_exception_execution_outcome::Arm7tdmiThumbExceptionExecutionOutcome;
 pub(crate) use arm7tdmi_thumb_load_store_execution::try_execute_arm7tdmi_thumb_load_store_opcode;

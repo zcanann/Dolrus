@@ -1,0 +1,43 @@
+Session: 2026-04-04 18:25:03
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-18-07-08.txt.txt
+- session_logs/2026-04-04-17-58-15.txt.txt
+
+Why this task:
+- The obvious next owner-ROM blocker was no longer HLE BIOS surface or no-BIOS IntrWait semantics; it was missing provenance through Thumb block-transfer instructions inside the failing IRQ callback path.
+- The highest-leverage bounded task was to extend ARM7TDMI diagnostics so the owner-ROM repro could expose the exact Thumb stack load/store chain feeding the bogus branch target instead of stopping at `Thumb 0x08016FCA: 0xBCF0`.
+
+Work completed:
+- Exported Thumb block-data-transfer decode types from `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` and `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_block_data_transfer_opcode.rs` so the GBA machine diagnostics can decode Thumb `PUSH/POP` and `LDMIA/STMIA`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` to:
+  - resolve Thumb block-transfer load destinations for register-write/source matching,
+  - format Thumb block-transfer load provenance,
+  - format Thumb block-transfer work-RAM write provenance,
+  - render Thumb block-transfer mnemonics with the same addressing/writeback detail style as the existing ARM provenance path.
+- Added a focused regression in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` that drives `ldr -> push -> pop -> strh -> unsupported` and asserts that the unsupported-opcode diagnostics now include the Thumb `POP` load provenance and the Thumb `PUSH` source-write provenance.
+
+Verification:
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine`
+- Result: passed (`975 passed; 0 failed`).
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: failed outside the touched GBA machine crate with a pre-existing stack overflow in `headless_gba_linked_session_program_media_output_formatter::tests::applied_program_cartridge_state_formatter_reports_combined_save_and_scan_updates`.
+
+Owner-ROM repro status:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: still fails at `address 0xE8BD500E is not mapped to a bus device`, but the diagnostics now reach through the previous blind spot.
+- New deepest relevant chain in the report:
+  - `Arm 0x03000C54` stores zero to `0x0300083C` from `r6`.
+  - `Arm 0x03002A0C` loads that `r6` value from `0x03007E2C`.
+  - `Arm 0x030029A8` last writes `0x03007E2C`.
+  - `Thumb 0x08016FCA: 0xBCF0` now resolves as `ldmia r13!, {r4-r7}; pre r13=0x03007E2A, effective 0x03007E30, loaded r6=0x00000000, writeback r13=0x03007E3A`.
+  - The immediate source write for that Thumb load is still `none`, which means the next concrete behavior task is to explain why the stack slot at `0x03007E30` is zero when the ROM expects a live callback/context value.
+
+Next follow-up:
+- Continue from the now-visible Thumb `POP`/`LDMIA` stack slot at `0x03007E30`.
+- Find the producer that should populate `0x03007E30` before `Thumb 0x08016FCA`, then fix that behavioral mismatch rather than changing the IRQ thunk blindly.

@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, VecDeque};
 
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode,
-    Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, decode_arm7tdmi_arm_block_data_transfer_opcode,
-    decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
+    Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
+    decode_arm7tdmi_arm_block_data_transfer_opcode, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
+    decode_arm7tdmi_thumb_block_data_transfer_opcode,
 };
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 use emulation_arm_interpreter::{ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec};
@@ -24,13 +25,21 @@ const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
-const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 16] = [
+const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 24] = [
     0x0300_7DCC,
     0x0300_7DCE,
     0x0300_7E0C,
     0x0300_7E0E,
     0x0300_7E2C,
     0x0300_7E2E,
+    0x0300_7E30,
+    0x0300_7E32,
+    0x0300_7E34,
+    0x0300_7E36,
+    0x0300_7E38,
+    0x0300_7E3A,
+    0x0300_7E3C,
+    0x0300_7E3E,
     0x0300_7E60,
     0x0300_7E62,
     0x0300_7E64,
@@ -1701,6 +1710,20 @@ fn format_arm7tdmi_block_transfer_writeback_value(
     }
 }
 
+fn format_arm7tdmi_thumb_block_transfer_load_writeback_description(
+    base_register_index: usize,
+    base_register_value: u32,
+    register_list: u16,
+    increment_address: bool,
+) -> String {
+    if register_list != 0 && register_list & (1 << base_register_index) != 0 {
+        return format!(", writeback r{base_register_index}=<skipped>");
+    }
+
+    let writeback_value = format_arm7tdmi_block_transfer_writeback_value(base_register_value, register_list, increment_address);
+    format!(", writeback r{base_register_index}=0x{writeback_value:08X}")
+}
+
 fn resolve_arm7tdmi_block_transfer_start_address(
     base_address: u32,
     register_list: u16,
@@ -2056,7 +2079,7 @@ impl GbaMachine {
     ) -> String {
         match tracked_load.execution_mode {
             ArmExecutionMode::Arm => self.format_arm7tdmi_arm_data_load_register_provenance(tracked_load, depth),
-            ArmExecutionMode::Thumb => "provenance: register inputs are only formatted for ARM loads currently".to_owned(),
+            ArmExecutionMode::Thumb => self.format_arm7tdmi_thumb_data_load_register_provenance(tracked_load, depth),
         }
     }
 
@@ -2080,6 +2103,23 @@ impl GbaMachine {
         }
 
         format!("provenance: opcode 0x{opcode_bits:08X} is not a decoded ARM load/store class")
+    }
+
+    fn format_arm7tdmi_thumb_data_load_register_provenance(
+        &self,
+        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+        depth: usize,
+    ) -> String {
+        let Some(opcode_bits) = self.load_arm7tdmi_diagnostic_opcode(tracked_load.instruction_address, tracked_load.execution_mode) else {
+            return "provenance: opcode unavailable".to_owned();
+        };
+        let opcode_bits = opcode_bits as u16;
+
+        if let Some(opcode) = decode_arm7tdmi_thumb_block_data_transfer_opcode(opcode_bits) {
+            return self.format_arm7tdmi_thumb_block_data_load_register_provenance(tracked_load, opcode, depth);
+        }
+
+        format!("provenance: opcode 0x{opcode_bits:04X} is not a decoded Thumb block-data load")
     }
 
     fn format_arm7tdmi_arm_block_data_load_register_provenance(
@@ -2121,6 +2161,47 @@ impl GbaMachine {
             "provenance: {} r{base_register_index}{}{}; pre r{base_register_index}=0x{base_register_value:08X}, effective 0x{:08X}, loaded r{destination_register_index}=0x{destination_register_value:08X}{writeback_description}",
             format_arm7tdmi_block_transfer_mnemonic(true, increment_address, pre_index),
             if writeback { "!, " } else { ", " },
+            format_arm7tdmi_block_transfer_operation(register_list),
+            tracked_load.address,
+        );
+        formatted_provenance.push_str(&format!(
+            "\n        base register source: {}",
+            self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[base_register_index], depth)
+        ));
+
+        formatted_provenance
+    }
+
+    fn format_arm7tdmi_thumb_block_data_load_register_provenance(
+        &self,
+        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+        opcode: Arm7tdmiThumbBlockDataTransferOpcode,
+        depth: usize,
+    ) -> String {
+        let (base_register_index, register_list, increment_address, pre_index) = match opcode {
+            Arm7tdmiThumbBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            } => (base_register_index, register_list, increment_address, pre_index),
+            Arm7tdmiThumbBlockDataTransferOpcode::Store { .. } => {
+                return "provenance: tracked load did not decode as a Thumb block-data load".to_owned();
+            }
+        };
+
+        let Some(destination_register_index) = format_arm7tdmi_block_transfer_destination_register_index(register_list, tracked_load.instruction_load_index)
+        else {
+            return "provenance: tracked block transfer load destination register could not be resolved".to_owned();
+        };
+
+        let base_register_value = tracked_load.instruction_general_register_values[base_register_index];
+        let destination_register_value = tracked_load.value;
+        let writeback_description =
+            format_arm7tdmi_thumb_block_transfer_load_writeback_description(base_register_index, base_register_value, register_list, increment_address);
+        let mut formatted_provenance = format!(
+            "provenance: {} r{base_register_index}!, {}; pre r{base_register_index}=0x{base_register_value:08X}, effective 0x{:08X}, loaded r{destination_register_index}=0x{destination_register_value:08X}{writeback_description}",
+            format_arm7tdmi_block_transfer_mnemonic(true, increment_address, pre_index),
             format_arm7tdmi_block_transfer_operation(register_list),
             tracked_load.address,
         );
@@ -2329,8 +2410,35 @@ impl GbaMachine {
 
                 Some(format!("provenance: opcode 0x{opcode_bits:08X} is not a decoded ARM load/store class"))
             }
-            ArmExecutionMode::Thumb => Some("provenance: register inputs are only formatted for ARM writes currently".to_owned()),
+            ArmExecutionMode::Thumb => self.format_arm7tdmi_thumb_work_ram_write_provenance(
+                tracked_write,
+                &instruction_general_register_values,
+                &instruction_general_register_value_sources,
+                depth,
+            ),
         }
+    }
+
+    fn format_arm7tdmi_thumb_work_ram_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        depth: usize,
+    ) -> Option<String> {
+        let opcode_bits = self.load_arm7tdmi_diagnostic_opcode(tracked_write.instruction_address, tracked_write.execution_mode)? as u16;
+
+        if let Some(opcode) = decode_arm7tdmi_thumb_block_data_transfer_opcode(opcode_bits) {
+            return self.format_arm7tdmi_thumb_block_work_ram_write_provenance(
+                tracked_write,
+                instruction_general_register_values,
+                instruction_general_register_value_sources,
+                opcode,
+                depth,
+            );
+        }
+
+        Some(format!("provenance: opcode 0x{opcode_bits:04X} is not a decoded Thumb block-data store"))
     }
 
     fn format_arm7tdmi_arm_block_work_ram_write_provenance(
@@ -2379,6 +2487,59 @@ impl GbaMachine {
             "provenance: {} r{base_register_index}{}{}; pre r{base_register_index}=0x{base_register_value:08X}, effective 0x{:08X}, stored r{source_register_index}=0x{source_register_value:08X}{writeback_description}",
             format_arm7tdmi_block_transfer_mnemonic(false, increment_address, pre_index),
             if writeback { "!, " } else { ", " },
+            format_arm7tdmi_block_transfer_operation(register_list),
+            tracked_write.bus_address & !0b11,
+        );
+        formatted_provenance.push_str(&format!(
+            "\n        base register source: {}",
+            self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[base_register_index], depth)
+        ));
+        formatted_provenance.push_str(&format!(
+            "\n        source register source: {}",
+            self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[source_register_index], depth)
+        ));
+
+        Some(formatted_provenance)
+    }
+
+    fn format_arm7tdmi_thumb_block_work_ram_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        opcode: Arm7tdmiThumbBlockDataTransferOpcode,
+        depth: usize,
+    ) -> Option<String> {
+        let (base_register_index, register_list, increment_address, pre_index) = match opcode {
+            Arm7tdmiThumbBlockDataTransferOpcode::Store {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            } => (base_register_index, register_list, increment_address, pre_index),
+            Arm7tdmiThumbBlockDataTransferOpcode::Load { .. } => return None,
+        };
+
+        let base_register_value = instruction_general_register_values[base_register_index];
+        let Some(source_register_index) = resolve_arm7tdmi_block_transfer_store_source_register_index(
+            register_list,
+            tracked_write.bus_address,
+            base_register_value,
+            increment_address,
+            pre_index,
+        ) else {
+            return Some("provenance: tracked block transfer store source register could not be resolved".to_owned());
+        };
+
+        let source_register_value = if source_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            instruction_general_register_values[source_register_index].wrapping_add(ArmExecutionMode::Thumb.instruction_width_bytes())
+        } else {
+            instruction_general_register_values[source_register_index]
+        };
+        let writeback_value = format_arm7tdmi_block_transfer_writeback_value(base_register_value, register_list, increment_address);
+        let mut formatted_provenance = format!(
+            "provenance: {} r{base_register_index}!, {}; pre r{base_register_index}=0x{base_register_value:08X}, effective 0x{:08X}, stored r{source_register_index}=0x{source_register_value:08X}, writeback r{base_register_index}=0x{writeback_value:08X}",
+            format_arm7tdmi_block_transfer_mnemonic(false, increment_address, pre_index),
             format_arm7tdmi_block_transfer_operation(register_list),
             tracked_write.bus_address & !0b11,
         );
@@ -2607,7 +2768,12 @@ impl GbaMachine {
                 }
                 Some(Arm7tdmiArmBlockDataTransferOpcode::Store { .. }) | None => None,
             },
-            ArmExecutionMode::Thumb => None,
+            ArmExecutionMode::Thumb => match decode_arm7tdmi_thumb_block_data_transfer_opcode(opcode_bits as u16) {
+                Some(Arm7tdmiThumbBlockDataTransferOpcode::Load { register_list, .. }) => {
+                    format_arm7tdmi_block_transfer_destination_register_index(register_list, tracked_load.instruction_load_index)
+                }
+                Some(Arm7tdmiThumbBlockDataTransferOpcode::Store { .. }) | None => None,
+            },
         }
     }
 
@@ -3352,6 +3518,14 @@ mod tests {
         assert!(formatted_history.contains("0x03007E0E: none"));
         assert!(formatted_history.contains("0x03007E2C: none"));
         assert!(formatted_history.contains("0x03007E2E: none"));
+        assert!(formatted_history.contains("0x03007E30: none"));
+        assert!(formatted_history.contains("0x03007E32: none"));
+        assert!(formatted_history.contains("0x03007E34: none"));
+        assert!(formatted_history.contains("0x03007E36: none"));
+        assert!(formatted_history.contains("0x03007E38: none"));
+        assert!(formatted_history.contains("0x03007E3A: none"));
+        assert!(formatted_history.contains("0x03007E3C: none"));
+        assert!(formatted_history.contains("0x03007E3E: none"));
         assert!(formatted_history.contains("0x03007E60: none"));
         assert!(formatted_history.contains("0x03007E62: Arm 0x03000804: store16 0x03007E62 <- 0x000002FC"));
         assert!(formatted_history.contains("0x03007E66: none"));
@@ -3413,6 +3587,36 @@ mod tests {
 
         assert_eq!(latest_write.instruction_address, 0x0300_29A8);
         assert_eq!(latest_write.bus_address, 0x0300_7E2C);
+        assert_eq!(latest_write.value, 0x0000_0000);
+    }
+
+    #[test]
+    fn deeper_watched_stack_addresses_survive_tracked_history_eviction() {
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0801_6FCA,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7E30,
+            0x0000_0000,
+        );
+        for write_index in 0..ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT as u32 {
+            tracked_work_ram_write_history.record_write(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000 + write_index * 4,
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_1000 + write_index * 4,
+                0xABCD_0000 + write_index,
+            );
+        }
+
+        let latest_write = tracked_work_ram_write_history
+            .latest_write_for_canonical_address(0x0300_7E30)
+            .unwrap();
+
+        assert_eq!(latest_write.instruction_address, 0x0801_6FCA);
+        assert_eq!(latest_write.bus_address, 0x0300_7E30);
         assert_eq!(latest_write.value, 0x0000_0000);
     }
 

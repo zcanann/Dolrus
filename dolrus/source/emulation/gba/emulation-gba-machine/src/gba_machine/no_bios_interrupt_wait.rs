@@ -18,11 +18,9 @@ impl GbaMachine {
         interrupt_mask: u16,
     ) -> Result<(), DolrusError> {
         self.arm7tdmi_register_file.write_register(0, 0)?;
-        if discard_existing {
-            self.clear_no_bios_irq_acknowledge_flags(interrupt_mask)?;
-        }
-
-        let interrupt_was_acknowledged = self.no_bios_irq_acknowledge_flags()? & interrupt_mask != 0;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 0))?;
+        let interrupt_was_acknowledged = self.consume_no_bios_intr_wait_acknowledge_flags(discard_existing, interrupt_mask)?;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1))?;
         synchronize_arm7tdmi_irq_entry_delay(self)?;
@@ -32,7 +30,7 @@ impl GbaMachine {
             return Ok(());
         }
 
-        self.clear_no_bios_irq_acknowledge_flags(interrupt_mask)
+        Ok(())
     }
 
     pub(super) fn no_bios_irq_acknowledge_flags(&mut self) -> Result<u16, DolrusError> {
@@ -46,22 +44,38 @@ impl GbaMachine {
         interrupt_mask: u16,
     ) -> Result<(), DolrusError> {
         let next_acknowledge_flags = self.no_bios_irq_acknowledge_flags()? | interrupt_mask;
-        self.memory_map.store(
-            GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS,
-            Arm7tdmiMemoryAccessWidth::Halfword,
-            u32::from(next_acknowledge_flags),
-        )
+        self.write_no_bios_irq_acknowledge_flags(next_acknowledge_flags)
     }
 
-    fn clear_no_bios_irq_acknowledge_flags(
+    fn consume_no_bios_intr_wait_acknowledge_flags(
         &mut self,
+        discard_existing: bool,
         interrupt_mask: u16,
+    ) -> Result<bool, DolrusError> {
+        let mut acknowledge_flags = self.no_bios_irq_acknowledge_flags()?;
+        if discard_existing {
+            acknowledge_flags &= !interrupt_mask;
+            self.write_no_bios_irq_acknowledge_flags(acknowledge_flags)?;
+        }
+
+        let acknowledged_interrupt_mask = acknowledge_flags & interrupt_mask;
+        if acknowledged_interrupt_mask == 0 {
+            return Ok(false);
+        }
+
+        let remaining_interrupt_mask = interrupt_mask & !acknowledged_interrupt_mask;
+        self.write_no_bios_irq_acknowledge_flags(remaining_interrupt_mask)?;
+        Ok(true)
+    }
+
+    fn write_no_bios_irq_acknowledge_flags(
+        &mut self,
+        acknowledge_flags: u16,
     ) -> Result<(), DolrusError> {
-        let next_acknowledge_flags = self.no_bios_irq_acknowledge_flags()? & !interrupt_mask;
         self.memory_map.store(
             GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS,
             Arm7tdmiMemoryAccessWidth::Halfword,
-            u32::from(next_acknowledge_flags),
+            u32::from(acknowledge_flags),
         )
     }
 }

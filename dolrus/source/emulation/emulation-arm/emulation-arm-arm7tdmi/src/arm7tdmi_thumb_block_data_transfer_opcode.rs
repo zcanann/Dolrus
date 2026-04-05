@@ -10,7 +10,7 @@ const THUMB_BASE_REGISTER_MASK: u16 = 0x0700;
 const THUMB_REGISTER_LIST_MASK: u16 = 0x00FF;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Arm7tdmiThumbBlockDataTransferOpcode {
+pub enum Arm7tdmiThumbBlockDataTransferOpcode {
     Load {
         base_register_index: usize,
         register_list: u16,
@@ -25,7 +25,7 @@ pub(crate) enum Arm7tdmiThumbBlockDataTransferOpcode {
     },
 }
 
-pub(crate) fn decode_arm7tdmi_thumb_block_data_transfer_opcode(opcode: u16) -> Option<Arm7tdmiThumbBlockDataTransferOpcode> {
+pub fn decode_arm7tdmi_thumb_block_data_transfer_opcode(opcode: u16) -> Option<Arm7tdmiThumbBlockDataTransferOpcode> {
     if opcode & THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK == THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS {
         let base_register_index = usize::from((opcode & THUMB_BASE_REGISTER_MASK) >> 8);
         let register_list = opcode & THUMB_REGISTER_LIST_MASK;

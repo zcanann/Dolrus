@@ -1,0 +1,56 @@
+Session: 2026-04-04 18:30:32
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-18-25-03.txt.txt
+- session_logs/2026-04-04-18-07-08.txt.txt
+
+Why this task:
+- The most recent session had already extended Thumb block-transfer diagnostics far enough to expose the failing owner-ROM stack slot at `0x03007E30`, but the producer for that slot still showed as `none`.
+- The smallest enabling task was to keep the `0x03007E30..0x03007E3E` stack frame window pinned in tracked diagnostics history so the next owner-ROM repro would retain the producer chain instead of evicting it.
+
+Work completed:
+- Expanded the watched stack address set in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` to include:
+  - `0x03007E30`
+  - `0x03007E32`
+  - `0x03007E34`
+  - `0x03007E36`
+  - `0x03007E38`
+  - `0x03007E3A`
+  - `0x03007E3C`
+  - `0x03007E3E`
+- Updated diagnostics tests in the same file to assert the new watched addresses appear in the formatted watched-stack report.
+- Added a focused eviction regression proving that `0x03007E30` still resolves after the tracked work-RAM history has been fully churned.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine`
+- Result: passed (`976 passed; 0 failed`).
+- Ran from `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: still fails at `address 0xE8BD500E is not mapped to a bus device`, but the deeper watched stack frame is now retained in the report.
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: failed outside the touched GBA machine crate with a pre-existing `app-headless` stack overflow in formatter tests:
+  - `headless_gba_linked_session_program_media_output_formatter::tests::applied_program_cartridge_state_formatter_reports_e_reader_scan_control_updates`
+  - `headless_gba_linked_session_program_media_output_formatter::tests::applied_program_clear_formatter_reports_cleared_media_and_blank_post_clear_state`
+  - `headless_gba_linked_session_program_media_output_formatter::tests::applied_program_cartridge_state_formatter_reports_light_sensor_updates`
+
+New owner-ROM finding:
+- The detailed repro now keeps the missing window alive and shows:
+  - `0x03007E30: Arm 0x030029A8: store16 0x03007E30 <- 0x00005656`
+  - `0x03007E32: Arm 0x030029A8: store16 0x03007E32 <- 0x00000000`
+  - `0x03007E34: Arm 0x030029A8: store16 0x03007E34 <- 0x00007E42`
+  - `0x03007E36: Arm 0x030029A8: store16 0x03007E36 <- 0x00000300`
+  - `0x03007E38: Arm 0x030029A8: store16 0x03007E38 <- 0x00009C51`
+  - `0x03007E3A: Arm 0x030029A8: store16 0x03007E3A <- 0x00000801`
+  - `0x03007E3C: Arm 0x030029A8: store16 0x03007E3C <- 0x000029B4`
+  - `0x03007E3E: Arm 0x030029A8: store16 0x03007E3E <- 0x00000300`
+- The bad `Thumb 0x08016FCA: 0xBCF0` load no longer dead-ends at `write: none`; it now points at `Arm 0x030029A8` as the retained producer for `0x03007E30`.
+- That creates a sharper behavior lead: the next task is to reconcile why the failing Thumb `POP` path still records `load32 0x03007E30 -> 0x00000000` even though the watched retained producers around the same frame now show non-zero halfword materialization from `Arm 0x030029A8`.
+
+Next follow-up:
+- Stay on the owner-ROM no-BIOS IRQ path.
+- Inspect the actual ARM7TDMI block-transfer/load semantics around the failing `Thumb 0x08016FCA` path and the surrounding `Arm 0x030029A8` / `Arm 0x03002A0C` frame traffic.
+- Determine whether the mismatch is a real memory/materialization bug, a block-transfer addressing/alignment bug, or a diagnostics association issue before changing guest-facing IRQ behavior.
