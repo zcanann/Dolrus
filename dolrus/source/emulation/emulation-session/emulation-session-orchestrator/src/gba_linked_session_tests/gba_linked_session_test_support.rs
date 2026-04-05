@@ -465,6 +465,52 @@ pub(super) fn build_serial_irq_timing_test_bios() -> Vec<u8> {
     bios_bytes
 }
 
+pub(super) fn build_guest_started_serial_irq_timing_test_bios(serial_control_value: u16) -> Vec<u8> {
+    const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
+    const GBA_IO_REGISTER_IE_ADDRESS: u32 = 0x0400_0200;
+    const GBA_IO_REGISTER_IME_ADDRESS: u32 = 0x0400_0208;
+    const GBA_SERIAL_CONTROL_ADDRESS: u32 = 0x0400_0128;
+    const ARM_OPCODE_BRANCH_TO_SETUP: u32 = 0xEA00_0007;
+    const ARM_OPCODE_BRANCH_TO_SELF: u32 = 0xEAFF_FFFE;
+
+    let serial_interrupt_enable_mask = 0x0080u32;
+    let enable_serial_interrupt_opcode = 0xE3A0_1000 | serial_interrupt_enable_mask;
+    let bios_words = [
+        ARM_OPCODE_BRANCH_TO_SETUP,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE3A0_7077,
+        ARM_OPCODE_BRANCH_TO_SELF,
+        0xE1A0_0000,
+        arm_opcode_ldr_pc_relative(0, 32),
+        enable_serial_interrupt_opcode,
+        arm_opcode_str_r1_to_r0_plus_offset(0),
+        arm_opcode_ldr_pc_relative(0, 28),
+        0xE3A0_1001,
+        arm_opcode_str_r1_to_r0_plus_offset(0),
+        arm_opcode_ldr_pc_relative(0, 20),
+        arm_opcode_ldr_pc_relative(1, 20),
+        arm_opcode_strh_r1_to_r0_plus_offset(0),
+        ARM_OPCODE_BRANCH_TO_SELF,
+        GBA_IO_REGISTER_IE_ADDRESS,
+        0x0000_0000,
+        GBA_IO_REGISTER_IME_ADDRESS,
+        GBA_SERIAL_CONTROL_ADDRESS,
+        u32::from(serial_control_value),
+    ];
+
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    for (instruction_index, instruction_word) in bios_words.into_iter().enumerate() {
+        let instruction_address = instruction_index * std::mem::size_of::<u32>();
+        bios_bytes[instruction_address..instruction_address + std::mem::size_of::<u32>()].copy_from_slice(&instruction_word.to_le_bytes());
+    }
+
+    bios_bytes
+}
+
 pub(super) fn build_serial_control_write_test_bios(serial_control_value: u16) -> Vec<u8> {
     build_serial_halfword_write_test_bios(0x28, serial_control_value)
 }

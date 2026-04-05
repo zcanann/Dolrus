@@ -1,0 +1,44 @@
+Session: 2026-04-05 14:49:31 -07:00
+Base commit: 3767f4c
+
+Context reviewed
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-14-38-50.txt.txt
+- session_logs/2026-04-05-14-34-49.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions tightened multiplayer later-completion timing coverage, including per-machine post-completion metadata.
+- The adjacent normal later-completion seam still carried duplicated Normal8 and Normal32 helper scaffolding in one large shared test helper file, which was starting to get in the way of follow-on serial timing and IRQ work.
+
+Chosen task
+- Remove duplicated normal guest-started later-completion test scaffolding in the linked-session orchestrator tests.
+- Reason: this was the highest-leverage controlled-burn step in the recently touched area because it deletes redundant setup/build logic without changing behavior, making the normal serial seam cheaper to extend next.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Collapsed the duplicated Normal8 and Normal32 session bootstrap/setup logic into a single generic `run_guest_started_normal_later_completion_session_test` helper driven by a small mode config struct.
+  - Collapsed the duplicated expected-receive-data builders into a single generic `build_expected_normal_received_values` helper.
+  - Kept the existing mode-specific test entry points and assertions intact so coverage stayed the same while redundant scaffolding was removed.
+
+Behavior learned and locked down
+- The normal guest-started later-completion tests did not need separate setup harnesses per transfer width; the actual behavior difference is limited to control values, port configuration, and expected idle receive values.
+- Removing the duplicated harness code preserved the same test surface and kept the work inside `emulation/*`, consistent with `docs/architecture/dependency-rules.md`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This session only removed redundant test scaffolding inside the existing emulation-layer architecture.
+- Diff summary for this unit: 1 file changed, 64 insertions, 78 deletions.
+
+Next likely task
+- Continue the same controlled-burn pass in the linked-session serial tests by trimming additional duplicated normal or multiplayer later-completion helpers that do not add coverage, or pivot back to the next implementation seam by adding guest-started multiplayer serial IRQ timing coverage.

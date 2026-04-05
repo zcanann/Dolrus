@@ -1,0 +1,48 @@
+Session: 2026-04-05 14:55:22 -07:00
+Base commit: 3767f4c
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-14-49-31.txt.txt
+- session_logs/2026-04-05-14-38-50.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- I kept the existing uncommitted controlled-burn refactor in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+- I also kept the untracked prior session log `session_logs/2026-04-05-14-49-31.txt.txt`.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already locked down guest-started multiplayer later-completion timing metadata, but the adjacent serial IRQ seam still only covered session-prepared multiplayer transfers.
+- That left a direct regression gap around whether guest-started multiplayer transfers also defer IRQ handler execution until the session-owned completion step's post-event cycles are consumed.
+
+Chosen task
+- Add guest-started multiplayer serial IRQ timing coverage for linked-session later-completion coordination.
+- Reason: this was the highest-leverage next task in the current seam because it validates the timing contract that future serial and IRQ-sensitive porting work will rely on, without inventing new architecture outside `emulation/*`.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Added `build_guest_started_serial_irq_timing_test_bios(serial_control_value)` to build a BIOS stub that enables IE/IME, guest-starts a serial transfer, and records IRQ handler execution in register `r7`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added guest-started multiplayer serial IRQ timing regressions for two-, three-, and four-machine sessions.
+  - Added a shared helper that loads the new guest-start IRQ BIOS on the primary machine, uses the existing IRQ BIOS on secondary machines, and asserts that register `r7` stays `0` through the later session-owned completion step and becomes `0x77` only after the extra post-completion cycles are stepped.
+
+Behavior learned and locked down
+- Guest-started multiplayer transfers already preserve the same post-completion IRQ deferral contract as session-prepared multiplayer transfers.
+- The session-owned completion step surfaces `completed_transfer_post_event_cycle_count == Some(3)` and per-machine `transfer_ready_post_event_cycle_count == Some(3)` without allowing guest IRQ handlers to run inside that same step.
+- The shared guest-start IRQ BIOS helper is reusable for adjacent guest-started serial timing seams, including normal-mode coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This session only tightened emulation-layer regression coverage and helper scaffolding inside the existing linked-session architecture.
+- I kept the prior uncommitted normal later-completion test refactor in the workspace because it was the immediately preceding session's work in the same linked-session serial area and did not conflict with this unit.
+
+Next likely task
+- Add the analogous guest-started normal serial IRQ timing regressions now that the shared guest-start IRQ BIOS helper exists, or continue trimming duplicate normal later-completion scaffolding if the goal shifts back to controlled burn in the same test seam.

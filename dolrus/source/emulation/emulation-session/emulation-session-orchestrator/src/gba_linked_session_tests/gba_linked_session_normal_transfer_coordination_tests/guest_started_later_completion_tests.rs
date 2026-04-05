@@ -1,11 +1,19 @@
 use super::super::gba_linked_session_test_support::*;
 
+#[derive(Clone, Copy)]
+struct GuestStartedNormalTransferSessionTestConfig<Data> {
+    configured_serial_control_value: u16,
+    guest_start_control_value: u16,
+    transfer_mode: GbaSerialMode,
+    configure_port: fn(&mut GbaLinkedSession, usize, Data, u16),
+}
+
 pub(super) fn run_guest_started_normal_8_later_completion_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_values: &[u8],
 ) {
-    let expected_received_values = build_expected_normal_8_received_values(send_data_values);
+    let expected_received_values = build_expected_normal_received_values(send_data_values, 0xFF);
 
     run_guest_started_normal_8_later_completion_session_test(
         thread_name,
@@ -75,7 +83,7 @@ pub(super) fn run_guest_started_normal_8_later_completion_full_disappearance_tes
     session_id: SessionId,
     send_data_values: &[u8],
 ) {
-    let expected_received_values = build_expected_normal_8_received_values(send_data_values);
+    let expected_received_values = build_expected_normal_received_values(send_data_values, 0xFF);
 
     run_guest_started_normal_8_later_completion_session_test(
         thread_name,
@@ -122,7 +130,7 @@ pub(super) fn run_guest_started_normal_8_later_completion_partial_disappearance_
     send_data_values: &[u8],
     disappearing_machine_index: usize,
 ) {
-    let expected_received_values = build_expected_normal_8_received_values(send_data_values);
+    let expected_received_values = build_expected_normal_received_values(send_data_values, 0xFF);
 
     run_guest_started_normal_8_later_completion_session_test(
         thread_name,
@@ -439,7 +447,7 @@ pub(super) fn run_guest_started_normal_32_later_completion_test(
     session_id: SessionId,
     send_data_values: &[u32],
 ) {
-    let expected_received_values = build_expected_normal_32_received_values(send_data_values);
+    let expected_received_values = build_expected_normal_received_values(send_data_values, 0xFFFF_FFFF);
 
     run_guest_started_normal_32_later_completion_session_test(
         thread_name,
@@ -509,7 +517,7 @@ pub(super) fn run_guest_started_normal_32_later_completion_full_disappearance_te
     session_id: SessionId,
     send_data_values: &[u32],
 ) {
-    let expected_received_values = build_expected_normal_32_received_values(send_data_values);
+    let expected_received_values = build_expected_normal_received_values(send_data_values, 0xFFFF_FFFF);
 
     run_guest_started_normal_32_later_completion_session_test(
         thread_name,
@@ -556,7 +564,7 @@ pub(super) fn run_guest_started_normal_32_later_completion_partial_disappearance
     send_data_values: &[u32],
     disappearing_machine_index: usize,
 ) {
-    let expected_received_values = build_expected_normal_32_received_values(send_data_values);
+    let expected_received_values = build_expected_normal_received_values(send_data_values, 0xFFFF_FFFF);
 
     run_guest_started_normal_32_later_completion_session_test(
         thread_name,
@@ -876,58 +884,18 @@ fn run_guest_started_normal_8_later_completion_session_test<TestBody>(
 ) where
     TestBody: FnOnce(&mut GbaLinkedSession, u32, usize) + Send + 'static,
 {
-    let thread_name = thread_name.to_owned();
-    let send_data_values = send_data_values.to_vec();
-
-    std::thread::Builder::new()
-        .name(thread_name)
-        .stack_size(8 * 1024 * 1024)
-        .spawn(move || {
-            let guest_start_bios = build_serial_control_write_test_bios(0x4082);
-            let branch_to_self_bios = build_branch_to_self_test_bios();
-            let mut program_load_requests = Vec::with_capacity(send_data_values.len());
-            program_load_requests.push(GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios));
-            for _secondary_machine_index in 1..send_data_values.len() {
-                program_load_requests.push(GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios));
-            }
-            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &program_load_requests).unwrap();
-
-            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
-                configure_normal_8_port(&mut session, machine_index, *send_data_value, 0x4000);
-            }
-
-            for _step_index in 0..128 {
-                let propagation_step_outcome = session.step(1).unwrap();
-                if !propagation_step_outcome
-                    .normal_link_step_outcome()
-                    .propagated_primary_transfer_start()
-                {
-                    continue;
-                }
-
-                let coordinated_transfer_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8);
-
-                assert!(
-                    !propagation_step_outcome
-                        .normal_link_step_outcome()
-                        .completed_transfer()
-                );
-                for machine_index in 0..send_data_values.len() {
-                    assert_eq!(
-                        active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
-                        coordinated_transfer_remaining_cycle_count
-                    );
-                }
-
-                test_body(&mut session, coordinated_transfer_remaining_cycle_count, send_data_values.len());
-                return;
-            }
-
-            panic!("expected guest execution to expose a fresh Normal8 transfer that the linked session could propagate for later completion");
-        })
-        .unwrap()
-        .join()
-        .unwrap();
+    run_guest_started_normal_later_completion_session_test(
+        GuestStartedNormalTransferSessionTestConfig {
+            configured_serial_control_value: 0x4000,
+            guest_start_control_value: 0x4082,
+            transfer_mode: GbaSerialMode::Normal8,
+            configure_port: configure_normal_8_port,
+        },
+        thread_name,
+        session_id,
+        send_data_values,
+        test_body,
+    );
 }
 
 fn run_guest_started_normal_32_later_completion_session_test<TestBody>(
@@ -938,6 +906,30 @@ fn run_guest_started_normal_32_later_completion_session_test<TestBody>(
 ) where
     TestBody: FnOnce(&mut GbaLinkedSession, u32, usize) + Send + 'static,
 {
+    run_guest_started_normal_later_completion_session_test(
+        GuestStartedNormalTransferSessionTestConfig {
+            configured_serial_control_value: 0x5000,
+            guest_start_control_value: 0x5082,
+            transfer_mode: GbaSerialMode::Normal32,
+            configure_port: configure_normal_32_port,
+        },
+        thread_name,
+        session_id,
+        send_data_values,
+        test_body,
+    );
+}
+
+fn run_guest_started_normal_later_completion_session_test<Data, TestBody>(
+    config: GuestStartedNormalTransferSessionTestConfig<Data>,
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[Data],
+    test_body: TestBody,
+) where
+    Data: Copy + Send + 'static,
+    TestBody: FnOnce(&mut GbaLinkedSession, u32, usize) + Send + 'static,
+{
     let thread_name = thread_name.to_owned();
     let send_data_values = send_data_values.to_vec();
 
@@ -945,7 +937,7 @@ fn run_guest_started_normal_32_later_completion_session_test<TestBody>(
         .name(thread_name)
         .stack_size(8 * 1024 * 1024)
         .spawn(move || {
-            let guest_start_bios = build_serial_control_write_test_bios(0x5082);
+            let guest_start_bios = build_serial_control_write_test_bios(config.guest_start_control_value);
             let branch_to_self_bios = build_branch_to_self_test_bios();
             let mut program_load_requests = Vec::with_capacity(send_data_values.len());
             program_load_requests.push(GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios));
@@ -954,8 +946,8 @@ fn run_guest_started_normal_32_later_completion_session_test<TestBody>(
             }
             let mut session = GbaLinkedSession::from_program_load_requests(session_id, &program_load_requests).unwrap();
 
-            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
-                configure_normal_32_port(&mut session, machine_index, *send_data_value, 0x5000);
+            for (machine_index, send_data_value) in send_data_values.iter().copied().enumerate() {
+                (config.configure_port)(&mut session, machine_index, send_data_value, config.configured_serial_control_value);
             }
 
             for _step_index in 0..128 {
@@ -967,7 +959,7 @@ fn run_guest_started_normal_32_later_completion_session_test<TestBody>(
                     continue;
                 }
 
-                let coordinated_transfer_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32);
+                let coordinated_transfer_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), config.transfer_mode);
 
                 assert!(
                     !propagation_step_outcome
@@ -976,7 +968,7 @@ fn run_guest_started_normal_32_later_completion_session_test<TestBody>(
                 );
                 for machine_index in 0..send_data_values.len() {
                     assert_eq!(
-                        active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32),
+                        active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), config.transfer_mode),
                         coordinated_transfer_remaining_cycle_count
                     );
                 }
@@ -985,28 +977,22 @@ fn run_guest_started_normal_32_later_completion_session_test<TestBody>(
                 return;
             }
 
-            panic!("expected guest execution to expose a fresh Normal32 transfer that the linked session could propagate for later completion");
+            panic!(
+                "expected guest execution to expose a fresh {:?} transfer that the linked session could propagate for later completion",
+                config.transfer_mode
+            );
         })
         .unwrap()
         .join()
         .unwrap();
 }
 
-fn build_expected_normal_8_received_values(send_data_values: &[u8]) -> Vec<u8> {
+fn build_expected_normal_received_values<Data: Copy>(
+    send_data_values: &[Data],
+    idle_received_value: Data,
+) -> Vec<Data> {
     let mut expected_received_values = Vec::with_capacity(send_data_values.len());
-    expected_received_values.push(0xFF);
-    expected_received_values.extend(
-        send_data_values
-            .iter()
-            .copied()
-            .take(send_data_values.len().saturating_sub(1)),
-    );
-    expected_received_values
-}
-
-fn build_expected_normal_32_received_values(send_data_values: &[u32]) -> Vec<u32> {
-    let mut expected_received_values = Vec::with_capacity(send_data_values.len());
-    expected_received_values.push(0xFFFF_FFFF);
+    expected_received_values.push(idle_received_value);
     expected_received_values.extend(
         send_data_values
             .iter()
