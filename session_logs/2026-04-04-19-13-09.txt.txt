@@ -1,0 +1,42 @@
+Session: 2026-04-04 19:13:09
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-19-00-05.txt.txt
+- session_logs/2026-04-04-18-49-16.txt.txt
+
+Why this task:
+- The active GBA bring-up blocker is still the owner-ROM skip-BIOS IRQ failure in the 007 repro.
+- The latest diagnostics pass preserved temporal work-RAM history, but the source-write formatter still fell back to the latest retained write when no pre-load write was found.
+- In the owner-ROM chain that meant `Thumb 0x08016FCA: load32 0x03007E30 -> 0x00000000` could still be paired with the later `Arm 0x030029A8` save-frame write at `0x03007E30`, which looked like a contradiction and was blocking the next comparison step.
+- The smallest architecture-safe enabling task was therefore to make that fallback explicit as a later retained write instead of presenting it as the source write.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so data-load source-write formatting now:
+  - still uses the newest tracked write before the load when one exists
+  - still falls back to an older retained watched-stack write when chronology proves it is earlier
+  - reports `none before load; latest retained write is later` when the only retained write is newer than the load instead of mislabeling it as the source
+  - reports `none before load; latest retained write has no instruction sequence` for unsequenced retained writes rather than implying provenance certainty
+- Added `unsupported_arm_opcode_errors_do_not_mislabel_later_work_ram_writes_as_load_sources` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` to lock in the later-write wording regression path.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine`
+- Result: passed (`980 passed; 0 failed`).
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+- Ran from `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: still fails at `address 0xE8BD500E is not mapped to a bus device`, but the misleading provenance line is now explicit:
+  - `source write: none before load; latest retained write is later: Arm 0x030029A8: store16 0x03007E30 <- 0x00005656`
+
+Notes:
+- No ADR was added. This is a diagnostics/provenance correction inside the emulation layer, not an architecture decision.
+- The owner-ROM crash is unchanged; this session was about removing a false provenance edge so the next debugging step is narrower.
+
+Next follow-up:
+- Stay on the owner-ROM skip-BIOS IRQ seam.
+- Compare the `Thumb 0x08016FCA` load / `Arm 0x030029A8` save-frame relationship against mGBA now that the later-write fallback is clearly marked as later rather than a source.
+- Then continue earlier in the callback-thunk chain if mGBA shows the same zero flow, or tighten the diverging load/store path if it does not.

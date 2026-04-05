@@ -683,6 +683,54 @@ fn unsupported_arm_opcode_errors_chain_block_store_register_sources_for_watched_
 }
 
 #[test]
+fn unsupported_arm_opcode_errors_do_not_mislabel_later_work_ram_writes_as_load_sources() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_load_instruction_address = 0x0200_0110;
+    let watched_stack_store_instruction_address = 0x0200_0114;
+    let later_source_store_instruction_address = 0x0200_0118;
+    let unsupported_instruction_address = 0x0200_011C;
+    let source_address = 0x0300_7E30;
+    write_word(&mut machine, source_load_instruction_address, 0xE590_6000);
+    write_word(&mut machine, watched_stack_store_instruction_address, 0xE1C1_60B0);
+    write_word(&mut machine, later_source_store_instruction_address, 0xE580_2000);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, source_address)?;
+            register_file.write_register(1, 0x0300_7E72)?;
+            register_file.write_register(2, 0x0000_5656)?;
+            register_file.write_register(6, 0xDEAD_BEEF)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, source_load_instruction_address + 8)
+        })
+        .unwrap();
+
+    let source_load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let watched_stack_store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let later_source_store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(source_load_instruction_step.instruction_address(), source_load_instruction_address);
+    assert_eq!(
+        watched_stack_store_instruction_step.instruction_address(),
+        watched_stack_store_instruction_address
+    );
+    assert_eq!(
+        later_source_store_instruction_step.instruction_address(),
+        later_source_store_instruction_address
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("source write: none before load; latest retained write is later: Arm 0x02000118: store16 0x03007E30 <- 0x00005656")
+    );
+    assert!(
+        !execution_error
+            .message()
+            .contains("source write: Arm 0x02000118: store16 0x03007E30 <- 0x00005656")
+    );
+}
+
+#[test]
 fn unsupported_thumb_opcode_errors_chain_thumb_pop_sources_for_watched_stack_producers() {
     let mut machine = GbaMachine::new().unwrap();
     let source_load_instruction_address = 0x0200_0110;

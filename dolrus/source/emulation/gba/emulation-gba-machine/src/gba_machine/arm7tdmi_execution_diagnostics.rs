@@ -2824,7 +2824,7 @@ impl GbaMachine {
             return "write: not tracked (non-work-RAM source)".to_owned();
         };
 
-        let Some(last_write) = self
+        let last_write = self
             .arm7tdmi_execution_diagnostics
             .tracked_work_ram_write_history
             .latest_write_for_canonical_address_before_instruction_sequence_number(canonical_address, tracked_load.instruction_sequence_number)
@@ -2832,12 +2832,37 @@ impl GbaMachine {
                 self.arm7tdmi_execution_diagnostics
                     .tracked_work_ram_write_history
                     .latest_write_for_canonical_address(canonical_address)
-            })
-        else {
-            return "write: none".to_owned();
+                    .filter(|latest_retained_write| {
+                        latest_retained_write
+                            .instruction_sequence_number
+                            .is_some_and(|latest_instruction_sequence_number| latest_instruction_sequence_number < tracked_load.instruction_sequence_number)
+                    })
+            });
+
+        let (source_write_prefix, last_write) = match last_write {
+            Some(last_write) => ("write: ", last_write),
+            None => {
+                let Some(latest_retained_write) = self
+                    .arm7tdmi_execution_diagnostics
+                    .tracked_work_ram_write_history
+                    .latest_write_for_canonical_address(canonical_address)
+                else {
+                    return "write: none".to_owned();
+                };
+
+                let source_write_prefix = match latest_retained_write.instruction_sequence_number {
+                    Some(latest_instruction_sequence_number) if latest_instruction_sequence_number >= tracked_load.instruction_sequence_number => {
+                        "write: none before load; latest retained write is later: "
+                    }
+                    Some(_) => "write: ",
+                    None => "write: none before load; latest retained write has no instruction sequence: ",
+                };
+
+                (source_write_prefix, latest_retained_write)
+            }
         };
 
-        let mut formatted_source_write = format!("write: {}", format_recent_work_ram_write(last_write));
+        let mut formatted_source_write = format!("{source_write_prefix}{}", format_recent_work_ram_write(last_write));
         if depth >= ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT {
             return formatted_source_write;
         }
