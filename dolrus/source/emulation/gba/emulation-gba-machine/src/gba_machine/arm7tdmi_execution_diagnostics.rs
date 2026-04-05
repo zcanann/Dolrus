@@ -40,7 +40,7 @@ const ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT: usize = 16384;
 const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
 const ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 16384;
-const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 4;
+const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 5;
 const ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT: usize = 32;
 const ARM7TDMI_STACK_BASE_ALIGNMENT_TRANSITION_HISTORY_LIMIT: usize = 32;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
@@ -3072,11 +3072,38 @@ impl GbaMachine {
             ArmExecutionMode::Thumb => self.format_arm7tdmi_thumb_tracked_register_write_provenance(tracked_write, depth),
         };
 
-        instruction_provenance.or_else(|| {
-            tracked_write
-                .stack_pointer_bank_swap
-                .map(|stack_pointer_bank_swap| format_arm7tdmi_stack_pointer_bank_swap_provenance(tracked_write, stack_pointer_bank_swap))
-        })
+        instruction_provenance
+            .or_else(|| {
+                tracked_write
+                    .stack_pointer_bank_swap
+                    .map(|stack_pointer_bank_swap| format_arm7tdmi_stack_pointer_bank_swap_provenance(tracked_write, stack_pointer_bank_swap))
+            })
+            .or_else(|| {
+                let source_load = self.resolve_arm7tdmi_register_write_source_load(&tracked_write.register_write)?;
+                Some(self.format_arm7tdmi_tracked_register_write_load_provenance_with_depth(tracked_write, source_load, depth))
+            })
+    }
+
+    fn format_arm7tdmi_tracked_register_write_load_provenance_with_depth(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        source_load: &GbaMachineArm7tdmiRecentDataLoad,
+        depth: usize,
+    ) -> String {
+        let register_index = tracked_write.register_write.register_index;
+        let mut formatted_provenance = format!("provenance: loaded r{register_index} from memory via {}", format_recent_data_load(source_load));
+        formatted_provenance.push('\n');
+        formatted_provenance.push_str(&indent_multiline_text(
+            &format!("load {}", self.format_arm7tdmi_data_load_register_provenance_with_depth(source_load, depth)),
+            "        ",
+        ));
+        formatted_provenance.push('\n');
+        formatted_provenance.push_str(&indent_multiline_text(
+            &format!("source {}", self.format_arm7tdmi_data_load_source_write(source_load, depth)),
+            "        ",
+        ));
+
+        formatted_provenance
     }
 
     fn format_arm7tdmi_arm_tracked_register_write_provenance(

@@ -210,6 +210,19 @@ impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
     ) -> Option<&GbaMachineArm7tdmiTrackedGeneralRegisterWrite> {
         self.entries_by_instruction_register
             .get(&tracked_general_register_write_key(register_write))
+            .or_else(|| self.retained_stack_base_write_for_register_write(register_write))
+    }
+
+    fn retained_stack_base_write_for_register_write(
+        &self,
+        register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite,
+    ) -> Option<&GbaMachineArm7tdmiTrackedGeneralRegisterWrite> {
+        let register_write_key = tracked_general_register_write_key(register_write);
+
+        self.retained_misaligned_stack_base_register_writes
+            .iter()
+            .chain(self.retained_stack_base_alignment_transition_writes.iter())
+            .find(|tracked_write| tracked_general_register_write_key(&tracked_write.register_write) == register_write_key)
     }
 }
 

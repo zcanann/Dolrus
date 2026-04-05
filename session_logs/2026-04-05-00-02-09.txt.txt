@@ -1,0 +1,61 @@
+Session: 2026-04-05 00:02:09 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-23-54-24.txt.txt
+- session_logs/2026-04-04-23-47-00.txt.txt
+
+Chosen task
+- Preserve watched-stack source-region write history across general tracked work-RAM eviction inside the ARM7TDMI execution diagnostics.
+- Reason: the prior session had already exposed that the first surviving non-bank-swap stack-base restore came from `Arm 0x0300250C: load32 0x03007DCC -> 0x03007E1A`, but the live owner-ROM repro still lost the older `0x03007DCC..0x03007DCF` producer to retention eviction. The highest-leverage next step was to retain a narrower stack-specific write stream so the surviving misaligned `r11` restore could keep its actual frame producer instead of degrading to `none before load`.
+
+Implementation
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs` with a dedicated retained deque for writes that touch watched stack addresses.
+- Updated watched-stack bookkeeping so writes are retained for every watched stack slot they touch, not only the write's canonical start address. This preserves word stores across both halfword-aligned watched addresses in the slot.
+- Added watched-stack fallback lookups for:
+  - `latest_write_for_canonical_address_before_instruction_sequence_number`,
+  - retained source-region writes before a load, and
+  - retained source-region writes after a load when the general tracked history has nothing left for that range.
+- Added `retained_stack_base_alignment_transitions_preserve_watched_stack_source_writes_across_general_history_eviction` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`.
+- Kept the work inside the existing GBA machine diagnostics seam. No crate boundaries changed and no new architecture was introduced.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine retained_stack_base_alignment_transitions -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Runtime repro
+- Re-ran from `dolrus/`:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Failure remains:
+  `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+
+New evidence
+- The retained misaligned stack-base trace no longer drops the `0x03007DCC..0x03007DCF` producer behind a retention note.
+- The critical surviving entry now shows:
+  `Arm 0x0300250C: 0xE8BD0FF0 r11 0x00000000 -> 0x03007E1A`
+  `provenance: loaded r11 from memory via Arm 0x0300250C: load32 0x03007DCC -> 0x03007E1A`
+  `source write: Arm 0x0300245C: store16 0x03007DCC <- 0x00007E1A`
+- The retained source-region history for that slot now also survives:
+  `before load:`
+  `Arm 0x0300245C: store16 0x03007DCE <- 0x00000300`
+  `Arm 0x0300245C: store16 0x03007DCC <- 0x00007E1A`
+  `Arm 0x03002420: store16 0x03007DCE <- 0x00000200`
+  `Arm 0x03002420: store16 0x03007DCC <- 0x0000163E`
+- This matters because the first surviving bad stack-base restore is now tied to the exact stack-frame producer at `Arm 0x0300245C`, rather than only to a later overwritten slot.
+
+Notes
+- No ADR was added. This was a diagnostics-retention refinement inside an existing emulation-layer debugging seam.
+- I did not commit or push in this unit because the user asked to stop after one coherent unit of work and write the session log.
+
+Next likely task
+- Follow `Arm 0x0300245C` directly and determine whether the bad `0x03007E1A` stack-frame value is being stored because the block-transfer register lane mapping is wrong, or because `r11` is already wrong before the store.
+- The smallest next implementation step is likely a targeted diagnostics refinement or regression around `stmdb/ldmia` block-transfer lane/source pairing for the `0x0300245C -> 0x0300250C -> 0x03002680 -> 0x03002698` chain.

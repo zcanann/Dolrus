@@ -1,0 +1,54 @@
+Session: 2026-04-04 23:54:24 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-23-47-00.txt.txt
+- session_logs/2026-04-04-23-37-58.txt.txt
+
+Chosen task
+- Surface load-derived stack-base alignment transitions directly in the ARM7TDMI retained diagnostics.
+- Reason: the prior sessions had already separated banked `r13` swaps from arithmetic writes, and the next live owner-ROM repro showed the first surviving non-bank-swap transition as `Arm 0x0300250C: 0xE8BD0FF0 r11 0x00000000 -> 0x03007E1A` with no top-level provenance. The highest-leverage next step was to make retained transition entries explicitly say when a stack-base write came from a memory load, so the remaining trace can distinguish arithmetic corruption from memory-fed restores without manually reading nested source chains.
+
+Implementation
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so `format_arm7tdmi_tracked_register_write_provenance_with_depth()` now falls back to load-derived provenance when an instruction-level arithmetic/writeback formatter does not apply and the tracked register write matches a retained data load.
+- Added a dedicated helper that formats:
+  - `provenance: loaded rN from memory via ...`,
+  - the decoded load instruction provenance, and
+  - the tracked source write / retained source-region history for the loaded value.
+- Added `retained_stack_base_alignment_transitions_preserve_load_derived_stack_base_provenance` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`.
+- Kept the work inside the existing GBA machine diagnostics seam. No crate boundaries changed and no new architecture was introduced.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine retained_stack_base_alignment_transitions -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Runtime repro
+- Re-ran from `dolrus/`:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Failure remains:
+  `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+
+New evidence
+- The retained alignment-transition list now surfaces the previously bare `r11` restore as:
+  `Arm 0x0300250C: 0xE8BD0FF0 r11 0x00000000 -> 0x03007E1A`
+  `provenance: loaded r11 from memory via Arm 0x0300250C: load32 0x03007DCC -> 0x03007E1A`
+- The live repro also now shows the decoded load path directly under that entry:
+  `load provenance: ldmia r13!, {r4-r11}; pre r13=0x03007DB2, effective 0x03007DCC, loaded r11=0x03007E1A, writeback r13=0x03007DD2`
+- This matters because the first surviving non-bank-swap stack-base transition is no longer ambiguous. It is explicitly a memory-fed restore out of the stack frame at `0x03007DCC`, not an arithmetic mutation at `0x0300250C` itself.
+
+Notes
+- No ADR was added. This was a diagnostics refinement inside an existing emulation-layer debugging seam.
+- I did not commit or push in this unit because the user asked to stop after one coherent unit of work and write the session log.
+
+Next likely task
+- Follow the newly explicit `0x03007DCC -> r11` load backward to the stack-frame producer and identify the earliest non-bank-swap write that seeded `0x03007E1A` into that frame slot.
+- The smallest next implementation step is likely another diagnostics refinement around retained stack-frame producer classification, or a targeted regression if the producing instruction path is already clear enough to encode directly.

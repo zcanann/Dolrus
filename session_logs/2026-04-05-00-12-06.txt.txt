@@ -1,0 +1,55 @@
+Session: 2026-04-05 00:12:06 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-00-02-09.txt.txt
+- session_logs/2026-04-04-23-54-24.txt.txt
+
+Chosen task
+- Preserve retained stack-base register provenance across general register history eviction and extend the stack-base source chain by one more retained step.
+- Reason: the previous sessions had already isolated the first bad frame restore to `Arm 0x0300245C -> Arm 0x0300250C`, and the live owner-ROM repro now clearly showed that the remaining blocker was tracing the misaligned stack-pointer chain farther back than the generic retained register history allowed. The highest-leverage next step was to keep retained stack-base writes resolvable after eviction so the next producer could surface directly in the existing diagnostics instead of stopping at a bare `sub sp, sp, #8`.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/general_register_history.rs` so tracked general-register lookup falls back to retained misaligned/alignment-transition stack-base writes when the main tracked register history has already evicted the original entry.
+- Increased the register-value source-chain limit in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` from 4 to 5 so retained stack-base diagnostics can expose one more meaningful producer level in the live owner-ROM trace.
+- Added `current_stack_base_register_value_sources_preserve_retained_stack_base_source_provenance_after_general_history_eviction` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`.
+- Kept the work inside the existing GBA machine diagnostics seam. No crate boundaries changed and no new architecture was introduced.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/general_register_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_base_register_value_sources_preserve_retained_stack_base_source_provenance_after_general_history_eviction -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine retained_stack_base_alignment_transitions -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Runtime repro
+- Re-ran from `dolrus/`:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Failure remains:
+  `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+
+New evidence
+- The misaligned stack-base chain now extends past `Arm 0x030029B0: 0xE24DD008 r13 0x03007E26 -> 0x03007E1E`.
+- The live repro now shows that write with its own provenance:
+  `provenance: sub r13, r13, #0x8; pre r13=0x03007E26, result r13=0x03007E1E`
+- It also now surfaces the next retained source behind that write:
+  `source register source: Arm 0x030029A8: 0xE92DD870 r13 0x03007E42 -> 0x03007E26`
+- This matters because the bad `r11=0x03007E1A` chain no longer bottoms out at `sub sp, sp, #8`; it now reaches the earlier stack-frame push that first moved `r13` from `0x03007E42` to `0x03007E26`.
+
+Notes
+- No ADR was added. This was a diagnostics-retention refinement inside an existing emulation-layer debugging seam.
+- This session includes the previously uncommitted diagnostics work from the prior two logs plus the new retained stack-base lookup/depth change.
+
+Next likely task
+- Follow `Arm 0x030029A8: 0xE92DD870` directly and determine whether the misaligned `r13=0x03007E42` entering that push is already wrong before the block transfer, or whether the block-transfer source/base pairing is still misclassified for that specific Thumb/ARM interworking path.
+- The smallest next implementation step is likely either:
+  `1.` a targeted regression around the `0x030029A8 -> 0x030029B0 -> 0x0803D22C -> 0x0803D262` stack-pointer chain, or
+  `2.` one more stack-base-specific diagnostics refinement if the remaining producer behind `0x030029A8` is still hidden by retention limits.
