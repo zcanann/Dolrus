@@ -1,0 +1,65 @@
+Session: 2026-04-05 00:17:38 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-00-12-06.txt.txt
+- session_logs/2026-04-05-00-02-09.txt.txt
+
+Chosen task
+- Correct ARM7TDMI `LDM/STM ^` base-register writeback so user-bank transfers do not update the wrong banked stack pointer.
+- Reason: the recent sessions had already narrowed the live GBA owner-ROM failure to a misaligned stack-base chain, and the ARM block-transfer executor still applied writeback while temporarily switched into the user/system bank for `^` transfers. For banked bases such as `r13`, that is architecturally wrong and high leverage because it can silently corrupt the active stack chain across exception/user-bank boundaries.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_execution.rs` so ARM block-data-transfer execution restores the original privilege mode before applying base-register writeback after user-bank transfers.
+- This keeps the transferred register data path in the user/system bank for `LDM/STM ^` without `pc`, while ensuring writeback lands on the current banked base register as ARM expects.
+- Replaced the prior load test expectation that incorrectly treated `sp!` writeback as updating the system bank.
+- Added `writes_back_the_current_banked_stack_pointer_after_user_bank_store_multiple` to lock the same rule in for `STM ^`.
+- Kept the work inside the shared ARM emulation crate. No layer boundaries changed and no new architecture was introduced.
+
+Files changed
+- dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_execution.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-arm-arm7tdmi arm7tdmi_arm_block_data_transfer_execution -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Runtime repro
+- Re-ran from `dolrus/`:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Failure remains:
+  `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+
+New evidence
+- The live failure still arrives at:
+  `Arm 0x03002698: load32 0x03007DE6 -> 0x7DEE0300`
+  with registers including:
+  `r11=0x03007E1A`, `r13=0x03007DD2`, `r2=0x7DEE0300`
+- The surviving stack-base provenance did not shift to the `^`-transfer seam. It still bottoms through:
+  `Thumb 0x0803D22C: 0xB500 r13 0x03007E1E -> 0x03007E1A`
+  `Thumb 0x0803D262: 0xBC02 r13 0x03007E1A -> 0x03007E1E`
+  `Arm 0x03002570: 0xE92DDFF0 r13 0x03007E1E -> 0x03007DF2`
+  `Arm 0x0300245C: 0xE92D0FF0 r13 0x03007DD2 -> 0x03007DB2`
+- The critical bad producer also remains:
+  `Arm 0x0300245C: store16 0x03007DCC <- 0x00007E1A`
+  which later feeds:
+  `Arm 0x0300250C: load32 0x03007DCC -> 0x03007E1A`
+- New immediate data-path clue from the failing instruction sequence:
+  `Arm 0x03002680: str r2, [r11, -#0x34]` stores `0x03007DEE` into `0x03007DE4`
+  then
+  `Arm 0x03002698: ldr r2, [r11, -#0x34]` reads back `0x7DEE0300` from `0x03007DE6`
+- That suggests the active 007 failure is now better framed as an unaligned word-load/result issue on top of the already-wrong `r11` stack base, not as a `^` writeback bank-selection bug.
+
+Notes
+- No ADR was added. This was a shared ARM core correctness fix inside an existing emulation-layer seam.
+- The fix is worth keeping even though it did not resolve the owner-ROM repro, because it corrected architecturally wrong banked writeback behavior and is now covered by unit tests.
+
+Next likely task
+- Follow the surviving bad stack-frame producer at `Arm 0x0300245C -> Arm 0x0300250C` rather than the `^` transfer seam.
+- The smallest next implementation step is likely:
+  `1.` a targeted regression around the `0x0300245C / 0x0300250C / 0x03002680 / 0x03002698` chain that locks the current unaligned stack-frame behavior into a deterministic test, or
+  `2.` a focused fix for unaligned ARM word-load assembly/rotation if the `0x03007DE6 -> 0x7DEE0300` result does not match ARM7TDMI semantics.

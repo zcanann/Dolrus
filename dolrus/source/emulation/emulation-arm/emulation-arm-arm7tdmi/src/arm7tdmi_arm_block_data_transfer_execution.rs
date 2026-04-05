@@ -92,11 +92,11 @@ fn execute_arm7tdmi_arm_block_data_transfer_load(
 
     execute_arm7tdmi_block_data_transfer_load_words(register_file, memory, register_list, start_address)?;
 
+    restore_privilege_mode_if_needed(register_file, previous_privilege_mode)?;
+
     if let Some(base_writeback) = base_writeback {
         register_file.write_register(base_writeback.register_index, base_writeback.value)?;
     }
-
-    restore_privilege_mode_if_needed(register_file, previous_privilege_mode)?;
 
     let restored_program_status_register = if should_restore_program_status_register {
         let saved_program_status_register = register_file.saved_program_status_register()?;
@@ -147,11 +147,11 @@ fn execute_arm7tdmi_arm_block_data_transfer_store(
 
     execute_arm7tdmi_block_data_transfer_store_words(register_file, memory, register_list, start_address, resolve_arm7tdmi_arm_store_value)?;
 
+    restore_privilege_mode_if_needed(register_file, previous_privilege_mode)?;
+
     if let Some(base_writeback) = base_writeback {
         register_file.write_register(base_writeback.register_index, base_writeback.value)?;
     }
-
-    restore_privilege_mode_if_needed(register_file, previous_privilege_mode)?;
 
     Ok(Arm7tdmiArmBlockDataTransferExecutionOutcome::StoreMultiple {
         register_list,
@@ -532,7 +532,7 @@ mod tests {
     }
 
     #[test]
-    fn uses_system_bank_registers_and_writeback_for_load_multiple_without_program_counter_transfer() {
+    fn writes_back_the_current_banked_stack_pointer_after_user_bank_load_multiple() {
         let mut register_file = ArmRegisterFile::default();
         register_file
             .set_privilege_mode(ArmPrivilegeMode::Supervisor)
@@ -574,7 +574,7 @@ mod tests {
             register_file
                 .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
                 .unwrap(),
-            0x0200_0000
+            0x0200_0004
         );
 
         register_file
@@ -584,7 +584,67 @@ mod tests {
             register_file
                 .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
                 .unwrap(),
-            0x0200_0004
+            0x0300_0000
+        );
+    }
+
+    #[test]
+    fn writes_back_the_current_banked_stack_pointer_after_user_bank_store_multiple() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .set_privilege_mode(ArmPrivilegeMode::Supervisor)
+            .unwrap();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0200_0010)
+            .unwrap();
+        register_file
+            .set_privilege_mode(ArmPrivilegeMode::System)
+            .unwrap();
+        register_file.write_register(0, 0xAAAA_5555).unwrap();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_0010)
+            .unwrap();
+        register_file
+            .set_privilege_mode(ArmPrivilegeMode::Supervisor)
+            .unwrap();
+        let mut memory = RecordingMemory::default();
+
+        let execution_outcome = try_execute_arm7tdmi_arm_block_data_transfer_opcode(&mut register_file, &mut memory, 0xE96D_0001).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiArmBlockDataTransferExecutionOutcome::StoreMultiple {
+                register_list: 0x0001,
+                base_writeback: Some(Arm7tdmiArmBlockDataTransferBaseWriteback {
+                    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                    value: 0x0200_000C,
+                }),
+                used_user_register_bank: true,
+            })
+        );
+        assert_eq!(
+            memory.accesses,
+            vec![RecordedMemoryAccess::Store {
+                address: 0x0200_000C,
+                access_width: Arm7tdmiMemoryAccessWidth::Word,
+                value: 0xAAAA_5555,
+            }]
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0200_000C
+        );
+
+        register_file
+            .set_privilege_mode(ArmPrivilegeMode::System)
+            .unwrap();
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_0010
         );
     }
 
