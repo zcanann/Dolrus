@@ -71,3 +71,4 @@ Next likely task
 - The next smallest implementation step is likely either:
   - a focused regression around the earlier CPSR/banked-stack producer sequence visible in the runtime report, or
   - a direct behavior fix once a concrete mismatch is proven in that earlier producer chain.
+- Owner injected comment: If it helps, consider running other games aside from 007 to get a better collective understanding, or view the same errors from different angles to get a better understanding.
