@@ -1,0 +1,41 @@
+Session: 2026-04-05 00:43:46 -07:00
+
+Context reviewed
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-00-30-01.txt.txt
+- session_logs/2026-04-05-00-17-38.txt.txt
+
+Chosen task
+- Remove the hard-coded ARM7TDMI watched-stack and watched-source-region diagnostics from the GBA machine diagnostics seam.
+- Reason: the recent sessions had accumulated fixed-address retention and reporting paths for one owner-ROM repro (`0x03007DCC...0x03007E72` plus `0x020008A0..0x020008A3`). That logic was living in the emulation-layer machine diagnostics, bloating retention behavior and error formatting around one captured failure instead of the generic current-stack-window diagnostics we already have.
+
+Implementation
+- Removed the fixed watched-address constants and error-report sections from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Simplified tracked work-RAM write retention in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs` so it only retains the generic bounded history instead of maintaining extra side buffers for a hard-coded stack window and source region.
+- Renamed the shared grouped-provenance formatting helpers to use generic address-list terminology instead of watched-stack terminology.
+- Removed the watched-stack and watched-source-region tests from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`.
+- Updated the ARM execution error tests in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so they anchor the stack pointer near the produced stack writes and assert against the generic current-stack-window diagnostics instead of the removed watched-stack output.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was added. This was a diagnostics cleanup inside an existing GBA machine seam, not a new architecture decision.
+- The remaining diagnostics path is now centered on generic recent-history and current-stack-window reporting. If a future repro needs deeper retention, that should come back as a configurable or generic retention policy rather than another ROM-specific address list.
+
+Next likely task
+- Run another controlled burn pass over the same diagnostics seam and remove or generalize any remaining owner-ROM-specific naming in tests and helpers, especially where `watched_stack_*` terminology still survives in test names or local variable names outside the removed runtime behavior.
+- If diagnostics cleanup stops paying off, the next enabling task is to return to the live owner-ROM repro and use the slimmer current-stack-window output to decide whether the next porting step belongs in ARM execution or GBA machine integration.

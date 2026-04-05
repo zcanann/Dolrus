@@ -4,6 +4,20 @@ use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 use super::super::GbaMachine;
 use super::execution_test_support::write_word;
 
+const OWNER_ROM_STACK_FRAME_CHAIN_PROGRAM_ADDRESS: u32 = 0x0200_1000;
+const OWNER_ROM_STACK_FRAME_CHAIN_STACK_POINTER: u32 = 0x0300_7DD2;
+const OWNER_ROM_STACK_FRAME_CHAIN_FRAME_POINTER: u32 = 0x0300_7E1A;
+const OWNER_ROM_STACK_FRAME_CHAIN_LOCAL_SLOT_ALIGNED_ADDRESS: u32 = 0x0300_7DE4;
+const OWNER_ROM_STACK_FRAME_CHAIN_LOCAL_SLOT_MISALIGNED_ADDRESS: u32 = 0x0300_7DE6;
+
+const OWNER_ROM_STACK_FRAME_CHAIN_OPCODES: [u32; 5] = [
+    0xE92D_0FF0, // stmdb r13!, {r4-r11}
+    0xE8BD_0FF0, // ldmia r13!, {r4-r11}
+    0xE24B_202C, // sub r2, r11, #0x2C
+    0xE50B_2034, // str r2, [r11, -#0x34]
+    0xE51B_2034, // ldr r2, [r11, -#0x34]
+];
+
 const OWNER_ROM_IRQ_THUNK_COPY_LOOP_START_ADDRESS: u32 = 0x0300_0C44;
 const OWNER_ROM_IRQ_THUNK_COPY_LOOP_DESTINATION_ADDRESS: u32 = 0x0300_083C;
 const OWNER_ROM_IRQ_THUNK_COPY_LOOP_MIRRORED_DESTINATION_ADDRESS: u32 = 0x0300_883C;
@@ -20,6 +34,65 @@ const OWNER_ROM_IRQ_THUNK_COPY_LOOP_OPCODES: [u32; 9] = [
     0x1AFF_FFF9, // bne 0x03000C4C
     0xE258_8001, // subs r8, r8, #1
 ];
+
+#[test]
+fn owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    for (opcode_index, opcode) in OWNER_ROM_STACK_FRAME_CHAIN_OPCODES.into_iter().enumerate() {
+        write_word(&mut machine, OWNER_ROM_STACK_FRAME_CHAIN_PROGRAM_ADDRESS + (opcode_index as u32 * 4), opcode);
+    }
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(4, 0x1111_1111)?;
+            register_file.write_register(5, 0x2222_2222)?;
+            register_file.write_register(6, 0x3333_3333)?;
+            register_file.write_register(7, 0x4444_4444)?;
+            register_file.write_register(8, 0x5555_5555)?;
+            register_file.write_register(9, 0x6666_6666)?;
+            register_file.write_register(10, 0x7777_7777)?;
+            register_file.write_register(11, OWNER_ROM_STACK_FRAME_CHAIN_FRAME_POINTER)?;
+            register_file.write_register(13, OWNER_ROM_STACK_FRAME_CHAIN_STACK_POINTER)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_STACK_FRAME_CHAIN_PROGRAM_ADDRESS + 8)
+        })
+        .unwrap();
+
+    for _instruction_index in 0..OWNER_ROM_STACK_FRAME_CHAIN_OPCODES.len() {
+        machine.execute_next_arm7tdmi_instruction().unwrap();
+    }
+
+    assert_eq!(
+        machine
+            .memory_map
+            .load(OWNER_ROM_STACK_FRAME_CHAIN_STACK_POINTER - 0x6, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        OWNER_ROM_STACK_FRAME_CHAIN_FRAME_POINTER
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(11).unwrap(),
+        OWNER_ROM_STACK_FRAME_CHAIN_FRAME_POINTER
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(13).unwrap(),
+        OWNER_ROM_STACK_FRAME_CHAIN_STACK_POINTER
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(OWNER_ROM_STACK_FRAME_CHAIN_LOCAL_SLOT_ALIGNED_ADDRESS, Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap(),
+        0x0300_7DEE
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(OWNER_ROM_STACK_FRAME_CHAIN_LOCAL_SLOT_MISALIGNED_ADDRESS, Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap(),
+        0x7DEE_0300
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x7DEE_0300);
+}
 
 #[test]
 fn owner_rom_irq_thunk_copy_loop_can_zero_the_mirrored_callback_literal_slot() {

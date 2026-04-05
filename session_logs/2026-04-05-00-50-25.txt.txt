@@ -1,0 +1,67 @@
+Session: 2026-04-05 00:50:25 -07:00
+Base commit: fac0d2e
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-00-43-46.txt.txt
+- session_logs/2026-04-05-00-30-01.txt.txt
+
+Workspace state at session start
+- The worktree was already dirty from the immediately prior session.
+- I kept the existing uncommitted diagnostics changes in:
+  - dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+  - dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+  - dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+  - dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs
+- I added one new change in:
+  - dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs
+
+Chosen task
+- Add a focused owner-ROM regression that models the surviving `stmdb -> ldmia -> misaligned local slot store/load` chain instead of doing more diagnostics cleanup.
+- Reason: the current real-ROM skip-BIOS repro still fails at `address 0x7DEE0300 is not mapped to a bus device`, and the recent logs already narrowed the highest-leverage behavior seam to the stack-frame chain feeding that bad address. A deterministic regression for that chain is the smallest enabling step that reduces future dependence on the 1000-frame owner-ROM run.
+
+Observed repro state before the change
+- Re-ran from `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file '0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba'`
+- It still fails with:
+  - `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+- The live decorated report still points at the same surviving chain:
+  - `Arm 0x0300250C: load32 0x03007DCC -> 0x03007E1A`
+  - `Arm 0x03002674: sub r2, r11, #0x2C -> 0x03007DEE`
+  - `Arm 0x03002680: str r2, [r11, -#0x34]`
+  - `Arm 0x03002698: load32 0x03007DE6 -> 0x7DEE0300`
+
+Implementation
+- Added `owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load` to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- The new test builds a small five-instruction ARM program that models the active owner-ROM chain:
+  - `stmdb r13!, {r4-r11}`
+  - `ldmia r13!, {r4-r11}`
+  - `sub r2, r11, #0x2C`
+  - `str r2, [r11, -#0x34]`
+  - `ldr r2, [r11, -#0x34]`
+- The regression asserts the specific behavior seen in the live repro:
+  - the misaligned frame pointer `0x03007E1A` is preserved through the stack save/restore,
+  - the aligned local slot word becomes `0x03007DEE`,
+  - the misaligned word load rotates to `0x7DEE0300`.
+
+Why this helps
+- It locks the currently active owner-ROM failure chain into a fast deterministic regression inside `emulation-gba-machine`.
+- Future behavior work can now validate fixes against this narrow stack-frame sequence before spending time on the full 1000-frame real-ROM repro.
+- It stays within the existing emulation-layer machine test seam and does not invent new architecture.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I did not rerun the owner-ROM real-media repro after adding the regression because this coherent unit only added test coverage and did not change runtime behavior.
+- No ADR was added. This was a targeted regression inside the existing GBA machine execution-test seam.
+
+Next likely task
+- Follow the now-locked chain backward and determine whether the bad frame value is already wrong before `Arm 0x0300245C`, or whether the broader stack-base provenance still points to an earlier Thumb/ARM interworking mismatch.
+- The next smallest implementation step is likely a second focused regression around the earlier `0x030029A8 -> 0x030029B0 -> 0x0803D22C -> 0x0803D262` stack-pointer chain, or a direct behavior fix once that producer is proven.

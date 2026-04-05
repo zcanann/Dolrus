@@ -421,7 +421,7 @@ fn unsupported_arm_opcode_errors_track_hle_work_ram_writes_for_a_recent_branch_t
 }
 
 #[test]
-fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows() {
+fn unsupported_arm_opcode_errors_include_current_stack_window_producer_instruction_windows() {
     let mut machine = GbaMachine::new().unwrap();
     let source_store_instruction_address = 0x0200_0114;
     let source_load_instruction_address = 0x0200_0118;
@@ -438,6 +438,7 @@ fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_wind
             register_file.write_register(0, source_address)?;
             register_file.write_register(1, 0x0300_7E72)?;
             register_file.write_register(2, 0x0000_002E)?;
+            register_file.write_register(13, 0x0300_7E72)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, source_store_instruction_address + 8)
         })
         .unwrap();
@@ -455,7 +456,7 @@ fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_wind
     assert!(
         execution_error
             .message()
-            .contains("tracked work RAM writes for watched stack addresses:")
+            .contains("tracked work RAM writes for current stack window addresses:")
     );
     assert!(
         execution_error
@@ -465,12 +466,12 @@ fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_wind
     assert!(
         execution_error
             .message()
-            .contains("watched stack producer instruction windows:")
+            .contains("current stack window producer instruction windows:")
     );
     assert!(
         execution_error
             .message()
-            .contains("watched stack producer source loads:")
+            .contains("current stack window producer source loads:")
     );
     assert!(
         execution_error
@@ -513,7 +514,7 @@ fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_wind
 }
 
 #[test]
-fn unsupported_arm_opcode_errors_chain_nested_load_sources_for_watched_stack_producers() {
+fn unsupported_arm_opcode_errors_chain_nested_load_sources_for_current_stack_window_producers() {
     let mut machine = GbaMachine::new().unwrap();
     let pointer_load_instruction_address = 0x0200_0110;
     let value_load_instruction_address = 0x0200_0114;
@@ -533,6 +534,7 @@ fn unsupported_arm_opcode_errors_chain_nested_load_sources_for_watched_stack_pro
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(1, 0x0300_7E72)?;
             register_file.write_register(6, pointer_source_address)?;
+            register_file.write_register(13, 0x0300_7E72)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, pointer_load_instruction_address + 8)
         })
         .unwrap();
@@ -567,7 +569,7 @@ fn unsupported_arm_opcode_errors_chain_nested_load_sources_for_watched_stack_pro
 }
 
 #[test]
-fn unsupported_arm_opcode_errors_chain_multi_load_register_sources_for_watched_stack_producers() {
+fn unsupported_arm_opcode_errors_chain_multi_load_register_sources_for_current_stack_window_producers() {
     let mut machine = GbaMachine::new().unwrap();
     let block_load_instruction_address = 0x0200_0110;
     let source_store_instruction_address = 0x0200_0114;
@@ -591,6 +593,7 @@ fn unsupported_arm_opcode_errors_chain_multi_load_register_sources_for_watched_s
             register_file.write_register(1, intermediate_source_address)?;
             register_file.write_register(2, intermediate_source_address)?;
             register_file.write_register(8, 0x0300_7E72)?;
+            register_file.write_register(13, 0x0300_7E72)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, block_load_instruction_address + 8)
         })
         .unwrap();
@@ -706,6 +709,7 @@ fn unsupported_arm_opcode_errors_do_not_mislabel_later_work_ram_writes_as_load_s
             register_file.write_register(1, 0x0300_7E72)?;
             register_file.write_register(2, 0x0000_5656)?;
             register_file.write_register(6, 0xDEAD_BEEF)?;
+            register_file.write_register(13, 0x0300_7E72)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, source_load_instruction_address + 8)
         })
         .unwrap();
