@@ -2088,7 +2088,7 @@ fn tracked_work_ram_write_history_formats_hle_writes_for_recent_control_transfer
 }
 
 #[test]
-fn current_stack_halfword_window_addresses_include_the_owner_rom_pointer_word_above_the_active_stack_pointer() {
+fn current_stack_halfword_window_addresses_cover_every_halfword_in_the_surrounding_aligned_word_window() {
     let mut machine = GbaMachine::new().unwrap();
     machine
         .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, 0x0300_7DD2))
@@ -2098,8 +2098,33 @@ fn current_stack_halfword_window_addresses_include_the_owner_rom_pointer_word_ab
         .arm7tdmi_current_stack_halfword_window_addresses()
         .unwrap();
 
-    assert!(current_stack_window_addresses.contains(&0x0300_7DE4));
-    assert!(current_stack_window_addresses.contains(&0x0300_7DE6));
+    assert_eq!(
+        current_stack_window_addresses,
+        vec![
+            0x0300_7DBC,
+            0x0300_7DBE,
+            0x0300_7DC0,
+            0x0300_7DC2,
+            0x0300_7DC4,
+            0x0300_7DC6,
+            0x0300_7DC8,
+            0x0300_7DCA,
+            0x0300_7DCC,
+            0x0300_7DCE,
+            0x0300_7DD0,
+            0x0300_7DD2,
+            0x0300_7DD4,
+            0x0300_7DD6,
+            0x0300_7DD8,
+            0x0300_7DDA,
+            0x0300_7DDC,
+            0x0300_7DDE,
+            0x0300_7DE0,
+            0x0300_7DE2,
+            0x0300_7DE4,
+            0x0300_7DE6,
+        ]
+    );
 }
 
 #[test]

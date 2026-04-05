@@ -1,0 +1,46 @@
+Session: 2026-04-05 10:54:08 -07:00
+Base commit: 6c3b5de
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-48-42.txt.txt
+- session_logs/2026-04-05-10-43-59.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- The two most recent sessions had already removed the oversized owner-ROM execution regressions from `emulation-gba-machine`, leaving one last owner-ROM-shaped assertion in the machine diagnostics test surface.
+- Per `docs/architecture/dependency-rules.md`, `emulation-gba-machine` should keep machine-owned diagnostics proof generic and direct rather than retaining test framing that is specific to one owner-ROM reconstruction.
+
+Chosen task
+- Replace the last owner-ROM-specific stack-window diagnostics test in `emulation-gba-machine` with a stronger generic assertion.
+- Reason: the remaining test name and assertion still described an owner-ROM pointer slot, but the underlying machine seam is broader: diagnostics rely on a stable halfword window covering every halfword in the surrounding aligned word window around the active stack pointer.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`.
+- Replaced `current_stack_halfword_window_addresses_include_the_owner_rom_pointer_word_above_the_active_stack_pointer` with `current_stack_halfword_window_addresses_cover_every_halfword_in_the_surrounding_aligned_word_window`.
+- Strengthened the assertion from checking only `0x0300_7DE4` and `0x0300_7DE6` to checking the full ordered halfword-address window for a misaligned stack pointer at `0x0300_7DD2`, spanning:
+  - `0x0300_7DBC` through `0x0300_7DE6`
+  - every halfword slot contributed by the 11-word aligned diagnostic window
+
+Why this helps
+- The machine diagnostics test surface no longer carries owner-ROM-specific framing after the earlier execution-harness cleanup.
+- The replacement test better locks the machine-owned invariant that later unsupported-opcode diagnostics depend on: every halfword in the surrounding aligned stack word window is visible to the formatter.
+- This keeps future GBA machine diagnostics work focused on stable machine seams instead of historical owner-ROM reconstruction details.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was test-surface cleanup aligned with the existing dependency rules.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess the remaining unsupported-opcode diagnostics coverage in `emulation-gba-machine` and move or simplify any assertions that still primarily prove lower ARM provenance formatting rather than machine-owned error-surface behavior.
