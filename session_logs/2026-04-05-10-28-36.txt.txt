@@ -1,0 +1,51 @@
+Session: 2026-04-05 10:28:36 -07:00
+Base commit: 4c4382c
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-23-03.txt.txt
+- session_logs/2026-04-05-10-18-16.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- Recent sessions pushed the owner-ROM IRQ thunk frame-base derivation downward from `emulation-gba-machine` into shared ARM seams:
+  - ARM7TDMI ARM block transfer for the misaligned IRQ-entry push.
+  - ARM data-processing immediate/register execution for `sub sp, sp, #8`, `mov r12, sp`, and `sub r11, r12, #4`.
+- Per `docs/architecture/dependency-rules.md`, generic deterministic ARM execution belongs in the emulation ARM layer, not the GBA machine seam.
+
+Chosen task
+- Remove the now-duplicated GBA-machine owner-ROM regression `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_preserves_the_frame_base`.
+- Reason: after the prior lower-layer regressions landed, this machine test no longer owned unique behavior. It was restating shared ARM block-transfer, ARM data-processing, and already-covered ARM<->Thumb control-transfer behavior inside a larger machine harness.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Deleted `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_preserves_the_frame_base`.
+- Kept the machine-level owner-ROM tests that still cover behavior not yet reduced to lower seams:
+  - `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_uses_the_system_stack_without_corrupting_irq_sp`
+  - `owner_rom_irq_thunk_reproduces_the_unmapped_rotated_store_address_without_corrupting_irq_sp`
+  - `owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load`
+  - `owner_rom_irq_thunk_copy_loop_can_zero_the_mirrored_callback_literal_slot`
+- Removed the now-unused `ArmExecutionMode` import that became dead after deleting the redundant regression.
+
+Why this helps
+- The GBA-machine layer now carries less duplicated CPU proof and stays closer to machine integration concerns.
+- Future owner-ROM cleanup is clearer because the remaining machine regressions are the ones still asserting machine-visible outcomes rather than re-proving already-locked shared ARM instruction behavior.
+- No new architecture was introduced; this was a placement cleanup aligned with the documented layer rules.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed after the cleanup.
+
+Notes
+- I did not add an ADR. This was test-placement cleanup, not an architecture decision.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess whether the remaining owner-ROM stack-frame regression that derives the rotated local-slot load (`owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load`) can be split further into lower ARM seams, leaving the GBA-machine layer focused on the still-unique unmapped-store reproduction and banked-stack integrity behavior.
