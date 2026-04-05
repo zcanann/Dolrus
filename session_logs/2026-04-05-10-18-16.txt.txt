@@ -1,0 +1,65 @@
+Session: 2026-04-05 10:18:16 -07:00
+Base commit: f71234d
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-11-44.txt.txt
+- session_logs/2026-04-05-10-07-04.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Retained prior uncommitted changes:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`
+  - `session_logs/2026-04-05-10-11-44.txt.txt`
+
+Current milestone context
+- The repo is still in GBA bring-up and behavior-locking work, with recent sessions pushing owner-ROM regressions downward from `emulation-gba-machine` into shared ARM seams when the behavior is generic.
+- Per `docs/architecture/dependency-rules.md`, generic ARM block-transfer behavior belongs in the emulation ARM layer, not the GBA machine layer.
+
+Observed runtime evidence before the change
+- Re-ran from `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file '0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba'`
+- The command timed out after 120 seconds, but it reproduced the same live failure and emitted the detailed trace before timing out:
+  - `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+- The detailed provenance confirmed that the next still-live producer feeding the already-covered Thumb chain is the ARM-side owner-ROM entry push:
+  - `Arm 0x030029A8: 0xE92DD870 r13 0x03007E42 -> 0x03007E26`
+  - followed by `Arm 0x030029B0: 0xE24DD008 r13 0x03007E26 -> 0x03007E1E`
+- That made the shared ARM block-transfer seam the highest-leverage next cut point.
+
+Chosen task
+- Add a shared `emulation-arm-arm7tdmi` regression for the owner-ROM-style ARM IRQ-entry stack push on a misaligned system stack.
+- Reason: this is generic ARM7TDMI block-transfer behavior, it sits earlier than the already-covered Thumb caller stack chain, and pinning it lower reduces future GBA-machine-only proof without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_execution.rs`.
+- Added `owner_rom_style_irq_entry_push_preserves_the_misaligned_system_stack_writeback`.
+- The new regression executes `0xE92D_D870` (`stmdb r13!, {r4-r6, r11-r12, r14-r15}`) from the live owner-ROM entry state:
+  - `r13 = 0x03007E42`
+  - `lr = 0x0803D265`
+  - `pc = 0x030029B0`
+- It asserts:
+  - the misaligned stack-pointer writeback is preserved as `0x03007E26`
+  - the actual word stores align downward to `0x03007E24 .. 0x03007E3C`
+  - the register store order matches ARM block-transfer register order, including the pipelined PC store value
+
+Why this helps
+- The ARM-side owner-ROM stack entry is now locked in the shared ARM7TDMI seam instead of only being inferred from larger GBA-machine traces.
+- This gives the next session a firmer lower-layer boundary for following the remaining `0x030029A8 -> 0x030029B0 -> Thumb` path.
+- It also complements the already-present shared Thumb caller-stack regression and the pending machine-level cleanup from the prior session.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-arm-arm7tdmi owner_rom_style_irq_entry_push_preserves_the_misaligned_system_stack_writeback -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I kept the existing uncommitted cleanup in `owner_rom_irq_thunk_regression_tests.rs` and its session log; I did not revert or alter that prior session’s work.
+- I did not add an ADR. This was a lower-layer behavior-locking regression, not a new architecture decision.
+- I did not change runtime behavior in this session.
+
+Next likely task
+- Follow the next instruction in the same live owner-ROM path by locking the post-push ARM-side local-frame producer (`sub sp, sp, #8` and/or the immediate surrounding ARM entry sequence) at the lowest shared seam that fits, then reassess whether another GBA-machine owner-ROM regression can be deleted as duplicated coverage.

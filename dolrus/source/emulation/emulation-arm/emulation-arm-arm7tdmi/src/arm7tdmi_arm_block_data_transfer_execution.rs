@@ -414,6 +414,86 @@ mod tests {
     }
 
     #[test]
+    fn owner_rom_style_irq_entry_push_preserves_the_misaligned_system_stack_writeback() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7E42)
+            .unwrap();
+        register_file.write_register(4, 0x1111_1111).unwrap();
+        register_file.write_register(5, 0x2222_2222).unwrap();
+        register_file.write_register(6, 0x3333_3333).unwrap();
+        register_file.write_register(11, 0x4444_4444).unwrap();
+        register_file.write_register(12, 0x5555_5555).unwrap();
+        register_file
+            .write_register(ARM_LINK_REGISTER_INDEX, 0x0803_D265)
+            .unwrap();
+        register_file
+            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0300_29B0)
+            .unwrap();
+        let mut memory = RecordingMemory::default();
+
+        let execution_outcome = try_execute_arm7tdmi_arm_block_data_transfer_opcode(&mut register_file, &mut memory, 0xE92D_D870).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiArmBlockDataTransferExecutionOutcome::StoreMultiple {
+                register_list: 0xD870,
+                base_writeback: Some(Arm7tdmiArmBlockDataTransferBaseWriteback {
+                    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                    value: 0x0300_7E26,
+                }),
+                used_user_register_bank: false,
+            })
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E26
+        );
+        assert_eq!(
+            memory.accesses,
+            vec![
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E24,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x1111_1111,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E28,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x2222_2222,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E2C,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x3333_3333,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E30,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x4444_4444,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E34,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x5555_5555,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E38,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x0803_D265,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E3C,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x0300_29B4,
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn stores_the_program_counter_plus_four_for_empty_store_multiple_register_lists() {
         let mut register_file = ArmRegisterFile::default();
         register_file.write_register(0, 0x0200_0000).unwrap();

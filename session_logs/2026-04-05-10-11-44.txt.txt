@@ -1,0 +1,44 @@
+Session: 2026-04-05 10:11:44 -07:00
+Base commit: f71234d
+
+Context reviewed
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-07-04.txt.txt
+- session_logs/2026-04-05-09-55-44.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo is still in GBA bring-up and behavior-locking work.
+- The recent sessions continued moving owner-ROM proof downward from `emulation-gba-machine` into shared ARM seams.
+- Per `docs/architecture/dependency-rules.md`, generic deterministic CPU execution belongs in the emulation layer, not in a higher console-machine seam unless the machine wiring itself is under test.
+
+Chosen task
+- Remove the redundant GBA-machine owner-ROM Thumb stack-chain regression that had become pure ARM7TDMI block-transfer coverage.
+- Reason: the latest shared test in `emulation-arm-arm7tdmi` now locks the same owner-ROM caller stack seam at the correct layer, so keeping the older `emulation-gba-machine` version only adds higher-layer noise and maintenance cost without preserving unique machine behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Removed `owner_rom_thumb_stack_pointer_chain_preserves_the_incoming_misaligned_stack_pointer`.
+- Removed the dead `OWNER_ROM_THUMB_STACK_POINTER_CHAIN_*` constants that only supported that test.
+
+Why this helps
+- Keeps `emulation-gba-machine` focused on regressions that still need full-machine context, such as banked IRQ stack behavior and the unmapped-store reproduction path.
+- Removes a higher-layer regression that was testing generic Thumb push/pop semantics and misaligned stack preservation, which are now already covered in the shared ARM7TDMI block-transfer seam.
+- Reduces the chance that future owner-ROM work has to update the same execution proof in two layers.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was added. This was a placement cleanup, not a new architecture decision.
+- I did not remove the other owner-ROM machine regressions because they still cover machine-level composition or banked-stack behavior that is not yet duplicated lower in the stack.
+
+Next likely task
+- Continue the controlled burn in the same area by checking whether any remaining owner-ROM regressions in `emulation-gba-machine` are now duplicated by shared ARM interpreter/ARM7TDMI coverage and can be deleted without losing machine-specific proof.
