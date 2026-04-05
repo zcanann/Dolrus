@@ -1,0 +1,50 @@
+Session: 2026-04-04 19:00:05
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-18-49-16.txt.txt
+- session_logs/2026-04-04-18-38-51.txt.txt
+
+Why this task:
+- The active milestone work is still the GBA bring-up path, and the latest sessions had already narrowed the blocking repro to the owner-ROM skip-BIOS IRQ crash in the 007 cartridge run.
+- The most obvious direct behavior fix was still blocked by diagnostics ambiguity: tracked work-RAM provenance collapsed writes by canonical address, so source-load reporting could point at the latest write to a watched stack slot instead of the write that existed before a specific load executed.
+- The smallest architecture-safe enabling task was therefore to make the tracked work-RAM diagnostics temporal, so the next owner-ROM investigation can distinguish earlier stack producers from later overwrites without guessing.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so tracked work-RAM writes now retain chronological history instead of deduplicating to one entry per canonical address.
+- Added `instruction_sequence_number` to tracked/recent work-RAM write records when the write occurs during a traced ARM7TDMI instruction.
+- Threaded the active instruction sequence number through the memory diagnostics view into tracked/recent work-RAM write capture.
+- Added `latest_write_for_canonical_address_before_instruction_sequence_number(...)` to resolve the newest tracked write that predates a later load.
+- Switched data-load source-write formatting to prefer the newest tracked write before the load’s instruction sequence number, with the existing latest-write fallback still available when no earlier tracked write exists.
+- Added `tracked_work_ram_write_history_can_resolve_the_latest_write_before_a_later_load_sequence` to lock in the new temporal lookup behavior.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine`
+- Result: passed (`979 passed; 0 failed`).
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+- Ran from `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: still fails at `address 0xE8BD500E is not mapped to a bus device`.
+
+Post-change owner-ROM findings:
+- The crash is unchanged: the no-BIOS IRQ trampoline still branches through `Arm 0x0300080C: 0xE12FFF10 -> Thumb 0xE8BD500E`.
+- The callback literal path is still the same:
+  - `Arm 0x030007F8` loads `0x0300083C -> 0x00000000`
+  - `Arm 0x03000800` then loads from address `0x00000000 -> 0xE8BD500F`
+- With the chronological tracked-write history preserved, the current report still resolves the relevant stack producers to the same owner-ROM path:
+  - `Arm 0x03002A0C: 0xE91B6870` loads `r6` from `0x03007E2C -> 0x00000000`
+  - `Arm 0x03000C54: 0xE0C160B2` stores that zero into the mirrored callback literal slot at `0x0300883C (iwram=0x0300083C)`
+- The important change is that later sessions no longer lose older writes to the same canonical stack slots just because a newer write to that address arrived later in the retained history window.
+
+Notes:
+- No ADR was added. This was a diagnostics/provenance improvement inside the emulation layer, not a new architecture decision.
+- The owner-ROM repro still does not yet isolate whether the bad zero at `0x03007E2C` is guest-correct and the real bug is earlier state construction, or whether one of the preceding owner-ROM stack/save-restore paths still diverges from mGBA.
+
+Next follow-up:
+- Stay on the owner-ROM skip-BIOS IRQ seam.
+- Compare the `0x030029A8` / `0x08016FCA` / `0x03002A0C` stack traffic against mGBA for the same 007 repro now that tracked writes are preserved chronologically.
+- If the same value chain is confirmed in mGBA, move the investigation earlier toward the owner-ROM callback-thunk source at `0x03007E6A`; if not, tighten the specific load/store/block-transfer behavior that diverges.

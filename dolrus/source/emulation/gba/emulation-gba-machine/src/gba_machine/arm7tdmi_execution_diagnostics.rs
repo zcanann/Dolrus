@@ -332,6 +332,7 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
             (Some(instruction_general_register_values), Some(instruction_general_register_value_sources)) => {
                 self.recent_work_ram_write_history
                     .record_write_with_instruction_snapshot(
+                        self.instruction_sequence_number,
                         execution_mode,
                         instruction_address,
                         &instruction_general_register_values,
@@ -342,6 +343,7 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
                     );
                 self.tracked_work_ram_write_history
                     .record_write_with_instruction_snapshot(
+                        self.instruction_sequence_number,
                         execution_mode,
                         instruction_address,
                         &instruction_general_register_values,
@@ -918,6 +920,7 @@ enum GbaMachineArm7tdmiWorkRamRegion {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiRecentWorkRamWrite {
+    instruction_sequence_number: Option<u64>,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
@@ -954,11 +957,12 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
-        self.record_write_with_context(execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
+        self.record_write_with_context(None, execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
     }
 
     fn record_write_with_instruction_snapshot(
         &mut self,
+        instruction_sequence_number: Option<u64>,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
@@ -968,6 +972,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         value: u32,
     ) {
         self.record_write_with_context(
+            instruction_sequence_number,
             execution_mode,
             instruction_address,
             None,
@@ -989,6 +994,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         value: u32,
     ) {
         self.record_write_with_context(
+            None,
             execution_mode,
             instruction_address,
             Some(software_interrupt),
@@ -1002,6 +1008,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
 
     fn record_write_with_context(
         &mut self,
+        instruction_sequence_number: Option<u64>,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
@@ -1020,6 +1027,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         }
 
         self.entries.push_back(GbaMachineArm7tdmiRecentWorkRamWrite {
+            instruction_sequence_number,
             execution_mode,
             instruction_address,
             software_interrupt,
@@ -1074,11 +1082,12 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
-        self.record_write_with_context(execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
+        self.record_write_with_context(None, execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
     }
 
     fn record_write_with_instruction_snapshot(
         &mut self,
+        instruction_sequence_number: Option<u64>,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
@@ -1088,6 +1097,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         value: u32,
     ) {
         self.record_write_with_context(
+            instruction_sequence_number,
             execution_mode,
             instruction_address,
             None,
@@ -1109,6 +1119,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         value: u32,
     ) {
         self.record_write_with_context(
+            None,
             execution_mode,
             instruction_address,
             Some(software_interrupt),
@@ -1122,6 +1133,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
 
     fn record_write_with_context(
         &mut self,
+        instruction_sequence_number: Option<u64>,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
@@ -1135,6 +1147,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
             return;
         };
         let recorded_write = GbaMachineArm7tdmiRecentWorkRamWrite {
+            instruction_sequence_number,
             execution_mode,
             instruction_address,
             software_interrupt,
@@ -1151,13 +1164,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
             self.watched_stack_last_writes[watched_stack_address_index] = Some(recorded_write);
         }
 
-        if let Some(existing_entry_index) = self
-            .entries
-            .iter()
-            .position(|entry| entry.canonical_address == canonical_address)
-        {
-            self.entries.remove(existing_entry_index);
-        } else if self.entries.len() == ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT {
+        if self.entries.len() == ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT {
             self.entries.pop_front();
         }
 
@@ -1242,6 +1249,19 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
                 watched_stack_address_index(canonical_address)
                     .and_then(|watched_stack_address_index| self.watched_stack_last_writes[watched_stack_address_index].as_ref())
             })
+    }
+
+    fn latest_write_for_canonical_address_before_instruction_sequence_number(
+        &self,
+        canonical_address: u32,
+        instruction_sequence_number: u64,
+    ) -> Option<&GbaMachineArm7tdmiRecentWorkRamWrite> {
+        self.entries.iter().rev().find(|entry| {
+            entry.canonical_address == canonical_address
+                && entry
+                    .instruction_sequence_number
+                    .is_some_and(|entry_sequence_number| entry_sequence_number < instruction_sequence_number)
+        })
     }
 }
 
@@ -2807,7 +2827,12 @@ impl GbaMachine {
         let Some(last_write) = self
             .arm7tdmi_execution_diagnostics
             .tracked_work_ram_write_history
-            .latest_write_for_canonical_address(canonical_address)
+            .latest_write_for_canonical_address_before_instruction_sequence_number(canonical_address, tracked_load.instruction_sequence_number)
+            .or_else(|| {
+                self.arm7tdmi_execution_diagnostics
+                    .tracked_work_ram_write_history
+                    .latest_write_for_canonical_address(canonical_address)
+            })
         else {
             return "write: none".to_owned();
         };
@@ -3431,6 +3456,46 @@ mod tests {
         assert_eq!(latest_write.execution_mode, emulation_arm_core::ArmExecutionMode::Thumb);
         assert_eq!(latest_write.instruction_address, 0x0200_0002);
         assert_eq!(latest_write.value, 0x0000_5678);
+    }
+
+    #[test]
+    fn tracked_work_ram_write_history_can_resolve_the_latest_write_before_a_later_load_sequence() {
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+        let instruction_general_register_values = [0; ARM_GENERAL_REGISTER_COUNT];
+        let instruction_general_register_value_sources = [None; ARM_GENERAL_REGISTER_COUNT];
+
+        tracked_work_ram_write_history.record_write_with_instruction_snapshot(
+            Some(10),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_29A8,
+            &instruction_general_register_values,
+            &instruction_general_register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E2C,
+            0x0000_1111,
+        );
+        tracked_work_ram_write_history.record_write_with_instruction_snapshot(
+            Some(20),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0801_6FCA,
+            &instruction_general_register_values,
+            &instruction_general_register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E2C,
+            0x0000_2222,
+        );
+
+        let latest_write = tracked_work_ram_write_history
+            .latest_write_for_canonical_address(0x0300_7E2C)
+            .unwrap();
+        let prior_write = tracked_work_ram_write_history
+            .latest_write_for_canonical_address_before_instruction_sequence_number(0x0300_7E2C, 20)
+            .unwrap();
+
+        assert_eq!(latest_write.instruction_address, 0x0801_6FCA);
+        assert_eq!(latest_write.value, 0x0000_2222);
+        assert_eq!(prior_write.instruction_address, 0x0300_29A8);
+        assert_eq!(prior_write.value, 0x0000_1111);
     }
 
     #[test]
