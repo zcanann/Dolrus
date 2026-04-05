@@ -662,3 +662,104 @@ fn step_keeps_guest_started_multiplayer_transfers_pending_when_machine_step_budg
         .join()
         .unwrap();
 }
+
+#[test]
+fn step_completes_guest_started_multiplayer_transfers_on_a_later_session_owned_step() {
+    std::thread::Builder::new()
+        .name("emulation-session-guest-start-multiplayer-later-completion-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(242);
+            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2000);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2000);
+
+            let propagation_step_outcome = session.step(20_000).unwrap();
+            let coordinated_transfer_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+            assert!(
+                propagation_step_outcome
+                    .multiplayer_link_step_outcome()
+                    .propagated_master_transfer_start()
+            );
+            assert!(
+                !propagation_step_outcome
+                    .multiplayer_link_step_outcome()
+                    .completed_transfer()
+            );
+            assert_eq!(
+                active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
+                coordinated_transfer_cycle_count
+            );
+            assert_eq!(
+                active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
+                coordinated_transfer_cycle_count
+            );
+
+            let completion_step_outcome = session.step(coordinated_transfer_cycle_count + 3).unwrap();
+
+            assert!(
+                !completion_step_outcome
+                    .multiplayer_link_step_outcome()
+                    .propagated_master_transfer_start()
+            );
+            assert!(
+                completion_step_outcome
+                    .multiplayer_link_step_outcome()
+                    .completed_transfer()
+            );
+            assert_eq!(
+                completion_step_outcome
+                    .multiplayer_link_step_outcome()
+                    .completed_transfer_post_event_cycle_count(),
+                Some(3)
+            );
+            assert!(
+                !completion_step_outcome
+                    .machine_step_outcome(0)
+                    .unwrap()
+                    .serial_step_outcome()
+                    .advanced_transfer()
+            );
+            assert!(
+                !completion_step_outcome
+                    .machine_step_outcome(1)
+                    .unwrap()
+                    .serial_step_outcome()
+                    .advanced_transfer()
+            );
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_receive_data(),
+                [0x1111, 0x2222, 0xFFFF, 0xFFFF]
+            );
+            assert_eq!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_receive_data(),
+                [0x1111, 0x2222, 0xFFFF, 0xFFFF]
+            );
+            assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

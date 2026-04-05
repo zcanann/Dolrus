@@ -1,0 +1,49 @@
+Session: 2026-04-05 12:02:08 -07:00
+Base commit: 7cbf10c
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-58-16.txt.txt
+- session_logs/2026-04-05-11-53-48.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior-locking work inside the `emulation-session` layer.
+- The previous session left the next multiplayer guest-start contract unresolved after simplifying same-step propagation behavior.
+- This work stayed inside the existing linked-session orchestration boundary described by `dependency-rules.md` and did not add new architecture.
+
+Chosen task
+- Add regression coverage for guest-started multiplayer transfers that are propagated in one session step and completed in a later session-owned step.
+- Reason: this was the highest-leverage next seam in the active linked-session serial work because recent sessions established that guest-started multiplayer transfers stay pending after propagation, but the later completion contract and post-event cycle handling were only implied, not explicitly locked down.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_completes_guest_started_multiplayer_transfers_on_a_later_session_owned_step`.
+  - The regression drives a guest-started multiplayer transfer through a large initial machine step that only propagates ownership into the linked session.
+  - The test then performs a second coordinated step with enough budget to finish the transfer and asserts:
+    - the later step does not re-report propagation,
+    - completion is reported with the correct post-event cycle count,
+    - machine-local serial stepping still does not claim to have advanced the transfer,
+    - receive buffers are populated on both machines,
+    - the transfer is fully cleared after coordinated completion.
+
+Why this helps
+- The guest-start multiplayer seam now has an explicit end-to-end contract: machine-local guest execution can expose the master transfer, but later completion belongs to the session-owned coordination path.
+- Future refactors in multiplayer stepping or guest-start propagation now have direct coverage around the handoff between propagation and later completion instead of relying on broader coordination tests to imply that behavior.
+- The new regression also locks down post-completion cycle accounting for this guest-start path, which matters for later IRQ and timing work.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only locked down existing linked-session behavior in tests.
+
+Next likely task
+- Add the matching guest-start multiplayer regression for more topology-sensitive completion behavior, likely around three-machine/four-machine guest-start completion or around guest-start completion interacting with later multiplayer validation failures once the transfer is already session-owned.
