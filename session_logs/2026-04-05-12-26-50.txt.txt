@@ -1,0 +1,45 @@
+Session: 2026-04-05 12:26:50 -07:00
+Base commit: adf3c93
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-22-37.txt.txt
+- session_logs/2026-04-05-12-14-42.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior-locking work inside the `emulation-session` layer.
+- Recent sessions had already locked down guest-started multiplayer later-completion rejection for topology-field drift, payload mutation, and configured transfer-cycle-count reconfiguration in three- and four-machine topologies.
+- The next missing scaled seam from repo state was multiplayer ready-state drift after guest-start propagation but before the later session-owned completion step.
+
+Chosen task
+- Add three-machine and four-machine regression coverage for guest-started multiplayer transfers that later become session-owned, then reject secondary-machine multiplayer ready-state drift before completion.
+- Reason: this was the smallest high-leverage continuation from the recent logs because it extends the same guest-start later-completion validation seam without inventing new architecture or broadening into unrelated subsystems.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_rejects_third_machine_multiplayer_ready_state_drift_before_guest_started_later_completion`.
+  - Added `step_rejects_fourth_machine_multiplayer_ready_state_drift_before_guest_started_later_completion`.
+  - Added `build_guest_started_multiplayer_ready_state_mutation_error_message` to derive the exact in-flight ready-state mutation error for the guest-start later-completion seam.
+
+Behavior learned and locked down
+- After guest-start propagation, later session-owned completion rejects secondary-machine multiplayer ready-state drift in three- and four-machine topologies before advancing or completing the coordinated transfer.
+- These rejections preserve the in-flight transfer on every attached machine and keep the synchronized active transfer timing unchanged, while surfacing the mutated local ready-state on the affected machine.
+- This confirms the tracked in-flight validation path checks multiplayer ready-state stability in the guest-start handoff seam, not only the zero-cycle propagation and already-active paths.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator --lib`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended behavior-locking tests for the existing linked-session multiplayer coordination and in-flight validation path.
+
+Next likely task
+- Add the remaining guest-start later-completion regressions that are still only covered in the zero-cycle or already-active multiplayer paths, especially local restart, serial mode-switch, or partial transfer disappearance after propagation in scaled topologies.

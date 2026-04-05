@@ -1001,6 +1001,86 @@ fn step_rejects_fourth_machine_transfer_cycle_count_reconfiguration_before_guest
     );
 }
 
+#[test]
+fn step_rejects_third_machine_multiplayer_ready_state_drift_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-three-machine-guest-start-multiplayer-ready-state-drift-test",
+        SessionId(254),
+        &[0x1111, 0x2222, 0x3333],
+        |session| build_guest_started_multiplayer_ready_state_mutation_error_message(session, 2, false),
+        |session| {
+            assert!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+            assert!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+            assert!(
+                !session
+                    .machine(2)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+        },
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_multiplayer_ready_state_drift_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-four-machine-guest-start-multiplayer-ready-state-drift-test",
+        SessionId(255),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        |session| build_guest_started_multiplayer_ready_state_mutation_error_message(session, 3, false),
+        |session| {
+            assert!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+            assert!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+            assert!(
+                session
+                    .machine(2)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+            assert!(
+                !session
+                    .machine(3)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+        },
+    );
+}
+
 fn run_guest_started_multiplayer_later_completion_test(
     thread_name: &str,
     session_id: SessionId,
@@ -1239,5 +1319,27 @@ fn build_guest_started_multiplayer_transfer_cycle_count_mutation_error_message(
 
     format!(
         "gba linked session observed machine {machine_index} mutate its in-flight Multiplayer transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+    )
+}
+
+fn build_guest_started_multiplayer_ready_state_mutation_error_message(
+    session: &mut GbaLinkedSession,
+    machine_index: usize,
+    mutated_ready_state: bool,
+) -> String {
+    let initial_ready_state = session
+        .machine(machine_index)
+        .unwrap()
+        .serial_port_state()
+        .unwrap()
+        .multiplayer_ready();
+
+    assert_ne!(initial_ready_state, mutated_ready_state);
+    session
+        .set_serial_multiplayer_ready(machine_index, mutated_ready_state)
+        .unwrap();
+
+    format!(
+        "gba linked session observed machine {machine_index} mutate its in-flight Multiplayer ready state from {initial_ready_state} to {mutated_ready_state} before the session owner completed it"
     )
 }
