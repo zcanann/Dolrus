@@ -34,7 +34,7 @@ const ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT: usize = 16384;
 const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
 const ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 16384;
 const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 4;
-const ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT: usize = 8;
+const ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT: usize = 32;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
@@ -1019,6 +1019,7 @@ struct GbaMachineArm7tdmiTrackedGeneralRegisterWrite {
 struct GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
     entries: VecDeque<GbaMachineArm7tdmiTrackedGeneralRegisterWrite>,
     entries_by_instruction_register: BTreeMap<(u64, usize), GbaMachineArm7tdmiTrackedGeneralRegisterWrite>,
+    retained_misaligned_stack_base_register_writes: VecDeque<GbaMachineArm7tdmiTrackedGeneralRegisterWrite>,
 }
 
 impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
@@ -1026,12 +1027,14 @@ impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
         Self {
             entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT),
             entries_by_instruction_register: BTreeMap::new(),
+            retained_misaligned_stack_base_register_writes: VecDeque::with_capacity(ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT),
         }
     }
 
     fn clear(&mut self) {
         self.entries.clear();
         self.entries_by_instruction_register.clear();
+        self.retained_misaligned_stack_base_register_writes.clear();
     }
 
     fn record_register_changes(
@@ -1067,6 +1070,13 @@ impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
                 instruction_general_register_values: *instruction_general_register_values,
                 instruction_general_register_value_sources: *instruction_general_register_value_sources,
             };
+            if tracked_general_register_write_is_misaligned_stack_base_write(&tracked_write) {
+                if self.retained_misaligned_stack_base_register_writes.len() == ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT {
+                    self.retained_misaligned_stack_base_register_writes.pop_front();
+                }
+                self.retained_misaligned_stack_base_register_writes
+                    .push_back(tracked_write);
+            }
             if self.entries.len() == ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT {
                 if let Some(evicted_write) = self.entries.pop_front() {
                     self.entries_by_instruction_register
@@ -1091,6 +1101,10 @@ impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
 
 fn tracked_general_register_write_key(register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite) -> (u64, usize) {
     (register_write.instruction_sequence_number, register_write.register_index)
+}
+
+fn tracked_general_register_write_is_misaligned_stack_base_write(tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite) -> bool {
+    matches!(tracked_write.register_write.register_index, 11 | 13) && tracked_write.register_write.current_value & 0b11 != 0
 }
 
 impl GbaMachine {
@@ -1826,11 +1840,9 @@ impl GbaMachine {
         let misaligned_writes = self
             .arm7tdmi_execution_diagnostics
             .tracked_general_register_write_history
-            .entries
+            .retained_misaligned_stack_base_register_writes
             .iter()
             .rev()
-            .filter(|tracked_write| matches!(tracked_write.register_write.register_index, 11 | 13) && tracked_write.register_write.current_value & 0b11 != 0)
-            .take(ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT)
             .collect::<Vec<_>>();
         if misaligned_writes.is_empty() {
             formatted_history.push_str("\n  none");

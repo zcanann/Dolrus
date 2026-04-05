@@ -1,0 +1,56 @@
+Session: 2026-04-04 23:20:47 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-23-13-07.txt.txt
+- session_logs/2026-04-04-23-04-53.txt.txt
+
+Chosen task
+- Retain misaligned stack-base register writes independently of the general tracked register history so the owner-ROM skip-BIOS repro can expose earlier `r11` / `r13` corruption instead of stopping at the latest eight retained writes.
+- Reason: the live `0x7DEE0300` failure was still blocked on truncated `sp` / frame-base provenance. The previous session had already identified the next question as “one step earlier along the retained `sp` chain”, and the current repo state showed the formatter still hard-capped that section to the latest eight filtered entries.
+
+Implementation
+- Added dedicated retained misaligned stack-base register history inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- `GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory` now records misaligned `r11` / `r13` writes into a separate deque at capture time instead of relying on later filtering over the general tracked register history window.
+- Raised the retained misaligned stack-base history budget from 8 to 32 entries.
+- Updated the formatter so `retained misaligned stack-base register writes` reads from the dedicated retained deque.
+- Added `recent_misaligned_stack_base_register_writes_survive_general_history_eviction` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs` to prove an older misaligned `sp` write still appears after the general tracked register history has been churned and evicted it.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine recent_misaligned_stack_base_register_writes_survive_general_history_eviction -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Runtime repro
+- Re-ran from `dolrus/`:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Failure remains:
+  `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+
+New evidence
+- The retained misaligned stack-base section now extends materially earlier than the prior session:
+  - it still shows the recent ARM-side misaligned chain through `Arm 0x0300244C`, `Arm 0x0300257C`, `Arm 0x03002570`, `Thumb 0x0803D262`, `Thumb 0x0803D22C`, and `Arm 0x030029B0`,
+  - but it now also retains earlier owners in the same chain:
+    - `Arm 0x030029A8: 0xE92DD870 r13 0x03007E42 -> 0x03007E26`
+    - `Thumb 0x08027726: 0xBC01 r13 0x03007E3E -> 0x03007E42`
+    - `Thumb 0x08027724: 0xBC30 r13 0x03007E36 -> 0x03007E3E`
+    - `Thumb 0x08027DE6: 0xBC01 r13 0x03007E32 -> 0x03007E36`
+    - `Thumb 0x08027DE4: 0xBC70 r13 0x03007E26 -> 0x03007E32`
+    - `Thumb 0x08027D48: 0xB570 r13 0x03007E36 -> 0x03007E26`
+    - `Thumb 0x080276E4: 0xB530 r13 0x03007E42 -> 0x03007E36`
+- This matters because the live failure is no longer blocked on the misaligned-chain retention window itself; the decorated report now reaches a clearly earlier Thumb save/restore region instead of stopping at the previously retained `0x08027DE4` / `0x08027DE6` edge.
+
+Notes
+- No ADR was added. This was a diagnostics retention change inside the existing emulation-layer debugging seam.
+
+Next likely task
+- Continue one step earlier along the now-retained Thumb stack-base chain, starting from the newly exposed `Thumb 0x08027D48` / `Thumb 0x080276E4` save path.
+- Determine whether that earlier Thumb frame construction matches expected guest behavior or whether Dolrus is still diverging in ARM7TDMI push/pop or surrounding no-BIOS IRQ state before the `0x030029A8` / `0x030029B0` ARM frame inherits the misalignment.

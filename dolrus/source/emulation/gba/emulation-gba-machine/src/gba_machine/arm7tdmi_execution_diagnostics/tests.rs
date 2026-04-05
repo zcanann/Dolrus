@@ -2,10 +2,11 @@ use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
 use super::{
-    ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiMachineWorkRamWriteContext, GbaMachineArm7tdmiRecentControlTransfer,
-    GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentDataLoadHistory, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
-    GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory, GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
-    GbaMachineArm7tdmiTrackedDataLoadHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT, ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiMachineWorkRamWriteContext,
+    GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentDataLoadHistory,
+    GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
+    GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedDataLoadHistory,
+    GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 };
 use crate::GbaMachine;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
@@ -1045,6 +1046,118 @@ fn recent_misaligned_stack_base_register_writes_report_retained_r11_and_r13_sour
     assert!(formatted_history.contains("provenance: sub r11, r12, #0x4; pre r12=0x03007E1E, result r11=0x03007E1A"));
     assert!(formatted_history.contains("Arm 0x0300244C: 0xE8BD0030 r13 0x03007DCA -> 0x03007DD2"));
     assert!(formatted_history.contains("provenance: ldmia r13!, {r4-r5}; pre r13=0x03007DCA, writeback r13=0x03007DD2"));
+}
+
+#[test]
+fn recent_misaligned_stack_base_register_writes_survive_general_history_eviction() {
+    const MISALIGNED_STACK_WRITE_TEST_ADDRESS: u32 = 0x0800_0000;
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        1,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        MISALIGNED_STACK_WRITE_TEST_ADDRESS,
+        0xE24D_D00E,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E40,
+            0,
+            MISALIGNED_STACK_WRITE_TEST_ADDRESS + 8,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E32,
+            0,
+            MISALIGNED_STACK_WRITE_TEST_ADDRESS + 8,
+        ],
+    );
+
+    for instruction_index in 0..(ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT as u64 + 8) {
+        let instruction_address = 0x0200_1000u32.wrapping_add((instruction_index as u32).wrapping_mul(4));
+        machine.arm7tdmi_execution_diagnostics.record_register_changes(
+            instruction_index + 2,
+            emulation_arm_core::ArmExecutionMode::Arm,
+            instruction_address,
+            0xE280_0001,
+            None,
+            &[
+                instruction_index as u32,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                instruction_address + 8,
+            ],
+            &[
+                instruction_index as u32 + 1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                instruction_address + 8,
+            ],
+        );
+    }
+
+    assert!(
+        !machine
+            .arm7tdmi_execution_diagnostics
+            .tracked_general_register_write_history
+            .entries
+            .iter()
+            .any(|tracked_write| tracked_write.register_write.instruction_address == MISALIGNED_STACK_WRITE_TEST_ADDRESS)
+    );
+
+    let formatted_history = machine.format_arm7tdmi_recent_misaligned_stack_base_register_writes();
+
+    assert!(formatted_history.contains("current registers: none"));
+    assert!(formatted_history.contains("Arm 0x08000000: 0xE24DD00E r13 0x03007E40 -> 0x03007E32"));
+    assert!(formatted_history.contains("provenance: sub r13, r13, #0xE; pre r13=0x03007E40, result r13=0x03007E32"));
 }
 
 #[test]
