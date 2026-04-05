@@ -1,0 +1,50 @@
+Session: 2026-04-05 11:20:02 -07:00
+Base commit: f898249
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-16-30.txt.txt
+- session_logs/2026-04-05-11-12-08.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Kept the pending edit in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+- Kept the untracked prior session log `session_logs/2026-04-05-11-16-30.txt.txt`.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- The immediately previous session had already chosen the next small cleanup at the correct architecture boundary: keep the machine seam focused on end-to-end unsupported-opcode integration proof and leave subsection-level formatter detail in `arm7tdmi_execution_diagnostics/tests.rs`.
+- I checked for a more leverage-positive missing implementation seam in current repo state, but no clearer unblocker outweighed finishing the already in-flight cleanup cleanly.
+
+Chosen task
+- Finish the in-progress machine diagnostics boundary cleanup as one coherent unit.
+- Reason: the work was already present in the tree, aligned with the dependency rules, and verified cleanly across the workspace; starting a fresh seam before landing it would have added churn rather than unblock future porting.
+
+Implementation
+- Preserved the pending edit in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+- The machine regression now stays focused on machine-owned assertions:
+  - unsupported-opcode headline,
+  - register snapshot presence,
+  - current fetch window presence plus the unsupported opcode line,
+  - recent control transfer history presence and branch entry,
+  - recent control transfer target window presence and target window label.
+- The removed assertions were subsection-level diagnostics headers already covered directly in `arm7tdmi_execution_diagnostics/tests.rs`.
+- No further Rust source edits were needed in this session beyond keeping that pending change.
+
+Why this helps
+- The machine seam keeps one integration regression for decorated unsupported-opcode failures without re-proving formatter-owned subsection wording.
+- Diagnostics detail coverage stays in the seam that owns the formatter behavior, which keeps future diagnostics evolution cheaper and lowers noisy machine-test maintenance.
+
+Verification
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was existing in-flight test-boundary cleanup and remained within the current architecture rules.
+- I kept the prior untracked session log because it records the same pending cleanup state that existed at session start.
+
+Next likely task
+- Move off diagnostics cleanup and pick the next concrete GBA behavior port or integration seam that expands runnable coverage rather than more assertion-surface trimming.

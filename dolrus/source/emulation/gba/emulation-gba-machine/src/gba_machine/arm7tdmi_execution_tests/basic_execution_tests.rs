@@ -232,7 +232,7 @@ fn reports_unmapped_rotated_store_after_loading_a_word_from_a_misaligned_iwram_s
 }
 
 #[test]
-fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_transfer_context() {
+fn unsupported_arm_opcode_errors_include_decorated_diagnostics_and_recent_control_transfer_context() {
     let mut machine = GbaMachine::new().unwrap();
     let first_instruction_address = 0x0200_0000;
     let branch_target_address = 0x0200_0100;
@@ -258,50 +258,6 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
             .contains("current fetch window (Arm, current=0x02000100):")
     );
     assert!(execution_error.message().contains("=> 0x02000100: 0x97969594"));
-    assert!(execution_error.message().contains("link-register word window"));
-    assert!(execution_error.message().contains("stack word window"));
-    assert!(
-        execution_error
-            .message()
-            .contains("recent program status register changes:")
-    );
-    assert!(execution_error.message().contains("recent data loads:"));
-    assert!(
-        execution_error
-            .message()
-            .contains("recent general register writes:")
-    );
-    assert!(execution_error.message().contains("recent work RAM writes:"));
-    assert!(
-        execution_error
-            .message()
-            .contains("tracked work RAM writes for recent control transfer addresses:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("tracked work RAM writes for current stack window addresses:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("current stack window producer instruction windows:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("current stack window producer write provenance:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("current stack window producer source loads:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("recent HLE software interrupts:")
-    );
     assert!(execution_error.message().contains("recent control transfers:"));
     assert!(
         execution_error

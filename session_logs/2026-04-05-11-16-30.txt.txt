@@ -1,0 +1,56 @@
+Session: 2026-04-05 11:16:30 -07:00
+Base commit: f898249
+
+Context reviewed
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-12-08.txt.txt
+- session_logs/2026-04-05-11-06-42.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- Recent sessions had already removed most redundant unsupported-opcode machine diagnostics regressions from `emulation-gba-machine`.
+- One remaining machine test in `basic_execution_tests.rs` still asserted many diagnostics subsection headers that are already covered directly in `arm7tdmi_execution_diagnostics/tests.rs`.
+- Per `docs/architecture/dependency-rules.md`, the machine crate should keep machine-owned end-to-end proof and avoid retaining lower-seam formatter detail checks once the diagnostics seam already owns them directly.
+
+Chosen task
+- Trim the last unsupported-opcode machine regression down to machine-owned integration assertions.
+- Reason: this was the highest-leverage controlled-burn task from repo state because it removes another chunk of duplicated diagnostics surface without weakening the machine-layer guarantee that unsupported-opcode errors are decorated and retain recent control-transfer context.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+- Renamed the remaining unsupported-opcode machine test to `unsupported_arm_opcode_errors_include_decorated_diagnostics_and_recent_control_transfer_context`.
+- Removed redundant assertions for diagnostics subsection headers and windows that already have direct unit coverage in `arm7tdmi_execution_diagnostics/tests.rs`, including:
+  - link-register and stack word window section presence,
+  - recent PSR/data-load/general-register/work-RAM history section headers,
+  - tracked recent-control-transfer work-RAM section header,
+  - current-stack tracked write and producer section headers,
+  - recent HLE software interrupt section header.
+- Kept the machine-owned assertions that still matter at this layer:
+  - the unsupported-opcode headline,
+  - register snapshot presence,
+  - current fetch window presence plus the unsupported opcode line,
+  - recent control transfer history presence and the actual branch entry,
+  - recent control transfer target window presence and the target window label.
+
+Why this helps
+- `emulation-gba-machine` keeps one end-to-end unsupported-opcode regression focused on the machine contract instead of re-proving formatter-owned subsection wording.
+- Detailed diagnostics formatting remains covered directly in `arm7tdmi_execution_diagnostics/tests.rs`, where those assertions are cheaper to maintain and more precisely scoped to the owning seam.
+- This reduces noisy machine regression weight and keeps the current GBA bring-up path easier to evolve.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was test-surface cleanup aligned with the existing dependency rules.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess whether the remaining unsupported-opcode machine regression is now at the right boundary, or whether another nearby machine test still mostly proves formatter-owned diagnostics detail that belongs only in the direct diagnostics seam.
