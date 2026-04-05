@@ -1,0 +1,47 @@
+Session: 2026-04-05 15:59:28 -07:00
+Base commit: 3dbecb0
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-15-53-59.txt.txt
+- session_logs/2026-04-05-15-49-06.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent session had already landed `3dbecb0`, so I continued from the linked-session GBA multiplayer guest-execution validation seam rather than carrying forward uncommitted work.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had expanded guest-started multiplayer later-completion coverage across three-machine and four-machine topologies.
+- Repo state still had a representable guest-execution start-validation asymmetry: illegal local-start coverage existed for machine 1 in a two-machine session and for the last machine in three-machine/four-machine sessions, but not for machine 1 inside those larger topologies.
+
+Chosen task
+- Add missing three-machine and four-machine guest-execution start-validation coverage for machine 1 locally starting a multiplayer transfer before session propagation.
+- Reason: this stayed inside the current multiplayer coordination milestone, targeted the exact guest-execution asymmetry left by the recent sessions, and locked down a real branch in the start-validation seam without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Added `step_rejects_second_machine_guest_started_multiplayer_transfer_before_session_propagation_in_three_machine_sessions`.
+  - Added `step_rejects_second_machine_guest_started_multiplayer_transfer_before_session_propagation_in_four_machine_sessions`.
+  - Added `run_guest_started_secondary_multiplayer_transfer_before_session_propagation_test` to share the guest-start setup and assertions for the existing two-machine, three-machine, and four-machine local-start validation cases.
+  - Refactored the existing two-machine, third-machine, and fourth-machine guest-start validation tests onto the new helper so all of these cases assert the same active-transfer topology expectations.
+
+Behavior learned and locked down
+- Larger multiplayer topologies do not only need validation on the last machine index; machine 1 can also illegally self-start during guest execution before the session owner propagates the transfer.
+- In three-machine and four-machine sessions, that illegal machine-1 local start leaves machine 0 active, the guest-starting machine active, and all later machines inactive at the point the orchestrator rejects the state.
+- The rejection remains a start-validation concern, not a later-completion concern, because the illegal state appears before session-owned propagation finishes.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was additional emulation-layer validation coverage for the existing linked-session multiplayer coordination seam.
+- No production Rust behavior changed; this unit only expanded and unified orchestrator test coverage around guest-execution multiplayer start validation.
+
+Next likely task
+- Continue checking the multiplayer guest-execution start-validation seam for any remaining larger-topology machine-index asymmetries outside the local-start path, or move to the next uncovered guest-execution asymmetry in the linked-session multiplayer coordination tests.
