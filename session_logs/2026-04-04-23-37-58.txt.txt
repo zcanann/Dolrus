@@ -1,0 +1,59 @@
+Session: 2026-04-04 23:37:58 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-23-29-27.txt.txt
+- session_logs/2026-04-04-23-20-47.txt.txt
+
+Chosen task
+- Retain stack-base alignment-transition writes inside the ARM7TDMI execution diagnostics so the owner-ROM skip-BIOS repro can expose the first `r11` / `r13` alignment flips instead of only the later misaligned writeback churn.
+- Reason: the previous sessions had already extended the retained misaligned write chain far enough to prove that the live `0x7DEE0300` fault was still downstream of an earlier stack-base corruption. The highest-leverage next step was to capture the smaller set of writes where stack-base alignment actually changes, because that directly narrows the first corruption site without inventing new architecture.
+
+Implementation
+- Added `ARM7TDMI_STACK_BASE_ALIGNMENT_TRANSITION_HISTORY_LIMIT` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Extended `GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/general_register_history.rs` with:
+  - a dedicated retained deque for stack-base alignment transitions,
+  - recording logic for `r11` / `r13` writes whose low two alignment bits change,
+  - an iterator accessor for the retained transition history.
+- Updated `format_arm7tdmi_recent_misaligned_stack_base_register_writes()` to include a new `retained alignment transitions:` subsection ahead of the existing retained misaligned write list.
+- Added `retained_stack_base_alignment_transitions_survive_general_history_eviction` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`.
+- Kept the work inside the existing GBA machine diagnostics seam. No crate boundaries changed and no new architecture was introduced.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/general_register_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine stack_base -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Runtime repro
+- Re-ran from `dolrus/`:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Failure remains:
+  `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+
+New evidence
+- The decorated report now includes a `retained alignment transitions:` subsection before the retained misaligned stack-base write list.
+- The newly retained transition history exposed earlier stack-base flips than the prior sessions had:
+  - `Arm 0x030007F4: 0xE129F003 r13 0x03007F74 -> 0x03007E66`
+  - `Arm 0x00000198: 0xE25EF004 r13 0x03007FA0 -> 0x03007E66`
+  - `Arm 0x03000820: 0xE129F003 r13 0x03007E66 -> 0x03007F74`
+  - later re-entry into the misaligned user/system chain remains visible through `Thumb 0x080199D4`, `Thumb 0x08022870`, `Thumb 0x0803288C`, `Thumb 0x080276E4`, `Thumb 0x08027D48`, and onward to the already known `0x030029A8` / `0x030029B0` ARM frame.
+- This matters because the report is no longer limited to the downstream `0x03007E42 -> 0x03007E26` era. It now shows that:
+  - the system/user-visible stack pointer is already misaligned at `0x03007E66` when restored out of an IRQ-facing path, and
+  - later Thumb push/pop chains are preserving and propagating an older misalignment rather than obviously introducing it themselves.
+
+Notes
+- No ADR was added. This was a diagnostics retention change inside an existing GBA emulation-machine debugging seam.
+- The current alignment-transition list also captures banked-register changes during mode restores, which is useful evidence but not yet filtered into "true arithmetic corruption" versus "mode bank swap exposed a previously misaligned system stack."
+
+Next likely task
+- Follow the newly exposed `0x03007E66` system-stack misalignment backward through the IRQ return / mode-restore path and determine whether Dolrus is restoring the wrong banked stack state or merely surfacing an already-corrupted system stack.
+- The smallest next implementation step is likely a targeted diagnostics refinement or regression test that distinguishes banked `r13` mode swaps from ordinary `r13` arithmetic/writeback transitions, so the first genuine aligned-to-misaligned system-stack corruption point stands out cleanly.

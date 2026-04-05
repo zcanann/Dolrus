@@ -14,8 +14,13 @@ use emulation_arm_interpreter::{
 };
 use emulation_gba_dma::GbaDmaChannelId;
 
+mod general_register_history;
 mod work_ram_history;
 
+use self::general_register_history::{
+    GbaMachineArm7tdmiRecentGeneralRegisterWrite, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+    GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory,
+};
 pub(crate) use self::work_ram_history::GbaMachineArm7tdmiMachineWorkRamWriteContext;
 use self::work_ram_history::{
     GbaMachineArm7tdmiDmaWorkRamWriteContext, GbaMachineArm7tdmiRecentWorkRamWrite, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
@@ -35,6 +40,7 @@ const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
 const ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 16384;
 const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 4;
 const ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT: usize = 32;
+const ARM7TDMI_STACK_BASE_ALIGNMENT_TRANSITION_HISTORY_LIMIT: usize = 32;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
@@ -931,182 +937,6 @@ fn tracked_data_load_instruction_key(
     (execution_mode_key, instruction_address)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiRecentGeneralRegisterWrite {
-    instruction_sequence_number: u64,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
-    opcode_bits: u32,
-    software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
-    register_index: usize,
-    previous_value: u32,
-    current_value: u32,
-}
-
-#[derive(Debug)]
-pub(crate) struct GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
-    entries: VecDeque<GbaMachineArm7tdmiRecentGeneralRegisterWrite>,
-}
-
-impl GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
-    pub(crate) fn new() -> Self {
-        Self {
-            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT),
-        }
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.entries.clear();
-    }
-
-    pub(crate) fn record_register_changes(
-        &mut self,
-        instruction_sequence_number: u64,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        opcode_bits: u32,
-        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
-        previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-        current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-    ) {
-        for register_index in 0..ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-            let previous_value = previous_general_register_values[register_index];
-            let current_value = current_general_register_values[register_index];
-            if previous_value == current_value {
-                continue;
-            }
-
-            if self.entries.len() == ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT {
-                self.entries.pop_front();
-            }
-
-            self.entries
-                .push_back(GbaMachineArm7tdmiRecentGeneralRegisterWrite {
-                    instruction_sequence_number,
-                    execution_mode,
-                    instruction_address,
-                    opcode_bits,
-                    software_interrupt,
-                    register_index,
-                    previous_value,
-                    current_value,
-                });
-        }
-    }
-
-    fn format_for_error(&self) -> String {
-        if self.entries.is_empty() {
-            return "recent general register writes: none".to_owned();
-        }
-
-        let mut formatted_history = String::from("recent general register writes:");
-        for register_write in &self.entries {
-            formatted_history.push_str(&format!("\n  {}", format_recent_general_register_write(register_write)));
-        }
-
-        formatted_history
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiTrackedGeneralRegisterWrite {
-    register_write: GbaMachineArm7tdmiRecentGeneralRegisterWrite,
-    instruction_general_register_values: [u32; ARM_GENERAL_REGISTER_COUNT],
-    instruction_general_register_value_sources: [Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
-}
-
-#[derive(Debug)]
-struct GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
-    entries: VecDeque<GbaMachineArm7tdmiTrackedGeneralRegisterWrite>,
-    entries_by_instruction_register: BTreeMap<(u64, usize), GbaMachineArm7tdmiTrackedGeneralRegisterWrite>,
-    retained_misaligned_stack_base_register_writes: VecDeque<GbaMachineArm7tdmiTrackedGeneralRegisterWrite>,
-}
-
-impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
-    fn new() -> Self {
-        Self {
-            entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT),
-            entries_by_instruction_register: BTreeMap::new(),
-            retained_misaligned_stack_base_register_writes: VecDeque::with_capacity(ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT),
-        }
-    }
-
-    fn clear(&mut self) {
-        self.entries.clear();
-        self.entries_by_instruction_register.clear();
-        self.retained_misaligned_stack_base_register_writes.clear();
-    }
-
-    fn record_register_changes(
-        &mut self,
-        instruction_sequence_number: u64,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-        opcode_bits: u32,
-        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
-        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
-        previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-        current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
-    ) {
-        for register_index in 0..ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-            let previous_value = previous_general_register_values[register_index];
-            let current_value = current_general_register_values[register_index];
-            if previous_value == current_value {
-                continue;
-            }
-
-            let tracked_write = GbaMachineArm7tdmiTrackedGeneralRegisterWrite {
-                register_write: GbaMachineArm7tdmiRecentGeneralRegisterWrite {
-                    instruction_sequence_number,
-                    execution_mode,
-                    instruction_address,
-                    opcode_bits,
-                    software_interrupt,
-                    register_index,
-                    previous_value,
-                    current_value,
-                },
-                instruction_general_register_values: *instruction_general_register_values,
-                instruction_general_register_value_sources: *instruction_general_register_value_sources,
-            };
-            if tracked_general_register_write_is_misaligned_stack_base_write(&tracked_write) {
-                if self.retained_misaligned_stack_base_register_writes.len() == ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT {
-                    self.retained_misaligned_stack_base_register_writes.pop_front();
-                }
-                self.retained_misaligned_stack_base_register_writes
-                    .push_back(tracked_write);
-            }
-            if self.entries.len() == ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT {
-                if let Some(evicted_write) = self.entries.pop_front() {
-                    self.entries_by_instruction_register
-                        .remove(&tracked_general_register_write_key(&evicted_write.register_write));
-                }
-            }
-
-            self.entries_by_instruction_register
-                .insert(tracked_general_register_write_key(&tracked_write.register_write), tracked_write);
-            self.entries.push_back(tracked_write);
-        }
-    }
-
-    fn tracked_write_for_register_write(
-        &self,
-        register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite,
-    ) -> Option<&GbaMachineArm7tdmiTrackedGeneralRegisterWrite> {
-        self.entries_by_instruction_register
-            .get(&tracked_general_register_write_key(register_write))
-    }
-}
-
-fn tracked_general_register_write_key(register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite) -> (u64, usize) {
-    (register_write.instruction_sequence_number, register_write.register_index)
-}
-
-fn tracked_general_register_write_is_misaligned_stack_base_write(tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite) -> bool {
-    matches!(tracked_write.register_write.register_index, 11 | 13) && tracked_write.register_write.current_value & 0b11 != 0
-}
-
 impl GbaMachine {
     pub(super) fn decorate_arm7tdmi_execution_error(
         &self,
@@ -1251,6 +1081,22 @@ fn format_recent_general_register_write(register_write: &GbaMachineArm7tdmiRecen
         register_write.previous_value,
         register_write.current_value,
     )
+}
+
+impl GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
+    fn format_for_error(&self) -> String {
+        let mut register_writes = self.entries().peekable();
+        if register_writes.peek().is_none() {
+            return "recent general register writes: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("recent general register writes:");
+        for register_write in register_writes {
+            formatted_history.push_str(&format!("\n  {}", format_recent_general_register_write(register_write)));
+        }
+
+        formatted_history
+    }
 }
 
 fn format_arm7tdmi_halfword_transfer_offset(
@@ -1837,11 +1683,29 @@ impl GbaMachine {
             formatted_history.push_str(&current_misaligned_registers.join(", "));
         }
 
+        let alignment_transitions = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_general_register_write_history
+            .retained_stack_base_alignment_transition_writes()
+            .rev()
+            .collect::<Vec<_>>();
+        if alignment_transitions.is_empty() {
+            formatted_history.push_str("\n  retained alignment transitions: none");
+        } else {
+            formatted_history.push_str("\n  retained alignment transitions:");
+            for tracked_write in alignment_transitions {
+                formatted_history.push_str(&format!("\n    {}", format_recent_general_register_write(&tracked_write.register_write)));
+                if let Some(write_provenance) = self.format_arm7tdmi_tracked_register_write_provenance_with_depth(tracked_write, 1) {
+                    formatted_history.push('\n');
+                    formatted_history.push_str(&indent_multiline_text(&write_provenance, "      "));
+                }
+            }
+        }
+
         let misaligned_writes = self
             .arm7tdmi_execution_diagnostics
             .tracked_general_register_write_history
-            .retained_misaligned_stack_base_register_writes
-            .iter()
+            .retained_misaligned_stack_base_register_writes()
             .rev()
             .collect::<Vec<_>>();
         if misaligned_writes.is_empty() {

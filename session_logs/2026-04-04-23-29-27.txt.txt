@@ -1,0 +1,43 @@
+Session: 2026-04-04 23:29:27 -07:00
+
+Context reviewed
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-23-20-47.txt.txt
+- session_logs/2026-04-04-23-13-07.txt.txt
+
+Chosen task
+- Split ARM7TDMI general-register write diagnostics out of the oversized `emulation-gba-machine` execution diagnostics file into a dedicated helper module.
+- Reason: recent sessions kept adding misaligned stack-base retention behavior to `arm7tdmi_execution_diagnostics.rs`, which had grown into a high-churn monolith. The highest-leverage cleanup that still directly unblocks future GBA diagnostics work was to isolate that seam without changing layer boundaries or behavior.
+
+Implementation
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/general_register_history.rs`.
+- Moved recent general-register write history and tracked general-register write history into the new helper module, including the retained misaligned stack-base write queue introduced in the prior sessions.
+- Kept `arm7tdmi_execution_diagnostics.rs` as the composition layer by importing the extracted types and leaving the higher-level formatting/orchestration logic in place.
+- Replaced direct queue access with narrow helper methods:
+  - `retained_misaligned_stack_base_register_writes()`
+  - `tracked_write_for_register_write(...)`
+- Updated the affected test to stop reaching into the tracked history queue internals directly and instead use a test-only helper.
+- Left crate placement unchanged, consistent with `docs/architecture/dependency-rules.md`: the work stays inside the GBA emulation machine layer and does not invent new cross-crate seams.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/general_register_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was added. This was a local responsibility-boundary cleanup inside an existing emulation-layer diagnostics seam.
+- The final verification run was warning-free after marking the new test helper as `#[cfg(test)]`.
+
+Next likely task
+- Continue the same cleanup direction inside `arm7tdmi_execution_diagnostics.rs` by extracting another self-contained diagnostics seam that is still large and frequently modified, with the best next candidate being either:
+  - the tracked/recent data-load history types, or
+  - the stack-window formatting/provenance formatter methods on `GbaMachine`.
+- Either extraction would further reduce merge pressure around the active owner-ROM skip-BIOS diagnostics work without changing architecture.
