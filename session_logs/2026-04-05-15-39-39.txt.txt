@@ -1,0 +1,47 @@
+Session: 2026-04-05 15:39:39 -07:00
+Base commit: 5cdd16c
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-15-35-08.txt.txt
+- session_logs/2026-04-05-15-17-18.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent linked-session serial cleanup had already been committed as `5cdd16c`, so I treated the current seam as ready to resume behavior coverage instead of continuing structural cleanup.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had just finished splitting the guest-started later-completion support for normal and multiplayer coordination into smaller modules.
+- After that cleanup, the highest-leverage next gap in repo state was behavioral asymmetry in multiplayer coordination coverage: the happy-path four-machine completion flows for transfers that were already active or already ready before tracking were still missing, even though the same seam already covered the equivalent three-machine paths plus four-machine validation and timing paths.
+
+Chosen task
+- Add four-machine linked multiplayer coordination tests for the already-active-before-tracking and already-ready-before-tracking happy paths.
+- Reason: this stayed within the current linked-session serial milestone, used existing test-support builders, and locked down a real topology coverage gap that future multiplayer coordination work depends on.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Added `step_completes_four_machine_multiplayer_transfers_that_are_already_active_before_tracking`.
+  - Added `step_completes_four_machine_multiplayer_transfers_that_are_already_ready_before_tracking`.
+  - Reused the existing four-machine multiplayer session builders rather than introducing new helpers.
+
+Behavior learned and locked down
+- Four-machine linked multiplayer coordination already handles the same happy-path completion flows that were previously only asserted for three machines:
+  - transfers pre-activated before session tracking still complete cleanly on a session-owned step;
+  - transfers already in the ready state before session tracking still complete cleanly with zero post-event cycles.
+- All four machines receive the full `[0x1111, 0x2222, 0x3333, 0x4444]` receive buffer and clear their active transfer state in both paths.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. The work stayed within the existing emulation-layer test seam and did not introduce new architecture.
+- No Rust production code changes were required; the added tests confirmed the current coordinator already satisfies the missing four-machine happy paths.
+
+Next likely task
+- Return to linked-session serial behavior coverage by checking the remaining asymmetries between normal and multiplayer coordination/inflight validation, especially any missing four-machine happy-path or guest-execution cases outside the later-completion seam.

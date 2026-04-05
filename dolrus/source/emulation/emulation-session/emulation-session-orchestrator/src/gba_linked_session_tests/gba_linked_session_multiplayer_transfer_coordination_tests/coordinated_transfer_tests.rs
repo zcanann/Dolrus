@@ -266,6 +266,98 @@ fn step_completes_multiplayer_transfers_that_are_already_ready_before_tracking()
 }
 
 #[test]
+fn step_completes_four_machine_multiplayer_transfers_that_are_already_active_before_tracking() {
+    let session_id = SessionId(333);
+    let mut session = build_four_machine_active_multiplayer_start_session(session_id);
+
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    let step_outcome = session.step(total_cycle_count).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 4);
+    assert!(
+        !step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert_eq!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(0)
+    );
+
+    for machine_index in 0..4 {
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .multiplayer_receive_data(),
+            [0x1111, 0x2222, 0x3333, 0x4444]
+        );
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            None
+        );
+    }
+}
+
+#[test]
+fn step_completes_four_machine_multiplayer_transfers_that_are_already_ready_before_tracking() {
+    let mut session = build_four_machine_ready_multiplayer_completion_session(SessionId(334));
+
+    let step_outcome = session.step(0).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 4);
+    assert!(
+        !step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert_eq!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(0)
+    );
+
+    for machine_index in 0..4 {
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .multiplayer_receive_data(),
+            [0x1111, 0x2222, 0x3333, 0x4444]
+        );
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            None
+        );
+    }
+}
+
+#[test]
 fn completion_rejects_primary_machine_duplicate_multiplayer_device_id_when_ready_transfers_are_completed() {
     let mut session = build_two_machine_ready_multiplayer_completion_session(SessionId(325));
 
