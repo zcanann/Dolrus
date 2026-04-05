@@ -1,0 +1,48 @@
+Session: 2026-04-05 12:22:37 -07:00
+Base commit: 8e8698f
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-14-42.txt.txt
+- session_logs/2026-04-05-12-06-26.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior-locking work inside the `emulation-session` layer.
+- Recent sessions already locked down guest-started multiplayer later-completion topology drift in three- and four-machine sessions, but guest-start later-step coverage still did not exercise non-topology in-flight request and timing mutations in those scaled topologies.
+- This work stayed inside the existing linked-session orchestration boundary described by `dependency-rules.md` and did not add new architecture.
+
+Chosen task
+- Add regression coverage for guest-started multiplayer transfers that later become session-owned, then reject scaled secondary-machine send-data mutations and transfer-cycle-count reconfiguration before completion in three-machine and four-machine linked sessions.
+- Reason: this was the highest-leverage next concrete seam from repo state and the recent logs because the guest-start later-completion path was already locked down for topology drift, while the same later-step request-stability path still lacked scaled coverage for payload and timing mutations.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_rejects_third_machine_send_data_mutation_before_guest_started_later_completion`.
+  - Added `step_rejects_fourth_machine_send_data_mutation_before_guest_started_later_completion`.
+  - Added `step_rejects_third_machine_transfer_cycle_count_reconfiguration_before_guest_started_later_completion`.
+  - Added `step_rejects_fourth_machine_transfer_cycle_count_reconfiguration_before_guest_started_later_completion`.
+  - Added `build_guest_started_multiplayer_transfer_cycle_count_mutation_error_message` to derive the exact configured-timing mutation error message for the guest-start later-completion seam.
+
+Behavior learned and locked down
+- After guest-start propagation, later session-owned completion rejects secondary-machine multiplayer send-data mutations in three- and four-machine topologies before advancing or completing the transfer.
+- After guest-start propagation, later session-owned completion also rejects secondary-machine configured transfer-cycle-count reconfiguration in three- and four-machine topologies before advancing or completing the transfer.
+- The new cycle-count regressions explicitly lock down that this validation path compares tracked configured timing, not the propagated active transfer request timing. In this guest-start seam, those values can differ on secondary machines, so the expected error must be built from `configured_transfer_cycle_count`.
+- The new regressions assert that rejection preserves the in-flight transfer on every attached machine and keeps the synchronized active transfer timing unchanged while surfacing the mutated local payload or configured timing state on the mutated machine.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator --lib`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended behavior-locking tests for the existing linked-session multiplayer coordination and tracked in-flight validation path.
+
+Next likely task
+- Add the remaining guest-start later-completion regressions for other in-flight stability failures that are still only covered in the zero-cycle or already-active multiplayer paths, especially ready-state drift, local restart/mode-switch behavior, or partial transfer disappearance after propagation.
