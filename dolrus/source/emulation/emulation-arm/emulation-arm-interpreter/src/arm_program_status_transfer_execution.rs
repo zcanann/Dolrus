@@ -149,7 +149,9 @@ fn arm_program_status_transfer_execution_mode_error() -> DolrusError {
 
 #[cfg(test)]
 mod tests {
-    use emulation_arm_core::{ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
+    use emulation_arm_core::{
+        ARM_LINK_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile,
+    };
 
     use super::try_execute_arm_program_status_transfer_opcode;
     use crate::arm_program_status_transfer_execution_outcome::ArmProgramStatusTransferExecutionOutcome;
@@ -263,6 +265,70 @@ mod tests {
                 .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
                 .unwrap(),
             0
+        );
+    }
+
+    #[test]
+    fn owner_rom_style_msr_cpsr_bank_swap_uses_the_system_stack_without_corrupting_irq_state() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7E66)
+            .unwrap();
+        register_file
+            .write_register(ARM_LINK_REGISTER_INDEX, 0x0300_0825)
+            .unwrap();
+        register_file.set_privilege_mode(ArmPrivilegeMode::Irq).unwrap();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7FA0)
+            .unwrap();
+        register_file
+            .write_register(ARM_LINK_REGISTER_INDEX, 0x0300_0C6D)
+            .unwrap();
+        register_file
+            .set_saved_program_status_register(ArmProgramStatusRegister::from_bits(0x6000_001F))
+            .unwrap();
+        register_file.write_register(3, 0xA000_001F).unwrap();
+
+        let execution_outcome = try_execute_arm_program_status_transfer_opcode(&mut register_file, 0xE129_F003).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmProgramStatusTransferExecutionOutcome::CurrentProgramStatusRegisterWrite {
+                value: ArmProgramStatusRegister::from_bits(0xA000_001F),
+            })
+        );
+        assert_eq!(
+            register_file
+                .program_status_register()
+                .try_privilege_mode()
+                .unwrap(),
+            ArmPrivilegeMode::System
+        );
+        assert_eq!(register_file.program_status_register().execution_mode(), ArmExecutionMode::Arm);
+        assert!(register_file.program_status_register().negative());
+        assert!(!register_file.program_status_register().zero());
+        assert!(register_file.program_status_register().carry());
+        assert!(!register_file.program_status_register().overflow());
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E66
+        );
+        assert_eq!(register_file.read_register(14).unwrap(), 0x0300_0825);
+
+        register_file.set_privilege_mode(ArmPrivilegeMode::Irq).unwrap();
+
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7FA0
+        );
+        assert_eq!(register_file.read_register(14).unwrap(), 0x0300_0C6D);
+        assert_eq!(
+            register_file.saved_program_status_register().unwrap(),
+            ArmProgramStatusRegister::from_bits(0x6000_001F)
         );
     }
 

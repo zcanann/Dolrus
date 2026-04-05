@@ -1,0 +1,51 @@
+Session: 2026-04-05 09:45:08 -07:00
+Base commit: 25d68fa
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-09-38-57.txt.txt
+- session_logs/2026-04-05-09-28-05.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The README still frames the repo as bring-up and behavior-locking work rather than a playable emulator.
+- The recent logs showed the live GBA owner-ROM repro is still blocked on proving which earlier producer is wrong, while the late unmapped store path is already locked by fast machine-level regressions.
+- The dependency rules kept this work in `emulation/*`, and the GBA porting order still points back to lower-level ARM execution behavior before more machine composition.
+
+Chosen task
+- Add a lower-level ARM interpreter regression for the exact owner-ROM-style `MSR CPSR_fsxc, r3` bank swap direction (`IRQ -> System`).
+- Reason: the obvious direct runtime fix is still blocked by missing proof about the earlier producer. The next smallest enabling task was to pin down the PSR-transfer seam that feeds the later owner-ROM thunk path, but at a lower layer than the existing machine tests.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_program_status_transfer_execution.rs`.
+- Added `owner_rom_style_msr_cpsr_bank_swap_uses_the_system_stack_without_corrupting_irq_state`.
+- The new regression:
+  - seeds distinct System and IRQ `r13`/`r14` banks
+  - seeds an IRQ `SPSR`
+  - executes `0xE129_F003` (`MSR CPSR_fsxc, r3`) with `r3 = 0xA000001F`
+  - asserts the current CPSR becomes System/ARM with the expected flag bits
+  - asserts the visible `r13`/`r14` switch to the pre-seeded System bank values
+  - switches back to IRQ mode and confirms the IRQ `r13`, IRQ `r14`, and IRQ `SPSR` were not corrupted
+
+Why this helps
+- The earlier producer seam is now covered independently of the later GBA machine thunk and stack-frame reproductions.
+- Future work can change PSR transfer semantics, register-bank switching, or owner-ROM mode-switch handling and immediately learn whether the regression breaks before re-entering the larger machine-level repro.
+- This narrows the remaining uncertainty further toward the subsequent owner-ROM producer chain after the mode switch rather than the CPSR bank swap itself.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-arm-interpreter owner_rom_style_msr_cpsr_bank_swap_uses_the_system_stack_without_corrupting_irq_state -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I did not change runtime behavior in this session. The work remained an execution regression because the current evidence still does not prove a semantic mismatch in the PSR-transfer path.
+- No ADR was added. This stayed inside the existing ARM interpreter seam.
+
+Next likely task
+- Use the now-expanded lower-level coverage plus the existing machine-level owner-ROM regressions to isolate the next producer after the IRQ-to-System bank swap, likely in the `0x03000820` to frame-base chain rather than in the MSR itself.
