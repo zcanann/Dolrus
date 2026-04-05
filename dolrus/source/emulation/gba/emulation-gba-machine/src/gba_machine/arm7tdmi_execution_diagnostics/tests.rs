@@ -433,6 +433,70 @@ fn recent_general_register_write_history_formats_hle_contexts() {
 }
 
 #[test]
+fn recent_general_register_write_history_keeps_only_the_most_recent_entries() {
+    let mut recent_general_register_write_history = GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new();
+
+    for instruction_index in 0..(super::ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT as u32 + 2) {
+        recent_general_register_write_history.record_register_changes(
+            u64::from(instruction_index),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0000 + instruction_index * 4,
+            0xE1A0_0000,
+            None,
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[instruction_index, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        );
+    }
+
+    let formatted_history = recent_general_register_write_history.format_for_error();
+
+    assert!(!formatted_history.contains("0x02000000"));
+    assert!(!formatted_history.contains("0x02000004"));
+    assert!(formatted_history.contains("0x02000008"));
+}
+
+#[test]
+fn recent_general_register_write_history_can_focus_on_stack_base_registers() {
+    let mut recent_general_register_write_history = GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new();
+
+    recent_general_register_write_history.record_register_changes(
+        1,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2574,
+        0xE24C_B004,
+        None,
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1E, 0, 0, 0, 0],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1A, 0, 0, 0, 0],
+    );
+    recent_general_register_write_history.record_register_changes(
+        2,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2578,
+        0xE1A0_C00D,
+        None,
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1E, 0, 0, 0],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1A, 0, 0, 0],
+    );
+    recent_general_register_write_history.record_register_changes(
+        3,
+        emulation_arm_core::ArmExecutionMode::Thumb,
+        0x0803_D262,
+        0x0000_BC02,
+        None,
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1A, 0, 0],
+        &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1E, 0, 0],
+    );
+
+    let formatted_history = recent_general_register_write_history.format_for_selected_registers("recent stack-base register writes", &[11, 12, 13]);
+
+    assert!(formatted_history.contains("recent stack-base register writes:"));
+    assert!(formatted_history.contains("r11 0x03007E1E -> 0x03007E1A"));
+    assert!(formatted_history.contains("r12 0x03007E1E -> 0x03007E1A"));
+    assert!(formatted_history.contains("r13 0x03007E1A -> 0x03007E1E"));
+    assert!(!formatted_history.contains("r0 0x00000000 -> 0x00000001"));
+}
+
+#[test]
 fn recent_work_ram_write_history_keeps_only_the_most_recent_ram_entries() {
     let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
 

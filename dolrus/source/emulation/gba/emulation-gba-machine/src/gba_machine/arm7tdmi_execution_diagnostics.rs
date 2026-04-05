@@ -18,7 +18,7 @@ const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT: usize = 16384;
-const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
+const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 128;
 const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 4;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
@@ -911,6 +911,28 @@ impl GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
 
         formatted_history
     }
+
+    fn format_for_selected_registers(
+        &self,
+        label: &str,
+        register_indices: &[usize],
+    ) -> String {
+        let selected_entries: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|register_write| register_indices.contains(&register_write.register_index))
+            .collect();
+        if selected_entries.is_empty() {
+            return format!("{label}: none");
+        }
+
+        let mut formatted_history = format!("{label}:");
+        for register_write in selected_entries {
+            formatted_history.push_str(&format!("\n  {}", format_recent_general_register_write(register_write)));
+        }
+
+        formatted_history
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1307,7 +1329,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -1321,6 +1343,7 @@ impl GbaMachine {
             self.arm7tdmi_execution_diagnostics
                 .recent_general_register_write_history
                 .format_for_error(),
+            self.format_arm7tdmi_recent_stack_base_register_writes(),
             self.arm7tdmi_execution_diagnostics
                 .recent_work_ram_write_history
                 .format_for_error(),
@@ -1898,6 +1921,12 @@ impl GbaMachine {
 
     fn format_arm7tdmi_stack_word_window(&self) -> String {
         self.format_arm7tdmi_word_window("stack word window", 13)
+    }
+
+    fn format_arm7tdmi_recent_stack_base_register_writes(&self) -> String {
+        self.arm7tdmi_execution_diagnostics
+            .recent_general_register_write_history
+            .format_for_selected_registers("recent stack-base register writes", &[11, 12, 13])
     }
 
     fn arm7tdmi_current_stack_halfword_window_addresses(&self) -> Option<Vec<u32>> {

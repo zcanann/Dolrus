@@ -1,0 +1,41 @@
+Session date: 2026-04-04 20:31:16 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-20-20-08.txt.txt
+- session_logs/2026-04-04-20-02-10.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still place the repo in early GBA bring-up, with machine-level behavior and architecture-safe emulation work as the current priority.
+- The two recent session logs showed the immediate blocker is the owner-ROM skip-BIOS IRQ repro for 007 - Everything or Nothing, failing on an unmapped store through 0x7DEE0300.
+- I selected a bounded diagnostics task instead of inventing a behavior fix without enough provenance: deepen ARM7TDMI execution diagnostics so the failing stack/frame register path can be traced further on the next iteration.
+
+Work completed:
+- Raised the recent general-purpose register write history limit from 24 to 128 entries in emulation-gba-machine ARM7TDMI diagnostics.
+- Added a filtered diagnostics section that reports recent writes to stack-base registers r11, r12, and r13.
+- Added focused tests covering capped history retention and filtered stack-base register formatting.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification:
+- From dolrus/: cargo fmt --all
+- From dolrus/: cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture
+- From dolrus/: cargo test --workspace
+
+Verification result:
+- cargo test --workspace passed.
+
+Owner-ROM repro status:
+- Re-ran:
+  cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"
+- The repro still fails with:
+  address 0x7DEE0300 is not mapped to a bus device
+- The new filtered diagnostics section now surfaces the latest in-range stack-base register writes, but the earlier provenance that originally misaligned the frame base is still outside the captured path. The added history depth and filtered report reduce the next debugging step to tracing the first bad r11/r13 producer instead of broad register churn.
+
+Next likely task:
+- Extend diagnostics again to capture the first misaligned stack/frame register producer for the current fault path, or attach targeted provenance directly to the currently active r11/r13 values before attempting a behavior change.
