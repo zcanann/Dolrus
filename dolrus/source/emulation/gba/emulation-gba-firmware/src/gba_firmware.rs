@@ -117,6 +117,13 @@ impl GbaFirmware {
         self.bios_prefetch_word = GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD;
     }
 
+    pub fn latch_prefetch_word(
+        &mut self,
+        bios_prefetch_word: u32,
+    ) {
+        self.bios_prefetch_word = bios_prefetch_word;
+    }
+
     pub fn read_cpu_visible_u8(
         &self,
         local_address: u32,

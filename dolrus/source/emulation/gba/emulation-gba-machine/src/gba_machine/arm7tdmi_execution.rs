@@ -17,12 +17,39 @@ use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
+const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
 const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
 const THUMB_PUSH_POP_CLASS_BITS: u16 = 0xB400;
 
 impl GbaMachine {
+    fn latch_external_bios_prefetch_after_bios_control_transfer(
+        &mut self,
+        instruction_address: u32,
+    ) -> Result<(), DolrusError> {
+        if !is_bios_address(instruction_address) {
+            return Ok(());
+        }
+
+        let target_execution_mode = self
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        let target_instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, target_execution_mode)?;
+        if is_bios_address(target_instruction_address) {
+            return Ok(());
+        }
+
+        let access_width = access_width_for_execution_mode(target_execution_mode);
+        let prefetched_instruction_address = target_instruction_address.wrapping_add(target_execution_mode.instruction_width_bytes());
+        let prefetched_instruction_bits = self
+            .memory_map
+            .load(prefetched_instruction_address, access_width)?;
+        self.memory_map
+            .latch_bios_prefetch_word(prefetched_instruction_bits)
+    }
+
     pub const fn arm7tdmi_register_file(&self) -> &ArmRegisterFile {
         &self.arm7tdmi_register_file
     }
@@ -151,6 +178,7 @@ impl GbaMachine {
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         if instruction_step.writes_program_counter() {
+            self.latch_external_bios_prefetch_after_bios_control_transfer(instruction_step.instruction_address())?;
             self.arm7tdmi_sequential_fetch_queue.clear();
             let target_execution_mode = self
                 .arm7tdmi_register_file
@@ -428,7 +456,18 @@ const fn arm_opcode_is_block_data_transfer(opcode_bits: u32) -> bool {
     opcode_bits & ARM_BLOCK_DATA_TRANSFER_CLASS_MASK == ARM_BLOCK_DATA_TRANSFER_CLASS_BITS
 }
 
+const fn access_width_for_execution_mode(execution_mode: ArmExecutionMode) -> Arm7tdmiMemoryAccessWidth {
+    match execution_mode {
+        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+    }
+}
+
 const fn thumb_opcode_is_block_data_transfer(opcode_bits: u16) -> bool {
     opcode_bits & THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK == THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS
         || opcode_bits & THUMB_PUSH_POP_CLASS_MASK == THUMB_PUSH_POP_CLASS_BITS
+}
+
+const fn is_bios_address(address: u32) -> bool {
+    address <= GBA_BIOS_END_ADDRESS
 }

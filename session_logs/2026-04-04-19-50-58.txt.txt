@@ -1,0 +1,46 @@
+Session: 2026-04-04 19:50:58
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-19-38-13.txt.txt
+- session_logs/2026-04-04-19-28-43.txt.txt
+
+Why this task:
+- The active GBA bring-up blocker remained the owner-ROM skip-BIOS IRQ failure.
+- Recent logs narrowed the failure to the broader no-BIOS BIOS-window prefetch lifecycle after IRQ handling, not just HLE SWI return.
+- mGBA's behavior uses the refill word from control transfers that leave BIOS, while Dolrus kept the last sequential BIOS-side prefetch word and collapsed the IRQ epilogue case back to zero.
+- Fixing that seam was the smallest architecture-safe unit that could unblock later owner-ROM porting work inside the existing firmware/memory/machine split.
+
+Work completed:
+- Added a generic `GbaFirmware::latch_prefetch_word()` setter in `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware.rs`.
+- Added `GbaMemoryMap::latch_bios_prefetch_word()` in `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs` so any control transfer that leaves BIOS now latches the external BIOS-window prefetch from the target-region refill word (`target + instruction_width`) instead of preserving the stale sequential BIOS word.
+- Added a regression in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs` that drives a no-BIOS IRQ trampoline return and verifies the BIOS window exposes the prefetched return-target word and halfwords rather than zero.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine no_bios_irq_return_refreshes_the_external_bios_window_prefetch_pattern_from_the_return_target`
+- Result: passed.
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Observed owner-ROM repro status after the fix:
+- Ran from `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: the old `address 0xE8BD500E is not mapped to a bus device` failure is gone.
+- The crash now moves forward to `address 0x7DEE0300 is not mapped to a bus device`.
+- The previously zero BIOS-window helper loads changed materially:
+  - `Arm 0x03000BB4: load16 0x00000BB0 -> 0x0000B401`
+  - `Arm 0x03000BB8: load16 0x00000BB2 -> 0x00000000`
+- The watched stack producer at `Arm 0x03000BBC` now stores `0xB401` into `0x03007E6A` instead of the prior all-zero pair, so the BIOS-prefetch seam was real and this fix advanced the repro past the old branch-to-`0xE8BD500E` failure.
+
+Notes:
+- No ADR was added. This was a concrete firmware/machine behavior correction inside existing GBA emulation boundaries, not an architecture decision.
+- This session stopped after one coherent implementation unit once the BIOS-exit prefetch seam was fixed, covered, and re-verified.
+
+Next follow-up:
+- Stay on the owner-ROM skip-BIOS IRQ path.
+- Use the new repro state around `Arm 0x03002698: load32 0x03007DE6 -> 0x7DEE0300` and the partially restored `0x0000B401` BIOS-window data to trace the remaining producer chain rooted near `Arm 0x03000BBC`, `Arm 0x03000C30`, and `Arm 0x03002674`.
+- Determine whether the remaining wrong word is a second BIOS-window halfword mismatch (`0x00000BB2` still zero), an endianness/rotation issue in the stack builder, or a downstream stack-pointer composition bug after the prefetch fix.

@@ -187,6 +187,14 @@ impl GbaMemoryMap {
         Ok(())
     }
 
+    pub fn latch_bios_prefetch_word(
+        &mut self,
+        bios_prefetch_word: u32,
+    ) -> Result<(), DolrusError> {
+        self.firmware_mut()?.latch_prefetch_word(bios_prefetch_word);
+        Ok(())
+    }
+
     pub fn load_cartridge_save_bytes(
         &mut self,
         save_bytes: &[u8],
