@@ -1,0 +1,49 @@
+Session: 2026-04-05 15:17:18 -07:00
+Base commit: 6d8ffa7
+
+Context reviewed
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-15-05-44.txt.txt
+- session_logs/2026-04-05-15-00-03.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions tightened guest-started linked serial validation coverage for normal and multiplayer later-completion paths.
+- The highest-leverage cleanup blocker in that seam was structural: `guest_started_later_completion_tests.rs` for linked normal coordination had grown into a mixed 46 KB helper file carrying both Normal8 and Normal32 support logic, which was starting to slow follow-on test work in the same milestone.
+
+Chosen task
+- Split the guest-started linked normal later-completion support into smaller internal modules without changing test behavior or widening architecture boundaries.
+- Reason: this directly followed the CODE CLEANUP RUNBOOK by breaking up a recent monolithic test-support module in the active porting seam, making future normal-transfer validation work cheaper while staying entirely inside the existing emulation-layer test boundary.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Reduced the file to a small index module that declares and re-exports mode-specific support modules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs`.
+  - Moved the shared guest-started normal later-completion session harness, shared serial IRQ timing harness, common mode-switch error builder, and shared expected-receive-data helper into one common support module.
+  - Added explicit Normal8 and Normal32 config builders so per-mode helpers no longer duplicate the common harness setup.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_normal_8_later_completion_test_support.rs`.
+  - Moved the Normal8-specific later-completion, disappearance, mutation, restart, mode-switch, and IRQ timing helpers out of the mixed file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_normal_32_later_completion_test_support.rs`.
+  - Moved the matching Normal32-specific helper set out of the mixed file.
+
+Behavior learned and locked down
+- This was a structural cleanup only. The guest-started linked normal later-completion contracts remained unchanged for Normal8 and Normal32 paths.
+- The linked normal coordination tests now line up with the architecture rule to split unrelated responsibilities once a file grows too broad: shared harness behavior sits in one common support module, while mode-specific assertions sit in separate files.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. The change stayed within the existing emulation test layout and did not introduce new architecture.
+- This cleanup unit changed 4 files total: 1 existing file converted into a module index and 3 new support files added beneath it.
+
+Next likely task
+- Apply the same cleanup pressure to the nearby guest-started multiplayer later-completion support if it continues to grow, or return to linked-session serial validation by checking for remaining three- and four-machine asymmetries outside the already-covered later-completion paths.

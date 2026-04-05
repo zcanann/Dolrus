@@ -1,0 +1,56 @@
+Session: 2026-04-05 15:35:08 -07:00
+Base commit: 6d8ffa7
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-15-17-18.txt.txt
+- session_logs/2026-04-05-15-05-44.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted changes from the immediately prior session were present in the active seam:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/*`
+  - `session_logs/2026-04-05-15-17-18.txt.txt`
+- I kept those changes and treated them as part of the intended in-flight cleanup because they were localized to the same linked-session serial seam and matched the most recent session log.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already closed the three- and four-machine multiplayer guest-started later-completion validation gaps and then split the analogous linked normal later-completion support into smaller modules.
+- The highest-leverage next blocker in repo state was structural: `gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs` had grown into a 47 KB mixed test/helper file in the same seam, making follow-on linked-session validation work harder than necessary.
+
+Chosen task
+- Split guest-started linked multiplayer later-completion coverage into smaller internal modules without changing behavior.
+- Reason: this stayed inside the current milestone seam, matched the dependency and file-placement rules, and removed the largest remaining monolith immediately adjacent to the just-split normal-mode support.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Reduced the file to a small module index declaring the new progression, validation, and common support modules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_progression_tests.rs`.
+  - Moved the guest-start propagation, later-completion, and serial-IRQ timing tests into a focused progression module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests.rs`.
+  - Moved the mutation, cycle-count drift, ready-state drift, local restart, mode-switch, and disappearance regressions into a dedicated validation module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs`.
+  - Moved the shared guest-started multiplayer later-completion harness, serial-IRQ timing harness, shared validation wrapper, and shared error-message builders into one common support module.
+  - Fixed the shared completion helper to copy expected receive data into the spawned closure so the new common API remains `'static`.
+
+Behavior learned and locked down
+- This was a structural cleanup only. Guest-started linked multiplayer later-completion behavior remained unchanged for two-, three-, and four-machine sessions.
+- The linked multiplayer coordination seam now mirrors the normal-mode split: progression tests, validation tests, and shared harness/error builders are isolated by responsibility instead of mixed in one monolithic file.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. The work stayed within the existing emulation-layer test layout and did not introduce new architecture.
+- The workspace now contains two matching cleanup units in the same seam:
+  - The prior uncommitted normal later-completion split from the 2026-04-05 15:17:18 session.
+  - This session's multiplayer later-completion split.
+
+Next likely task
+- Commit the paired normal and multiplayer later-completion cleanups together since they now form one coherent linked-session test-structure change set, then return to linked-session serial validation by checking for the next remaining asymmetry outside the later-completion path.
