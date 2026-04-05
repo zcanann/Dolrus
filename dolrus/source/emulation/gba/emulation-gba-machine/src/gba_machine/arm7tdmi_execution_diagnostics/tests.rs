@@ -1,4 +1,4 @@
-use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
 use super::{
@@ -921,6 +921,244 @@ fn current_stack_window_work_ram_write_format_includes_adjacent_halfword_slots()
     assert!(formatted_history.contains("tracked work RAM writes for current stack window addresses:"));
     assert!(formatted_history.contains("0x03007DE4: Arm 0x03002680: store16 0x03007DE4 <- 0x00007DEE"));
     assert!(formatted_history.contains("0x03007DE6: Arm 0x03002680: store16 0x03007DE6 <- 0x00000300"));
+}
+
+#[test]
+fn watched_stack_producer_write_provenance_reports_block_transfer_source_register_chains() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .store(0x0300_29A8, Arm7tdmiMemoryAccessWidth::Word, 0xE92D_D870)
+        .unwrap();
+
+    let mut source_execution_diagnostics = super::GbaMachineArm7tdmiExecutionDiagnostics::new();
+    source_execution_diagnostics.record_register_changes(
+        10,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2900,
+        0xE1A0_6000,
+        None,
+        &[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[0; ARM_GENERAL_REGISTER_COUNT],
+    );
+    let register_value_sources = source_execution_diagnostics.latest_general_register_value_sources;
+    let instruction_general_register_values = [
+        0,
+        0,
+        0,
+        0,
+        0x0300_4B20,
+        0xFFFE_E3A8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0000_5656,
+        0x0300_7E42,
+        0x0300_7E40,
+        0x0801_9C51,
+        0x0300_29B0,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(20),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_29A8,
+            &instruction_general_register_values,
+            &register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E2C,
+            0,
+        );
+
+    let formatted_provenance = machine.format_arm7tdmi_watched_stack_producer_write_provenances();
+
+    assert!(formatted_provenance.contains("watched stack producer write provenance:"));
+    assert!(formatted_provenance.contains("Arm 0x030029A8 producer for 0x03007E2C:"));
+    assert!(formatted_provenance.contains("provenance: stmdb r13!, {r4-r6, r11-r12, r14-r15};"));
+    assert!(formatted_provenance.contains("stored r6=0x00000000"));
+}
+
+#[test]
+fn watched_stack_producer_write_provenance_expands_grouped_block_transfer_addresses() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .store(0x0300_29A8, Arm7tdmiMemoryAccessWidth::Word, 0xE92D_D870)
+        .unwrap();
+
+    let mut source_execution_diagnostics = super::GbaMachineArm7tdmiExecutionDiagnostics::new();
+    source_execution_diagnostics.record_register_changes(
+        10,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2900,
+        0xE1A0_6000,
+        None,
+        &[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[0; ARM_GENERAL_REGISTER_COUNT],
+    );
+    source_execution_diagnostics.record_register_changes(
+        11,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_28F8,
+        0xE1A0_4000,
+        None,
+        &[0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[0; ARM_GENERAL_REGISTER_COUNT],
+    );
+    let register_value_sources = source_execution_diagnostics.latest_general_register_value_sources;
+    let instruction_general_register_values = [
+        0,
+        0,
+        0,
+        0,
+        0x0300_4B20,
+        0xFFFE_E3A8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0000_5656,
+        0x0300_7E42,
+        0x0300_7E40,
+        0x0801_9C51,
+        0x0300_29B0,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(20),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_29A8,
+            &instruction_general_register_values,
+            &register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E24,
+            0x4B20,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(20),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_29A8,
+            &instruction_general_register_values,
+            &register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E2C,
+            0,
+        );
+
+    let formatted_provenance = machine.format_arm7tdmi_watched_stack_producer_write_provenances();
+
+    assert!(formatted_provenance.contains("Arm 0x030029A8 producer for 0x03007E24, 0x03007E2C:"));
+    assert!(formatted_provenance.contains("0x03007E24:"));
+    assert!(formatted_provenance.contains("stored r4=0x03004B20"));
+    assert!(formatted_provenance.contains("0x03007E2C:"));
+    assert!(formatted_provenance.contains("stored r6=0x00000000"));
+}
+
+#[test]
+fn current_stack_producer_write_provenance_reports_single_store_source_register_chains() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, 0x0300_7DD2))
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0300_2680, Arm7tdmiMemoryAccessWidth::Word, 0xE50B_2034)
+        .unwrap();
+
+    let mut source_execution_diagnostics = super::GbaMachineArm7tdmiExecutionDiagnostics::new();
+    source_execution_diagnostics.record_register_changes(
+        30,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2674,
+        0xE24B_202C,
+        None,
+        &[
+            0,
+            0,
+            0x0300_7DE0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0,
+            0x0300_7DD2,
+            0,
+            0x0300_267C,
+        ],
+        &[
+            0,
+            0,
+            0x0300_7DEE,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0,
+            0x0300_7DD2,
+            0,
+            0x0300_267C,
+        ],
+    );
+    let register_value_sources = source_execution_diagnostics.latest_general_register_value_sources;
+    let instruction_general_register_values = [
+        0,
+        0,
+        0x0300_7DEE,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0300_7E1A,
+        0,
+        0x0300_7DD2,
+        0,
+        0x0300_2688,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(31),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_2680,
+            &instruction_general_register_values,
+            &register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7DE6,
+            0x0000_0300,
+        );
+
+    let formatted_provenance = machine.format_arm7tdmi_current_stack_window_producer_write_provenances();
+
+    assert!(formatted_provenance.contains("current stack window producer write provenance:"));
+    assert!(formatted_provenance.contains("Arm 0x03002680 producer for 0x03007DE6:"));
+    assert!(formatted_provenance.contains("provenance: str r2, [r11, -#0x34];"));
+    assert!(formatted_provenance.contains("stored r2=0x03007DEE"));
+    assert!(formatted_provenance.contains("source register source: Arm 0x03002674: 0xE24B202C r2 0x03007DE0 -> 0x03007DEE"));
 }
 
 #[test]

@@ -1,0 +1,56 @@
+Session date: 2026-04-04 20:20:08 -0700
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-20-02-10.txt.txt
+- session_logs/2026-04-04-19-50-58.txt.txt
+
+Chosen task:
+- Extend ARM7TDMI execution diagnostics so owner-ROM skip-BIOS bring-up failures show write provenance for watched stack producers and current stack window producers, with special attention to grouped block-transfer producers like Arm 0x030029A8.
+
+Why this was the highest-leverage next step:
+- The current GBA milestone is still blocked on the owner-ROM no-BIOS IRQ path.
+- Recent sessions already narrowed the fault to stack-produced pointers and zeroed frame slots, but the report still hid which saved register/source chain produced specific grouped stack writes.
+- Improving this diagnostic output is smaller and safer than guessing at CPU or memory semantics, and it directly unblocks the next behavioral fix.
+
+Work completed:
+- Added watched-stack producer write provenance output to the decorated ARM7TDMI execution error report.
+- Added current-stack-window producer write provenance output to the same report.
+- Changed grouped work-RAM write provenance formatting to expand each canonical address within a grouped producer instead of showing only a single producer-level provenance entry.
+- Added focused regression tests for:
+  - single-address block-transfer watched-stack provenance with source register chains
+  - multi-address grouped block-transfer watched-stack provenance expansion
+  - single-store current-stack-window provenance with source register chains
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification:
+- Ran `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`
+- Ran focused tests:
+  - `cargo test -p emulation-gba-machine watched_stack_producer_write_provenance_reports_block_transfer_source_register_chains -- --nocapture`
+  - `cargo test -p emulation-gba-machine watched_stack_producer_write_provenance_expands_grouped_block_transfer_addresses -- --nocapture`
+  - `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_reports_single_store_source_register_chains -- --nocapture`
+- Ran owner-ROM repro:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Ran required workspace verification:
+  - `cargo test --workspace`
+
+Results:
+- `cargo test --workspace` passed.
+- The owner-ROM repro still fails at the same live fault:
+  - `address 0x7DEE0300 is not mapped to a bus device`
+- The new report now expands grouped watched-stack producer provenance for `Arm 0x030029A8` by canonical address.
+- This confirms the bad frame slot is visible directly in the watched-stack provenance section rather than only in raw write history.
+- The same repro still shows:
+  - `Arm 0x03002680` stores `r2=0x03007DEE` into `0x03007DE4/0x03007DE6`
+  - `Arm 0x03002698` later loads `0x03007DE6 -> 0x7DEE0300`
+  - `Arm 0x0300269C` then stores through that unmapped pointer
+- The watched-stack provenance section now also expands the earlier `Arm 0x030029A8` save frame so future debugging can inspect slot-specific register provenance instead of only the first saved register.
+
+Next likely task:
+- Use the expanded watched-stack provenance around `0x03007E24..0x03007E3E` plus the current-stack provenance around `0x03007DE4..0x03007DE6` to trace how the owner-ROM skip-BIOS path constructs the reversed `0x7DEE0300` pointer and decide whether the fix belongs in no-BIOS bootstrap/IRQ state setup, stack frame layout assumptions, or a remaining halfword/word interpretation mismatch.
