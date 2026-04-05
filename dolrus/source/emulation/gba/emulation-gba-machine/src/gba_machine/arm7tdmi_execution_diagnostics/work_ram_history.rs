@@ -5,9 +5,9 @@ use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ArmExecutionMode};
 use emulation_gba_dma::GbaDmaChannelId;
 
 use super::{
-    ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT, ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiRecentControlTransferHistory,
-    GbaMachineArm7tdmiRecentControlTransferWorkRamEndpointKind, GbaMachineArm7tdmiRecentGeneralRegisterWrite, canonical_work_ram_address,
-    format_recent_work_ram_write, format_work_ram_endpoint_address,
+    ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT, ARM7TDMI_RETAINED_STACK_BASE_SOURCE_REGION_WRITE_HISTORY_LIMIT,
+    ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentControlTransferWorkRamEndpointKind,
+    GbaMachineArm7tdmiRecentGeneralRegisterWrite, canonical_work_ram_address, format_recent_work_ram_write, format_work_ram_endpoint_address,
 };
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
@@ -53,6 +53,14 @@ pub(super) struct GbaMachineArm7tdmiRecentWorkRamWrite {
     pub(super) canonical_address: u32,
     pub(super) region: GbaMachineArm7tdmiWorkRamRegion,
     pub(super) value: u32,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiRetainedWorkRamSourceRegionWrites {
+    pub(super) instruction_sequence_number: u64,
+    pub(super) first_canonical_address: u32,
+    pub(super) byte_count: u32,
+    pub(super) writes_before_load: Vec<GbaMachineArm7tdmiRecentWorkRamWrite>,
 }
 
 #[derive(Debug)]
@@ -586,6 +594,60 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
                 .filter(|entry| entry.instruction_sequence_number.is_none())
                 .count(),
         }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct GbaMachineArm7tdmiRetainedWorkRamSourceRegionWriteHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRetainedWorkRamSourceRegionWrites>,
+}
+
+impl GbaMachineArm7tdmiRetainedWorkRamSourceRegionWriteHistory {
+    pub(super) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_RETAINED_STACK_BASE_SOURCE_REGION_WRITE_HISTORY_LIMIT),
+        }
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(super) fn retain_writes_before_load(
+        &mut self,
+        instruction_sequence_number: u64,
+        first_canonical_address: u32,
+        byte_count: u32,
+        writes_before_load: Vec<GbaMachineArm7tdmiRecentWorkRamWrite>,
+    ) {
+        if self.entries.len() == ARM7TDMI_RETAINED_STACK_BASE_SOURCE_REGION_WRITE_HISTORY_LIMIT {
+            self.entries.pop_front();
+        }
+
+        self.entries
+            .push_back(GbaMachineArm7tdmiRetainedWorkRamSourceRegionWrites {
+                instruction_sequence_number,
+                first_canonical_address,
+                byte_count,
+                writes_before_load,
+            });
+    }
+
+    pub(super) fn writes_before_load_for_region(
+        &self,
+        instruction_sequence_number: u64,
+        first_canonical_address: u32,
+        byte_count: u32,
+    ) -> Option<&[GbaMachineArm7tdmiRecentWorkRamWrite]> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|entry| {
+                entry.instruction_sequence_number == instruction_sequence_number
+                    && entry.first_canonical_address == first_canonical_address
+                    && entry.byte_count == byte_count
+            })
+            .map(|entry| entry.writes_before_load.as_slice())
     }
 }
 

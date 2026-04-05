@@ -26,7 +26,8 @@ use self::general_register_history::{
 pub(crate) use self::work_ram_history::GbaMachineArm7tdmiMachineWorkRamWriteContext;
 use self::work_ram_history::{
     GbaMachineArm7tdmiDmaWorkRamWriteContext, GbaMachineArm7tdmiRecentWorkRamWrite, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
-    GbaMachineArm7tdmiTrackedWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow, GbaMachineArm7tdmiWorkRamRegion,
+    GbaMachineArm7tdmiRetainedWorkRamSourceRegionWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow, GbaMachineArm7tdmiWorkRamRegion,
 };
 
 use super::GbaMachine;
@@ -45,6 +46,7 @@ const ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT: usize = 32;
 const ARM7TDMI_STACK_BASE_ALIGNMENT_TRANSITION_HISTORY_LIMIT: usize = 32;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
+const ARM7TDMI_RETAINED_STACK_BASE_SOURCE_REGION_WRITE_HISTORY_LIMIT: usize = 32;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
 const ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT: usize = 4;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
@@ -69,6 +71,7 @@ pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
     recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
     recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     tracked_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    retained_stack_base_source_region_write_history: GbaMachineArm7tdmiRetainedWorkRamSourceRegionWriteHistory,
     latest_general_register_value_sources: [Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
     active_hle_software_interrupt: Option<(ArmExecutionMode, u32, GbaMachineHleSoftwareInterrupt)>,
     current_instruction_sequence_number: Option<u64>,
@@ -89,6 +92,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
             recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory::new(),
             tracked_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new(),
+            retained_stack_base_source_region_write_history: GbaMachineArm7tdmiRetainedWorkRamSourceRegionWriteHistory::new(),
             latest_general_register_value_sources: [None; ARM_GENERAL_REGISTER_COUNT],
             active_hle_software_interrupt: None,
             current_instruction_sequence_number: None,
@@ -108,6 +112,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.recent_program_status_register_history.clear();
         self.recent_work_ram_write_history.clear();
         self.tracked_work_ram_write_history.clear();
+        self.retained_stack_base_source_region_write_history.clear();
         self.latest_general_register_value_sources = [None; ARM_GENERAL_REGISTER_COUNT];
         self.active_hle_software_interrupt = None;
         self.current_instruction_sequence_number = None;
@@ -260,6 +265,13 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
                 previous_general_register_values,
                 current_general_register_values,
             );
+        self.retain_misaligned_stack_base_source_region_writes(
+            instruction_sequence_number,
+            execution_mode,
+            opcode_bits,
+            previous_general_register_values,
+            current_general_register_values,
+        );
         for register_index in 0..ARM_PROGRAM_COUNTER_REGISTER_INDEX {
             let previous_value = previous_general_register_values[register_index];
             let current_value = current_general_register_values[register_index];
@@ -277,6 +289,57 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
                 previous_value,
                 current_value,
             });
+        }
+    }
+
+    fn retain_misaligned_stack_base_source_region_writes(
+        &mut self,
+        instruction_sequence_number: u64,
+        execution_mode: ArmExecutionMode,
+        opcode_bits: u32,
+        previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+    ) {
+        let tracked_loads = self
+            .tracked_data_load_history
+            .loads_for_instruction_sequence_number(instruction_sequence_number);
+        if tracked_loads.is_empty() {
+            return;
+        }
+
+        for register_index in [11usize, 13usize] {
+            let previous_value = previous_general_register_values[register_index];
+            let current_value = current_general_register_values[register_index];
+            if previous_value == current_value || current_value & 0b11 == 0 {
+                continue;
+            }
+
+            let Some(source_load) = tracked_loads.iter().copied().find(|tracked_load| {
+                tracked_load.value == current_value
+                    && tracked_data_load_destination_register_index_from_opcode_bits(execution_mode, opcode_bits, tracked_load.instruction_load_index)
+                        == Some(register_index)
+            }) else {
+                continue;
+            };
+
+            let aligned_source_address = source_load.access_width.aligned_address(source_load.address);
+            let Some((_, first_canonical_address)) = canonical_work_ram_address(aligned_source_address) else {
+                continue;
+            };
+            let byte_count = source_load.access_width.byte_count();
+            let writes_before_load = self
+                .tracked_work_ram_write_history
+                .latest_writes_touching_canonical_address_range_before_instruction_sequence_number(
+                    first_canonical_address,
+                    byte_count,
+                    source_load.instruction_sequence_number,
+                    ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT,
+                )
+                .into_iter()
+                .copied()
+                .collect::<Vec<_>>();
+            self.retained_stack_base_source_region_write_history
+                .retain_writes_before_load(source_load.instruction_sequence_number, first_canonical_address, byte_count, writes_before_load);
         }
     }
 
@@ -1454,6 +1517,31 @@ fn format_arm7tdmi_block_transfer_destination_register_index(
     instruction_load_index: u8,
 ) -> Option<usize> {
     format_arm7tdmi_block_transfer_register_index(register_list, instruction_load_index as usize)
+}
+
+fn tracked_data_load_destination_register_index_from_opcode_bits(
+    execution_mode: ArmExecutionMode,
+    opcode_bits: u32,
+    instruction_load_index: u8,
+) -> Option<usize> {
+    if let Some(destination_register_index) = format_load_destination_register_index_from_opcode_bits(execution_mode, opcode_bits) {
+        return Some(destination_register_index);
+    }
+
+    match execution_mode {
+        ArmExecutionMode::Arm => match decode_arm7tdmi_arm_block_data_transfer_opcode(opcode_bits) {
+            Some(Arm7tdmiArmBlockDataTransferOpcode::Load { register_list, .. }) => {
+                format_arm7tdmi_block_transfer_destination_register_index(register_list, instruction_load_index)
+            }
+            Some(Arm7tdmiArmBlockDataTransferOpcode::Store { .. }) | None => None,
+        },
+        ArmExecutionMode::Thumb => match decode_arm7tdmi_thumb_block_data_transfer_opcode(opcode_bits as u16) {
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Load { register_list, .. }) => {
+                format_arm7tdmi_block_transfer_destination_register_index(register_list, instruction_load_index)
+            }
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Store { .. }) | None => None,
+        },
+    }
 }
 
 fn format_arm7tdmi_block_transfer_register_index(
@@ -3649,24 +3737,7 @@ impl GbaMachine {
         tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
     ) -> Option<usize> {
         let opcode_bits = self.load_arm7tdmi_diagnostic_opcode(tracked_load.instruction_address, tracked_load.execution_mode)?;
-        if let Some(destination_register_index) = format_load_destination_register_index_from_opcode_bits(tracked_load.execution_mode, opcode_bits) {
-            return Some(destination_register_index);
-        }
-
-        match tracked_load.execution_mode {
-            ArmExecutionMode::Arm => match decode_arm7tdmi_arm_block_data_transfer_opcode(opcode_bits) {
-                Some(Arm7tdmiArmBlockDataTransferOpcode::Load { register_list, .. }) => {
-                    format_arm7tdmi_block_transfer_destination_register_index(register_list, tracked_load.instruction_load_index)
-                }
-                Some(Arm7tdmiArmBlockDataTransferOpcode::Store { .. }) | None => None,
-            },
-            ArmExecutionMode::Thumb => match decode_arm7tdmi_thumb_block_data_transfer_opcode(opcode_bits as u16) {
-                Some(Arm7tdmiThumbBlockDataTransferOpcode::Load { register_list, .. }) => {
-                    format_arm7tdmi_block_transfer_destination_register_index(register_list, tracked_load.instruction_load_index)
-                }
-                Some(Arm7tdmiThumbBlockDataTransferOpcode::Store { .. }) | None => None,
-            },
-        }
+        tracked_data_load_destination_register_index_from_opcode_bits(tracked_load.execution_mode, opcode_bits, tracked_load.instruction_load_index)
     }
 
     fn arm7tdmi_data_load_matches_register_write(
@@ -3689,6 +3760,9 @@ impl GbaMachine {
         let Some((_, first_canonical_address)) = canonical_work_ram_address(aligned_source_address) else {
             return "write: not tracked (non-work-RAM source)".to_owned();
         };
+        let source_region_byte_count = tracked_load.access_width.byte_count();
+        let retained_writes_before_load =
+            self.retained_stack_base_source_region_writes_for_load(tracked_load.instruction_sequence_number, first_canonical_address, source_region_byte_count);
         let (source_write_prefix, last_write) = if aligned_source_address == tracked_load.address {
             let last_write = self
                 .arm7tdmi_execution_diagnostics
@@ -3708,27 +3782,30 @@ impl GbaMachine {
             match last_write {
                 Some(last_write) => ("write: ", *last_write),
                 None => {
-                    let Some(latest_retained_write) = self
-                        .arm7tdmi_execution_diagnostics
-                        .tracked_work_ram_write_history
-                        .latest_write_for_canonical_address(first_canonical_address)
-                    else {
-                        return self.append_arm7tdmi_data_load_source_region_write_history("write: none".to_owned(), tracked_load, depth);
-                    };
+                    if let Some(retained_source_write) = retained_writes_before_load.first().copied() {
+                        ("write: ", retained_source_write)
+                    } else {
+                        let Some(latest_retained_write) = self
+                            .arm7tdmi_execution_diagnostics
+                            .tracked_work_ram_write_history
+                            .latest_write_for_canonical_address(first_canonical_address)
+                        else {
+                            return self.append_arm7tdmi_data_load_source_region_write_history("write: none".to_owned(), tracked_load, depth);
+                        };
 
-                    let source_write_prefix = match latest_retained_write.instruction_sequence_number {
-                        Some(latest_instruction_sequence_number) if latest_instruction_sequence_number >= tracked_load.instruction_sequence_number => {
-                            "write: none before load; latest retained write is later: "
-                        }
-                        Some(_) => "write: ",
-                        None => "write: none before load; latest retained write has no instruction sequence: ",
-                    };
+                        let source_write_prefix = match latest_retained_write.instruction_sequence_number {
+                            Some(latest_instruction_sequence_number) if latest_instruction_sequence_number >= tracked_load.instruction_sequence_number => {
+                                "write: none before load; latest retained write is later: "
+                            }
+                            Some(_) => "write: ",
+                            None => "write: none before load; latest retained write has no instruction sequence: ",
+                        };
 
-                    (source_write_prefix, *latest_retained_write)
+                        (source_write_prefix, *latest_retained_write)
+                    }
                 }
             }
         } else {
-            let source_region_byte_count = tracked_load.access_width.byte_count();
             let last_write = self
                 .arm7tdmi_execution_diagnostics
                 .tracked_work_ram_write_history
@@ -3745,31 +3822,35 @@ impl GbaMachine {
             match last_write {
                 Some(last_write) => ("write: ", last_write),
                 None => {
-                    let Some(earliest_retained_write_after_load) = self
-                        .arm7tdmi_execution_diagnostics
-                        .tracked_work_ram_write_history
-                        .earliest_writes_touching_canonical_address_range_from_instruction_sequence_number(
-                            first_canonical_address,
-                            source_region_byte_count,
-                            tracked_load.instruction_sequence_number,
-                            1,
-                        )
-                        .into_iter()
-                        .next()
-                        .copied()
-                    else {
-                        return self.append_arm7tdmi_data_load_source_region_write_history("write: none".to_owned(), tracked_load, depth);
-                    };
+                    if let Some(retained_source_write) = retained_writes_before_load.first().copied() {
+                        ("write: ", retained_source_write)
+                    } else {
+                        let Some(earliest_retained_write_after_load) = self
+                            .arm7tdmi_execution_diagnostics
+                            .tracked_work_ram_write_history
+                            .earliest_writes_touching_canonical_address_range_from_instruction_sequence_number(
+                                first_canonical_address,
+                                source_region_byte_count,
+                                tracked_load.instruction_sequence_number,
+                                1,
+                            )
+                            .into_iter()
+                            .next()
+                            .copied()
+                        else {
+                            return self.append_arm7tdmi_data_load_source_region_write_history("write: none".to_owned(), tracked_load, depth);
+                        };
 
-                    let source_write_prefix = match earliest_retained_write_after_load.instruction_sequence_number {
-                        Some(earliest_instruction_sequence_number) if earliest_instruction_sequence_number >= tracked_load.instruction_sequence_number => {
-                            "write: none before load; earliest retained write after load: "
-                        }
-                        Some(_) => "write: ",
-                        None => "write: none before load; retained write has no instruction sequence: ",
-                    };
+                        let source_write_prefix = match earliest_retained_write_after_load.instruction_sequence_number {
+                            Some(earliest_instruction_sequence_number) if earliest_instruction_sequence_number >= tracked_load.instruction_sequence_number => {
+                                "write: none before load; earliest retained write after load: "
+                            }
+                            Some(_) => "write: ",
+                            None => "write: none before load; retained write has no instruction sequence: ",
+                        };
 
-                    (source_write_prefix, earliest_retained_write_after_load)
+                        (source_write_prefix, earliest_retained_write_after_load)
+                    }
                 }
             }
         };
@@ -3828,6 +3909,12 @@ impl GbaMachine {
             .into_iter()
             .copied()
             .collect::<Vec<_>>();
+        let retained_writes_before_load = if retained_writes_before_load.is_empty() {
+            self.retained_stack_base_source_region_writes_for_load(tracked_load.instruction_sequence_number, first_canonical_address, source_region_byte_count)
+                .to_vec()
+        } else {
+            retained_writes_before_load
+        };
         let retained_writes_after_load = self
             .arm7tdmi_execution_diagnostics
             .tracked_work_ram_write_history
@@ -3875,6 +3962,18 @@ impl GbaMachine {
         }
 
         Some(formatted_history)
+    }
+
+    fn retained_stack_base_source_region_writes_for_load(
+        &self,
+        instruction_sequence_number: u64,
+        first_canonical_address: u32,
+        byte_count: u32,
+    ) -> &[GbaMachineArm7tdmiRecentWorkRamWrite] {
+        self.arm7tdmi_execution_diagnostics
+            .retained_stack_base_source_region_write_history
+            .writes_before_load_for_region(instruction_sequence_number, first_canonical_address, byte_count)
+            .unwrap_or(&[])
     }
 
     fn load_arm7tdmi_diagnostic_opcode(
