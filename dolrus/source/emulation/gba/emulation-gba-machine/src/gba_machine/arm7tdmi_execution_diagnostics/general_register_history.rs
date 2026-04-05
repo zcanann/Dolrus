@@ -1,10 +1,14 @@
 use std::collections::{BTreeMap, VecDeque};
 
-use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{
+    ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode,
+    ArmProgramStatusRegister,
+};
 
 use super::{
     ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT, ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT,
     ARM7TDMI_STACK_BASE_ALIGNMENT_TRANSITION_HISTORY_LIMIT, ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT,
+    GbaMachineArm7tdmiRecentProgramStatusRegisterChange,
 };
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
@@ -77,8 +81,15 @@ impl GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiTrackedStackPointerBankSwap {
+    pub(super) previous_privilege_mode: ArmPrivilegeMode,
+    pub(super) current_privilege_mode: ArmPrivilegeMode,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiTrackedGeneralRegisterWrite {
     pub(super) register_write: GbaMachineArm7tdmiRecentGeneralRegisterWrite,
+    pub(super) stack_pointer_bank_swap: Option<GbaMachineArm7tdmiTrackedStackPointerBankSwap>,
     pub(super) instruction_general_register_values: [u32; ARM_GENERAL_REGISTER_COUNT],
     pub(super) instruction_general_register_value_sources: [Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
 }
@@ -115,6 +126,7 @@ impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
         instruction_address: u32,
         opcode_bits: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+        program_status_register_change: Option<GbaMachineArm7tdmiRecentProgramStatusRegisterChange>,
         instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
         instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
         previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
@@ -138,6 +150,12 @@ impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
                     previous_value,
                     current_value,
                 },
+                stack_pointer_bank_swap: tracked_general_register_write_stack_pointer_bank_swap(
+                    register_index,
+                    previous_value,
+                    current_value,
+                    program_status_register_change,
+                ),
                 instruction_general_register_values: *instruction_general_register_values,
                 instruction_general_register_value_sources: *instruction_general_register_value_sources,
             };
@@ -206,4 +224,42 @@ fn tracked_general_register_write_is_misaligned_stack_base_write(tracked_write: 
 fn tracked_general_register_write_changes_stack_base_alignment(tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite) -> bool {
     matches!(tracked_write.register_write.register_index, 11 | 13)
         && (tracked_write.register_write.previous_value & 0b11) != (tracked_write.register_write.current_value & 0b11)
+}
+
+fn tracked_general_register_write_stack_pointer_bank_swap(
+    register_index: usize,
+    previous_value: u32,
+    current_value: u32,
+    program_status_register_change: Option<GbaMachineArm7tdmiRecentProgramStatusRegisterChange>,
+) -> Option<GbaMachineArm7tdmiTrackedStackPointerBankSwap> {
+    if register_index != ARM_STACK_POINTER_REGISTER_INDEX || previous_value == current_value {
+        return None;
+    }
+
+    let program_status_register_change = program_status_register_change?;
+    let previous_privilege_mode = ArmProgramStatusRegister::from_bits(program_status_register_change.previous_program_status_register_bits)
+        .try_privilege_mode()
+        .ok()?;
+    let current_privilege_mode = ArmProgramStatusRegister::from_bits(program_status_register_change.current_program_status_register_bits)
+        .try_privilege_mode()
+        .ok()?;
+    if arm_stack_pointer_bank_slot(previous_privilege_mode) == arm_stack_pointer_bank_slot(current_privilege_mode) {
+        return None;
+    }
+
+    Some(GbaMachineArm7tdmiTrackedStackPointerBankSwap {
+        previous_privilege_mode,
+        current_privilege_mode,
+    })
+}
+
+fn arm_stack_pointer_bank_slot(privilege_mode: ArmPrivilegeMode) -> u8 {
+    match privilege_mode {
+        ArmPrivilegeMode::User | ArmPrivilegeMode::System => 0,
+        ArmPrivilegeMode::Fiq => 1,
+        ArmPrivilegeMode::Irq => 2,
+        ArmPrivilegeMode::Supervisor => 3,
+        ArmPrivilegeMode::Abort => 4,
+        ArmPrivilegeMode::Undefined => 5,
+    }
 }

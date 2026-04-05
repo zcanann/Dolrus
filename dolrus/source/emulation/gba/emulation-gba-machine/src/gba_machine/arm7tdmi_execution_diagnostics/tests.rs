@@ -1,5 +1,5 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
+use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
 
 use super::{
     ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT, ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiMachineWorkRamWriteContext,
@@ -1259,6 +1259,90 @@ fn retained_stack_base_alignment_transitions_survive_general_history_eviction() 
     assert!(formatted_history.contains("retained alignment transitions:"));
     assert!(formatted_history.contains("Arm 0x08000000: 0xE24DD00E r13 0x03007E40 -> 0x03007E42"));
     assert!(formatted_history.contains("provenance: sub r13, r13, #0xE; pre r13=0x03007E40, result r13=0x03007E42"));
+}
+
+#[test]
+fn retained_stack_base_alignment_transitions_preserve_banked_stack_pointer_swap_provenance_after_status_history_eviction() {
+    const BANK_SWAP_TEST_ADDRESS: u32 = 0x0300_07F4;
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .arm7tdmi_execution_diagnostics
+        .record_program_status_register_change(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            BANK_SWAP_TEST_ADDRESS,
+            0xE129_F003,
+            u32::from(ArmPrivilegeMode::Irq.bits()),
+            u32::from(ArmPrivilegeMode::System.bits()),
+            Some(u32::from(ArmPrivilegeMode::System.bits())),
+            Some(u32::from(ArmPrivilegeMode::System.bits())),
+        );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        1,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        BANK_SWAP_TEST_ADDRESS,
+        0xE129_F003,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7FA0,
+            0,
+            BANK_SWAP_TEST_ADDRESS + 8,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E66,
+            0,
+            BANK_SWAP_TEST_ADDRESS + 8,
+        ],
+    );
+
+    for instruction_index in 0..(super::ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT as u32 + 2) {
+        machine
+            .arm7tdmi_execution_diagnostics
+            .record_program_status_register_change(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_4000 + instruction_index * 4,
+                0xE1A0_0000 + instruction_index,
+                u32::from(ArmPrivilegeMode::System.bits()),
+                u32::from(ArmPrivilegeMode::System.bits()) | 0x4000_0000,
+                None,
+                None,
+            );
+    }
+
+    let formatted_history = machine.format_arm7tdmi_recent_misaligned_stack_base_register_writes();
+
+    assert!(formatted_history.contains("Arm 0x030007F4: 0xE129F003 r13 0x03007FA0 -> 0x03007E66"));
+    assert!(
+        formatted_history.contains(
+            "provenance: banked stack-pointer swap after CPSR privilege mode change Irq(0x12) -> System(0x1F); r13 switched 0x03007FA0 -> 0x03007E66"
+        )
+    );
 }
 
 #[test]

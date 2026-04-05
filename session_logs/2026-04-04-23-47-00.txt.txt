@@ -1,0 +1,48 @@
+Session: 2026-04-04 23:47:00 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-23-37-58.txt.txt
+- session_logs/2026-04-04-23-29-27.txt.txt
+
+Chosen task
+- Distinguish banked `r13` stack-pointer swaps from ordinary arithmetic alignment transitions inside the ARM7TDMI execution diagnostics retention path.
+- Reason: the prior session narrowed the owner-ROM skip-BIOS corruption to earlier `r13` alignment flips, but the retained transition list still mixed true arithmetic writes with CPSR-driven bank swaps. The highest-leverage next step was to preserve that distinction directly on tracked writes so later investigation can follow genuine corruption instead of mode-switch noise.
+
+Implementation
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/general_register_history.rs` so tracked general-register writes can retain an optional `GbaMachineArm7tdmiTrackedStackPointerBankSwap` context.
+- Classified `r13` writes as banked stack-pointer swaps when the same instruction also changed CPSR privilege mode across distinct ARM stack banks.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` with:
+  - a lookup on recent program-status-register history for the current instruction,
+  - plumbing to attach that CPSR transition context while tracked register writes are recorded,
+  - a fallback provenance formatter that reports `banked stack-pointer swap after CPSR privilege mode change ...` when no arithmetic/writeback provenance exists.
+- Added `retained_stack_base_alignment_transitions_preserve_banked_stack_pointer_swap_provenance_after_status_history_eviction` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`.
+- Kept the work inside the existing GBA machine diagnostics seam. No crate boundaries changed and no new architecture was introduced.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/general_register_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine retained_stack_base_alignment_transitions -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+New evidence
+- Retained stack-base alignment transitions can now preserve a bank-swap provenance note even after the recent CPSR history itself has been evicted.
+- The decorated diagnostics now explicitly identify transitions like `Arm 0x030007F4: 0xE129F003 r13 0x03007FA0 -> 0x03007E66` as:
+  `banked stack-pointer swap after CPSR privilege mode change Irq(0x12) -> System(0x1F)`.
+- This matters because the retained transition list now separates IRQ/system bank exposure from arithmetic corruption, making the next backwards trace through the first genuinely misaligning system-stack write narrower and less ambiguous.
+
+Notes
+- No ADR was added. This was a diagnostics refinement inside an existing emulation-layer debugging seam.
+- I did not rerun the headless owner-ROM repro in this unit; the work here was to improve the retained evidence before the next targeted trace.
+
+Next likely task
+- Re-run the skip-BIOS owner-ROM repro and inspect the now-annotated retained alignment-transition list to identify the earliest non-bank-swap `r13` or `r11` alignment change in the surviving chain.
+- If the first surviving bad transition is still downstream of banked restores, add a similarly retained distinction for arithmetic versus loaded-from-memory stack-base writes so the first true corruption source stands out cleanly.

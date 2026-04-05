@@ -7,7 +7,9 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_core::{
+    ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile,
+};
 use emulation_arm_interpreter::{
     ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec, ThumbAddSubtractSecondOperand, ThumbAddressOperationOpcode, ThumbDataProcessingOpcode,
     ThumbImmediateDataProcessingOperation, decode_thumb_address_operation_opcode, decode_thumb_data_processing_opcode,
@@ -19,7 +21,7 @@ mod work_ram_history;
 
 use self::general_register_history::{
     GbaMachineArm7tdmiRecentGeneralRegisterWrite, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
-    GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory,
+    GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory, GbaMachineArm7tdmiTrackedStackPointerBankSwap,
 };
 pub(crate) use self::work_ram_history::GbaMachineArm7tdmiMachineWorkRamWriteContext;
 use self::work_ram_history::{
@@ -268,6 +270,9 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         let instruction_general_register_value_sources = self
             .current_instruction_general_register_value_sources
             .unwrap_or(self.latest_general_register_value_sources);
+        let program_status_register_change = self
+            .recent_program_status_register_history
+            .latest_change_for_instruction(execution_mode, instruction_address, opcode_bits);
         self.recent_general_register_write_history
             .record_register_changes(
                 instruction_sequence_number,
@@ -285,6 +290,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
                 instruction_address,
                 opcode_bits,
                 software_interrupt,
+                program_status_register_change,
                 &instruction_general_register_values,
                 &instruction_general_register_value_sources,
                 previous_general_register_values,
@@ -670,7 +676,7 @@ impl GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiRecentProgramStatusRegisterChange {
+pub(super) struct GbaMachineArm7tdmiRecentProgramStatusRegisterChange {
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     opcode_bits: u32,
@@ -726,6 +732,23 @@ impl GbaMachineArm7tdmiRecentProgramStatusRegisterHistory {
                 previous_saved_program_status_register_bits,
                 current_saved_program_status_register_bits,
             });
+    }
+
+    fn latest_change_for_instruction(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        opcode_bits: u32,
+    ) -> Option<GbaMachineArm7tdmiRecentProgramStatusRegisterChange> {
+        self.entries
+            .iter()
+            .rev()
+            .copied()
+            .find(|status_register_change| {
+                status_register_change.execution_mode == execution_mode
+                    && status_register_change.instruction_address == instruction_address
+                    && status_register_change.opcode_bits == opcode_bits
+            })
     }
 
     fn format_for_error(&self) -> String {
@@ -1220,6 +1243,23 @@ fn format_arm7tdmi_shift_type(shift_type: ArmShiftType) -> &'static str {
         ArmShiftType::ArithmeticRight => "asr",
         ArmShiftType::RotateRight => "ror",
     }
+}
+
+fn format_arm7tdmi_stack_pointer_bank_swap_provenance(
+    tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+    stack_pointer_bank_swap: GbaMachineArm7tdmiTrackedStackPointerBankSwap,
+) -> String {
+    format!(
+        "provenance: banked stack-pointer swap after CPSR privilege mode change {} -> {}; r13 switched 0x{:08X} -> 0x{:08X}",
+        format_arm_privilege_mode_label(stack_pointer_bank_swap.previous_privilege_mode),
+        format_arm_privilege_mode_label(stack_pointer_bank_swap.current_privilege_mode),
+        tracked_write.register_write.previous_value,
+        tracked_write.register_write.current_value,
+    )
+}
+
+fn format_arm_privilege_mode_label(privilege_mode: ArmPrivilegeMode) -> String {
+    format!("{privilege_mode:?}(0x{:02X})", privilege_mode.bits())
 }
 
 fn format_recent_work_ram_write(work_ram_write: &GbaMachineArm7tdmiRecentWorkRamWrite) -> String {
@@ -3027,10 +3067,16 @@ impl GbaMachine {
         tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
         depth: usize,
     ) -> Option<String> {
-        match tracked_write.register_write.execution_mode {
+        let instruction_provenance = match tracked_write.register_write.execution_mode {
             ArmExecutionMode::Arm => self.format_arm7tdmi_arm_tracked_register_write_provenance(tracked_write, depth),
             ArmExecutionMode::Thumb => self.format_arm7tdmi_thumb_tracked_register_write_provenance(tracked_write, depth),
-        }
+        };
+
+        instruction_provenance.or_else(|| {
+            tracked_write
+                .stack_pointer_bank_swap
+                .map(|stack_pointer_bank_swap| format_arm7tdmi_stack_pointer_bank_swap_provenance(tracked_write, stack_pointer_bank_swap))
+        })
     }
 
     fn format_arm7tdmi_arm_tracked_register_write_provenance(
