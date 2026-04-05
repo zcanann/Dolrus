@@ -1,0 +1,45 @@
+Session: 2026-04-04 23:13:07 -07:00
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-23-04-53.txt.txt
+- session_logs/2026-04-04-22-53-08.txt.txt
+
+Chosen task
+- Add retained diagnostics for misaligned stack-base register writes (`r11` / `r13`) in the active owner-ROM skip-BIOS repro.
+- Reason: after the retained `0x020008A0` work, the live failure was no longer blocked on missing write provenance. The remaining high-leverage question from repo state was whether the bad `0x7DEE0300` access comes from a misaligned frame seeded by guest execution or by our runtime behavior. The smallest enabling step was to surface the retained misaligned `sp` / frame-base write chain directly in `emulation-gba-machine`.
+
+Implementation
+- Added a retained `retained misaligned stack-base register writes` section to the ARM7TDMI decorated error output in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- The new section reports current misaligned `r11` / `r13` values and walks the latest retained misaligned writes for those registers with existing provenance formatting.
+- Added a focused regression in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs` proving the formatter reports retained misaligned `r11` / `r13` writes and their provenance.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine recent_misaligned_stack_base_register_writes_report_retained_r11_and_r13_sources -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Runtime repro
+- Re-ran from `dolrus/`:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Failure remains:
+  `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+
+New evidence
+- The new retained misalignment section reports:
+  - current misaligned stack-base registers: `r11=0x03007E1A`, `r13=0x03007DD2`
+  - retained misaligned writes for `r13` at `Arm 0x0300244C`, `Arm 0x030029B0`, `Arm 0x03002570`, `Thumb 0x0803D262`, `Thumb 0x0803D22C`
+  - and an earlier retained source chain continuing through `Arm 0x030029A8`, `Thumb 0x08027726`, `Thumb 0x08027724`, and `Thumb 0x08027DE4`
+- This is important because it moves the live question away from the already-resolved `0x020008A0` producer chain and toward the earlier retained `sp` alignment history that is feeding the misaligned local frame used at `Arm 0x03002674` / `0x03002698`.
+
+Next likely task
+- Continue one step earlier along the newly exposed retained `sp` chain, starting from the earliest still-retained Thumb pop sequence around `0x08027DE4`.
+- Determine whether the misaligned stack comes from correct guest code running on top of bad prior machine state, or from an ARM/Thumb block-transfer / control-transfer behavior mismatch on our side.

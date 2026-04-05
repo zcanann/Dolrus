@@ -34,6 +34,7 @@ const ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT: usize = 16384;
 const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
 const ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 16384;
 const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 4;
+const ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
@@ -1098,7 +1099,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -1113,6 +1114,7 @@ impl GbaMachine {
                 .recent_general_register_write_history
                 .format_for_error(),
             self.format_arm7tdmi_current_stack_base_register_value_sources(),
+            self.format_arm7tdmi_recent_misaligned_stack_base_register_writes(),
             self.arm7tdmi_execution_diagnostics
                 .recent_work_ram_write_history
                 .format_for_error(),
@@ -1796,6 +1798,54 @@ impl GbaMachine {
 
     fn format_arm7tdmi_current_stack_base_register_value_sources(&self) -> String {
         self.format_arm7tdmi_current_register_value_sources("current stack-base register value sources", &[11, 12, 13])
+    }
+
+    fn format_arm7tdmi_recent_misaligned_stack_base_register_writes(&self) -> String {
+        const STACK_BASE_REGISTER_INDICES: [usize; 2] = [11, 13];
+
+        let mut formatted_history = String::from("retained misaligned stack-base register writes:");
+        let mut current_misaligned_registers = Vec::new();
+        for register_index in STACK_BASE_REGISTER_INDICES {
+            let Ok(register_value) = self.arm7tdmi_register_file.read_register(register_index) else {
+                continue;
+            };
+            if register_value & 0b11 == 0 {
+                continue;
+            }
+
+            current_misaligned_registers.push(format!("r{register_index}=0x{register_value:08X}"));
+        }
+
+        if current_misaligned_registers.is_empty() {
+            formatted_history.push_str("\n  current registers: none");
+        } else {
+            formatted_history.push_str("\n  current registers: ");
+            formatted_history.push_str(&current_misaligned_registers.join(", "));
+        }
+
+        let misaligned_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_general_register_write_history
+            .entries
+            .iter()
+            .rev()
+            .filter(|tracked_write| matches!(tracked_write.register_write.register_index, 11 | 13) && tracked_write.register_write.current_value & 0b11 != 0)
+            .take(ARM7TDMI_MISALIGNED_STACK_BASE_REGISTER_WRITE_HISTORY_LIMIT)
+            .collect::<Vec<_>>();
+        if misaligned_writes.is_empty() {
+            formatted_history.push_str("\n  none");
+            return formatted_history;
+        }
+
+        for tracked_write in misaligned_writes {
+            formatted_history.push_str(&format!("\n  {}", format_recent_general_register_write(&tracked_write.register_write)));
+            if let Some(write_provenance) = self.format_arm7tdmi_tracked_register_write_provenance_with_depth(tracked_write, 1) {
+                formatted_history.push('\n');
+                formatted_history.push_str(&indent_multiline_text(&write_provenance, "    "));
+            }
+        }
+
+        formatted_history
     }
 
     fn format_arm7tdmi_current_register_value_sources(

@@ -898,6 +898,156 @@ fn current_stack_base_register_value_sources_report_block_transfer_writeback_pro
 }
 
 #[test]
+fn recent_misaligned_stack_base_register_writes_report_retained_r11_and_r13_sources() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(11, 0x0300_7E1A)?;
+            register_file.write_register(13, 0x0300_7DD2)
+        })
+        .unwrap();
+
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        10,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2448,
+        0xE1A0_C00D,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0,
+            0x0300_2450,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0,
+            0x0300_2450,
+        ],
+    );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        11,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2574,
+        0xE24C_B004,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0,
+            0x0300_257C,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0,
+            0x0300_257C,
+        ],
+    );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        12,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_244C,
+        0xE8BD_0030,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0x1111_1111,
+            0x2222_2222,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0x0300_7E1E,
+            0x0300_7DCA,
+            0,
+            0x0300_2454,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0xAAAA_AAAA,
+            0xBBBB_BBBB,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0x0300_7E1E,
+            0x0300_7DD2,
+            0,
+            0x0300_2454,
+        ],
+    );
+
+    let formatted_history = machine.format_arm7tdmi_recent_misaligned_stack_base_register_writes();
+
+    assert!(formatted_history.contains("retained misaligned stack-base register writes:"));
+    assert!(formatted_history.contains("current registers: r11=0x03007E1A, r13=0x03007DD2"));
+    assert!(formatted_history.contains("Arm 0x03002574: 0xE24CB004 r11 0x03007E1E -> 0x03007E1A"));
+    assert!(formatted_history.contains("provenance: sub r11, r12, #0x4; pre r12=0x03007E1E, result r11=0x03007E1A"));
+    assert!(formatted_history.contains("Arm 0x0300244C: 0xE8BD0030 r13 0x03007DCA -> 0x03007DD2"));
+    assert!(formatted_history.contains("provenance: ldmia r13!, {r4-r5}; pre r13=0x03007DCA, writeback r13=0x03007DD2"));
+}
+
+#[test]
 fn recent_work_ram_write_history_keeps_only_the_most_recent_ram_entries() {
     let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
 
