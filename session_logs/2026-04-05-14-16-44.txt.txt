@@ -1,0 +1,50 @@
+Session: 2026-04-05 14:16:44 -07:00
+Base commit: 18eaade
+
+Context reviewed
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-14-04-01.txt.txt
+- session_logs/2026-04-05-13-55-32.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already trimmed misleading multiplayer topology regressions so the next high-leverage cleanup was structural rather than behavioral.
+- The largest monolith in the touched seam was `guest_started_later_completion_tests.rs` for normal linked transfers, which mixed Normal8, Normal32, and shared harness logic in one file.
+
+Chosen task
+- Split the normal guest-started later-completion coordination tests into focused mode-specific files while preserving the shared harness.
+- Reason: this directly follows the CODE CLEANUP RUNBOOK by reducing a monolithic test module in the current milestone seam without inventing new architecture or changing behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Added explicit module declarations for `guest_started_later_completion_normal_8_tests` and `guest_started_later_completion_normal_32_tests`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Removed the Normal8 and Normal32 test declarations from the monolith.
+  - Kept the shared later-completion harness and exposed the mode-specific entry helpers to sibling modules with `pub(super)`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests.rs`.
+  - Moved the Normal8 guest-started later-completion tests into their own file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests.rs`.
+  - Moved the Normal32 guest-started later-completion tests into their own file.
+
+Behavior learned and locked down
+- This cleanup was structural only. The shared later-completion harness still owns the guest-started coordination setup and validation behavior for normal linked transfers.
+- Splitting the test declarations by transfer width makes the coordination seam easier to navigate for future normal-transfer cleanup without weakening existing regression coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only improved test-module responsibility boundaries inside the existing emulation-layer seam.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+
+Next likely task
+- Continue the same cleanup in the remaining linked-session coordination tests that still mix multiple transfer modes or behavioral seams in single large files, starting with the adjacent normal or multiplayer coordination test modules that remain notably oversized.
+- Run headless against real game_library gba targets other than 007 to uncover new errror surfaces.
