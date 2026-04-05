@@ -1,0 +1,47 @@
+Session: 2026-04-05 14:22:50 -07:00
+Base commit: 82d3dc7
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-14-16-44.txt.txt
+- session_logs/2026-04-05-14-04-01.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already added max-topology direct completion coverage for multiplayer transfers and split part of the adjacent normal later-completion tests into narrower files.
+- The normal direct completion seam still only covered already-active and already-ready transfers with three machines, even though the linked session supports four attached GBAs and the direct completion logic runs across all attached machines.
+
+Chosen task
+- Add four-machine direct completion regressions for normal linked transfers in `gba_linked_session_normal_transfer_coordination_tests.rs`.
+- Reason: this extends the real normal completion seam at the maximum supported topology and removes reliance on smaller-topology proxies for behavior that future GBA serial porting will build on.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Added four-machine `Normal8` direct completion coverage for already-active transfers before tracking.
+  - Added four-machine `Normal8` direct completion coverage for already-ready transfers before tracking.
+  - Added four-machine `Normal32` direct completion coverage for already-active transfers before tracking.
+  - Added four-machine `Normal32` direct completion coverage for already-ready transfers before tracking.
+  - Tightened the existing three-machine direct completion tests to also assert that all active transfers are cleared after completion.
+
+Behavior learned and locked down
+- The direct normal completion seam correctly clears active transfers and shifts receive data across the full four-machine linked topology for both `Normal8` and `Normal32`.
+- Already-ready linked normal transfers also complete correctly at `step(0)` on the four-machine boundary, so the max-topology path does not depend on guest-started or freshly-propagated transfer coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended regression coverage within the existing emulation-layer linked-session architecture.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+
+Next likely task
+- Extend max-topology direct normal coverage to the remaining post-completion timing seam, especially four-machine IRQ/post-event cycle handling, if it is still only exercised through two- or three-machine cases.
+- Continue shrinking proxy coverage in adjacent linked-session serial tests wherever four-machine behavior is supported but not asserted on the actual completion boundary.
