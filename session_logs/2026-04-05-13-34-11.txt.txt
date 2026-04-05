@@ -1,0 +1,48 @@
+Session: 2026-04-05 13:34:11 -07:00
+Base commit: 6762415
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-30-31.txt.txt
+- session_logs/2026-04-05-13-24-14.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- The previous two sessions closed owner-side guest-started normal later-completion drift coverage and fixed restart classification ordering for tracked in-flight transfers.
+- The remaining explicit gap in that seam was the two-machine secondary later-completion coverage for request mutation, transfer-cycle reconfiguration, and mode switching across both normal transfer widths.
+
+Chosen task
+- Add two-machine secondary-machine guest-started normal later-completion regressions for request mutation, transfer-cycle reconfiguration, and mode switching for `Normal8` and `Normal32`.
+- Reason: this was the smallest remaining high-leverage unit in the active seam, it stayed within the existing orchestrator behavior, and it made the two-machine owner/non-owner later-completion matrix explicit instead of relying on larger-topology secondary coverage.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added a two-machine secondary-machine send-data mutation regression for guest-started later-completion `Normal8`.
+  - Added a two-machine secondary-machine transfer-cycle reconfiguration regression for guest-started later-completion `Normal8`.
+  - Added a two-machine secondary-machine mode-switch regression for guest-started later-completion `Normal8`.
+  - Added a two-machine secondary-machine send-data mutation regression for guest-started later-completion `Normal32`.
+  - Added a two-machine secondary-machine transfer-cycle reconfiguration regression for guest-started later-completion `Normal32`.
+  - Added a two-machine secondary-machine mode-switch regression for guest-started later-completion `Normal32`.
+
+Behavior learned and locked down
+- Guest-started normal later-completion coverage now explicitly exercises both sides of the two-machine seam for request drift, timing drift, restarts, and mode switches in `Normal8` and `Normal32`.
+- The linked-session orchestrator already handled those secondary-machine later-completion drift cases correctly; this session locked that behavior down with focused regressions rather than changing production code.
+- The active two-machine later-completion matrix is now symmetric for owner and non-owner drift cases across both normal transfer widths.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session stayed entirely inside the existing emulation-layer linked-session architecture and only expanded regression coverage in the active seam.
+- The work respected the placement guardrails from `docs/architecture/dependency-rules.md`.
+
+Next likely task
+- Review the guest-started multiplayer later-completion seam for an equivalent owner/non-owner two-machine coverage gap, or move up one level and tighten any remaining normal-transfer start-vs-later-completion asymmetries that are still only covered in three-machine and four-machine topologies.
