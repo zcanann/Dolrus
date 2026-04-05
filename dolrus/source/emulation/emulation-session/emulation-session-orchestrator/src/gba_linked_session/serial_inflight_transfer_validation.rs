@@ -4,7 +4,7 @@ use emulation_gba_serial::{GbaSerialPortState, GbaSerialTransferRequest};
 use super::{
     GbaLinkedSession, GbaTrackedInflightTransfer,
     serial_multiplayer_ready_stability::{GbaSerialMultiplayerReadyStabilityContext, validate_multiplayer_ready_stability},
-    serial_transfer_identity_stability::{GbaSerialTransferStabilityContext, validate_transfer_identity_stability},
+    serial_transfer_identity_stability::{GbaSerialTransferStabilityContext, validate_transfer_generation_stability, validate_transfer_timing_stability},
     serial_transfer_request_stability::{GbaSerialTransferRequestStabilityContext, validate_transfer_request_stability},
 };
 
@@ -75,6 +75,16 @@ impl GbaLinkedSession {
                     ))
                 })?;
 
+                if let Err(validation_error) = validate_transfer_generation_stability(
+                    machine_index,
+                    tracked_inflight_transfer.generation,
+                    serial_port_state.active_transfer_generation(),
+                    &transfer_stability_context,
+                ) {
+                    self.tracked_inflight_transfers = None;
+                    return Err(validation_error);
+                }
+
                 if let Err(validation_error) = validate_transfer_request_stability(
                     machine_index,
                     tracked_inflight_transfer.request,
@@ -85,10 +95,8 @@ impl GbaLinkedSession {
                     return Err(validation_error);
                 }
 
-                if let Err(validation_error) = validate_transfer_identity_stability(
+                if let Err(validation_error) = validate_transfer_timing_stability(
                     machine_index,
-                    tracked_inflight_transfer.generation,
-                    serial_port_state.active_transfer_generation(),
                     tracked_inflight_transfer.configured_transfer_cycle_count,
                     serial_port_state.configured_transfer_cycle_count(),
                     &transfer_stability_context,

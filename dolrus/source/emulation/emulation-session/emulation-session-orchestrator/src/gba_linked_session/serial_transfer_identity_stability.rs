@@ -9,12 +9,10 @@ pub(super) struct GbaSerialTransferStabilityContext {
     pub(super) transfer_timing_label: String,
 }
 
-pub(super) fn validate_transfer_identity_stability(
+pub(super) fn validate_transfer_generation_stability(
     machine_index: usize,
     expected_transfer_generation: u64,
     current_transfer_generation: Option<u64>,
-    expected_transfer_cycle_count: u32,
-    current_transfer_cycle_count: Option<u32>,
     context: &GbaSerialTransferStabilityContext,
 ) -> Result<(), DolrusError> {
     let current_transfer_generation = match current_transfer_generation {
@@ -39,6 +37,15 @@ pub(super) fn validate_transfer_identity_stability(
         )));
     }
 
+    Ok(())
+}
+
+pub(super) fn validate_transfer_timing_stability(
+    machine_index: usize,
+    expected_transfer_cycle_count: u32,
+    current_transfer_cycle_count: Option<u32>,
+    context: &GbaSerialTransferStabilityContext,
+) -> Result<(), DolrusError> {
     let current_transfer_cycle_count = match current_transfer_cycle_count {
         Some(current_transfer_cycle_count) => current_transfer_cycle_count,
         None => {
@@ -60,4 +67,16 @@ pub(super) fn validate_transfer_identity_stability(
     }
 
     Ok(())
+}
+
+pub(super) fn validate_transfer_identity_stability(
+    machine_index: usize,
+    expected_transfer_generation: u64,
+    current_transfer_generation: Option<u64>,
+    expected_transfer_cycle_count: u32,
+    current_transfer_cycle_count: Option<u32>,
+    context: &GbaSerialTransferStabilityContext,
+) -> Result<(), DolrusError> {
+    validate_transfer_generation_stability(machine_index, expected_transfer_generation, current_transfer_generation, context)?;
+    validate_transfer_timing_stability(machine_index, expected_transfer_cycle_count, current_transfer_cycle_count, context)
 }

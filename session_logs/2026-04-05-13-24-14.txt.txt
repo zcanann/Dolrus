@@ -1,0 +1,53 @@
+Session: 2026-04-05 13:24:14 -07:00
+Base commit: 8bbb139
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-16-40.txt.txt
+- session_logs/2026-04-05-13-07-22.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- The two most recent sessions extended guest-started normal later-completion drift coverage for secondary machines.
+- Those sessions also exposed a concrete implementation gap: local restarts during guest-started normal later completion were being classified as generic request mutations because in-flight validation compared full requests before checking transfer generation drift.
+
+Chosen task
+- Fix tracked in-flight validation so local restarts are classified through the dedicated restart path during session-owned completion, then extend guest-started normal later-completion regressions to cover primary-machine restart drift in the two-machine seam.
+- Reason: this was the highest-leverage next unit because it corrected a real linked-session behavior gap in the active GBA porting seam and locked it down with focused regressions instead of adding more coverage around known misclassification.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_transfer_identity_stability.rs`.
+  - Split transfer stability validation into generation-first and timing validation helpers.
+  - Kept the combined identity validator for callers that still want the full generation-then-timing check as one operation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`.
+  - Changed tracked in-flight validation order to check generation drift first, then request drift, then timing drift.
+  - This preserves request-mutation precedence over derived timing drift while allowing true local restarts to surface through the restart-specific error path.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added primary-machine guest-started later-completion local-restart regressions for `Normal8` and `Normal32` in the two-machine seam.
+  - Added second-machine guest-started later-completion local-restart regressions for `Normal8` and `Normal32` in the two-machine seam.
+  - Updated existing guest-started normal later-completion restart assertions to expect the dedicated local-restart error instead of the generic request-mutation error.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Renamed and updated the mixed restart/timing drift regression so it now explicitly expects the local-restart error when a restart also changes the active cycle count.
+
+Behavior learned and locked down
+- During session-owned completion of tracked in-flight transfers, transfer generation drift now takes precedence over request and timing comparisons, so true local restarts are reported as local restarts instead of generic request mutations.
+- Request drift still takes precedence over derived timing drift when the transfer generation remains stable, which preserves the existing multiplayer connected-count and payload mutation behavior.
+- Guest-started normal later-completion validation now has explicit two-machine restart coverage for both the primary machine and the secondary machine, in addition to the previously added three-machine and four-machine secondary restart coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session stayed within the existing linked-session orchestrator architecture and only refined validation ordering plus regression coverage inside the emulation layer.
+- The work respected the placement guardrails from `docs/architecture/dependency-rules.md`.
+
+Next likely task
+- Extend guest-started normal later-completion validation with primary-machine request-mutation, timing-reconfiguration, and mode-switch regressions so the owner-side drift seam is covered as thoroughly as the secondary-machine seam.

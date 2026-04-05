@@ -733,7 +733,7 @@ fn step_rejects_fourth_machine_reconfigured_normal_32_transfer_cycle_counts_afte
 }
 
 #[test]
-fn step_rejects_diverged_normal_transfer_cycle_counts_after_propagation() {
+fn step_rejects_locally_restarted_normal_transfer_that_diverges_cycle_counts_after_propagation() {
     let session_id = SessionId(108);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
@@ -755,7 +755,7 @@ fn step_rejects_diverged_normal_transfer_cycle_counts_after_propagation() {
 
     assert_eq!(
         step_error.message(),
-        "gba linked session observed machine 1 mutate its in-flight Normal32 transfer from Normal32 { send_data: 1432778632, remaining_cycle_count: 255, total_cycle_count: 256 } to Normal32 { send_data: 1432778632, remaining_cycle_count: 2048, total_cycle_count: 2048 } before the session owner completed it"
+        "gba linked session observed machine 1 locally restart its in-flight Normal32 transfer before the session owner completed it"
     );
     assert_eq!(active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 256);
     assert_eq!(active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32), 2048);

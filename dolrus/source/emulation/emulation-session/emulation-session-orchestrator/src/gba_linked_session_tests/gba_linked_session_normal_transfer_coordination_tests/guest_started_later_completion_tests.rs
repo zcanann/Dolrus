@@ -113,6 +113,26 @@ fn step_rejects_fourth_machine_guest_started_normal_8_transfer_cycle_count_recon
 }
 
 #[test]
+fn step_rejects_primary_guest_started_normal_8_local_restart_before_later_completion() {
+    run_guest_started_normal_8_later_completion_local_restart_test(
+        "emulation-session-primary-guest-start-normal-8-restart-test",
+        SessionId(297),
+        &[0x11, 0x22],
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_local_restart_before_later_completion() {
+    run_guest_started_normal_8_later_completion_local_restart_test(
+        "emulation-session-second-machine-guest-start-normal-8-restart-test",
+        SessionId(298),
+        &[0x11, 0x22],
+        1,
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_guest_started_normal_8_local_restart_before_later_completion() {
     run_guest_started_normal_8_later_completion_local_restart_test(
         "emulation-session-three-machine-guest-start-normal-8-restart-test",
@@ -265,6 +285,26 @@ fn step_rejects_fourth_machine_guest_started_normal_32_transfer_cycle_count_reco
         SessionId(292),
         &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
         3,
+    );
+}
+
+#[test]
+fn step_rejects_primary_guest_started_normal_32_local_restart_before_later_completion() {
+    run_guest_started_normal_32_later_completion_local_restart_test(
+        "emulation-session-primary-guest-start-normal-32-restart-test",
+        SessionId(299),
+        &[0x1122_3344, 0x5566_7788],
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_32_local_restart_before_later_completion() {
+    run_guest_started_normal_32_later_completion_local_restart_test(
+        "emulation-session-second-machine-guest-start-normal-32-restart-test",
+        SessionId(300),
+        &[0x1122_3344, 0x5566_7788],
+        1,
     );
 }
 
@@ -641,12 +681,6 @@ fn run_guest_started_normal_8_later_completion_local_restart_test(
         session_id,
         send_data_values,
         move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
-            let expected_request = session
-                .machine(restarted_machine_index)
-                .unwrap()
-                .active_serial_transfer()
-                .unwrap()
-                .unwrap();
             let initial_transfer_generation = session
                 .machine(restarted_machine_index)
                 .unwrap()
@@ -667,12 +701,6 @@ fn run_guest_started_normal_8_later_completion_local_restart_test(
                 .unwrap()
                 .serial_port_state()
                 .unwrap();
-            let current_request = session
-                .machine(restarted_machine_index)
-                .unwrap()
-                .active_serial_transfer()
-                .unwrap()
-                .unwrap();
 
             assert_eq!(restarted_machine_state.mode(), GbaSerialMode::Normal8);
             assert_ne!(restarted_machine_state.active_transfer_generation(), Some(initial_transfer_generation));
@@ -684,8 +712,7 @@ fn run_guest_started_normal_8_later_completion_local_restart_test(
             assert_eq!(
                 completion_error.message(),
                 format!(
-                    "gba linked session observed machine {restarted_machine_index} mutate its in-flight Normal8 transfer from {:?} to {:?} before the session owner completed it",
-                    expected_request, current_request
+                    "gba linked session observed machine {restarted_machine_index} locally restart its in-flight Normal8 transfer before the session owner completed it"
                 )
             );
             for machine_index in 0..machine_count {
@@ -1087,12 +1114,6 @@ fn run_guest_started_normal_32_later_completion_local_restart_test(
         session_id,
         send_data_values,
         move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
-            let expected_request = session
-                .machine(restarted_machine_index)
-                .unwrap()
-                .active_serial_transfer()
-                .unwrap()
-                .unwrap();
             let initial_transfer_generation = session
                 .machine(restarted_machine_index)
                 .unwrap()
@@ -1113,12 +1134,6 @@ fn run_guest_started_normal_32_later_completion_local_restart_test(
                 .unwrap()
                 .serial_port_state()
                 .unwrap();
-            let current_request = session
-                .machine(restarted_machine_index)
-                .unwrap()
-                .active_serial_transfer()
-                .unwrap()
-                .unwrap();
 
             assert_eq!(restarted_machine_state.mode(), GbaSerialMode::Normal32);
             assert_ne!(restarted_machine_state.active_transfer_generation(), Some(initial_transfer_generation));
@@ -1130,8 +1145,7 @@ fn run_guest_started_normal_32_later_completion_local_restart_test(
             assert_eq!(
                 completion_error.message(),
                 format!(
-                    "gba linked session observed machine {restarted_machine_index} mutate its in-flight Normal32 transfer from {:?} to {:?} before the session owner completed it",
-                    expected_request, current_request
+                    "gba linked session observed machine {restarted_machine_index} locally restart its in-flight Normal32 transfer before the session owner completed it"
                 )
             );
             for machine_index in 0..machine_count {
