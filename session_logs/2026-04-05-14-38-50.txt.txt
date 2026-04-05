@@ -1,0 +1,43 @@
+Session: 2026-04-05 14:38:50 -07:00
+Base commit: cd8655a
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-14-34-49.txt.txt
+- session_logs/2026-04-05-14-27-32.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- The previous two sessions closed direct-completion post-completion timing coverage for linked normal and multiplayer transfers, including four-machine topologies.
+- The remaining adjacent multiplayer gap was guest-started later-completion coverage, which still asserted only aggregate `completed_transfer_post_event_cycle_count` and not the per-machine serial timing metadata that later IRQ-sensitive serial work will rely on.
+
+Chosen task
+- Extend guest-started multiplayer later-completion regressions to assert per-machine `transfer_ready_post_event_cycle_count` across the existing two-, three-, and four-machine coverage.
+- Reason: this is the smallest unblocked follow-on seam directly adjacent to the just-finished linked multiplayer timing work, and it validates the machine-level timing contract future serial/IRQ work consumes.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added per-machine assertions that the completion step surfaces `serial_step_outcome().transfer_ready_post_event_cycle_count() == Some(3)` for guest-started multiplayer transfers that complete on a later session-owned step.
+  - This single helper change automatically tightened the existing two-, three-, and four-machine guest-started later-completion tests.
+
+Behavior learned and locked down
+- Guest-started multiplayer transfers already propagate per-machine post-completion serial timing metadata when the later session-owned completion step runs.
+- The missing seam was regression coverage rather than implementation: the completion step returns both aggregate multiplayer completion timing and the corresponding per-machine serial timing across all attached consoles.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only tightened emulation-layer regression coverage within the existing linked-session architecture.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+
+Next likely task
+- Add guest-started multiplayer serial IRQ timing coverage so the later-completion seam also proves that per-machine post-completion cycles are consumed before guest IRQ handlers observe the serial interrupt.

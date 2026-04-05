@@ -416,6 +416,14 @@ fn run_guest_started_multiplayer_later_completion_test(
                         .advanced_transfer()
                 );
                 assert_eq!(
+                    completion_step_outcome
+                        .machine_step_outcome(machine_index)
+                        .unwrap()
+                        .serial_step_outcome()
+                        .transfer_ready_post_event_cycle_count(),
+                    Some(3)
+                );
+                assert_eq!(
                     session
                         .machine(machine_index)
                         .unwrap()
