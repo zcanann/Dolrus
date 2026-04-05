@@ -160,3 +160,23 @@ fn step_rejects_primary_normal_transfer_start_after_machine_0_advanced_its_count
     assert_eq!(active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8), 63);
     assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
 }
+
+#[test]
+fn step_rejects_primary_normal_32_transfer_start_after_machine_0_advanced_its_countdown() {
+    let session_id = SessionId(237);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
+
+    assert!(!session.advance_serial_transfer_cycles(0, 1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session cannot propagate a linked Normal32 transfer start after machine 0 has already advanced its countdown"
+    );
+    assert_eq!(active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 255);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+}

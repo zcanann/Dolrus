@@ -1,0 +1,47 @@
+Session: 2026-04-05 11:40:37 -07:00
+Base commit: 449a156
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-35-25.txt.txt
+- session_logs/2026-04-05-11-20-02.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session bring-up and behavior-locking work.
+- The immediately previous session expanded guest-start coordination for linked serial transfers and identified linked `Normal32` guest-start coverage as the next likely gap to lock down.
+- This stays inside the current milestone and the existing `emulation-session` ownership boundary described by the dependency rules.
+
+Chosen task
+- Add linked-session regression coverage for guest-started `Normal32` transfer propagation and for the `Normal32` start-validation path when machine 0 has already advanced its countdown.
+- Reason: this is the smallest concrete follow-up that hardens a real session-coordination seam future BIOS-driven serial bring-up depends on, without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Added `step_propagates_guest_started_normal_32_transfers_once_the_primary_machine_exposes_a_fresh_linked_transfer`.
+  - The new regression drives machine 0 through guest execution that writes `SIOCNT` for a fresh linked `Normal32` start, then asserts the session propagates that start to machine 1 with aligned total and remaining cycle counts and without prematurely completing the transfer.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+  - Added `step_rejects_primary_normal_32_transfer_start_after_machine_0_advanced_its_countdown`.
+  - This locks the existing behavior that the session refuses to propagate a linked `Normal32` start once machine 0 has already consumed part of the transfer countdown before session coordination begins.
+
+Why this helps
+- The linked-session seam now has direct regression coverage for the `Normal32` guest-start path that recent implementation work introduced but had not yet proven in the coordination suite.
+- The added validation test makes the current contract explicit for an edge case that would otherwise be easy to regress while future guest-start timing work expands.
+- This keeps the work at the session boundary, which matches the placement guardrails: deterministic serial timing remains machine-owned while cross-machine propagation policy stays session-owned.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only strengthened behavior coverage around an existing linked-session design.
+- I did not change production Rust logic because the current implementation already satisfies the new `Normal32` coordination and validation regressions.
+
+Next likely task
+- Decide whether guest-started linked transfers that fully complete within the same machine step should remain a deliberate validation error or gain explicit support, then add coverage for that decision at the linked-session boundary.
