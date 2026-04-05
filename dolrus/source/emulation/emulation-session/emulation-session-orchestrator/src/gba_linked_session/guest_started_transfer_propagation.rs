@@ -1,5 +1,4 @@
 use common_errors::DolrusError;
-use emulation_gba_machine::GbaMachineStepOutcome;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
 
 use crate::{GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
@@ -9,7 +8,6 @@ use super::GbaLinkedSession;
 impl GbaLinkedSession {
     pub(super) fn coordinate_guest_started_serial_transfer_after_machine_step(
         &mut self,
-        machine_step_outcomes: &[GbaMachineStepOutcome],
         multiplayer_link_step_outcome: &mut GbaMultiplayerLinkStepOutcome,
         normal_link_step_outcome: &mut GbaNormalLinkStepOutcome,
     ) -> Result<(), DolrusError> {
@@ -51,7 +49,7 @@ impl GbaLinkedSession {
                 Ok(())
             }
             GbaSerialMode::Normal8 | GbaSerialMode::Normal32 => {
-                self.propagate_guest_started_normal_transfer(active_transfer_mode, &post_step_serial_port_states, &active_transfers, machine_step_outcomes)?;
+                self.propagate_guest_started_normal_transfer(active_transfer_mode, &post_step_serial_port_states, &active_transfers)?;
                 normal_link_step_outcome.record_propagated_primary_transfer_start();
                 Ok(())
             }
@@ -106,12 +104,6 @@ impl GbaLinkedSession {
                 "gba linked session cannot propagate a multiplayer transfer after machine stepping because machine {active_machine_index} became active before machine 0"
             )));
         }
-        if remaining_cycle_count == 0 {
-            return Err(DolrusError::new(
-                "gba linked session cannot propagate a multiplayer transfer after machine 0 completed its countdown within the same machine step",
-            ));
-        }
-
         let elapsed_transfer_cycle_count = total_cycle_count - remaining_cycle_count;
 
         for secondary_machine_index in 1..machine_count {
@@ -131,7 +123,6 @@ impl GbaLinkedSession {
         transfer_mode: GbaSerialMode,
         serial_port_states: &[GbaSerialPortState],
         active_transfers: &[(usize, GbaSerialTransferRequest)],
-        _machine_step_outcomes: &[GbaMachineStepOutcome],
     ) -> Result<(), DolrusError> {
         let machine_count = self.machines.len();
         if machine_count < 2 {

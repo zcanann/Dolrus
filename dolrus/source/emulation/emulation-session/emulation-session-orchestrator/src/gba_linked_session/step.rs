@@ -39,11 +39,7 @@ impl GbaLinkedSession {
 
         match serial_step_plan {
             GbaLinkedSessionSerialStepPlan::None => {
-                self.coordinate_guest_started_serial_transfer_after_machine_step(
-                    &machine_step_outcomes,
-                    &mut multiplayer_link_step_outcome,
-                    &mut normal_link_step_outcome,
-                )?;
+                self.coordinate_guest_started_serial_transfer_after_machine_step(&mut multiplayer_link_step_outcome, &mut normal_link_step_outcome)?;
             }
             GbaLinkedSessionSerialStepPlan::Multiplayer { prepared_serial_port_states } => {
                 self.validate_prepared_multiplayer_transfer_state(&prepared_serial_port_states)?;

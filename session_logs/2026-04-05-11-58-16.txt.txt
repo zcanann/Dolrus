@@ -1,0 +1,48 @@
+Session: 2026-04-05 11:58:16 -07:00
+Base commit: 13eb827
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-53-48.txt.txt
+- session_logs/2026-04-05-11-47-08.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior-locking work inside the `emulation-session` layer.
+- The previous session's follow-up note called out the guest-started multiplayer propagation branch as the next unresolved contract decision.
+- This work stayed inside the existing linked-session orchestration boundary from `dependency-rules.md` and did not introduce new architecture.
+
+Chosen task
+- Simplify guest-started multiplayer transfer propagation now that machine-local stepping does not advance multiplayer transfer countdowns.
+- Reason: this was the highest-leverage next unit in the active serial seam because the code still carried a same-step multiplayer completion rejection that current machine behavior cannot reach, which made the propagation contract noisier than necessary.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`.
+  - Removed the unreachable rejection for guest-started multiplayer transfers completing within the same machine step.
+  - Removed the now-unused `GbaMachineStepOutcome` plumbing from the guest-start propagation entrypoint and the normal-transfer helper signature.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Simplified the guest-start propagation call site to match the narrower helper interface.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_keeps_guest_started_multiplayer_transfers_pending_when_machine_step_budget_exceeds_transfer_cycles`.
+  - The regression uses a large single-step budget to prove that guest-started multiplayer transfers are propagated but remain pending with full cycle counts in that same session step.
+
+Why this helps
+- The linked-session propagation code now matches the actual machine contract: multiplayer countdown progress remains session-owned until the next coordinated multiplayer step.
+- Future guest-start multiplayer work no longer has to reason around a dead error branch that suggested impossible same-step completion behavior.
+- The new regression makes the contract explicit so later refactors can safely change the implementation only if they deliberately also change the behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session clarified and locked existing behavior rather than introducing a new architectural boundary.
+
+Next likely task
+- Return to the linked-session serial seam and decide the next guest-execution edge to lock down, likely around how multiplayer guest-start propagation should interact with later completion/host coordination steps once the transfer is session-owned.
