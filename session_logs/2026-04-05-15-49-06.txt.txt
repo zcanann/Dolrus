@@ -1,0 +1,51 @@
+Session: 2026-04-05 15:49:06 -07:00
+Base commit: 63e7ed4
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-15-39-39.txt.txt
+- session_logs/2026-04-05-15-35-08.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent session had already landed `63e7ed4`, so I resumed from the linked-session GBA serial validation seam rather than carrying forward uncommitted cleanup.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had just expanded four-machine multiplayer coordination coverage and split the larger later-completion test modules.
+- The next likely gap from repo state was multiplayer topology validation asymmetry around fourth-machine device-id cases.
+
+Chosen task
+- Investigate the missing fourth-machine out-of-range multiplayer device-id coverage and either add the missing validation tests or document why that state is impossible.
+- Reason: this stayed inside the current GBA linked-session serial milestone and targeted a concrete validation gap adjacent to the most recently touched multiplayer coordination work.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added `machine_multiplayer_device_id_writes_mask_to_the_two_bit_hardware_field`.
+  - Locked down that `set_serial_multiplayer_device_id(4)` is masked to `0` before the machine/session seam observes it, matching the hardware-backed two-bit multiplayer ID field.
+- Touched `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Removed an invalid attempted four-machine out-of-range completion test and restored the neighboring test annotation after the investigation.
+- Investigated, then intentionally did not keep analogous fourth-machine out-of-range tests in the multiplayer start-validation modules because the hardware seam makes that state unrepresentable.
+
+Behavior learned and locked down
+- Four-machine linked multiplayer sessions cannot surface an out-of-range device ID through the current machine/serial seam.
+- The GBA serial implementation masks multiplayer device IDs to two bits (`value & 0x03`), so the only representable IDs are `0..=3`.
+- That means:
+  - two-machine sessions can still exercise out-of-range IDs `2`;
+  - three-machine sessions can still exercise out-of-range IDs `3`;
+  - four-machine sessions cannot represent an out-of-range ID at all, so duplicate/connected-count drift remain the meaningful fourth-machine topology validation cases.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a behavior clarification at the existing GBA serial/machine seam, not a new architecture decision.
+- The investigation briefly added invalid session-level tests, which immediately exposed the masking behavior; those tests were removed in favor of a lower-level machine test that documents the real hardware constraint.
+
+Next likely task
+- Return to the linked-session multiplayer seam and look for the next real asymmetry that is still representable at the hardware seam, likely in guest-execution or inflight validation rather than fourth-machine out-of-range device IDs.

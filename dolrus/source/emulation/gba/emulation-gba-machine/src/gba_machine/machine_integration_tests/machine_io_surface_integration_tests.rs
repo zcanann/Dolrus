@@ -679,6 +679,24 @@ fn machine_serial_control_writes_update_mode_and_transfer_timing() {
 }
 
 #[test]
+fn machine_multiplayer_device_id_writes_mask_to_the_two_bit_hardware_field() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.set_serial_connected_device_count(3).unwrap();
+    machine.write_serial_control(0x2000).unwrap();
+
+    assert_eq!(machine.set_serial_multiplayer_device_id(4).unwrap(), 0);
+
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Multiplayer);
+    assert_eq!(serial_port_state.multiplayer_device_id(), 0);
+    assert_eq!(serial_port_state.connected_device_count(), 3);
+    assert!(serial_port_state.multiplayer_ready());
+}
+
+#[test]
 fn machine_gpio_activity_is_reported_through_serial_port_state() {
     let mut machine = GbaMachine::new().unwrap();
 
