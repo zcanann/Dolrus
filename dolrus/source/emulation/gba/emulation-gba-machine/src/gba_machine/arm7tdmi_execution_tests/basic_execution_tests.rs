@@ -280,6 +280,26 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
     assert!(
         execution_error
             .message()
+            .contains("tracked work RAM writes for current stack window addresses:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("current stack window producer instruction windows:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("current stack window producer write provenance:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("current stack window producer source loads:")
+    );
+    assert!(
+        execution_error
+            .message()
             .contains("recent HLE software interrupts:")
     );
     assert!(execution_error.message().contains("recent control transfers:"));
@@ -298,144 +318,4 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
             .message()
             .contains("Arm target from Arm 0x02000000 (current=0x02000100):")
     );
-}
-
-#[test]
-fn unsupported_arm_opcode_errors_track_the_last_work_ram_write_for_a_recent_branch_target() {
-    let mut machine = GbaMachine::new().unwrap();
-    let store_instruction_address = 0x0200_0080;
-    let branch_instruction_address = store_instruction_address + 4;
-    let unsupported_instruction_address = 0x0200_0100;
-    write_word(&mut machine, store_instruction_address, 0xE581_0000);
-    write_word(&mut machine, branch_instruction_address, 0xEA00_001D);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.write_register(0, 0x9796_9594)?;
-            register_file.write_register(1, unsupported_instruction_address)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, store_instruction_address + 8)
-        })
-        .unwrap();
-
-    let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-    let branch_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
-
-    assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
-    assert_eq!(branch_instruction_step.instruction_address(), branch_instruction_address);
-    assert!(
-        execution_error
-            .message()
-            .contains("tracked work RAM writes for recent control transfer addresses:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("target Arm 0x02000100: Arm 0x02000080: store16 0x02000100 <- 0x00009594")
-    );
-}
-
-#[test]
-fn unsupported_arm_opcode_errors_track_hle_work_ram_writes_for_a_recent_branch_target() {
-    let mut rom_bytes = vec![0xFF; 0x200];
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEF00_000Bu32.to_le_bytes());
-    rom_bytes[0x0100..0x0104].copy_from_slice(&0x9796_9594u32.to_le_bytes());
-
-    let mut machine = GbaMachine::new().unwrap();
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.write_register(0, 0x0800_0100)?;
-            register_file.write_register(1, 0x0200_0200)?;
-            register_file.write_register(2, 0x0400_0001)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
-        })
-        .unwrap();
-
-    let software_interrupt_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-    let branch_instruction_address = 0x0200_0000;
-    write_word(&mut machine, branch_instruction_address, 0xEA00_007E);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, branch_instruction_address + 8))
-        .unwrap();
-    let branch_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
-
-    assert_eq!(software_interrupt_step.instruction_address(), 0x0800_0000);
-    assert_eq!(branch_instruction_step.instruction_address(), branch_instruction_address);
-    assert!(
-        execution_error
-            .message()
-            .contains("tracked work RAM writes for recent control transfer addresses:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("target Arm 0x02000200: Arm 0x08000000 HLE CpuSet: store32 0x02000200 <- 0x97969594")
-    );
-}
-
-#[test]
-fn unsupported_arm_opcode_errors_include_current_stack_window_producer_sections() {
-    let mut machine = GbaMachine::new().unwrap();
-    let source_store_instruction_address = 0x0200_0114;
-    let source_load_instruction_address = 0x0200_0118;
-    let store_instruction_address = 0x0200_0120;
-    let unsupported_instruction_address = store_instruction_address + 4;
-    let source_address = 0x0200_0300;
-    write_word(&mut machine, source_store_instruction_address, 0xE580_2000);
-    write_word(&mut machine, source_load_instruction_address, 0xE590_3000);
-    write_word(&mut machine, source_load_instruction_address + 4, 0xE1A0_0000);
-    write_word(&mut machine, store_instruction_address, 0xE1C1_30B0);
-    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.write_register(0, source_address)?;
-            register_file.write_register(1, 0x0300_7E72)?;
-            register_file.write_register(2, 0x0000_002E)?;
-            register_file.write_register(13, 0x0300_7E72)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, source_store_instruction_address + 8)
-        })
-        .unwrap();
-
-    let source_store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-    let source_load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-    let noop_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-    let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
-
-    assert_eq!(source_store_instruction_step.instruction_address(), source_store_instruction_address);
-    assert_eq!(source_load_instruction_step.instruction_address(), source_load_instruction_address);
-    assert_eq!(noop_instruction_step.instruction_address(), source_load_instruction_address + 4);
-    assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
-    assert!(
-        execution_error
-            .message()
-            .contains("tracked work RAM writes for current stack window addresses:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("0x03007E72: Arm 0x02000120: store16 0x03007E72 <- 0x0000002E")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("current stack window producer instruction windows:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("current stack window producer source loads:")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("Arm 0x02000118: load32 0x02000300 -> 0x0000002E")
-    );
-    assert!(
-        execution_error
-            .message()
-            .contains("Arm 0x02000120 producer for 0x03007E72 (current=0x02000120):")
-    );
-    assert!(execution_error.message().contains("=> 0x02000120: 0xE1C130B0"));
 }

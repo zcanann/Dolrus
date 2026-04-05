@@ -1,0 +1,52 @@
+Session: 2026-04-05 11:12:08 -07:00
+Base commit: 327c22d
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-06-42.txt.txt
+- session_logs/2026-04-05-10-59-21.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- The last three sessions had already reduced machine-level unsupported-opcode diagnostics coverage down to a smaller set of integration assertions.
+- The remaining targeted unsupported-opcode machine tests in `basic_execution_tests.rs` were still re-proving detailed branch-target write formatting and current-stack producer formatting that already has direct coverage in `arm7tdmi_execution_diagnostics/tests.rs`.
+- Per `docs/architecture/dependency-rules.md`, the machine crate should keep machine-owned integration proof and avoid retaining detailed lower-seam formatter assertions once the diagnostics seam already locks them down directly.
+
+Chosen task
+- Trim the remaining redundant machine-level unsupported-opcode diagnostics regressions and keep one broader machine-owned error-surface assertion.
+- Reason: this was the highest-leverage next task from the current repo state because it further reduces noisy machine regression weight while preserving the integration guarantee that unsupported-opcode errors still expose the full decorated diagnostics surface.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+- Expanded `unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_transfer_context` so it also asserts the presence of the current-stack diagnostics sections that are always part of the decorated machine error:
+  - `tracked work RAM writes for current stack window addresses:`
+  - `current stack window producer instruction windows:`
+  - `current stack window producer write provenance:`
+  - `current stack window producer source loads:`
+- Removed three now-redundant machine tests whose detailed formatting is already covered directly at the diagnostics seam:
+  - `unsupported_arm_opcode_errors_track_the_last_work_ram_write_for_a_recent_branch_target`
+  - `unsupported_arm_opcode_errors_track_hle_work_ram_writes_for_a_recent_branch_target`
+  - `unsupported_arm_opcode_errors_include_current_stack_window_producer_sections`
+
+Why this helps
+- `emulation-gba-machine` now keeps one unsupported-opcode integration assertion focused on the machine-owned contract: the decorated error surface includes the expected diagnostics sections.
+- Detailed formatting for recent control-transfer write tracking and current-stack producer diagnostics remains covered in `arm7tdmi_execution_diagnostics/tests.rs`, where those assertions are cheaper to maintain and map directly to the seam that owns the formatter behavior.
+- This reduces duplicate machine regression surface without weakening diagnostics behavior coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was test placement cleanup aligned with the existing dependency rules.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess whether any remaining unsupported-opcode machine assertions still prove diagnostics formatter detail rather than machine-owned integration behavior, and trim them if the direct diagnostics seam already covers that detail.
