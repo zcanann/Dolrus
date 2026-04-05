@@ -1,3 +1,5 @@
+mod guest_started_later_completion_tests;
+
 use super::gba_linked_session_test_support::*;
 
 #[test]

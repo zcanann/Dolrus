@@ -1,0 +1,46 @@
+Session: 2026-04-05 12:51:58 -07:00
+Base commit: 23e4c06
+
+Context reviewed
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-47-09.txt.txt
+- session_logs/2026-04-05-12-43-04.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remains GBA linked-session multiplayer behavior in `emulation-session-orchestrator`.
+- Recent sessions concentrated almost entirely on guest-started multiplayer later-completion regressions inside one oversized test module.
+- The cleanup runbook and dependency rules both pointed toward splitting that hotspot rather than widening into new architecture.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs` into smaller responsibility-based modules.
+- Reason: this was the highest-leverage cleanup in the current seam because the file had become a monolithic recent hotspot, and isolating the guest-start later-completion path makes future linked-session porting and regression work easier to place without changing runtime behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Reduced the root file to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Moved the baseline multiplayer coordination, ready/completion validation, and serial IRQ timing coverage into a dedicated file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Moved the guest-started later-completion success and mutation/disappearance validation coverage into its own file, including the shared helper harnesses used only by that seam.
+
+Behavior learned and locked down
+- This session was structural only. No orchestrator behavior changed.
+- The split preserves the existing multiplayer coordination coverage while giving the recent guest-start later-completion seam its own focused module boundary.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only reorganized tests within the existing module hierarchy and stayed inside the current architecture.
+- The split point initially dropped one `#[test]` attribute and left a dangling one on the other side; both were corrected before verification.
+
+Next likely task
+- Continue cleanup in the same crate by splitting other large linked-session test hotspots when they become the active seam, or return to linked-session implementation work now that the guest-start multiplayer later-completion coverage is isolated in its own module.

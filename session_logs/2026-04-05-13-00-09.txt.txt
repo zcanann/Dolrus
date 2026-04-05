@@ -1,0 +1,51 @@
+Session: 2026-04-05 13:00:09 -07:00
+Base commit: 23e4c06
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-51-58.txt.txt
+- session_logs/2026-04-05-12-47-09.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- It already contained the prior session's uncommitted multiplayer coordination test split plus the untracked `session_logs/2026-04-05-12-51-58.txt.txt` handoff log.
+- I kept those changes and continued from that in-progress linked-session seam rather than reverting them.
+
+Current milestone context
+- The active seam remains GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Multiplayer guest-start later-completion coverage had just been isolated and extended, but the analogous linked normal transfer seam still only covered guest-start propagation and same-step rejection.
+- That left a gap around guest-started `Normal8` and `Normal32` transfers that complete on a later session-owned step.
+
+Chosen task
+- Add guest-start later-completion regression coverage for linked normal transfers in a dedicated submodule under `gba_linked_session_normal_transfer_coordination_tests`.
+- Reason: this was the highest-leverage next task because it extends the same linked-session seam without widening architecture, locks down behavior that future normal-link porting depends on, and avoids growing the existing monolithic root test file.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Added a `guest_started_later_completion_tests` module declaration.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added guest-start later-completion success coverage for `Normal8` across two-machine, three-machine, and four-machine linked sessions.
+  - Added guest-start later-completion success coverage for `Normal32` across two-machine, three-machine, and four-machine linked sessions.
+  - Added fully-cleared in-flight transfer disappearance coverage for guest-started `Normal8` across two-machine, three-machine, and four-machine linked sessions.
+  - Added fully-cleared in-flight transfer disappearance coverage for guest-started `Normal32` across two-machine, three-machine, and four-machine linked sessions.
+  - Added mode-specific helper harnesses that keep the later-completion seam isolated from the older direct-coordination tests.
+
+Behavior learned and locked down
+- Guest-started linked normal transfers discovered through repeated `step(1)` propagation already have one cycle consumed when the session first observes and propagates them.
+- Later session-owned completion for guest-started `Normal8` and `Normal32` transfers succeeds across two-machine, three-machine, and four-machine topologies when the follow-up step spends the remaining coordinated cycles plus post-event cycles.
+- If every machine clears a guest-started in-flight normal transfer before the session-owned completion step runs, the linked session rejects that state with the expected disappearance error for both `Normal8` and `Normal32`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended existing linked-session normal transfer validation coverage and stayed inside the current architecture.
+- The first test pass exposed an important seam detail: guest-start normal propagation via `step(1)` leaves the transfer with one cycle already consumed, so the later-completion helpers had to use remaining cycle count instead of total cycle count.
+
+Next likely task
+- Extend the same guest-start normal later-completion seam with partial-disappearance and mutation coverage, or split the remaining direct normal coordination tests if that root file becomes the next hotspot.
