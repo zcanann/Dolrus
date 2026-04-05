@@ -1,0 +1,66 @@
+Session: 2026-04-05 16:39:03 -07:00
+Base commit: bb9ad8d
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-16-33-27.txt.txt
+- session_logs/2026-04-05-16-26-16.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in the GBA linked-session multiplayer validation seam inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The most recent sessions had already closed machine-1 topology gaps in the already-active multiplayer start-validation seam and removed adjacent multiplayer in-flight boilerplate.
+- Repo state still had an obvious larger-topology asymmetry in `start_propagation_validation_tests`: three-machine and four-machine validation failures were still mostly exercised through the last guest, while equivalent machine-1 failures were missing.
+
+Chosen task
+- Add the missing larger-topology machine-1 multiplayer start-propagation validation coverage for:
+  - connected-device-count drift;
+  - duplicate multiplayer device ids;
+  - out-of-range multiplayer device ids in three-machine sessions; and
+  - diverged configured transfer cycle counts in four-machine sessions.
+- Refactor the larger-topology start-propagation validation cases onto local helper runners so the file stops repeating the same setup and assertion bodies per topology.
+- Reason: this was the highest-leverage next concrete task because it closes another real machine-1 vs. last-guest asymmetry in the active seam without changing production behavior or inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+  - Added helper-based machine-1 start-propagation topology-drift coverage for:
+    - three-machine sessions;
+    - four-machine sessions.
+  - Added helper-based machine-1 duplicate-device-id coverage for:
+    - three-machine sessions;
+    - four-machine sessions.
+  - Added helper-based machine-1 out-of-range-device-id coverage for:
+    - three-machine sessions.
+  - Added helper-based machine-1 configured-transfer-cycle-count divergence coverage for:
+    - four-machine sessions.
+  - Refactored the existing third-machine and fourth-machine topology-drift, duplicate-device-id, out-of-range-device-id, and four-machine transfer-cycle-count divergence cases onto shared local helpers:
+    - `build_prepared_multiplayer_start_validation_session`
+    - `run_multiplayer_topology_drift_before_start_propagation_test`
+    - `run_duplicate_multiplayer_device_id_before_start_propagation_test`
+    - `run_out_of_range_multiplayer_device_id_before_start_propagation_test`
+    - `run_diverged_multiplayer_transfer_cycle_count_before_start_propagation_test`
+
+Behavior learned and locked down
+- Machine 1 in larger prepared multiplayer topologies can drift in the same identity, topology, and timing ways as the later guest machines, and the orchestrator rejects those states before propagating the linked transfer start.
+- Start propagation now explicitly rejects machine-1 connected-count drift and duplicate device ids in both three-machine and four-machine sessions.
+- Start propagation now explicitly rejects machine-1 out-of-range device ids in three-machine sessions.
+- Start propagation now explicitly rejects machine-1 configured transfer cycle-count divergence in four-machine sessions.
+- Four-machine out-of-range device-id validation remains intentionally absent here because multiplayer device ids are hardware-masked to two bits, so a four-machine session cannot represent an out-of-range id through this interface.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded and simplified existing emulation-layer validation coverage.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue closing the remaining machine-1 vs. later-guest topology asymmetries in adjacent multiplayer coordination completion tests, especially the larger-topology identity and connected-count rejection paths that still only exercise the last guest in ready-to-complete sessions.
