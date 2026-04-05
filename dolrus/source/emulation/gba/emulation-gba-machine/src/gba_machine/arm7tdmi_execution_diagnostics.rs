@@ -35,6 +35,7 @@ const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 4;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
+const ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT: usize = 4;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
 const ARM7TDMI_CURRENT_STACK_HALFWORD_WINDOW_WORD_SLOT_COUNT: usize = 11;
@@ -3597,7 +3598,7 @@ impl GbaMachine {
                     .tracked_work_ram_write_history
                     .latest_write_for_canonical_address(canonical_address)
                 else {
-                    return "write: none".to_owned();
+                    return self.append_arm7tdmi_data_load_source_region_write_history("write: none".to_owned(), tracked_load, depth);
                 };
 
                 let source_write_prefix = match latest_retained_write.instruction_sequence_number {
@@ -3618,13 +3619,85 @@ impl GbaMachine {
         }
 
         let Some(write_provenance) = self.format_arm7tdmi_work_ram_write_provenance(last_write, depth) else {
-            return formatted_source_write;
+            return self.append_arm7tdmi_data_load_source_region_write_history(formatted_source_write, tracked_load, depth);
         };
 
         formatted_source_write.push('\n');
         formatted_source_write.push_str(&indent_multiline_text(&write_provenance, &register_value_source_chain_line_prefix(depth)));
 
+        self.append_arm7tdmi_data_load_source_region_write_history(formatted_source_write, tracked_load, depth)
+    }
+
+    fn append_arm7tdmi_data_load_source_region_write_history(
+        &self,
+        mut formatted_source_write: String,
+        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+        depth: usize,
+    ) -> String {
+        let Some(source_region_write_history) = self.format_arm7tdmi_data_load_source_region_write_history(tracked_load) else {
+            return formatted_source_write;
+        };
+
+        formatted_source_write.push('\n');
+        formatted_source_write.push_str(&indent_multiline_text(
+            &source_region_write_history,
+            &register_value_source_chain_line_prefix(depth),
+        ));
         formatted_source_write
+    }
+
+    fn format_arm7tdmi_data_load_source_region_write_history(
+        &self,
+        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+    ) -> Option<String> {
+        let aligned_source_address = tracked_load.access_width.aligned_address(tracked_load.address);
+        let Some((_, first_canonical_address)) = canonical_work_ram_address(aligned_source_address) else {
+            return None;
+        };
+        let source_region_byte_count = tracked_load.access_width.byte_count();
+        let retained_writes_before_load = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_writes_touching_canonical_address_range_before_instruction_sequence_number(
+                first_canonical_address,
+                source_region_byte_count,
+                tracked_load.instruction_sequence_number,
+                ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT,
+            );
+        let retained_writes_after_load = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .earliest_writes_touching_canonical_address_range_from_instruction_sequence_number(
+                first_canonical_address,
+                source_region_byte_count,
+                tracked_load.instruction_sequence_number,
+                ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT,
+            );
+        if retained_writes_before_load.is_empty() && retained_writes_after_load.is_empty() {
+            return None;
+        }
+
+        let last_canonical_address = first_canonical_address.saturating_add(source_region_byte_count.saturating_sub(1));
+        let mut formatted_history = format!("retained source-region writes for 0x{first_canonical_address:08X}..0x{last_canonical_address:08X}:");
+        if retained_writes_before_load.is_empty() {
+            formatted_history.push_str("\n  before load: none");
+        } else {
+            formatted_history.push_str("\n  before load:");
+            for retained_write in retained_writes_before_load {
+                formatted_history.push_str(&format!("\n    {}", format_recent_work_ram_write(retained_write)));
+            }
+        }
+
+        if retained_writes_after_load.is_empty() {
+            formatted_history.push_str("\n  after load: none");
+        } else {
+            formatted_history.push_str("\n  after load:");
+            for retained_write in retained_writes_after_load {
+                formatted_history.push_str(&format!("\n    {}", format_recent_work_ram_write(retained_write)));
+            }
+        }
+
+        Some(formatted_history)
     }
 
     fn load_arm7tdmi_diagnostic_opcode(

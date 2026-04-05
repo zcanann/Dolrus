@@ -396,4 +396,57 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
                     .is_some_and(|entry_sequence_number| entry_sequence_number < instruction_sequence_number)
         })
     }
+
+    pub(super) fn latest_writes_touching_canonical_address_range_before_instruction_sequence_number(
+        &self,
+        first_canonical_address: u32,
+        byte_count: u32,
+        instruction_sequence_number: u64,
+        limit: usize,
+    ) -> Vec<&GbaMachineArm7tdmiRecentWorkRamWrite> {
+        self.entries
+            .iter()
+            .rev()
+            .filter(|entry| {
+                entry
+                    .instruction_sequence_number
+                    .is_some_and(|entry_sequence_number| entry_sequence_number < instruction_sequence_number)
+                    && work_ram_write_touches_canonical_address_range(entry, first_canonical_address, byte_count)
+            })
+            .take(limit)
+            .collect()
+    }
+
+    pub(super) fn earliest_writes_touching_canonical_address_range_from_instruction_sequence_number(
+        &self,
+        first_canonical_address: u32,
+        byte_count: u32,
+        instruction_sequence_number: u64,
+        limit: usize,
+    ) -> Vec<&GbaMachineArm7tdmiRecentWorkRamWrite> {
+        self.entries
+            .iter()
+            .filter(|entry| {
+                entry
+                    .instruction_sequence_number
+                    .is_some_and(|entry_sequence_number| entry_sequence_number >= instruction_sequence_number)
+                    && work_ram_write_touches_canonical_address_range(entry, first_canonical_address, byte_count)
+            })
+            .take(limit)
+            .collect()
+    }
+}
+
+fn work_ram_write_touches_canonical_address_range(
+    work_ram_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+    first_canonical_address: u32,
+    byte_count: u32,
+) -> bool {
+    let write_start_address = work_ram_write
+        .access_width
+        .aligned_address(work_ram_write.canonical_address);
+    let write_end_address = write_start_address.saturating_add(work_ram_write.access_width.byte_count().saturating_sub(1));
+    let range_end_address = first_canonical_address.saturating_add(byte_count.saturating_sub(1));
+
+    write_start_address <= range_end_address && first_canonical_address <= write_end_address
 }

@@ -1927,6 +1927,32 @@ fn current_stack_producer_write_provenance_decodes_thumb_load_store_source_chain
         .memory_map
         .store(THUMB_STORE_PROVENANCE_TEST_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_6008)
         .unwrap();
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(78),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_IMMEDIATE_LOAD_TEST_ADDRESS.wrapping_sub(4),
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E20,
+            0x0000_1111,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(79),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_IMMEDIATE_LOAD_TEST_ADDRESS.wrapping_sub(2),
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E22,
+            0x0000_0228,
+        );
 
     let immediate_load_instruction_general_register_values = [
         0,
@@ -2123,12 +2149,31 @@ fn current_stack_producer_write_provenance_decodes_thumb_load_store_source_chain
             0x0300_7DE4,
             0x0200_0678,
         );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(84),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_STORE_PROVENANCE_TEST_ADDRESS.wrapping_add(2),
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E20,
+            0x0000_3333,
+        );
 
     let formatted_provenance = machine.format_arm7tdmi_current_stack_window_producer_write_provenances();
 
     assert!(formatted_provenance.contains("source register source: Thumb 0x03003D38: 0x681A r2 0x00000000 -> 0x00000228"));
     assert!(formatted_provenance.contains("source load: Thumb 0x03003D38: load32 0x03007E22 -> 0x00000228"));
     assert!(formatted_provenance.contains("provenance: ldr r2, [r3, +#0x0]; pre r3=0x03007E22, effective 0x03007E22, loaded r2=0x00000228"));
+    assert!(formatted_provenance.contains("retained source-region writes for 0x03007E20..0x03007E23:"));
+    assert!(formatted_provenance.contains("before load:"));
+    assert!(formatted_provenance.contains("Thumb 0x03003D34: store16 0x03007E20 <- 0x00001111"));
+    assert!(formatted_provenance.contains("Thumb 0x03003D36: store16 0x03007E22 <- 0x00000228"));
+    assert!(formatted_provenance.contains("after load:"));
+    assert!(formatted_provenance.contains("Thumb 0x03003D46: store16 0x03007E20 <- 0x00003333"));
     assert!(formatted_provenance.contains("second operand source: Thumb 0x03003D40: 0x4B14 r3 0x00000000 -> 0x02000450"));
     assert!(formatted_provenance.contains("source load: Thumb 0x03003D40: load32 0x03003D94 -> 0x02000450"));
     assert!(

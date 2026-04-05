@@ -1,0 +1,64 @@
+Session date: 2026-04-04 21:51:46 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-21-41-09.txt.txt
+- session_logs/2026-04-04-21-34-12.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep the active work in early GBA bring-up, with the owner-ROM skip-BIOS IRQ repro as the current blocker rather than a new subsystem port.
+- The latest diagnostics already exposed the `0x020008A0` Thumb load chain, so the highest-leverage next task from repo state was the smallest targeted follow-up the prior session called for: add retained write history for the aligned source region of tracked work-RAM loads so the report can distinguish missing exact-address writes from overlapping halfword writes or later-only rewrites.
+
+Work completed:
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs` with retained-write queries for writes that touch an aligned canonical address range before or after a given instruction sequence.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so work-RAM load provenance now appends:
+  - `retained source-region writes for 0x........ .. 0x........`
+  - bounded `before load` entries
+  - bounded `after load` entries
+  for the aligned byte range backing the load.
+- Added regression coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs` proving current-stack producer provenance now reports retained overlapping writes for a Thumb word load source region, including both before-load and after-load halfword writes.
+
+Observed owner-ROM repro impact:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The high-level failure is still unchanged:
+  `address 0x7DEE0300 is not mapped to a bus device`
+- The new report now makes the `0x020008A0` question concrete:
+  - `Thumb 0x0803D238: load32 0x020008A0 -> 0x00000228`
+  - `retained source-region writes for 0x020008A0..0x020008A3:`
+  - `before load: none`
+  - `after load:`
+    - `Thumb 0x0803D270: store16 0x020008A0 <- 0x0000033C`
+    - `Thumb 0x0803D270: store16 0x020008A2 <- 0x00000000`
+- That means the retained diagnostics no longer leave ambiguity about overlapping halfword writes: there are no retained tracked writes touching `0x020008A0..0x020008A3` before the bad load, and the only retained touching writes are the later rewrite at `0x0803D270`.
+- The same new source-region history also appears on nearby stack-backed loads such as `0x03007E20..0x03007E23`, confirming the new formatter is exposing overlapping halfword writes where they do exist.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_decodes_thumb_load_store_source_chains -- --nocapture`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- From `dolrus/`: `cargo test --workspace`
+
+Verification result:
+- `cargo test --workspace` passed.
+- The live owner-ROM repro still fails on the same unmapped `0x7DEE0300` access, but the remaining uncertainty moved forward again: the missing pre-load value for `0x020008A0` is not explained by a retained overlapping work-RAM write in the current diagnostics history.
+
+Notes:
+- This stayed within the emulation layer and within the existing ARM7TDMI diagnostics boundary, so it remained inside the placement guardrails from `docs/architecture/dependency-rules.md`.
+- No ADR was needed. This was a diagnostics capability extension using existing tracked history structures rather than a new dependency or placement decision.
+- Inference from the new report: the missing `0x020008A0` producer is now more likely to be either:
+  - an older write that was evicted from retained history, or
+  - a write path that is not currently recorded by ARM7TDMI work-RAM diagnostics.
+
+Next likely task:
+- Stay on the owner-ROM skip-BIOS IRQ repro.
+- Determine whether the missing pre-load writer for `0x020008A0..0x020008A3` is evicted or untracked.
+- The smallest likely enabling seam is to inspect non-CPU write paths that can populate EWRAM before `Thumb 0x0803D238`, especially DMA destination writes, because CPU/HLE work-RAM writes are already being surfaced and no retained CPU/HLE write currently explains the loaded `0x00000228`.
