@@ -1,0 +1,52 @@
+Session: 2026-04-05 15:53:59 -07:00
+Base commit: dccdf8a
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-15-49-06.txt.txt
+- session_logs/2026-04-05-15-39-39.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent session had already landed `dccdf8a`, so I resumed from the linked-session multiplayer coordination seam instead of carrying forward uncommitted work.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already covered four-machine multiplayer happy paths for later completion and documented the hardware-level multiplayer device-id masking constraint.
+- Repo state still had a guest-execution asymmetry: guest-started multiplayer progression only locked down fresh-start propagation and oversized single-step deferral for two machines, while later completion and IRQ timing were already covered for three and four machines.
+
+Chosen task
+- Add three-machine and four-machine guest-started multiplayer progression coverage for:
+  - fresh master-transfer propagation; and
+  - same-step oversized budget deferral that must leave completion pending for a later session-owned step.
+- Reason: this stayed inside the current multiplayer coordination milestone and closed a real multi-machine guest-execution gap without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs`.
+  - Added `run_guest_started_multiplayer_propagation_test`.
+  - Added `run_guest_started_multiplayer_same_step_budget_test`.
+  - Reused the existing guest-start BIOS/session setup pattern so the new multi-machine cases exercise the same coordination seam as the existing two-machine tests.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_progression_tests.rs`.
+  - Refactored the existing two-machine propagation and same-step-budget tests onto the new helpers.
+  - Added three-machine and four-machine propagation tests.
+  - Added three-machine and four-machine same-step-budget tests.
+
+Behavior learned and locked down
+- Guest execution starting a multiplayer transfer on machine 0 propagates cleanly across three-machine and four-machine linked sessions, not just two-machine sessions.
+- Even when the machine step budget is large enough to cover the transfer, the linked session still leaves guest-started multiplayer completion pending until a later session-owned step across three-machine and four-machine topologies.
+- The coordinated in-flight transfer state remains aligned across all attached machines immediately after propagation in these larger topologies.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was additional behavior coverage in the existing emulation-layer linked-session seam.
+- No production Rust behavior changed; this unit only expanded orchestrator test coverage and factored repeated guest-start setup into local test helpers.
+
+Next likely task
+- Continue in linked-session multiplayer guest-execution coverage by checking whether the start-validation seam still has comparable three-machine/four-machine guest-start progression gaps outside the later-completion path, or move to the next uncovered multi-machine guest-execution asymmetry in normal-vs-multiplayer coordination.
