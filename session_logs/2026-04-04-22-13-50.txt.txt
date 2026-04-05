@@ -1,0 +1,70 @@
+Session date: 2026-04-04 22:13:50 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-22-03-00.txt.txt
+- session_logs/2026-04-04-21-51-46.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep the active work inside early GBA bring-up, with the owner-ROM skip-BIOS IRQ repro remaining the current blocker instead of a new subsystem port.
+- The previous session had already covered DMA-origin work-RAM writers. From the live repo state and the updated repro, the next highest-leverage enabling task was to remove the remaining ambiguity between "no retained before-load source write" and "older writes may have fallen out of tracked history."
+- This stayed inside `emulation-gba-machine` diagnostics and followed the dependency guardrails by extending an existing emulation-layer debugging seam rather than inventing new runtime or app architecture.
+
+Work completed:
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs` with tracked-history retention metadata:
+  - cumulative evicted entry count,
+  - oldest retained sequenced write,
+  - newest retained sequenced write,
+  - retained unsequenced write count.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so retained source-region write reports now append an explicit retention note whenever `before load` is empty.
+- The new retention note distinguishes:
+  - no eviction at all,
+  - a retained sequenced window that starts after the load,
+  - and a retained sequenced window that still reaches before the load but may still have lost older writes.
+- Added regression coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs` for:
+  - tracked-history retention-window accounting, and
+  - current-stack provenance output when the original source-region writes have been evicted from retained history.
+
+Observed owner-ROM repro impact:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The high-level failure is still unchanged:
+  `address 0x7DEE0300 is not mapped to a bus device`
+- The key new output is on the still-problematic `Thumb 0x0803D238: load32 0x020008A0 -> 0x00000228` chain:
+  - `retained source-region writes for 0x020008A0..0x020008A3:`
+  - `before load: none`
+  - `after load:` later `Thumb 0x0803D270` halfword stores
+  - `retention note: tracked work-RAM write history evicted 302950 older entries; retained sequenced writes span 4830902..4855668 and still reach back before load sequence 4855353, so only writes older than 4830902 could have fallen out of retained history.`
+- That materially narrows the blocker:
+  - the diagnostics are no longer ambiguous about eviction,
+  - the retained window already reaches before the bad load,
+  - so the missing `0x020008A0` producer is now more likely an untracked writer path or a much older write outside the retained window, not simply "unknown because the report omitted retention context."
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+- session_logs/2026-04-04-22-13-50.txt.txt
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine tracked_work_ram_write_history_retention_window_reports_evicted_entry_counts_and_sequence_bounds -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_notes_retained_history_eviction_when_source_region_writes_fall_out -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+
+Verification result:
+- `cargo test --workspace` passed.
+- The owner-ROM repro still fails on the same unmapped `0x7DEE0300` access, but the detailed report now states when retained history can or cannot explain a missing source-region write.
+
+Notes:
+- No ADR was needed. This was a diagnostics capability extension inside an existing emulation-layer boundary.
+- The new retention note is especially useful for future targeted probes because it prevents the next session from treating every `before load: none` case as the same class of uncertainty.
+
+Next likely task:
+- Stay on the owner-ROM skip-BIOS IRQ repro.
+- Inspect non-CPU/non-DMA/non-HLE write paths that can populate EWRAM around `0x020008A0..0x020008A3`, because the retained window already overlaps the bad load and DMA is now covered.
+- If no such writer exists, the next smallest enabling step is likely to instrument additional external write seams with sequence-aware provenance rather than further expanding generic history formatting.

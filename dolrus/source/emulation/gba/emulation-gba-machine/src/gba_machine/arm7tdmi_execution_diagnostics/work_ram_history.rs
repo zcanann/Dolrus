@@ -25,6 +25,14 @@ pub(super) struct GbaMachineArm7tdmiDmaWorkRamWriteContext {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow {
+    pub(super) evicted_entry_count: u64,
+    pub(super) oldest_retained_instruction_sequence_number: Option<u64>,
+    pub(super) newest_retained_instruction_sequence_number: Option<u64>,
+    pub(super) unsequenced_retained_write_count: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiRecentWorkRamWrite {
     pub(super) dma_transfer_context: Option<GbaMachineArm7tdmiDmaWorkRamWriteContext>,
     pub(super) instruction_sequence_number: Option<u64>,
@@ -209,6 +217,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
 pub(crate) struct GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentWorkRamWrite>,
     watched_stack_last_writes: [Option<GbaMachineArm7tdmiRecentWorkRamWrite>; ARM7TDMI_WATCHED_STACK_ADDRESSES.len()],
+    evicted_entry_count: u64,
 }
 
 impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
@@ -216,12 +225,14 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         Self {
             entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT),
             watched_stack_last_writes: [None; ARM7TDMI_WATCHED_STACK_ADDRESSES.len()],
+            evicted_entry_count: 0,
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
         self.watched_stack_last_writes.fill(None);
+        self.evicted_entry_count = 0;
     }
 
     pub(crate) fn record_write(
@@ -331,6 +342,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
 
         if self.entries.len() == ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT {
             self.entries.pop_front();
+            self.evicted_entry_count = self.evicted_entry_count.saturating_add(1);
         }
 
         self.entries.push_back(recorded_write);
@@ -529,6 +541,26 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
             })
             .take(limit)
             .collect()
+    }
+
+    pub(super) fn retention_window(&self) -> GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow {
+        GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow {
+            evicted_entry_count: self.evicted_entry_count,
+            oldest_retained_instruction_sequence_number: self
+                .entries
+                .iter()
+                .find_map(|entry| entry.instruction_sequence_number),
+            newest_retained_instruction_sequence_number: self
+                .entries
+                .iter()
+                .rev()
+                .find_map(|entry| entry.instruction_sequence_number),
+            unsequenced_retained_write_count: self
+                .entries
+                .iter()
+                .filter(|entry| entry.instruction_sequence_number.is_none())
+                .count(),
+        }
     }
 }
 

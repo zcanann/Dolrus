@@ -981,6 +981,34 @@ fn recent_work_ram_write_history_formats_dma_write_contexts() {
 }
 
 #[test]
+fn tracked_work_ram_write_history_retention_window_reports_evicted_entry_counts_and_sequence_bounds() {
+    let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+    for instruction_sequence_number in 0..=ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT as u64 {
+        tracked_work_ram_write_history.record_write_with_instruction_snapshot(
+            Some(instruction_sequence_number),
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0000u32.wrapping_add((instruction_sequence_number as u32).wrapping_mul(4)),
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0200_1000u32.wrapping_add((instruction_sequence_number as u32).wrapping_mul(4)),
+            0xABCD_0000u32.wrapping_add(instruction_sequence_number as u32),
+        );
+    }
+
+    let retention_window = tracked_work_ram_write_history.retention_window();
+
+    assert_eq!(retention_window.evicted_entry_count, 1);
+    assert_eq!(retention_window.oldest_retained_instruction_sequence_number, Some(1));
+    assert_eq!(
+        retention_window.newest_retained_instruction_sequence_number,
+        Some(ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT as u64)
+    );
+    assert_eq!(retention_window.unsequenced_retained_write_count, 0);
+}
+
+#[test]
 fn recent_work_ram_write_history_ignores_non_ram_addresses() {
     let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
 
@@ -2200,6 +2228,298 @@ fn current_stack_producer_write_provenance_decodes_thumb_load_store_source_chain
         formatted_provenance
             .contains("provenance: ldr r3, [r15, +#0x50]; pre r15=0x03003D44, aligned base=0x03003D44, effective 0x03003D94, loaded r3=0x02000450")
     );
+}
+
+#[test]
+fn current_stack_producer_write_provenance_notes_retained_history_eviction_when_source_region_writes_fall_out() {
+    const THUMB_IMMEDIATE_LOAD_TEST_ADDRESS: u32 = 0x0300_3D38;
+    const THUMB_LITERAL_LOAD_TEST_ADDRESS: u32 = 0x0300_3D40;
+    const THUMB_SOURCE_WRITE_TEST_ADDRESS: u32 = 0x0300_3D42;
+    const THUMB_STORE_PROVENANCE_TEST_ADDRESS: u32 = 0x0300_3D44;
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, 0x0300_7DE4))
+        .unwrap();
+    machine
+        .memory_map
+        .store(THUMB_IMMEDIATE_LOAD_TEST_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_681A)
+        .unwrap();
+    machine
+        .memory_map
+        .store(THUMB_LITERAL_LOAD_TEST_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_4B14)
+        .unwrap();
+    machine
+        .memory_map
+        .store(THUMB_SOURCE_WRITE_TEST_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_18D0)
+        .unwrap();
+    machine
+        .memory_map
+        .store(THUMB_STORE_PROVENANCE_TEST_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_6008)
+        .unwrap();
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(78),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_IMMEDIATE_LOAD_TEST_ADDRESS.wrapping_sub(4),
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E20,
+            0x0000_1111,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(79),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_IMMEDIATE_LOAD_TEST_ADDRESS.wrapping_sub(2),
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E22,
+            0x0000_0228,
+        );
+
+    let immediate_load_instruction_general_register_values = [
+        0,
+        0,
+        0,
+        0x0300_7E22,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0300_7DE4,
+        0,
+        THUMB_IMMEDIATE_LOAD_TEST_ADDRESS + 2,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_data_load_history
+        .record_load(
+            80,
+            &immediate_load_instruction_general_register_values,
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_IMMEDIATE_LOAD_TEST_ADDRESS,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7E22,
+            0x0000_0228,
+        );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        80,
+        emulation_arm_core::ArmExecutionMode::Thumb,
+        THUMB_IMMEDIATE_LOAD_TEST_ADDRESS,
+        0x0000_681A,
+        None,
+        &immediate_load_instruction_general_register_values,
+        &[
+            0,
+            0,
+            0x0000_0228,
+            0x0300_7E22,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DE4,
+            0,
+            THUMB_IMMEDIATE_LOAD_TEST_ADDRESS + 2,
+        ],
+    );
+
+    let literal_load_instruction_general_register_values = [
+        0,
+        0,
+        0x0000_0228,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0300_7DE4,
+        0,
+        THUMB_LITERAL_LOAD_TEST_ADDRESS + 4,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_data_load_history
+        .record_load(
+            81,
+            &literal_load_instruction_general_register_values,
+            &machine
+                .arm7tdmi_execution_diagnostics
+                .latest_general_register_value_sources,
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_LITERAL_LOAD_TEST_ADDRESS,
+            Arm7tdmiMemoryAccessWidth::Word,
+            THUMB_LITERAL_LOAD_TEST_ADDRESS + 0x54,
+            0x0200_0450,
+        );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        81,
+        emulation_arm_core::ArmExecutionMode::Thumb,
+        THUMB_LITERAL_LOAD_TEST_ADDRESS,
+        0x0000_4B14,
+        None,
+        &literal_load_instruction_general_register_values,
+        &[
+            0,
+            0,
+            0x0000_0228,
+            0x0200_0450,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DE4,
+            0,
+            THUMB_LITERAL_LOAD_TEST_ADDRESS + 2,
+        ],
+    );
+
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        82,
+        emulation_arm_core::ArmExecutionMode::Thumb,
+        THUMB_SOURCE_WRITE_TEST_ADDRESS,
+        0x0000_18D0,
+        None,
+        &[
+            0,
+            0x0300_7DE4,
+            0x0000_0228,
+            0x0200_0450,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DE4,
+            0,
+            THUMB_SOURCE_WRITE_TEST_ADDRESS + 2,
+        ],
+        &[
+            0x0200_0678,
+            0x0300_7DE4,
+            0x0000_0228,
+            0x0200_0450,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DE4,
+            0,
+            THUMB_SOURCE_WRITE_TEST_ADDRESS + 2,
+        ],
+    );
+    let register_value_sources = machine
+        .arm7tdmi_execution_diagnostics
+        .latest_general_register_value_sources;
+    let instruction_general_register_values = [
+        0x0200_0678,
+        0x0300_7DE4,
+        0x0000_0228,
+        0x0200_0450,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0300_7DE4,
+        0,
+        THUMB_STORE_PROVENANCE_TEST_ADDRESS + 2,
+    ];
+
+    for write_index in 0..ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT as u64 {
+        machine
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .record_write_with_instruction_snapshot(
+                Some(100 + write_index),
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000u32.wrapping_add((write_index as u32).wrapping_mul(4)),
+                &[0; ARM_GENERAL_REGISTER_COUNT],
+                &[None; ARM_GENERAL_REGISTER_COUNT],
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_1000u32.wrapping_add((write_index as u32).wrapping_mul(4)),
+                0xABCD_0000u32.wrapping_add(write_index as u32),
+            );
+    }
+
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(4_500),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_STORE_PROVENANCE_TEST_ADDRESS,
+            &instruction_general_register_values,
+            &register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7DE4,
+            0x0200_0678,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(4_501),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_STORE_PROVENANCE_TEST_ADDRESS.wrapping_add(2),
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E20,
+            0x0000_3333,
+        );
+
+    let formatted_provenance = machine.format_arm7tdmi_current_stack_window_producer_write_provenances();
+
+    assert!(formatted_provenance.contains("source load: Thumb 0x03003D38: load32 0x03007E22 -> 0x00000228"));
+    assert!(formatted_provenance.contains("retained source-region writes for 0x03007E20..0x03007E23:"));
+    assert!(formatted_provenance.contains("before load: none"));
+    assert!(formatted_provenance.contains("after load:"));
+    assert!(formatted_provenance.contains("Thumb 0x03003D46: store16 0x03007E20 <- 0x00003333"));
+    assert!(formatted_provenance.contains(
+        "retention note: tracked work-RAM write history evicted 4 older entries; the retained sequenced window starts at 102 and ends at 4501 while this load is sequence 80, so any earlier source-region write would already be outside retained history."
+    ));
 }
 
 #[test]

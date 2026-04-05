@@ -18,7 +18,7 @@ mod work_ram_history;
 
 use self::work_ram_history::{
     GbaMachineArm7tdmiDmaWorkRamWriteContext, GbaMachineArm7tdmiRecentWorkRamWrite, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
-    GbaMachineArm7tdmiTrackedWorkRamWriteHistory, GbaMachineArm7tdmiWorkRamRegion,
+    GbaMachineArm7tdmiTrackedWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow, GbaMachineArm7tdmiWorkRamRegion,
 };
 
 use super::GbaMachine;
@@ -1370,6 +1370,50 @@ fn format_recent_work_ram_write(work_ram_write: &GbaMachineArm7tdmiRecentWorkRam
 
 fn format_dma_work_ram_write_context(dma_transfer_context: GbaMachineArm7tdmiDmaWorkRamWriteContext) -> String {
     format!("DMA {:?} src 0x{:08X}", dma_transfer_context.channel_id, dma_transfer_context.source_address)
+}
+
+fn format_arm7tdmi_work_ram_retention_note(
+    retention_window: GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow,
+    load_instruction_sequence_number: u64,
+) -> String {
+    if retention_window.evicted_entry_count == 0 {
+        return format!(
+            "retention note: tracked work-RAM write history has not evicted any entries before load sequence {load_instruction_sequence_number}, so a missing before-load source is more likely untracked or absent."
+        );
+    }
+
+    let unsequenced_suffix = if retention_window.unsequenced_retained_write_count == 0 {
+        String::new()
+    } else {
+        format!("; retained unsequenced writes={}", retention_window.unsequenced_retained_write_count)
+    };
+
+    match (
+        retention_window.oldest_retained_instruction_sequence_number,
+        retention_window.newest_retained_instruction_sequence_number,
+    ) {
+        (Some(oldest_sequence_number), Some(newest_sequence_number)) if oldest_sequence_number > load_instruction_sequence_number => {
+            format!(
+                "retention note: tracked work-RAM write history evicted {} older entries; the retained sequenced window starts at {} and ends at {} while this load is sequence {}, so any earlier source-region write would already be outside retained history{}.",
+                retention_window.evicted_entry_count, oldest_sequence_number, newest_sequence_number, load_instruction_sequence_number, unsequenced_suffix,
+            )
+        }
+        (Some(oldest_sequence_number), Some(newest_sequence_number)) => {
+            format!(
+                "retention note: tracked work-RAM write history evicted {} older entries; retained sequenced writes span {}..{} and still reach back before load sequence {}, so only writes older than {} could have fallen out of retained history{}.",
+                retention_window.evicted_entry_count,
+                oldest_sequence_number,
+                newest_sequence_number,
+                load_instruction_sequence_number,
+                oldest_sequence_number,
+                unsequenced_suffix,
+            )
+        }
+        _ => format!(
+            "retention note: tracked work-RAM write history evicted {} older entries, but none of the retained writes carry instruction sequence numbers for comparison against load sequence {}{}.",
+            retention_window.evicted_entry_count, load_instruction_sequence_number, unsequenced_suffix,
+        ),
+    }
 }
 
 fn format_instruction_context(
@@ -3737,7 +3781,7 @@ impl GbaMachine {
             formatted_history.push_str("\n  before load: none");
         } else {
             formatted_history.push_str("\n  before load:");
-            for retained_write in retained_writes_before_load {
+            for retained_write in &retained_writes_before_load {
                 formatted_history.push_str(&format!("\n    {}", format_recent_work_ram_write(retained_write)));
             }
         }
@@ -3746,9 +3790,19 @@ impl GbaMachine {
             formatted_history.push_str("\n  after load: none");
         } else {
             formatted_history.push_str("\n  after load:");
-            for retained_write in retained_writes_after_load {
+            for retained_write in &retained_writes_after_load {
                 formatted_history.push_str(&format!("\n    {}", format_recent_work_ram_write(retained_write)));
             }
+        }
+
+        if retained_writes_before_load.is_empty() {
+            formatted_history.push_str("\n  ");
+            formatted_history.push_str(&format_arm7tdmi_work_ram_retention_note(
+                self.arm7tdmi_execution_diagnostics
+                    .tracked_work_ram_write_history
+                    .retention_window(),
+                tracked_load.instruction_sequence_number,
+            ));
         }
 
         Some(formatted_history)
