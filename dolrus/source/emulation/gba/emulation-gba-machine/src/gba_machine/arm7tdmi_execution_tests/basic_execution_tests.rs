@@ -1,5 +1,5 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 
 use super::super::GbaMachine;
 use super::execution_test_support::{write_halfword, write_word};
@@ -158,6 +158,77 @@ fn executes_arm_halfword_stores_through_mirrored_iwram_window() {
             .unwrap(),
         instruction_address + 12
     );
+}
+
+#[test]
+fn reports_unmapped_rotated_store_after_loading_a_word_from_a_misaligned_iwram_slot_without_corrupting_irq_sp() {
+    let mut machine = GbaMachine::new().unwrap();
+    let load_instruction_address = 0x0200_0420;
+    let store_instruction_address = load_instruction_address + 4;
+    let misaligned_local_slot_address = 0x0300_7DE6;
+    let aligned_local_slot_address = misaligned_local_slot_address - 2;
+    let banked_irq_stack_pointer = 0x0300_7F74;
+    let system_stack_pointer = 0x0300_7E1E;
+
+    write_word(&mut machine, load_instruction_address, 0xE51B_2034);
+    write_word(&mut machine, store_instruction_address, 0xE582_0000);
+    write_word(&mut machine, aligned_local_slot_address, 0x0300_7DEE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0800_0010)?;
+            register_file.write_register(11, 0x0300_7E1A)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, banked_irq_stack_pointer)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, system_stack_pointer)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, load_instruction_address + 8)
+        })
+        .unwrap();
+
+    let load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(load_instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(load_instruction_step.instruction_address(), load_instruction_address);
+    assert_eq!(load_instruction_step.opcode_bits(), 0xE51B_2034);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(aligned_local_slot_address, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x0300_7DEE
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(misaligned_local_slot_address, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x7DEE_0300
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x7DEE_0300);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        store_instruction_address + 8
+    );
+
+    let store_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+    assert!(
+        store_error
+            .message()
+            .contains("address 0x7DEE0300 is not mapped to a bus device")
+    );
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            assert_eq!(register_file.read_register(ARM_STACK_POINTER_REGISTER_INDEX)?, banked_irq_stack_pointer);
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
+            assert_eq!(register_file.read_register(ARM_STACK_POINTER_REGISTER_INDEX)?, system_stack_pointer);
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

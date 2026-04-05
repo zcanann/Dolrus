@@ -1,0 +1,61 @@
+Session: 2026-04-05 10:48:42 -07:00
+Base commit: 496ec2a
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-43-59.txt.txt
+- session_logs/2026-04-05-10-39-05.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- Recent sessions had already pushed generic owner-ROM IRQ entry behavior down into ARM and GBA-memory seams.
+- Per `docs/architecture/dependency-rules.md`, `emulation-gba-machine` should keep only machine-owned integration proof, while shared ARM execution and memory-map semantics stay in `emulation-arm-*` and `emulation-gba-memory`.
+
+Chosen task
+- Remove the remaining oversized machine regression harness in `owner_rom_irq_thunk_regression_tests.rs`.
+- Replace it with a smaller direct machine regression that proves only the machine-owned seam:
+  - a misaligned IWRAM word load executes through `GbaMachine`,
+  - the rotated value becomes an unmapped store address,
+  - and the preserved IRQ banked stack pointer is not corrupted by the failed machine step.
+- Reason: the deleted 13-instruction owner-ROM thunk reconstruction mostly re-proved lower-seam behavior that already has direct coverage:
+  - ARM block-transfer/system-stack behavior in `emulation-arm-arm7tdmi`,
+  - data-processing chain behavior in `emulation-arm-interpreter`,
+  - and IWRAM mirroring plus unaligned word-load rotation in `emulation-gba-memory`.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+- Added `reports_unmapped_rotated_store_after_loading_a_word_from_a_misaligned_iwram_slot_without_corrupting_irq_sp`.
+- The new test executes just two ARM instructions through `GbaMachine`:
+  - `ldr r2, [r11, -#0x34]` from misaligned IWRAM local slot `0x0300_7DE6`,
+  - then `str r0, [r2]`, which fails because the rotated load result is unmapped.
+- The test asserts:
+  - the aligned IWRAM word at `0x0300_7DE4` remains `0x0300_7DEE`,
+  - the machine-visible misaligned load result is `0x7DEE_0300`,
+  - the store failure reports the unmapped bus address,
+  - and the IRQ banked stack pointer remains `0x0300_7F74` while the System stack pointer remains unchanged.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+- Removed the `owner_rom_irq_thunk_regression_tests` module declaration.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+
+Why this helps
+- `emulation-gba-machine` now keeps a focused proof for the exact integration seam it owns instead of retaining an owner-ROM reconstruction bundle.
+- Lower ARM and memory semantics continue to be proved once in their natural crates.
+- Future GBA machine work is less likely to accrete architecture-violating tests that duplicate lower-seam behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was test placement cleanup aligned with the existing dependency rules.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess the remaining `emulation-gba-machine` execution regressions for any other machine tests that are still bundling lower ARM or memory semantics instead of direct machine-owned outcomes, especially around execution diagnostics and unsupported-access reporting.
