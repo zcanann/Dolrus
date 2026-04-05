@@ -9,7 +9,7 @@ const ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_MASK: u32 = 0x000F_0000;
 const ARM_BLOCK_DATA_TRANSFER_REGISTER_LIST_MASK: u32 = 0x0000_FFFF;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Arm7tdmiArmBlockDataTransferOpcode {
+pub enum Arm7tdmiArmBlockDataTransferOpcode {
     Load {
         base_register_index: usize,
         register_list: u16,
@@ -28,7 +28,7 @@ pub(crate) enum Arm7tdmiArmBlockDataTransferOpcode {
     },
 }
 
-pub(crate) fn decode_arm7tdmi_arm_block_data_transfer_opcode(opcode: u32) -> Option<Arm7tdmiArmBlockDataTransferOpcode> {
+pub fn decode_arm7tdmi_arm_block_data_transfer_opcode(opcode: u32) -> Option<Arm7tdmiArmBlockDataTransferOpcode> {
     if opcode & ARM_BLOCK_DATA_TRANSFER_CLASS_MASK != ARM_BLOCK_DATA_TRANSFER_CLASS_BITS {
         return None;
     }

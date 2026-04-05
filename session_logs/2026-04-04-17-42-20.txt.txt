@@ -1,0 +1,95 @@
+Session: 2026-04-04 17:42:20
+Base commit: 005f9fe
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-17-28-40.txt.txt
+- session_logs/2026-04-04-17-17-39.txt.txt
+
+Milestone context:
+- This stayed in Phase 1 / early GBA bring-up inside `emulation/gba/emulation-gba-machine`, with one small supporting visibility change in `emulation-arm-arm7tdmi`.
+- The current owner-ROM blocker was still the skip-BIOS IRQ failure that ends at `address 0xE8BD500E is not mapped to a bus device`.
+- The previous session had already narrowed the bad zero to:
+  - `Arm 0x03000C54: store16 0x0300883C (iwram=0x0300083C) <- 0x00000000`
+  - fed by `source register source: Arm 0x03002A0C: 0xE91B6870 r6 0x02001638 -> 0x00000000`
+- The practical remaining blind spot in repo state was that the decorated report still stopped at the register-write line for `0x03002A0C`; it could not yet explain which specific load inside that multi-load instruction produced `r6`.
+
+Why this task was chosen:
+- The obvious behavior fix was still blocked because the report did not yet show the data path inside the `LDMDB` producer at `0x03002A0C`.
+- I checked the local mGBA reference implementation first and confirmed Dolrus already matches mGBA's `LDM ...!` writeback rule when the base register is in the register list, so there was no justified CPU semantic change to make there.
+- The next smallest enabling task was therefore diagnostics:
+  - preserve enough tracked load detail to resolve non-final registers written by multi-load instructions,
+  - and surface that chain in the decorated crash report so the next session can inspect real guest state instead of guessing about `LDM` semantics.
+
+Work completed:
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_opcode.rs`.
+  - Promoted the ARM block-transfer opcode enum and decoder to public visibility so the machine diagnostics layer can decode ARM block-transfer producers without duplicating decoder logic.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs`.
+  - Re-exported the ARM block-transfer opcode type and decoder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Extended tracked data loads with a per-instruction load index so diagnostics can distinguish non-final loads inside one `LDM`.
+  - Increased tracked data-load history from `4096` to `16384` entries to keep deeper provenance chains alive for long-running owner-ROM repros.
+  - Added ARM block-transfer load provenance formatting, including:
+    - decoded `ldmia/ldmdb/...` mnemonic,
+    - register-list formatting,
+    - per-load destination-register resolution from load order,
+    - block-transfer writeback reporting,
+    - base-register source chaining.
+  - Changed register-write source resolution to:
+    - first prefer exact per-sequence tracked loads,
+    - then fall back to the most recent matching load at the same instruction/register/value when the exact sequence has aged out.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+  - Added a focused regression that proves watched-stack producer diagnostics can now chain through a multi-load instruction where the interesting register is not the last register loaded:
+    - `unsupported_arm_opcode_errors_chain_multi_load_register_sources_for_watched_stack_producers`
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The terminal failure is still the same unmapped Thumb fetch, but the decorated report now expands the previously opaque `0x03002A0C` register source instead of stopping at the one-line register write:
+  - `source register source: Arm 0x03002A0C: 0xE91B6870 r6 0x02001638 -> 0x00000000`
+    - `source load: Arm 0x03002A0C: load32 0x03007E2C -> 0x00000000`
+    - `provenance: ldmdb r11, {r4-r6, r11, r13-r14}; pre r11=0x03007E3E, effective 0x03007E2C, loaded r6=0x00000000`
+    - `base register source: Arm 0x030025D8: 0xE91B6FF0 r11 0x03007E1A -> 0x03007E3E`
+      - nested `source load: Arm 0x030025D8: load32 0x03007E0C -> 0x03007E3E`
+      - nested `provenance: ldmdb r11, {r4-r11, r13-r14}; ...`
+      - nested base-register source continues one more step to:
+        - `Arm 0x0300250C: 0xE8BD0FF0 r11 0x00000000 -> 0x03007E1A`
+        - `source load: Arm 0x0300250C: load32 0x03007DCC -> 0x03007E1A`
+- This materially changes the investigation surface:
+  - the bad zero is now concretely traced to `load32 0x03007E2C -> 0x00000000`,
+  - inside a guest stack-backed `LDMDB` chain rooted earlier at `0x030025D8` and `0x0300250C`,
+  - instead of stopping at the high-level fact that `r6` became zero at `0x03002A0C`.
+
+Interpretation:
+- This was an enabling diagnostics unit, not a behavior fix.
+- No ADR was needed because the change stayed inside existing machine diagnostics responsibilities and one decoder visibility seam; it did not move behavior across crates or layers.
+- The next highest-leverage task is now sharper than before:
+  - inspect why the stack-backed word at `0x03007E2C` is zero in Dolrus on the owner-ROM no-BIOS path,
+  - and compare the earlier `LDMDB` stack construction around `0x0300250C` / `0x030025D8` against expected guest state rather than guessing at `0x03002A0C` semantics.
+
+Verification:
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_chain_multi_load_register_sources_for_watched_stack_producers -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- The owner-ROM repro command above still fails at the same final invalid Thumb branch, but now includes the deeper multi-load provenance chain described above.
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_opcode.rs`
+- `M dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-17-42-20.txt.txt`
+
+Next follow-up:
+- Stay on the owner-ROM no-BIOS IRQ path.
+- Use the new chain rooted at `Arm 0x03002A0C: load32 0x03007E2C -> 0x00000000` to inspect the earlier stack frame materialization path around:
+  - `0x030025D8`
+  - `0x0300250C`
+- The next behavior task should decide whether Dolrus is building the wrong stack contents before that `LDMDB` chain, or whether the guest state itself is legitimately zero there.
+
+Stop condition:
+- Stopped after one coherent diagnostics unit, verified the Rust workspace, recorded the handoff, and left the repo ready for the next owner-ROM behavior investigation step.

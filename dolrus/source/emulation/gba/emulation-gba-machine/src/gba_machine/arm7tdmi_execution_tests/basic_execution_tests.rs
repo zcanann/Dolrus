@@ -559,3 +559,65 @@ fn unsupported_arm_opcode_errors_chain_nested_load_sources_for_watched_stack_pro
     assert!(execution_error.message().contains("base register source: none"));
     assert!(execution_error.message().contains("source write: none"));
 }
+
+#[test]
+fn unsupported_arm_opcode_errors_chain_multi_load_register_sources_for_watched_stack_producers() {
+    let mut machine = GbaMachine::new().unwrap();
+    let block_load_instruction_address = 0x0200_0110;
+    let source_store_instruction_address = 0x0200_0114;
+    let source_load_instruction_address = 0x0200_0118;
+    let store_instruction_address = 0x0200_011C;
+    let unsupported_instruction_address = 0x0200_0120;
+    let source_address = 0x0200_0300;
+    let intermediate_source_address = 0x0200_0400;
+    write_word(&mut machine, block_load_instruction_address, 0xE8B0_00F0);
+    write_word(&mut machine, source_store_instruction_address, 0xE1C1_60B0);
+    write_word(&mut machine, source_load_instruction_address, 0xE592_3000);
+    write_word(&mut machine, store_instruction_address, 0xE1C8_30B0);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    write_word(&mut machine, source_address, 0x1111_1111);
+    write_word(&mut machine, source_address + 4, 0x2222_2222);
+    write_word(&mut machine, source_address + 8, 0x0000_002E);
+    write_word(&mut machine, source_address + 12, 0x3333_3333);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, source_address)?;
+            register_file.write_register(1, intermediate_source_address)?;
+            register_file.write_register(2, intermediate_source_address)?;
+            register_file.write_register(8, 0x0300_7E72)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, block_load_instruction_address + 8)
+        })
+        .unwrap();
+
+    let block_load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let source_store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let source_load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(block_load_instruction_step.instruction_address(), block_load_instruction_address);
+    assert_eq!(source_store_instruction_step.instruction_address(), source_store_instruction_address);
+    assert_eq!(source_load_instruction_step.instruction_address(), source_load_instruction_address);
+    assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
+    assert!(
+        execution_error
+            .message()
+            .contains("source register source: Arm 0x02000110: 0xE8B000F0 r6 0x00000000 -> 0x0000002E")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("source load: Arm 0x02000110: load32 0x02000308 -> 0x0000002E")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("provenance: ldmia r0!, {r4-r7}; pre r0=0x02000300, effective 0x02000308, loaded r6=0x0000002E, writeback r0=0x02000310")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("source write: Arm 0x02000114: store16 0x02000400 <- 0x0000002E")
+    );
+    assert!(execution_error.message().contains("base register source: none"));
+}
