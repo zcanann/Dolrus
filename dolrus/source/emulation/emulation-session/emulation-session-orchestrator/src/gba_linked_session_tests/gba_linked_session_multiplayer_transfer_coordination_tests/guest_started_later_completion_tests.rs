@@ -278,6 +278,56 @@ fn step_rejects_third_machine_send_data_mutation_before_guest_started_later_comp
 }
 
 #[test]
+fn step_rejects_primary_machine_send_data_mutation_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-primary-guest-start-multiplayer-send-data-mutation-test",
+        SessionId(313),
+        &[0x1111, 0x2222],
+        |session| {
+            build_guest_started_multiplayer_request_mutation_error_message(session, 0, |session| {
+                session.write_serial_multiplayer_send_data(0, 0x3333).unwrap();
+            })
+        },
+        |session| {
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_send_data(),
+                0x3333
+            );
+        },
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_send_data_mutation_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-second-machine-guest-start-multiplayer-send-data-mutation-test",
+        SessionId(314),
+        &[0x1111, 0x2222],
+        |session| {
+            build_guest_started_multiplayer_request_mutation_error_message(session, 1, |session| {
+                session.write_serial_multiplayer_send_data(1, 0x3333).unwrap();
+            })
+        },
+        |session| {
+            assert_eq!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_send_data(),
+                0x3333
+            );
+        },
+    );
+}
+
+#[test]
 fn step_rejects_fourth_machine_send_data_mutation_before_guest_started_later_completion() {
     run_guest_started_multiplayer_later_completion_validation_test(
         "emulation-session-four-machine-guest-start-multiplayer-send-data-mutation-test",
@@ -298,6 +348,46 @@ fn step_rejects_fourth_machine_send_data_mutation_before_guest_started_later_com
                     .multiplayer_send_data(),
                 0x5555
             );
+        },
+    );
+}
+
+#[test]
+fn step_rejects_primary_machine_transfer_cycle_count_reconfiguration_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-primary-guest-start-multiplayer-cycle-count-reconfiguration-test",
+        SessionId(315),
+        &[0x1111, 0x2222],
+        |session| build_guest_started_multiplayer_transfer_cycle_count_mutation_error_message(session, 0, 0x2003),
+        |session| {
+            let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
+            let configured_transfer_cycle_count = machine_0_state.configured_transfer_cycle_count().unwrap();
+
+            assert_eq!(
+                active_multiplayer_cycle_count(session.machine(0).unwrap()),
+                active_multiplayer_cycle_count(session.machine(1).unwrap())
+            );
+            assert_ne!(configured_transfer_cycle_count, active_multiplayer_cycle_count(session.machine(0).unwrap()));
+        },
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_transfer_cycle_count_reconfiguration_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-second-machine-guest-start-multiplayer-cycle-count-reconfiguration-test",
+        SessionId(316),
+        &[0x1111, 0x2222],
+        |session| build_guest_started_multiplayer_transfer_cycle_count_mutation_error_message(session, 1, 0x2003),
+        |session| {
+            let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+            let configured_transfer_cycle_count = machine_1_state.configured_transfer_cycle_count().unwrap();
+
+            assert_eq!(
+                active_multiplayer_cycle_count(session.machine(1).unwrap()),
+                active_multiplayer_cycle_count(session.machine(0).unwrap())
+            );
+            assert_ne!(configured_transfer_cycle_count, active_multiplayer_cycle_count(session.machine(1).unwrap()));
         },
     );
 }
@@ -338,6 +428,62 @@ fn step_rejects_fourth_machine_transfer_cycle_count_reconfiguration_before_guest
                 active_multiplayer_cycle_count(session.machine(0).unwrap())
             );
             assert_ne!(configured_transfer_cycle_count, active_multiplayer_cycle_count(session.machine(3).unwrap()));
+        },
+    );
+}
+
+#[test]
+fn step_rejects_primary_machine_multiplayer_ready_state_drift_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-primary-guest-start-multiplayer-ready-state-drift-test",
+        SessionId(317),
+        &[0x1111, 0x2222],
+        |session| build_guest_started_multiplayer_ready_state_mutation_error_message(session, 0, false),
+        |session| {
+            assert!(
+                !session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+            assert!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+        },
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_multiplayer_ready_state_drift_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-second-machine-guest-start-multiplayer-ready-state-drift-test",
+        SessionId(318),
+        &[0x1111, 0x2222],
+        |session| build_guest_started_multiplayer_ready_state_mutation_error_message(session, 1, false),
+        |session| {
+            assert!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
+            assert!(
+                !session
+                    .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_ready()
+            );
         },
     );
 }
@@ -423,6 +569,56 @@ fn step_rejects_fourth_machine_multiplayer_ready_state_drift_before_guest_starte
 }
 
 #[test]
+fn step_rejects_primary_machine_locally_restarted_transfer_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-primary-guest-start-multiplayer-restart-test",
+        SessionId(319),
+        &[0x1111, 0x2222],
+        |session| build_guest_started_multiplayer_local_restart_error_message(session, 0),
+        |session| {
+            assert_eq!(session.machine(0).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Multiplayer);
+            assert_eq!(
+                active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
+                active_multiplayer_cycle_count(session.machine(0).unwrap())
+            );
+            assert!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap()
+                    .is_some()
+            );
+        },
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_locally_restarted_transfer_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-second-machine-guest-start-multiplayer-restart-test",
+        SessionId(320),
+        &[0x1111, 0x2222],
+        |session| build_guest_started_multiplayer_local_restart_error_message(session, 1),
+        |session| {
+            assert_eq!(session.machine(1).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Multiplayer);
+            assert_eq!(
+                active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
+                active_multiplayer_cycle_count(session.machine(1).unwrap())
+            );
+            assert!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap()
+                    .is_some()
+            );
+        },
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_locally_restarted_transfer_before_guest_started_later_completion() {
     run_guest_started_multiplayer_later_completion_validation_test(
         "emulation-session-three-machine-guest-start-multiplayer-restart-test",
@@ -457,6 +653,26 @@ fn step_rejects_fourth_machine_locally_restarted_transfer_before_guest_started_l
 }
 
 #[test]
+fn step_rejects_primary_machine_mode_switch_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_mode_switch_test(
+        "emulation-session-primary-guest-start-multiplayer-mode-switch-test",
+        SessionId(321),
+        &[0x1111, 0x2222],
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_mode_switch_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_mode_switch_test(
+        "emulation-session-second-machine-guest-start-multiplayer-mode-switch-test",
+        SessionId(322),
+        &[0x1111, 0x2222],
+        1,
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_mode_switch_before_guest_started_later_completion() {
     run_guest_started_multiplayer_later_completion_mode_switch_test(
         "emulation-session-three-machine-guest-start-multiplayer-mode-switch-test",
@@ -473,6 +689,28 @@ fn step_rejects_fourth_machine_mode_switch_before_guest_started_later_completion
         SessionId(261),
         &[0x1111, 0x2222, 0x3333, 0x4444],
         3,
+    );
+}
+
+#[test]
+fn step_rejects_primary_machine_partial_transfer_disappearance_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test(
+        "emulation-session-primary-guest-start-multiplayer-partial-disappearance-test",
+        SessionId(323),
+        &[0x1111, 0x2222],
+        0,
+        [0x1111, 0x2222, 0xFFFF, 0xFFFF],
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_partial_transfer_disappearance_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test(
+        "emulation-session-second-machine-guest-start-multiplayer-partial-disappearance-test",
+        SessionId(324),
+        &[0x1111, 0x2222],
+        1,
+        [0x1111, 0x2222, 0xFFFF, 0xFFFF],
     );
 }
 

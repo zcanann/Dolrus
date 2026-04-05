@@ -1,0 +1,52 @@
+Session: 2026-04-05 13:40:16 -07:00
+Base commit: 2a0afaa
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-34-11.txt.txt
+- session_logs/2026-04-05-13-30-31.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions finished the two-machine guest-started normal later-completion owner/non-owner matrix and pointed at the adjacent guest-started multiplayer later-completion seam as the next likely parity gap.
+- The multiplayer later-completion file already covered success, full disappearance, and scaled secondary-machine drift cases, but the two-machine seam still mostly implied owner/non-owner validation behavior instead of locking it down directly.
+
+Chosen task
+- Add explicit two-machine guest-started multiplayer later-completion regressions for owner/non-owner drift across the shared in-flight validation surface.
+- Reason: this was the highest-leverage next concrete task from repo state and the recent logs because it stays in the active orchestrator seam, strengthens the smallest remaining topology, and avoids inventing any new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added two-machine owner-side guest-start later-completion regressions for:
+    - multiplayer send-data mutation,
+    - configured transfer-cycle-count reconfiguration,
+    - multiplayer ready-state drift,
+    - local restart,
+    - serial mode switch,
+    - partial transfer disappearance.
+  - Added the matching two-machine secondary-machine regressions for the same six drift families.
+  - Reused the existing guest-start later-completion helpers instead of adding new scaffolding, so the file now exposes the two-machine owner/non-owner matrix directly through the existing validation harnesses.
+
+Behavior learned and locked down
+- During guest-started multiplayer later completion, the session-owned validation path already rejects both owner-side and secondary-machine drift in the two-machine seam for payload mutation, configured timing mutation, ready-state drift, restarts, mode switches, and partial disappearance.
+- Owner-side multiplayer configured timing can be reconfigured with the same `0x2003` control write used by the secondary-machine tests without changing the active tracked transfer generation; the later-completion validator reports that as configured cycle-count drift rather than a restart.
+- Partial transfer disappearance is now explicit for both sides of the two-machine multiplayer seam instead of being inferred only from the generic in-flight tests or the larger-topology guest-start later-completion cases.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator --lib`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session stayed entirely inside the existing emulation-layer linked-session architecture and only expanded regression coverage in the active multiplayer coordination seam.
+- The work respected the placement guardrails from `docs/architecture/dependency-rules.md`.
+
+Next likely task
+- Extend the same two-machine guest-start multiplayer later-completion seam with any remaining topology-field drift that is still only covered in three-machine and four-machine sessions, especially connected-device-count or multiplayer-device-id mutations if explicit owner/non-owner parity there is still considered valuable.
