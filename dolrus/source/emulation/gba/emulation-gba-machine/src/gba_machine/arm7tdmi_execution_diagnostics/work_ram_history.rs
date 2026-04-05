@@ -5,7 +5,8 @@ use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ArmExecutionMode};
 use emulation_gba_dma::GbaDmaChannelId;
 
 use super::{
-    ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT, ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, ARM7TDMI_WATCHED_STACK_ADDRESSES,
+    ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT, ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, ARM7TDMI_WATCHED_SOURCE_REGION_BYTE_COUNT,
+    ARM7TDMI_WATCHED_SOURCE_REGION_START_ADDRESS, ARM7TDMI_WATCHED_SOURCE_REGION_WRITE_HISTORY_LIMIT, ARM7TDMI_WATCHED_STACK_ADDRESSES,
     GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentControlTransferWorkRamEndpointKind, GbaMachineArm7tdmiRecentGeneralRegisterWrite,
     canonical_work_ram_address, format_recent_work_ram_write, format_work_ram_endpoint_address, watched_stack_address_index,
 };
@@ -251,6 +252,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
 #[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentWorkRamWrite>,
+    watched_source_region_writes: VecDeque<GbaMachineArm7tdmiRecentWorkRamWrite>,
     watched_stack_last_writes: [Option<GbaMachineArm7tdmiRecentWorkRamWrite>; ARM7TDMI_WATCHED_STACK_ADDRESSES.len()],
     evicted_entry_count: u64,
 }
@@ -259,6 +261,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     pub(crate) fn new() -> Self {
         Self {
             entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT),
+            watched_source_region_writes: VecDeque::with_capacity(ARM7TDMI_WATCHED_SOURCE_REGION_WRITE_HISTORY_LIMIT),
             watched_stack_last_writes: [None; ARM7TDMI_WATCHED_STACK_ADDRESSES.len()],
             evicted_entry_count: 0,
         }
@@ -266,6 +269,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
 
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
+        self.watched_source_region_writes.clear();
         self.watched_stack_last_writes.fill(None);
         self.evicted_entry_count = 0;
     }
@@ -400,6 +404,16 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
 
         if let Some(watched_stack_address_index) = watched_stack_address_index(canonical_address) {
             self.watched_stack_last_writes[watched_stack_address_index] = Some(recorded_write);
+        }
+        if work_ram_write_touches_canonical_address_range(
+            &recorded_write,
+            ARM7TDMI_WATCHED_SOURCE_REGION_START_ADDRESS,
+            ARM7TDMI_WATCHED_SOURCE_REGION_BYTE_COUNT,
+        ) {
+            if self.watched_source_region_writes.len() == ARM7TDMI_WATCHED_SOURCE_REGION_WRITE_HISTORY_LIMIT {
+                self.watched_source_region_writes.pop_front();
+            }
+            self.watched_source_region_writes.push_back(recorded_write);
         }
 
         if self.entries.len() == ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT {
@@ -551,6 +565,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
                 watched_stack_address_index(canonical_address)
                     .and_then(|watched_stack_address_index| self.watched_stack_last_writes[watched_stack_address_index].as_ref())
             })
+            .or_else(|| self.latest_watched_source_region_write_for_canonical_address(canonical_address))
     }
 
     pub(super) fn latest_write_for_canonical_address_before_instruction_sequence_number(
@@ -558,12 +573,18 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         canonical_address: u32,
         instruction_sequence_number: u64,
     ) -> Option<&GbaMachineArm7tdmiRecentWorkRamWrite> {
-        self.entries.iter().rev().find(|entry| {
-            entry.canonical_address == canonical_address
-                && entry
-                    .instruction_sequence_number
-                    .is_some_and(|entry_sequence_number| entry_sequence_number < instruction_sequence_number)
-        })
+        self.entries
+            .iter()
+            .rev()
+            .find(|entry| {
+                entry.canonical_address == canonical_address
+                    && entry
+                        .instruction_sequence_number
+                        .is_some_and(|entry_sequence_number| entry_sequence_number < instruction_sequence_number)
+            })
+            .or_else(|| {
+                self.latest_watched_source_region_write_for_canonical_address_before_instruction_sequence_number(canonical_address, instruction_sequence_number)
+            })
     }
 
     pub(super) fn latest_writes_touching_canonical_address_range_before_instruction_sequence_number(
@@ -573,6 +594,21 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         instruction_sequence_number: u64,
         limit: usize,
     ) -> Vec<&GbaMachineArm7tdmiRecentWorkRamWrite> {
+        if watched_source_region_matches_canonical_address_range(first_canonical_address, byte_count) {
+            return self
+                .watched_source_region_writes
+                .iter()
+                .rev()
+                .filter(|entry| {
+                    entry
+                        .instruction_sequence_number
+                        .is_some_and(|entry_sequence_number| entry_sequence_number < instruction_sequence_number)
+                        && work_ram_write_touches_canonical_address_range(entry, first_canonical_address, byte_count)
+                })
+                .take(limit)
+                .collect();
+        }
+
         self.entries
             .iter()
             .rev()
@@ -593,6 +629,20 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         instruction_sequence_number: u64,
         limit: usize,
     ) -> Vec<&GbaMachineArm7tdmiRecentWorkRamWrite> {
+        if watched_source_region_matches_canonical_address_range(first_canonical_address, byte_count) {
+            return self
+                .watched_source_region_writes
+                .iter()
+                .filter(|entry| {
+                    entry
+                        .instruction_sequence_number
+                        .is_some_and(|entry_sequence_number| entry_sequence_number >= instruction_sequence_number)
+                        && work_ram_write_touches_canonical_address_range(entry, first_canonical_address, byte_count)
+                })
+                .take(limit)
+                .collect();
+        }
+
         self.entries
             .iter()
             .filter(|entry| {
@@ -624,6 +674,49 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
                 .count(),
         }
     }
+
+    fn latest_watched_source_region_write_for_canonical_address(
+        &self,
+        canonical_address: u32,
+    ) -> Option<&GbaMachineArm7tdmiRecentWorkRamWrite> {
+        if !watched_source_region_contains_canonical_address(canonical_address) {
+            return None;
+        }
+
+        self.watched_source_region_writes
+            .iter()
+            .rev()
+            .find(|entry| work_ram_write_touches_canonical_address_range(entry, canonical_address, 1))
+    }
+
+    fn latest_watched_source_region_write_for_canonical_address_before_instruction_sequence_number(
+        &self,
+        canonical_address: u32,
+        instruction_sequence_number: u64,
+    ) -> Option<&GbaMachineArm7tdmiRecentWorkRamWrite> {
+        if !watched_source_region_contains_canonical_address(canonical_address) {
+            return None;
+        }
+
+        self.watched_source_region_writes.iter().rev().find(|entry| {
+            entry
+                .instruction_sequence_number
+                .is_some_and(|entry_sequence_number| entry_sequence_number < instruction_sequence_number)
+                && work_ram_write_touches_canonical_address_range(entry, canonical_address, 1)
+        })
+    }
+}
+
+fn watched_source_region_contains_canonical_address(canonical_address: u32) -> bool {
+    canonical_address >= ARM7TDMI_WATCHED_SOURCE_REGION_START_ADDRESS
+        && canonical_address < ARM7TDMI_WATCHED_SOURCE_REGION_START_ADDRESS.saturating_add(ARM7TDMI_WATCHED_SOURCE_REGION_BYTE_COUNT)
+}
+
+fn watched_source_region_matches_canonical_address_range(
+    first_canonical_address: u32,
+    byte_count: u32,
+) -> bool {
+    first_canonical_address == ARM7TDMI_WATCHED_SOURCE_REGION_START_ADDRESS && byte_count == ARM7TDMI_WATCHED_SOURCE_REGION_BYTE_COUNT
 }
 
 fn work_ram_write_touches_canonical_address_range(

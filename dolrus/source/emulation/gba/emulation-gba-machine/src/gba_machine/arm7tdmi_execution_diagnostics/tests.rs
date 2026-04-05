@@ -2540,7 +2540,7 @@ fn current_stack_producer_write_provenance_notes_retained_history_eviction_when_
 }
 
 #[test]
-fn current_stack_producer_write_provenance_preserves_watched_source_region_writes_across_history_eviction() {
+fn current_stack_producer_write_provenance_preserves_watched_source_region_writes_across_general_history_eviction() {
     const SOURCE_WRITE_TEST_ADDRESS: u32 = 0x0200_0114;
     const LATER_SOURCE_WRITE_TEST_ADDRESS: u32 = 0x0200_0118;
     const SOURCE_LOAD_TEST_ADDRESS: u32 = 0x0300_2674;
@@ -2616,7 +2616,7 @@ fn current_stack_producer_write_provenance_preserves_watched_source_region_write
         0,
         SOURCE_LOAD_TEST_ADDRESS + 8,
     ];
-    let tracked_source_load = machine
+    machine
         .arm7tdmi_execution_diagnostics
         .tracked_data_load_history
         .record_load(
@@ -2628,15 +2628,6 @@ fn current_stack_producer_write_provenance_preserves_watched_source_region_write
             Arm7tdmiMemoryAccessWidth::Word,
             0x0200_08A0,
             0x0000_0228,
-        );
-    machine
-        .arm7tdmi_execution_diagnostics
-        .tracked_data_load_history
-        .capture_watched_source_region_snapshot(
-            &tracked_source_load,
-            &machine
-                .arm7tdmi_execution_diagnostics
-                .tracked_work_ram_write_history,
         );
     machine.arm7tdmi_execution_diagnostics.record_register_changes(
         80,
@@ -2756,6 +2747,7 @@ fn current_stack_producer_write_provenance_preserves_watched_source_region_write
     assert!(formatted_provenance.contains("Arm 0x02000114: store32 0x020008A0 <- 0x00000228"));
     assert!(formatted_provenance.contains("after load:"));
     assert!(formatted_provenance.contains("Arm 0x02000118: store32 0x020008A0 <- 0x0000033C"));
+    assert!(!formatted_provenance.contains("before load: none"));
 }
 
 #[test]

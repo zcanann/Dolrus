@@ -38,6 +38,7 @@ const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
 const ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT: usize = 4;
+const ARM7TDMI_WATCHED_SOURCE_REGION_WRITE_HISTORY_LIMIT: usize = 256;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
 const ARM7TDMI_CURRENT_STACK_HALFWORD_WINDOW_WORD_SLOT_COUNT: usize = 11;
@@ -401,7 +402,7 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
             address,
             value,
         );
-        let tracked_load = self.tracked_data_load_history.record_load(
+        self.tracked_data_load_history.record_load(
             instruction_sequence_number,
             &instruction_general_register_values,
             &instruction_general_register_value_sources,
@@ -411,8 +412,6 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
             address,
             value,
         );
-        self.tracked_data_load_history
-            .capture_watched_source_region_snapshot(&tracked_load, self.tracked_work_ram_write_history);
     }
 
     pub(crate) fn record_work_ram_write(
@@ -768,11 +767,6 @@ struct GbaMachineArm7tdmiRecentDataLoad {
 }
 
 #[derive(Debug)]
-struct GbaMachineArm7tdmiWatchedSourceRegionLoadSnapshot {
-    retained_writes_before_load: Vec<GbaMachineArm7tdmiRecentWorkRamWrite>,
-}
-
-#[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiRecentDataLoadHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentDataLoad>,
 }
@@ -840,7 +834,6 @@ impl GbaMachineArm7tdmiRecentDataLoadHistory {
 pub(crate) struct GbaMachineArm7tdmiTrackedDataLoadHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentDataLoad>,
     latest_loads_by_instruction: BTreeMap<(u8, u32), GbaMachineArm7tdmiRecentDataLoad>,
-    watched_source_region_load_snapshots: BTreeMap<(u64, u8), GbaMachineArm7tdmiWatchedSourceRegionLoadSnapshot>,
 }
 
 impl GbaMachineArm7tdmiTrackedDataLoadHistory {
@@ -848,14 +841,12 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
         Self {
             entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT),
             latest_loads_by_instruction: BTreeMap::new(),
-            watched_source_region_load_snapshots: BTreeMap::new(),
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
         self.latest_loads_by_instruction.clear();
-        self.watched_source_region_load_snapshots.clear();
     }
 
     fn record_load(
@@ -887,41 +878,13 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
         };
 
         if self.entries.len() == ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT {
-            if let Some(evicted_load) = self.entries.pop_front() {
-                self.watched_source_region_load_snapshots
-                    .remove(&tracked_data_load_entry_key(&evicted_load));
-            }
+            self.entries.pop_front();
         }
 
         self.latest_loads_by_instruction
             .insert(tracked_data_load_instruction_key(execution_mode, instruction_address), recorded_load);
         self.entries.push_back(recorded_load);
         recorded_load
-    }
-
-    fn capture_watched_source_region_snapshot(
-        &mut self,
-        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
-        tracked_work_ram_write_history: &GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
-    ) {
-        let Some((first_canonical_address, byte_count)) = watched_source_region_for_data_load(tracked_load) else {
-            return;
-        };
-
-        let retained_writes_before_load = tracked_work_ram_write_history
-            .latest_writes_touching_canonical_address_range_before_instruction_sequence_number(
-                first_canonical_address,
-                byte_count,
-                tracked_load.instruction_sequence_number,
-                ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT,
-            )
-            .into_iter()
-            .copied()
-            .collect();
-        self.watched_source_region_load_snapshots.insert(
-            tracked_data_load_entry_key(tracked_load),
-            GbaMachineArm7tdmiWatchedSourceRegionLoadSnapshot { retained_writes_before_load },
-        );
     }
 
     fn latest_load_for_instruction(
@@ -931,14 +894,6 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
     ) -> Option<&GbaMachineArm7tdmiRecentDataLoad> {
         self.latest_loads_by_instruction
             .get(&tracked_data_load_instruction_key(execution_mode, instruction_address))
-    }
-
-    fn watched_source_region_snapshot(
-        &self,
-        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
-    ) -> Option<&GbaMachineArm7tdmiWatchedSourceRegionLoadSnapshot> {
-        self.watched_source_region_load_snapshots
-            .get(&tracked_data_load_entry_key(tracked_load))
     }
 
     #[cfg(test)]
@@ -973,10 +928,6 @@ fn tracked_data_load_instruction_key(
     };
 
     (execution_mode_key, instruction_address)
-}
-
-fn tracked_data_load_entry_key(data_load: &GbaMachineArm7tdmiRecentDataLoad) -> (u64, u8) {
-    (data_load.instruction_sequence_number, data_load.instruction_load_index)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -3773,25 +3724,6 @@ impl GbaMachine {
             return "write: not tracked (non-work-RAM source)".to_owned();
         };
 
-        let captured_source_write = self
-            .arm7tdmi_execution_diagnostics
-            .tracked_data_load_history
-            .watched_source_region_snapshot(tracked_load)
-            .and_then(|snapshot| snapshot.retained_writes_before_load.first().copied());
-        if let Some(captured_source_write) = captured_source_write {
-            let mut formatted_source_write = format!("write: {}", format_recent_work_ram_write(&captured_source_write));
-            if depth >= ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT {
-                return formatted_source_write;
-            }
-
-            if let Some(write_provenance) = self.format_arm7tdmi_work_ram_write_provenance(&captured_source_write, depth) {
-                formatted_source_write.push('\n');
-                formatted_source_write.push_str(&indent_multiline_text(&write_provenance, &register_value_source_chain_line_prefix(depth)));
-            }
-
-            return self.append_arm7tdmi_data_load_source_region_write_history(formatted_source_write, tracked_load, depth);
-        }
-
         let last_write = self
             .arm7tdmi_execution_diagnostics
             .tracked_work_ram_write_history
@@ -3874,22 +3806,16 @@ impl GbaMachine {
         let source_region_byte_count = tracked_load.access_width.byte_count();
         let retained_writes_before_load = self
             .arm7tdmi_execution_diagnostics
-            .tracked_data_load_history
-            .watched_source_region_snapshot(tracked_load)
-            .map(|snapshot| snapshot.retained_writes_before_load.clone())
-            .unwrap_or_else(|| {
-                self.arm7tdmi_execution_diagnostics
-                    .tracked_work_ram_write_history
-                    .latest_writes_touching_canonical_address_range_before_instruction_sequence_number(
-                        first_canonical_address,
-                        source_region_byte_count,
-                        tracked_load.instruction_sequence_number,
-                        ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT,
-                    )
-                    .into_iter()
-                    .copied()
-                    .collect()
-            });
+            .tracked_work_ram_write_history
+            .latest_writes_touching_canonical_address_range_before_instruction_sequence_number(
+                first_canonical_address,
+                source_region_byte_count,
+                tracked_load.instruction_sequence_number,
+                ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT,
+            )
+            .into_iter()
+            .copied()
+            .collect::<Vec<_>>();
         let retained_writes_after_load = self
             .arm7tdmi_execution_diagnostics
             .tracked_work_ram_write_history
@@ -3927,13 +3853,15 @@ impl GbaMachine {
         }
 
         if retained_writes_before_load.is_empty() {
-            formatted_history.push_str("\n  ");
-            formatted_history.push_str(&format_arm7tdmi_work_ram_retention_note(
-                self.arm7tdmi_execution_diagnostics
-                    .tracked_work_ram_write_history
-                    .retention_window(),
-                tracked_load.instruction_sequence_number,
-            ));
+            if !watched_source_region_matches_canonical_address_range(first_canonical_address, source_region_byte_count) {
+                formatted_history.push_str("\n  ");
+                formatted_history.push_str(&format_arm7tdmi_work_ram_retention_note(
+                    self.arm7tdmi_execution_diagnostics
+                        .tracked_work_ram_write_history
+                        .retention_window(),
+                    tracked_load.instruction_sequence_number,
+                ));
+            }
         }
 
         Some(formatted_history)
@@ -4005,22 +3933,17 @@ fn canonical_work_ram_address(address: u32) -> Option<(GbaMachineArm7tdmiWorkRam
     None
 }
 
-fn watched_source_region_for_data_load(tracked_load: &GbaMachineArm7tdmiRecentDataLoad) -> Option<(u32, u32)> {
-    let aligned_source_address = tracked_load.access_width.aligned_address(tracked_load.address);
-    let (_, first_canonical_address) = canonical_work_ram_address(aligned_source_address)?;
-    if first_canonical_address != ARM7TDMI_WATCHED_SOURCE_REGION_START_ADDRESS
-        || tracked_load.access_width.byte_count() != ARM7TDMI_WATCHED_SOURCE_REGION_BYTE_COUNT
-    {
-        return None;
-    }
-
-    Some((first_canonical_address, ARM7TDMI_WATCHED_SOURCE_REGION_BYTE_COUNT))
-}
-
 fn watched_stack_address_index(canonical_address: u32) -> Option<usize> {
     ARM7TDMI_WATCHED_STACK_ADDRESSES
         .iter()
         .position(|watched_stack_address| *watched_stack_address == canonical_address)
+}
+
+fn watched_source_region_matches_canonical_address_range(
+    first_canonical_address: u32,
+    byte_count: u32,
+) -> bool {
+    first_canonical_address == ARM7TDMI_WATCHED_SOURCE_REGION_START_ADDRESS && byte_count == ARM7TDMI_WATCHED_SOURCE_REGION_BYTE_COUNT
 }
 
 #[cfg(test)]

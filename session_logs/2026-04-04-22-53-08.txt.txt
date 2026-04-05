@@ -1,0 +1,48 @@
+Session date: 2026-04-04 22:53:08 -07:00
+
+Context reviewed:
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-22-45-22.txt.txt
+- session_logs/2026-04-04-22-34-18.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep the work in early GBA bring-up, with the owner-ROM skip-BIOS repro as the active blocker.
+- The two most recent sessions showed that the new hardcoded watched-source-region capture for `0x020008A0..0x020008A3` did not reveal a missing producer and only confirmed negative information.
+- Under the CONTROLLED BURN RUNBOOK, that made the owner-ROM-specific watched-source snapshot logic the highest-leverage removal target: it was narrow, temporary, added per-load bookkeeping in `emulation-gba-machine`, and no longer materially advanced the architecture or the active repro.
+
+Work completed:
+- Removed the hardcoded watched-source-region constants from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Removed the per-load watched-source snapshot capture path from `GbaMachineArm7tdmiMemoryDiagnosticsView::record_data_load`.
+- Removed the extra snapshot side-map and helper methods from `GbaMachineArm7tdmiTrackedDataLoadHistory`.
+- Simplified source-write formatting so it now relies only on the generic tracked work-RAM history and retained-range reporting, without the special `0x020008A0..0x020008A3` override path.
+- Deleted the owner-ROM-specific regression `current_stack_producer_write_provenance_preserves_watched_source_region_writes_across_history_eviction`, which only validated the removed temporary snapshot behavior.
+
+Why this fits controlled burn:
+- The deleted logic was diagnostic scaffolding for one ROM-specific address range, not a durable architecture seam.
+- It imposed extra state and work on every tracked load even though the previous session proved it was not surfacing new causality.
+- Keeping the generic retained-history diagnostics preserves useful signal while removing special-case complexity and execution overhead.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+- session_logs/2026-04-04-22-53-08.txt.txt
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+
+Verification result:
+- `cargo fmt --all` passed.
+- `cargo test --workspace` passed.
+
+Notes:
+- No ADR was needed. This was removal of temporary diagnostics inside the existing GBA machine diagnostics boundary.
+- The generic retained source-region history reporting remains in place, so unsupported-access reports still preserve the broader work-RAM provenance path without the hardcoded watched-source snapshot.
+
+Next likely task:
+- Stay on the owner-ROM skip-BIOS repro.
+- Since the special-case `0x020008A0..0x020008A3` snapshot path has now been removed as unproductive scaffolding, the next controlled-burn or enabling step should target other diagnostics or write paths that are still broad enough to justify their runtime cost.
+- Concretely, inspect whether any remaining non-CPU/non-DMA/non-HLE EWRAM mutation seams are still bypassing the generic tracked history before adding more ROM-specific instrumentation again.

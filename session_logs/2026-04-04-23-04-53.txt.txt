@@ -1,0 +1,43 @@
+Session: 2026-04-04 23:04:53
+
+Context reviewed
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-22-53-08.txt.txt
+- session_logs/2026-04-04-22-45-22.txt.txt
+
+Chosen task
+- Preserve write provenance for the active owner-ROM watched source region at 0x020008A0..0x020008A3 across general tracked-history eviction.
+- Reason: the prior session established that the load-time watched-source snapshot path was a dead end, and the current highest-leverage enabling task was to keep older source-region writes visible in the detailed failure report so the remaining bad-state producer can be identified from live runtime evidence.
+
+Implementation
+- Added a dedicated retained write deque for the watched source region inside arm7tdmi_execution_diagnostics/work_ram_history.rs.
+- Recorded any work-RAM write touching 0x020008A0..0x020008A3 into that dedicated deque with its own retention budget.
+- Updated latest-write and range-history queries so exact watched-region lookups fall back to the dedicated retained history instead of depending only on the general tracked-history window.
+- Updated the diagnostics formatter so watched-region provenance no longer reports the general tracked-history eviction note when the dedicated retained source-region history is available.
+- Added a focused regression test proving a before-load write to 0x020008A0 survives general tracked-history eviction and still appears in the current stack producer write provenance report.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification
+- From dolrus/: cargo test -p emulation-gba-machine current_stack_producer_write_provenance_preserves_watched_source_region_writes_across_general_history_eviction -- --nocapture
+- From dolrus/: cargo test -p emulation-gba-machine current_stack_producer_write_provenance_notes_retained_history_eviction_when_source_region_writes_fall_out -- --nocapture
+- From dolrus/: cargo fmt --all
+- From dolrus/: cargo test --workspace
+- All passed.
+
+Runtime repro
+- Re-ran:
+  cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"
+- Failure remains: address 0x7DEE0300 is not mapped to a bus device.
+- New evidence from the detailed report:
+  - The watched source region for Thumb 0x0803D238: load32 0x020008A0 -> 0x00000228 now retains older writes across eviction.
+  - The report shows before-load writes from Thumb 0x0803D270, including store16 0x020008A0 <- 0x00000114 and later store16 0x020008A0 <- 0x00000228.
+  - This means the loaded value at 0x020008A0 is no longer unexplained by lost retained history; the remaining issue is now about why that guest state evolves to the bad 0x7DEE0300 address, not why the diagnostics lost the producer chain.
+
+Next likely task
+- Follow the now-preserved 0x020008A0 producer chain around Thumb 0x0803D270 and adjacent control flow to determine whether the bad state comes from incorrect CPU semantics, incorrect memory-side effects, or incorrect HLE/boot behavior upstream of that producer.
