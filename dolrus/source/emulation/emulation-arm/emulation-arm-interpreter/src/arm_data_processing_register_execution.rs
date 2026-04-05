@@ -423,7 +423,9 @@ fn arm_data_processing_register_execution_mode_error() -> DolrusError {
 
 #[cfg(test)]
 mod tests {
-    use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
+    use emulation_arm_core::{
+        ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile,
+    };
 
     use super::try_execute_arm_data_processing_register_opcode;
     use crate::ArmDataProcessingExecutionOutcome;
@@ -615,6 +617,25 @@ mod tests {
         assert!(!register_file.program_status_register().zero());
         assert!(register_file.program_status_register().carry());
         assert!(!register_file.program_status_register().overflow());
+    }
+
+    #[test]
+    fn owner_rom_style_irq_entry_copies_the_reserved_system_stack_pointer_into_the_frame_base_source_register() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7E1E)
+            .unwrap();
+
+        let execution_outcome = try_execute_arm_data_processing_register_opcode(&mut register_file, 0xE1A0_C00D).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmDataProcessingExecutionOutcome::RegisterWrite {
+                register_index: 12,
+                value: 0x0300_7E1E,
+            })
+        );
+        assert_eq!(register_file.read_register(12).unwrap(), 0x0300_7E1E);
     }
 
     #[test]

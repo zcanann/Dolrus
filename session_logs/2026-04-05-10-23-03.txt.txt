@@ -1,0 +1,61 @@
+Session: 2026-04-05 10:23:03 -07:00
+Base commit: c652e6c
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-18-16.txt.txt
+- session_logs/2026-04-05-10-11-44.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- Recent sessions have been pushing owner-ROM IRQ thunk proof downward from `emulation-gba-machine` into shared ARM seams whenever the behavior is generic ARM7TDMI execution rather than GBA-machine composition.
+- Per `docs/architecture/dependency-rules.md`, generic deterministic CPU execution belongs in the emulation ARM layer, not in the GBA machine seam.
+
+Chosen task
+- Add shared ARM interpreter regressions for the post-push ARM owner-ROM IRQ-entry sequence that derives the local frame base from a misaligned system stack pointer.
+- Reason: after the prior session locked the ARM-side `stmdb sp!` entry push in `emulation-arm-arm7tdmi`, the next highest-leverage follow-up was the immediate/register data-processing chain that turns `0x03007E26` into the later frame-base values `0x03007E1E` and `0x03007E1A`.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_data_processing_immediate_execution.rs`.
+- Added `owner_rom_style_irq_entry_stack_reservation_preserves_the_misaligned_system_stack_pointer`.
+- The new regression executes `0xE24D_D008` (`sub sp, sp, #8`) from the live owner-ROM-derived state:
+  - `sp = 0x03007E26`
+- It asserts the shared immediate data-processing seam preserves the misaligned writeback and produces:
+  - `sp = 0x03007E1E`
+- Added `owner_rom_style_irq_entry_frame_base_subtraction_preserves_the_misaligned_stack_derived_address`.
+- That regression executes `0xE24C_B004` (`sub r11, r12, #4`) from:
+  - `r12 = 0x03007E1E`
+- It asserts the frame base becomes:
+  - `r11 = 0x03007E1A`
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_data_processing_register_execution.rs`.
+- Added `owner_rom_style_irq_entry_copies_the_reserved_system_stack_pointer_into_the_frame_base_source_register`.
+- That regression executes `0xE1A0_C00D` (`mov r12, sp`) from:
+  - `sp = 0x03007E1E`
+- It asserts:
+  - `r12 = 0x03007E1E`
+
+Why this helps
+- The remaining ARM-side owner-ROM frame-base derivation is now pinned in the shared ARM interpreter layer instead of only being inferred through the larger `emulation-gba-machine` cross-mode regression.
+- This makes the next cleanup decision clearer: the machine-level `preserves_the_frame_base` regression can be reassessed later against already-covered lower seams instead of carrying more generic CPU proof at the machine layer than necessary.
+- No new architecture was invented; the tests fit existing interpreter seams that already own ARM immediate/register execution.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-arm-interpreter owner_rom_style_irq_entry_stack_reservation_preserves_the_misaligned_system_stack_pointer`
+- From `dolrus/`: `cargo test -p emulation-arm-interpreter owner_rom_style_irq_entry_copies_the_reserved_system_stack_pointer_into_the_frame_base_source_register`
+- From `dolrus/`: `cargo test -p emulation-arm-interpreter owner_rom_style_irq_entry_frame_base_subtraction_preserves_the_misaligned_stack_derived_address`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I did not add an ADR. This was shared CPU behavior-locking work, not an architecture decision.
+- I did not remove any GBA-machine regressions in this session because the immediate goal was to establish the lower-layer proof first.
+
+Next likely task
+- Reassess whether `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_preserves_the_frame_base` in `emulation-gba-machine` still preserves unique machine-level value now that the ARM-side `stmdb`, `sub sp, sp, #8`, `mov r12, sp`, and `sub r11, r12, #4` pieces are locked in lower seams, and remove it if it has become redundant with existing shared ARM plus branch-exchange coverage.

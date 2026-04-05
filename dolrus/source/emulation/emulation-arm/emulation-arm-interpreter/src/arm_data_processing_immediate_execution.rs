@@ -439,7 +439,9 @@ fn arm_data_processing_immediate_execution_mode_error() -> DolrusError {
 
 #[cfg(test)]
 mod tests {
-    use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
+    use emulation_arm_core::{
+        ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile,
+    };
 
     use super::try_execute_arm_data_processing_immediate_opcode;
     use crate::ArmDataProcessingExecutionOutcome;
@@ -597,6 +599,47 @@ mod tests {
         assert!(!register_file.program_status_register().zero());
         assert!(!register_file.program_status_register().carry());
         assert!(!register_file.program_status_register().overflow());
+    }
+
+    #[test]
+    fn owner_rom_style_irq_entry_stack_reservation_preserves_the_misaligned_system_stack_pointer() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7E26)
+            .unwrap();
+
+        let execution_outcome = try_execute_arm_data_processing_immediate_opcode(&mut register_file, 0xE24D_D008).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmDataProcessingExecutionOutcome::RegisterWrite {
+                register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                value: 0x0300_7E1E,
+            })
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E1E
+        );
+    }
+
+    #[test]
+    fn owner_rom_style_irq_entry_frame_base_subtraction_preserves_the_misaligned_stack_derived_address() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file.write_register(12, 0x0300_7E1E).unwrap();
+
+        let execution_outcome = try_execute_arm_data_processing_immediate_opcode(&mut register_file, 0xE24C_B004).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmDataProcessingExecutionOutcome::RegisterWrite {
+                register_index: 11,
+                value: 0x0300_7E1A,
+            })
+        );
+        assert_eq!(register_file.read_register(11).unwrap(), 0x0300_7E1A);
     }
 
     #[test]
