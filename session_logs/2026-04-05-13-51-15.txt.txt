@@ -1,0 +1,50 @@
+Session: 2026-04-05 13:51:15 -07:00
+Base commit: fd5b5e5
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-45-55.txt.txt
+- session_logs/2026-04-05-13-40-16.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- I found an uncommitted prior-session change in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs` plus its session log `session_logs/2026-04-05-13-45-55.txt.txt`.
+- I kept that prior work. The cleanup was coherent with the active multiplayer coordination seam and did not conflict with the current task.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had tightened the guest-started multiplayer later-completion seam, especially around owner/non-owner two-machine drift and redundant larger-topology regressions.
+- Inspection of the production code showed that completion-phase multiplayer topology validation still matters as a distinct seam, but guest-started later-completion topology-field mutations are observed earlier as active-transfer request drift.
+
+Chosen task
+- Add direct two-machine completion-phase multiplayer topology validation coverage for owner/non-owner drift in `coordinated_transfer_tests.rs`.
+- Reason: this was the highest-leverage next concrete task because it strengthens the smallest topology in the seam where `validate_multiplayer_topology` actually runs during completion, without inventing new architecture or adding more indirect coverage to the guest-started later-completion file.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Added two-machine completion tests for primary-machine and second-machine duplicate multiplayer device ids.
+  - Added two-machine completion tests for primary-machine and second-machine out-of-range multiplayer device ids.
+  - Added two-machine completion tests for primary-machine and second-machine connected-device-count drift.
+  - Added local helpers to build a ready two-machine already-active multiplayer completion session and to assert that ready transfers remain active after validation errors.
+
+Behavior learned and locked down
+- In the session-owned later-completion path, mutating `connected_device_count` or `multiplayer_device_id` changes the active `Multiplayer` request exposed by `active_transfer()`, so guest-started later-completion tests observe those mutations through request-stability validation before completion runs.
+- The direct completion seam in `complete_ready_multiplayer_transfer` is still the place where multiplayer topology validation must be locked down independently, because it validates the ready serial-port topology immediately before assembling receive data.
+- The two-machine completion seam now explicitly covers owner-side and secondary-side topology drift for duplicate ids, out-of-range ids, and connected-device-count mismatches.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator --lib`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session stayed within the existing emulation-layer linked-session architecture and only expanded direct regression coverage in the active multiplayer completion seam.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+- The workspace still includes the prior-session cleanup in `guest_started_later_completion_tests.rs` and its earlier session log; I intentionally kept both as part of the final workspace state.
+
+Next likely task
+- Reconcile the remaining guest-started multiplayer later-completion topology-field tests with what the production code actually validates, either by moving the direct topology signal to completion-focused seams or by reducing misleading later-completion coverage that is only exercising request mutation.

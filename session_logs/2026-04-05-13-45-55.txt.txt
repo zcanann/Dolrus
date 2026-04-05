@@ -1,0 +1,57 @@
+Session: 2026-04-05 13:45:55 -07:00
+Base commit: fd5b5e5
+
+Context reviewed
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-40-16.txt.txt
+- session_logs/2026-04-05-13-34-11.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- The two most recent sessions had expanded the two-machine guest-started multiplayer later-completion owner/non-owner matrix.
+- The multiplayer later-completion file still carried larger-topology mutation regressions for drift classes that the production validator now handles with a generic per-machine loop, while topology-specific multiplayer invariants live in a separate topology validator.
+
+Chosen task
+- Remove redundant guest-started multiplayer later-completion regressions that no longer add architecture-specific signal.
+- Reason: this was the highest-leverage controlled-burn task in the active seam because it cuts maintenance and test-surface noise without changing production behavior, while preserving the topology-specific coverage that still exercises the distinct multiplayer topology validator.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Removed the redundant three-machine and four-machine guest-started later-completion regressions for:
+    - multiplayer send-data mutation,
+    - transfer-cycle reconfiguration,
+    - multiplayer ready-state drift,
+    - local restart,
+    - mode switch.
+  - Removed the larger-topology disappearance regressions that duplicated already-covered branch behavior:
+    - three-machine partial disappearance,
+    - three-machine full disappearance,
+    - four-machine full disappearance,
+    - four-machine partial disappearance.
+  - Kept:
+    - two-machine owner/non-owner drift coverage for the generic per-machine validation loop,
+    - three-machine and four-machine completion success coverage,
+    - topology-specific connected-device-count and multiplayer-device-id drift coverage, which still exercises the separate multiplayer topology validator.
+
+Behavior learned and locked down
+- `validate_tracked_inflight_transfer_state` validates request mutation, transfer timing drift, ready-state drift, local restart, and mode switches with a machine-indexed loop over all attached serial port states; those drift classes do not have distinct three-machine or four-machine behavior beyond the already-kept two-machine owner/non-owner matrix.
+- Multiplayer connected-device-count and device-id validation remain topology-specific and still need larger-topology coverage because they live behind `validate_multiplayer_topology`.
+- Full-disappearance validation for guest-started multiplayer later completion is topology-agnostic in the current implementation, so the larger-topology full-disappearance regressions were unnecessary.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session did not change architecture or production behavior; it only removed redundant test coverage inside the existing emulation-layer linked-session seam.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+
+Next likely task
+- Continue the same controlled-burn pass in adjacent linked-session serial test seams, especially where larger-topology normal-transfer drift cases still duplicate the same generic per-machine validator structure.
