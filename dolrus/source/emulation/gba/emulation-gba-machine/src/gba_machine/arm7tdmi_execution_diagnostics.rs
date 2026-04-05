@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset,
@@ -306,10 +306,36 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         address: u32,
         value: u32,
     ) {
-        self.recent_work_ram_write_history
-            .record_write(execution_mode, instruction_address, access_width, address, value);
-        self.tracked_work_ram_write_history
-            .record_write(execution_mode, instruction_address, access_width, address, value);
+        match (self.instruction_general_register_values, self.instruction_general_register_value_sources) {
+            (Some(instruction_general_register_values), Some(instruction_general_register_value_sources)) => {
+                self.recent_work_ram_write_history
+                    .record_write_with_instruction_snapshot(
+                        execution_mode,
+                        instruction_address,
+                        &instruction_general_register_values,
+                        &instruction_general_register_value_sources,
+                        access_width,
+                        address,
+                        value,
+                    );
+                self.tracked_work_ram_write_history
+                    .record_write_with_instruction_snapshot(
+                        execution_mode,
+                        instruction_address,
+                        &instruction_general_register_values,
+                        &instruction_general_register_value_sources,
+                        access_width,
+                        address,
+                        value,
+                    );
+            }
+            _ => {
+                self.recent_work_ram_write_history
+                    .record_write(execution_mode, instruction_address, access_width, address, value);
+                self.tracked_work_ram_write_history
+                    .record_write(execution_mode, instruction_address, access_width, address, value);
+            }
+        }
     }
 }
 
@@ -681,17 +707,20 @@ impl GbaMachineArm7tdmiRecentDataLoadHistory {
 #[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiTrackedDataLoadHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentDataLoad>,
+    latest_loads_by_instruction: BTreeMap<(u8, u32), GbaMachineArm7tdmiRecentDataLoad>,
 }
 
 impl GbaMachineArm7tdmiTrackedDataLoadHistory {
     pub(crate) fn new() -> Self {
         Self {
             entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT),
+            latest_loads_by_instruction: BTreeMap::new(),
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
+        self.latest_loads_by_instruction.clear();
     }
 
     fn record_load(
@@ -720,6 +749,8 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
             self.entries.pop_front();
         }
 
+        self.latest_loads_by_instruction
+            .insert(tracked_data_load_instruction_key(execution_mode, instruction_address), recorded_load);
         self.entries.push_back(recorded_load);
     }
 
@@ -728,10 +759,8 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
     ) -> Option<&GbaMachineArm7tdmiRecentDataLoad> {
-        self.entries
-            .iter()
-            .rev()
-            .find(|entry| entry.execution_mode == execution_mode && entry.instruction_address == instruction_address)
+        self.latest_loads_by_instruction
+            .get(&tracked_data_load_instruction_key(execution_mode, instruction_address))
     }
 
     fn load_for_instruction_sequence_number(
@@ -743,6 +772,18 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
             .rev()
             .find(|entry| entry.instruction_sequence_number == instruction_sequence_number)
     }
+}
+
+fn tracked_data_load_instruction_key(
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) -> (u8, u32) {
+    let execution_mode_key = match execution_mode {
+        ArmExecutionMode::Arm => 0,
+        ArmExecutionMode::Thumb => 1,
+    };
+
+    (execution_mode_key, instruction_address)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -833,6 +874,8 @@ struct GbaMachineArm7tdmiRecentWorkRamWrite {
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+    instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
+    instruction_general_register_value_sources: Option<[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT]>,
     access_width: Arm7tdmiMemoryAccessWidth,
     bus_address: u32,
     canonical_address: u32,
@@ -864,7 +907,29 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
-        self.record_write_with_context(execution_mode, instruction_address, None, access_width, bus_address, value);
+        self.record_write_with_context(execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
+    }
+
+    fn record_write_with_instruction_snapshot(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
+        self.record_write_with_context(
+            execution_mode,
+            instruction_address,
+            None,
+            Some(*instruction_general_register_values),
+            Some(*instruction_general_register_value_sources),
+            access_width,
+            bus_address,
+            value,
+        );
     }
 
     pub(crate) fn record_hle_write(
@@ -876,7 +941,16 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
-        self.record_write_with_context(execution_mode, instruction_address, Some(software_interrupt), access_width, bus_address, value);
+        self.record_write_with_context(
+            execution_mode,
+            instruction_address,
+            Some(software_interrupt),
+            None,
+            None,
+            access_width,
+            bus_address,
+            value,
+        );
     }
 
     fn record_write_with_context(
@@ -884,6 +958,8 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+        instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
+        instruction_general_register_value_sources: Option<[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT]>,
         access_width: Arm7tdmiMemoryAccessWidth,
         bus_address: u32,
         value: u32,
@@ -900,6 +976,8 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
             execution_mode,
             instruction_address,
             software_interrupt,
+            instruction_general_register_values,
+            instruction_general_register_value_sources,
             access_width,
             bus_address,
             canonical_address,
@@ -949,7 +1027,29 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
-        self.record_write_with_context(execution_mode, instruction_address, None, access_width, bus_address, value);
+        self.record_write_with_context(execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
+    }
+
+    fn record_write_with_instruction_snapshot(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
+        self.record_write_with_context(
+            execution_mode,
+            instruction_address,
+            None,
+            Some(*instruction_general_register_values),
+            Some(*instruction_general_register_value_sources),
+            access_width,
+            bus_address,
+            value,
+        );
     }
 
     pub(crate) fn record_hle_write(
@@ -961,7 +1061,16 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
-        self.record_write_with_context(execution_mode, instruction_address, Some(software_interrupt), access_width, bus_address, value);
+        self.record_write_with_context(
+            execution_mode,
+            instruction_address,
+            Some(software_interrupt),
+            None,
+            None,
+            access_width,
+            bus_address,
+            value,
+        );
     }
 
     fn record_write_with_context(
@@ -969,6 +1078,8 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+        instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
+        instruction_general_register_value_sources: Option<[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT]>,
         access_width: Arm7tdmiMemoryAccessWidth,
         bus_address: u32,
         value: u32,
@@ -980,6 +1091,8 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
             execution_mode,
             instruction_address,
             software_interrupt,
+            instruction_general_register_values,
+            instruction_general_register_value_sources,
             access_width,
             bus_address,
             canonical_address,
@@ -1233,6 +1346,32 @@ fn format_arm7tdmi_single_transfer_offset(
     }
 }
 
+fn format_arm7tdmi_halfword_write_transfer_offset(
+    offset: &Arm7tdmiArmHalfwordSignedDataTransferOffset,
+    instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+) -> (String, Option<usize>) {
+    match offset {
+        Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset) => (format!("#0x{immediate_offset:X}"), None),
+        Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(register_index) => (
+            format!("r{register_index}=0x{:08X}", instruction_general_register_values[*register_index]),
+            Some(*register_index),
+        ),
+    }
+}
+
+fn format_arm7tdmi_single_write_transfer_offset(
+    offset: &Arm7tdmiArmSingleDataTransferOffset,
+    instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+) -> (String, Option<usize>) {
+    match offset {
+        Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset) => (format!("#0x{immediate_offset:X}"), None),
+        Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec) => (
+            format_arm7tdmi_shifted_register_write_offset_operand(offset_operand_spec, instruction_general_register_values),
+            Some(offset_operand_spec.source_register_index),
+        ),
+    }
+}
+
 fn format_arm7tdmi_shifted_register_offset_operand(
     offset_operand_spec: &ArmShiftedRegisterOperandSpec,
     tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
@@ -1251,6 +1390,30 @@ fn format_arm7tdmi_shifted_register_offset_operand(
             format_arm7tdmi_shift_type(offset_operand_spec.shift_type),
             shift_register_index,
             tracked_load.instruction_general_register_values[shift_register_index]
+        ),
+    };
+
+    format!("r{}=0x{:08X}{shift_suffix}", offset_operand_spec.source_register_index, source_register_value)
+}
+
+fn format_arm7tdmi_shifted_register_write_offset_operand(
+    offset_operand_spec: &ArmShiftedRegisterOperandSpec,
+    instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+) -> String {
+    let source_register_value = instruction_general_register_values[offset_operand_spec.source_register_index];
+    let shift_suffix = match offset_operand_spec.shift_amount {
+        ArmShiftAmount::Immediate(shift_amount) => {
+            if shift_amount == 0 {
+                String::new()
+            } else {
+                format!(" {} #{}", format_arm7tdmi_shift_type(offset_operand_spec.shift_type), shift_amount)
+            }
+        }
+        ArmShiftAmount::Register(shift_register_index) => format!(
+            " {} r{}=0x{:08X}",
+            format_arm7tdmi_shift_type(offset_operand_spec.shift_type),
+            shift_register_index,
+            instruction_general_register_values[shift_register_index]
         ),
     };
 
@@ -1700,7 +1863,11 @@ impl GbaMachine {
                 "\n      {}",
                 self.format_arm7tdmi_data_load_register_provenance_with_depth(&tracked_load, 0)
             ));
-            formatted_group.push_str(&format!("\n      source {}", self.format_arm7tdmi_data_load_source_write(&tracked_load)));
+            formatted_group.push('\n');
+            formatted_group.push_str(&indent_multiline_text(
+                &format!("source {}", self.format_arm7tdmi_data_load_source_write(&tracked_load, 1)),
+                "      ",
+            ));
         }
 
         formatted_group
@@ -1815,12 +1982,12 @@ impl GbaMachine {
         );
         formatted_provenance.push_str(&format!(
             "\n        base register source: {}",
-            self.format_arm7tdmi_register_value_source(tracked_load, base_register_index, depth)
+            self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[base_register_index], depth)
         ));
         if let Some(offset_register_index) = offset_register_index {
             formatted_provenance.push_str(&format!(
                 "\n        offset register source: {}",
-                self.format_arm7tdmi_register_value_source(tracked_load, offset_register_index, depth)
+                self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[offset_register_index], depth)
             ));
         }
 
@@ -1879,16 +2046,159 @@ impl GbaMachine {
         );
         formatted_provenance.push_str(&format!(
             "\n        base register source: {}",
-            self.format_arm7tdmi_register_value_source(tracked_load, base_register_index, depth)
+            self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[base_register_index], depth)
         ));
         if let Some(offset_register_index) = offset_register_index {
             formatted_provenance.push_str(&format!(
                 "\n        offset register source: {}",
-                self.format_arm7tdmi_register_value_source(tracked_load, offset_register_index, depth)
+                self.format_arm7tdmi_register_value_source(tracked_load.instruction_general_register_value_sources[offset_register_index], depth)
             ));
         }
 
         formatted_provenance
+    }
+
+    fn format_arm7tdmi_work_ram_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        depth: usize,
+    ) -> Option<String> {
+        let instruction_general_register_values = tracked_write.instruction_general_register_values?;
+        let instruction_general_register_value_sources = tracked_write.instruction_general_register_value_sources?;
+
+        match tracked_write.execution_mode {
+            ArmExecutionMode::Arm => {
+                let opcode_bits = self.load_arm7tdmi_diagnostic_opcode(tracked_write.instruction_address, tracked_write.execution_mode)?;
+
+                if let Some(opcode) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits) {
+                    return self.format_arm7tdmi_arm_halfword_work_ram_write_provenance(
+                        tracked_write,
+                        &instruction_general_register_values,
+                        &instruction_general_register_value_sources,
+                        opcode,
+                        depth,
+                    );
+                }
+                if let Some(opcode) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits) {
+                    return self.format_arm7tdmi_arm_single_work_ram_write_provenance(
+                        tracked_write,
+                        &instruction_general_register_values,
+                        &instruction_general_register_value_sources,
+                        opcode,
+                        depth,
+                    );
+                }
+
+                Some(format!("provenance: opcode 0x{opcode_bits:08X} is not a decoded ARM load/store class"))
+            }
+            ArmExecutionMode::Thumb => Some("provenance: register inputs are only formatted for ARM writes currently".to_owned()),
+        }
+    }
+
+    fn format_arm7tdmi_arm_halfword_work_ram_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        opcode: Arm7tdmiArmHalfwordSignedDataTransferOpcode,
+        depth: usize,
+    ) -> Option<String> {
+        let (transfer_label, base_register_index, source_register_index, add_offset, pre_index, offset) = match opcode {
+            Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+                base_register_index,
+                source_register_index,
+                add_offset,
+                pre_index,
+                offset,
+                ..
+            } => ("strh", base_register_index, source_register_index, add_offset, pre_index, offset),
+            Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword { .. }
+            | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte { .. }
+            | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword { .. } => return None,
+        };
+
+        let base_register_value = instruction_general_register_values[base_register_index];
+        let source_register_value = instruction_general_register_values[source_register_index];
+        let (offset_description, offset_register_index) = format_arm7tdmi_halfword_write_transfer_offset(&offset, instruction_general_register_values);
+        let addressing_operand = format_arm7tdmi_addressing_operand(base_register_index, add_offset, pre_index, &offset_description);
+        let mut formatted_provenance = format!(
+            "provenance: {transfer_label} r{source_register_index}, {addressing_operand}; pre r{base_register_index}=0x{base_register_value:08X}, effective 0x{:08X}, stored r{source_register_index}=0x{source_register_value:08X}",
+            tracked_write.bus_address,
+        );
+        formatted_provenance.push_str(&format!(
+            "\n        base register source: {}",
+            self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[base_register_index], depth)
+        ));
+        formatted_provenance.push_str(&format!(
+            "\n        source register source: {}",
+            self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[source_register_index], depth)
+        ));
+        if let Some(offset_register_index) = offset_register_index {
+            formatted_provenance.push_str(&format!(
+                "\n        offset register source: {}",
+                self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[offset_register_index], depth)
+            ));
+        }
+
+        Some(formatted_provenance)
+    }
+
+    fn format_arm7tdmi_arm_single_work_ram_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        opcode: Arm7tdmiArmSingleDataTransferOpcode,
+        depth: usize,
+    ) -> Option<String> {
+        let (transfer_label, base_register_index, source_register_index, add_offset, pre_index, offset) = match opcode {
+            Arm7tdmiArmSingleDataTransferOpcode::Store {
+                base_register_index,
+                source_register_index,
+                access_width,
+                add_offset,
+                pre_index,
+                offset,
+                ..
+            } => (
+                match access_width {
+                    Arm7tdmiMemoryAccessWidth::Byte => "strb",
+                    Arm7tdmiMemoryAccessWidth::Halfword => "str16",
+                    Arm7tdmiMemoryAccessWidth::Word => "str",
+                },
+                base_register_index,
+                source_register_index,
+                add_offset,
+                pre_index,
+                offset,
+            ),
+            Arm7tdmiArmSingleDataTransferOpcode::Load { .. } => return None,
+        };
+
+        let base_register_value = instruction_general_register_values[base_register_index];
+        let source_register_value = instruction_general_register_values[source_register_index];
+        let (offset_description, offset_register_index) = format_arm7tdmi_single_write_transfer_offset(&offset, instruction_general_register_values);
+        let addressing_operand = format_arm7tdmi_addressing_operand(base_register_index, add_offset, pre_index, &offset_description);
+        let mut formatted_provenance = format!(
+            "provenance: {transfer_label} r{source_register_index}, {addressing_operand}; pre r{base_register_index}=0x{base_register_value:08X}, effective 0x{:08X}, stored r{source_register_index}=0x{source_register_value:08X}",
+            tracked_write.bus_address,
+        );
+        formatted_provenance.push_str(&format!(
+            "\n        base register source: {}",
+            self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[base_register_index], depth)
+        ));
+        formatted_provenance.push_str(&format!(
+            "\n        source register source: {}",
+            self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[source_register_index], depth)
+        ));
+        if let Some(offset_register_index) = offset_register_index {
+            formatted_provenance.push_str(&format!(
+                "\n        offset register source: {}",
+                self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[offset_register_index], depth)
+            ));
+        }
+
+        Some(formatted_provenance)
     }
 
     fn format_arm7tdmi_arm_base_writeback_description(
@@ -1929,11 +2239,10 @@ impl GbaMachine {
 
     fn format_arm7tdmi_register_value_source(
         &self,
-        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
-        register_index: usize,
+        register_write: Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>,
         depth: usize,
     ) -> String {
-        let Some(register_write) = tracked_load.instruction_general_register_value_sources[register_index] else {
+        let Some(register_write) = register_write else {
             return "none".to_owned();
         };
 
@@ -1972,7 +2281,7 @@ impl GbaMachine {
         formatted_source.push('\n');
         formatted_source.push_str(&nested_line_prefix);
         formatted_source.push_str("source ");
-        formatted_source.push_str(&self.format_arm7tdmi_data_load_source_write(source_load));
+        formatted_source.push_str(&self.format_arm7tdmi_data_load_source_write(source_load, depth + 1));
 
         formatted_source
     }
@@ -1980,6 +2289,7 @@ impl GbaMachine {
     fn format_arm7tdmi_data_load_source_write(
         &self,
         tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+        depth: usize,
     ) -> String {
         let Some((_, canonical_address)) = canonical_work_ram_address(tracked_load.address) else {
             return "write: not tracked (non-work-RAM source)".to_owned();
@@ -1993,7 +2303,19 @@ impl GbaMachine {
             return "write: none".to_owned();
         };
 
-        format!("write: {}", format_recent_work_ram_write(last_write))
+        let mut formatted_source_write = format!("write: {}", format_recent_work_ram_write(last_write));
+        if depth >= ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT {
+            return formatted_source_write;
+        }
+
+        let Some(write_provenance) = self.format_arm7tdmi_work_ram_write_provenance(last_write, depth) else {
+            return formatted_source_write;
+        };
+
+        formatted_source_write.push('\n');
+        formatted_source_write.push_str(&indent_multiline_text(&write_provenance, &register_value_source_chain_line_prefix(depth)));
+
+        formatted_source_write
     }
 
     fn load_arm7tdmi_diagnostic_opcode(
@@ -2344,6 +2666,48 @@ mod tests {
         assert_eq!(later_load.instruction_sequence_number, 41);
         assert_eq!(later_load.address, 0x0000_0BB2);
         assert_eq!(later_load.value, 0x0000_5678);
+    }
+
+    #[test]
+    fn tracked_data_load_history_preserves_latest_loads_after_exact_history_eviction() {
+        let mut tracked_data_load_history = GbaMachineArm7tdmiTrackedDataLoadHistory::new();
+
+        tracked_data_load_history.record_load(
+            0,
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[None; ARM_GENERAL_REGISTER_COUNT],
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0BB4,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0000_0BB0,
+            0x0000_1234,
+        );
+
+        for instruction_index in 0..super::ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT as u32 {
+            tracked_data_load_history.record_load(
+                instruction_index as u64 + 1,
+                &[0; ARM_GENERAL_REGISTER_COUNT],
+                &[None; ARM_GENERAL_REGISTER_COUNT],
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000 + instruction_index * 4,
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_8000 + instruction_index * 4,
+                0xABCD_0000 + instruction_index,
+            );
+        }
+
+        let latest_load = tracked_data_load_history
+            .latest_load_for_instruction(emulation_arm_core::ArmExecutionMode::Arm, 0x0300_0BB4)
+            .unwrap();
+
+        assert_eq!(latest_load.instruction_sequence_number, 0);
+        assert_eq!(latest_load.address, 0x0000_0BB0);
+        assert_eq!(latest_load.value, 0x0000_1234);
+        assert!(
+            tracked_data_load_history
+                .load_for_instruction_sequence_number(0)
+                .is_none()
+        );
     }
 
     #[test]

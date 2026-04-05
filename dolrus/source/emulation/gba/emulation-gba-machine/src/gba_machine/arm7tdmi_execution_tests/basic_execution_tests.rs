@@ -491,6 +491,16 @@ fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_wind
     assert!(
         execution_error
             .message()
+            .contains("provenance: str r2, [r0, +#0x0]; pre r0=0x02000300, effective 0x02000300, stored r2=0x0000002E")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("source register source: none")
+    );
+    assert!(
+        execution_error
+            .message()
             .contains("Arm 0x02000120 producer for 0x03007E72 (current=0x02000120):")
     );
     assert!(execution_error.message().contains("=> 0x02000120: 0xE1C130B0"));

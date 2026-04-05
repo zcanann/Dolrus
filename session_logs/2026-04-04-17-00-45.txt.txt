@@ -1,0 +1,65 @@
+Session: 2026-04-04 17:00:45
+Base commit: 5aef195
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-16-53-35.txt.txt
+- session_logs/2026-04-04-16-46-14.txt.txt
+
+Milestone context:
+- This stayed in Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The two most recent sessions were still focused on owner-ROM skip-BIOS IRQ-thunk diagnostics, specifically proving and then extending provenance for the bad low-address pointer walk.
+- Repo state already had:
+  - no-BIOS IRQ acknowledge scratch-word handling,
+  - HLE IRQ trampoline coverage,
+  - and isolated `IntrWait` HLE behavior coverage.
+- What was still missing was an end-to-end regression that proved the real machine path:
+  - an actual no-BIOS IRQ gets serviced,
+  - the HLE trampoline returns to mainline,
+  - and the following `IntrWait` consumes the recorded acknowledge bits instead of halting again.
+
+Why this task was chosen:
+- The obvious next behavior-fix target from the recent logs was still the owner-ROM low-address chain, but the repo did not yet lock down one adjacent seam that could easily be mistaken for the bug:
+  - the full no-BIOS `IRQ -> scratch bits -> trampoline return -> IntrWait` handoff.
+- That made the highest-leverage next concrete task a bounded regression unit inside the existing GBA machine crate:
+  - prove the handoff works end-to-end,
+  - or, if it failed, fix it before continuing owner-ROM investigation.
+- This stayed within the current milestone, matched the dependency rules, and avoided inventing new architecture.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Added `no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_returns_to_mainline`.
+  - The test stages:
+    - a no-BIOS mainline program,
+    - an HLE IRQ trampoline handler pointer and minimal handler,
+    - a real pending timer IRQ,
+    - explicit IF clearing so the handler can return,
+    - and a subsequent ARM `IntrWait` HLE software interrupt on the mainline.
+  - The assertions prove:
+    - the IRQ handler actually ran and returned to mainline,
+    - `IntrWait` did not re-enter halt,
+    - the acknowledge scratch bits were consumed back to zero,
+    - and normal execution continued to the following instruction.
+
+Interpretation:
+- This unit did not uncover a behavior bug; the end-to-end path already worked.
+- That is still useful because it removes one plausible skip-BIOS owner-ROM suspect:
+  - the no-BIOS IRQ acknowledge handoff into `IntrWait` is now covered as an integration behavior, not only as separate unit tests.
+- The owner-ROM blocker therefore remains more likely in the specific guest-state / pointer-provenance path the prior diagnostics sessions were already chasing, rather than in generic `IntrWait` scratch-word handling.
+- No ADR was needed because this was additional regression coverage inside an existing crate boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_returns_to_mainline -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `A session_logs/2026-04-04-17-00-45.txt.txt`
+
+Stop condition:
+- Stopped after one coherent unit of work and recorded the handoff, per the session request.
+- Did not commit or push in this session.

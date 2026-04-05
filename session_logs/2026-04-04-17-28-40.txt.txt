@@ -1,0 +1,80 @@
+Session: 2026-04-04 17:28:40
+Base commit: 5aef195
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-17-17-39.txt.txt
+- session_logs/2026-04-04-17-07-37.txt.txt
+
+Milestone context:
+- This stayed in the active Phase 1 / early GBA bring-up seam inside `emulation/gba/emulation-gba-machine`.
+- The two most recent logs left the owner-ROM skip-BIOS IRQ failure as the main blocker:
+  - the crash still ends at `address 0xE8BD500E is not mapped to a bus device`,
+  - the bad branch still comes from `Arm 0x03000800: load32 0x00000000 -> 0xE8BD500F`,
+  - and the earlier diagnostics work had already restored the load-side chain down to the tracked work-RAM write at `Arm 0x03000C54: store16 0x0300883C (iwram=0x0300083C) <- 0x00000000`.
+- The remaining blind spot in repo state was the write-side bridge:
+  - the report could name the tracked source write that zeroed the literal pool slot,
+  - but it still could not explain which register fed that store or where that register value came from.
+
+Why this task was chosen:
+- The obvious next behavior fix was still blocked because the current crash report stopped one hop too early on the owner-ROM path.
+- The next smallest enabling task was to enrich tracked work-RAM writes with the same register snapshot context already used for tracked loads, then reuse that context to explain tracked source writes in the decorated ARM7TDMI crash report.
+- This stayed inside the current crate, added no new architecture, and directly supports the next owner-ROM investigation step instead of adding unrelated meta-work.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Extended tracked and recent work-RAM write records to retain instruction register snapshots for non-HLE writes.
+  - Routed non-HLE work-RAM write recording through snapshot-aware paths from `GbaMachineArm7tdmiMemoryDiagnosticsView`.
+  - Added ARM store-side provenance formatting for tracked work-RAM writes:
+    - halfword stores,
+    - single-data stores,
+    - base/source/offset register source reporting.
+  - Extended tracked load source-write formatting so a tracked work-RAM source write now includes nested provenance instead of only the raw write line.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+  - Strengthened the existing unsupported-opcode crash-report test to assert that tracked source writes now include store-side provenance and source-register context.
+- Kept the already-present interrupt test module split from the prior dirty workspace state because it passes verification and still improves the active IRQ seam.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The terminal failure is still the same unmapped fetch, but the decorated report now bridges through the tracked literal-pool write instead of stopping there:
+  - for `Arm 0x030007F8: load32 0x0300083C -> 0x00000000`, the source write is now followed by:
+    - `provenance: strh r6, [r1], +#0x2; pre r1=0x0300883D, effective 0x0300883C, stored r6=0x00000000`
+    - `source register source: Arm 0x03002A0C: 0xE91B6870 r6 0x02001638 -> 0x00000000`
+- That means the owner-ROM investigation is now concretely narrowed one step earlier:
+  - the bad zero is not just "written into `0x0300083C`",
+  - it is carried by `r6` into `Arm 0x03000C54`,
+  - and the next useful follow-up is to explain why the block-transfer instruction at `Arm 0x03002A0C` loaded `r6` as zero.
+
+Interpretation:
+- This was an enabling diagnostics unit, not a behavior change.
+- The crash report is now strong enough to move the owner-ROM work from "load-side literal pool corruption" to a specific earlier register-producing seam.
+- No ADR was needed because this stayed within existing machine diagnostics responsibilities and did not alter crate placement or dependency direction.
+
+Verification:
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- The owner-ROM repro command above still fails, but the failure report now includes the new tracked source-write provenance chain described above.
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_cpu_irq_control_integration_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_irq_delivery_delay_integration_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`
+- `A session_logs/2026-04-04-17-00-45.txt.txt`
+- `A session_logs/2026-04-04-17-07-37.txt.txt`
+- `A session_logs/2026-04-04-17-17-39.txt.txt`
+- `A session_logs/2026-04-04-17-28-40.txt.txt`
+
+Next follow-up:
+- Return to the owner-ROM repro and trace the newly surfaced producer at `Arm 0x03002A0C: 0xE91B6870`.
+- The next highest-leverage behavior task is to explain why that block transfer delivers `r6=0x00000000` into `Arm 0x03000C54`, and whether that zero comes from guest state, stack-copy layout, or earlier skip-BIOS fidelity.
+
+Stop condition:
+- Stopped after one coherent diagnostics unit, verified the Rust workspace, and recorded the handoff.

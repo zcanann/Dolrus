@@ -1,0 +1,83 @@
+Session: 2026-04-04 17:07:37
+Base commit: 5aef195
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-17-00-45.txt.txt
+- session_logs/2026-04-04-16-53-35.txt.txt
+
+Milestone context:
+- This stayed in Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The latest logs had already ruled out the generic no-BIOS `IRQ -> HLE trampoline -> IntrWait` handoff as the remaining owner-ROM blocker.
+- Re-running the real skip-BIOS owner-ROM repro on the current tree showed the failure is still the guest IRQ-thunk path ending at:
+  - `address 0xE8BD500E is not mapped to a bus device`
+- The useful current lead from that repro is:
+  - `0x0300083C` is still zero when `Arm 0x030007F8` loads it,
+  - that zero still comes from `Arm 0x03000C54: store16 0x0300883C (iwram=0x0300083C) <- 0x00000000`,
+  - but before this session the final crash report no longer retained the older `0x03000BB4` / `0x03000BB8` / `0x03000C30` loads that explain why the copied stack data is zero.
+
+Why this task was chosen:
+- The obvious next behavior-fix target is still the bad low-address pointer chain feeding the watched stack stores, not more generic IRQ handling.
+- But the current real crash was again blocked on diagnostics retention:
+  - `watched stack producer source loads:` had regressed to `none` for `Arm 0x03000BBC` and `Arm 0x03000C2C`,
+  - even though earlier sessions had already proven those producers were fed by low-address loads,
+  - because `latest_load_for_instruction(...)` still searched only the bounded exact-load deque.
+- The next smallest enabling task was therefore to separate:
+  - exact recent load history used for sequence-specific provenance,
+  - from latest-per-instruction load retention used by watched producer diagnostics.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Extended `GbaMachineArm7tdmiTrackedDataLoadHistory` with a stable latest-per-instruction index backed by `BTreeMap<(u8, u32), GbaMachineArm7tdmiRecentDataLoad>`.
+  - Kept the existing bounded `entries` deque unchanged for exact `instruction_sequence_number` lookups.
+  - Changed `latest_load_for_instruction(...)` to read from the stable latest-per-instruction index instead of scanning only the evictable deque.
+  - Cleared both stores together on diagnostics reset.
+- Added focused unit coverage in the same file:
+  - `tracked_data_load_history_preserves_latest_loads_after_exact_history_eviction`
+  - This proves a producer instruction’s latest tracked load remains queryable even after its exact sequence entry has fallen out of the rolling 4096-entry deque.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The terminal failure is still unchanged, but the final decorated report now keeps the earlier low-address loads alive again:
+  - `Arm 0x03000BBC producer for 0x03007E6A:`
+    - `Arm 0x03000BB4: load16 0x00000BB0 -> 0x00000000`
+    - `base register source: Arm 0x03000C30: 0xE4902004 r0 0x00000BAC -> 0x00000BB0`
+    - `Arm 0x03000BB8: load16 0x00000BB2 -> 0x00000000`
+    - `base register source: Arm 0x03000BB4: 0xE0D020B2 r0 0x00000BB0 -> 0x00000BB2`
+  - `Arm 0x03000C2C producer for 0x03007E6E:`
+    - `Arm 0x03000C30: load32 0x00000BB4 -> 0x00000000`
+    - `base register source: Arm 0x03000BB8: 0xE0D050B2 r0 0x00000BB2 -> 0x00000BB4`
+
+Interpretation:
+- This was one coherent enabling unit, not a behavior fix.
+- The owner-ROM blocker is now back to a stable, inspectable concrete chain:
+  - `0x03000C54` zeroes the callback literal slot because the copy loop keeps reading zero from `0x03007E6A`,
+  - that zero is produced by watched-stack stores at `0x03000BBC` / `0x03000BC0`,
+  - and those stores are again proven to come from the low-address walk:
+    - `0x00000BAC -> 0x00000BB0 -> 0x00000BB2 -> 0x00000BB4`
+- The next highest-leverage task is now to move one step earlier than `Arm 0x03000C30` in the real owner-ROM path:
+  - explain why `r0` already starts at `0x00000BAC`,
+  - decide whether that origin is guest-produced state or a skip-BIOS setup/return fidelity problem,
+  - and only then attempt a behavior change.
+- No ADR was needed because this stayed inside existing machine diagnostics boundaries and did not change crate placement or layering.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine tracked_data_load_history_preserves_latest_loads_after_exact_history_eviction -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine tracked_data_load_history_preserves_exact_sequence_instances_for_repeated_instructions -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine tracked_data_load_history_preserves_register_value_source_snapshots_after_later_register_changes -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `A session_logs/2026-04-04-17-00-45.txt.txt`
+- `A session_logs/2026-04-04-17-07-37.txt.txt`
+
+Stop condition:
+- Stopped after one coherent unit of work and recorded the handoff, per the session request.
+- Did not commit or push in this session.

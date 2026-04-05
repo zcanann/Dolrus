@@ -1,0 +1,69 @@
+Session: 2026-04-04 17:17:39
+Base commit: 5aef195
+
+Context read:
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-17-07-37.txt.txt
+- session_logs/2026-04-04-17-00-45.txt.txt
+
+Milestone context:
+- This stayed in Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The two most recent sessions were both focused on the no-BIOS IRQ path and owner-ROM diagnostics in the GBA machine layer.
+- The current active seam for that work was the interrupt integration test surface:
+  - `machine_interrupt_integration_tests.rs` held the generic IRQ cases directly,
+  - while also wiring nested audio-DMA and serial IRQ suites through child modules,
+  - and the neighboring Game Pak IRQ suite was already split into its own file.
+
+Why this task was chosen:
+- The CODE CLEANUP RUNBOOK says to start from recent touched areas, split monolithic files/modules, and improve folder responsibility boundaries.
+- The highest-leverage cleanup from repo state was the interrupt integration test module:
+  - it was the active seam for the last two sessions,
+  - it mixed no-BIOS IRQ trampoline tests, delivery-delay tests, and CPU MMIO-triggered rearm/cancel tests in one file,
+  - and that made the next owner-ROM / IRQ work harder to navigate than necessary.
+- This was an enabling cleanup inside the existing crate and milestone, with no architecture invention and no layer movement.
+
+Work completed:
+- Refactored `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Reduced it to a small interrupt test entry module with shared constants plus child module declarations.
+- Added focused submodules under:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_irq_delivery_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_cpu_irq_control_integration_tests.rs`
+- Grouped the existing generic interrupt cases by behavior seam:
+  - no-BIOS IRQ trampoline / `IntrWait` behavior,
+  - generic IRQ delivery-delay behavior,
+  - CPU-visible IRQ-control MMIO behavior.
+- Kept the existing audio-DMA, serial, and Game Pak IRQ suites wired through the top-level interrupt module so test coverage and ownership boundaries still line up around one interrupt seam.
+
+Interpretation:
+- This was intentionally structural cleanup only; no IRQ behavior changed.
+- The practical benefit is that the active interrupt seam is now easier to scan when following owner-ROM IRQ handling and delivery-delay behavior:
+  - no-BIOS trampoline tests are isolated,
+  - delivery-delay timing tests are isolated,
+  - and MMIO-triggered IRQ rearm/cancel tests are isolated.
+- No ADR was needed because this did not change architecture, crate placement, or dependency direction.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+  - Pre-existing carry-over from the prior diagnostics session. Not modified as part of this cleanup unit.
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_cpu_irq_control_integration_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_irq_delivery_delay_integration_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`
+- `A session_logs/2026-04-04-17-00-45.txt.txt`
+- `A session_logs/2026-04-04-17-07-37.txt.txt`
+- `A session_logs/2026-04-04-17-17-39.txt.txt`
+
+Next follow-up:
+- Return to the owner-ROM blocker with the now-split interrupt test surface and the retained diagnostics improvements from the prior session.
+- The next highest-leverage behavior task is still to step earlier than `Arm 0x03000C30` in the real owner-ROM path and explain why `r0` already starts at `0x00000BAC`, rather than changing generic IRQ behavior.
+
+Stop condition:
+- Stopped after one coherent cleanup unit, verified the Rust workspace, and recorded the handoff per the session request.
