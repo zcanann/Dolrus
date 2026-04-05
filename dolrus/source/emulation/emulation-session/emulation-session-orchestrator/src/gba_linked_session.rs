@@ -2,6 +2,7 @@ mod arm7tdmi_bootstrap;
 mod cartridge_hardware;
 mod construction;
 mod frame_publication;
+mod guest_started_transfer_propagation;
 mod joybus_host_command_batch;
 mod joybus_host_command_wait;
 mod keypad;

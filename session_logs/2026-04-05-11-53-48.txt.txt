@@ -1,0 +1,46 @@
+Session: 2026-04-05 11:53:48 -07:00
+Base commit: 74df288
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-47-08.txt.txt
+- session_logs/2026-04-05-11-40-37.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted linked-session cleanup from the previous session was present in `emulation-session-orchestrator`, along with its session log. I kept that in-progress work and continued from it.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior-locking work inside the `emulation-session` layer.
+- The previous session's follow-up note pointed at the unresolved contract for guest-started linked transfers that finish within the same machine step.
+- This stays within the current milestone and the existing session-orchestration boundary described by `dependency-rules.md`.
+
+Chosen task
+- Add regression coverage for guest-started linked normal transfers that complete within the same machine step before the session can propagate them.
+- Reason: this is the next smallest concrete behavior decision in the active serial-coordination seam, and locking it down unblocks future guest-start timing work without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+  - Added `step_rejects_guest_started_normal_8_transfer_when_machine_0_completes_it_within_same_machine_step`.
+  - Added `step_rejects_guest_started_normal_32_transfer_when_machine_0_completes_it_within_same_machine_step`.
+  - Both regressions drive machine 0 through BIOS guest execution that starts the linked transfer and gives the machine enough cycles to finish it before session-owned propagation can occur, then assert the session rejects that state with the existing deliberate error.
+
+Why this helps
+- The linked-session boundary now explicitly documents the current contract for same-step guest-start completion in both linked normal modes.
+- Future guest-start timing changes now have direct regressions around a previously implicit edge case instead of relying on remembered behavior.
+- Verification also clarified an important seam detail: guest-started multiplayer transfers are not locally advanced during `machine.step`, so this same-step completion scenario currently applies to linked normal transfers, not multiplayer guest execution.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only locked down current behavior in existing linked-session tests.
+- I kept the prior session's uncommitted linked-session cleanup and its session log intact.
+
+Next likely task
+- Decide whether the multiplayer guest-start propagation branch should keep its same-step completion rejection as defensive validation or be simplified now that guest-started multiplayer progress remains session-owned until propagation.

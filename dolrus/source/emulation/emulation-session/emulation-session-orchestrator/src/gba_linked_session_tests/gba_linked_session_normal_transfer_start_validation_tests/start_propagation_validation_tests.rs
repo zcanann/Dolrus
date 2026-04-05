@@ -162,6 +162,48 @@ fn step_rejects_primary_normal_transfer_start_after_machine_0_advanced_its_count
 }
 
 #[test]
+fn step_rejects_guest_started_normal_8_transfer_when_machine_0_completes_it_within_same_machine_step() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-8-same-step-guest-completion-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(239);
+            let guest_start_bios = build_serial_control_write_test_bios(0x4082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4000);
+            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+
+            let step_error = session.step(1024).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                "gba linked session cannot propagate a linked Normal8 transfer after machine 0 completed its countdown within the same machine step"
+            );
+            assert_eq!(
+                session.machine(0).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x11,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 64,
+                })
+            );
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn step_rejects_primary_normal_32_transfer_start_after_machine_0_advanced_its_countdown() {
     let session_id = SessionId(237);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
@@ -179,4 +221,46 @@ fn step_rejects_primary_normal_32_transfer_start_after_machine_0_advanced_its_co
     );
     assert_eq!(active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 255);
     assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn step_rejects_guest_started_normal_32_transfer_when_machine_0_completes_it_within_same_machine_step() {
+    std::thread::Builder::new()
+        .name("emulation-session-normal-32-same-step-guest-completion-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(240);
+            let guest_start_bios = build_serial_control_write_test_bios(0x5082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5000);
+            configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
+
+            let step_error = session.step(1024).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                "gba linked session cannot propagate a linked Normal32 transfer after machine 0 completed its countdown within the same machine step"
+            );
+            assert_eq!(
+                session.machine(0).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal32 {
+                    send_data: 0x1122_3344,
+                    remaining_cycle_count: 0,
+                    total_cycle_count: 256,
+                })
+            );
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }

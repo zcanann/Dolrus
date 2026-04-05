@@ -1,0 +1,53 @@
+Session: 2026-04-05 11:47:08 -07:00
+Base commit: 74df288
+
+Context reviewed
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-40-37.txt.txt
+- session_logs/2026-04-05-11-35-25.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session bring-up and behavior-locking work.
+- The two most recent sessions expanded guest-started linked serial coordination coverage, which made the linked-session step path a higher-friction maintenance seam for the next serial-porting work.
+- This cleanup stays inside the existing `emulation-session` boundary described by the dependency rules and does not invent new architecture.
+
+Chosen task
+- Split guest-started linked serial transfer propagation out of `emulation-session-orchestrator`'s linked-session `step.rs` into a dedicated module.
+- Reason: this was the highest-leverage cleanup in the recently touched area because recent behavior work had concentrated step orchestration and guest-start propagation details in the same file. Separating them keeps the main session step flow readable and gives future serial work a narrower place to land.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Added a dedicated `guest_started_transfer_propagation` module to the linked-session module tree.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Kept `GbaLinkedSession::step` focused on orchestration: pre-step validation, machine stepping, outcome assembly, and delegation to the guest-start propagation seam when no pre-step transfer plan exists.
+  - Removed the in-file guest-start propagation helpers after moving them to a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`.
+  - Moved the guest-started transfer coordination helpers here:
+    - `coordinate_guest_started_serial_transfer_after_machine_step`
+    - multiplayer propagation
+    - normal transfer propagation
+    - post-propagation alignment validation
+  - Preserved behavior and error text so this remained a structural cleanup rather than a behavior change.
+
+Why this helps
+- The linked-session step path is now easier to read because the top-level stepping flow is no longer interleaved with the detailed machine-0 guest-start propagation mechanics.
+- Future GBA linked serial work can now change guest-start propagation in one focused file instead of repeatedly growing the main step orchestrator.
+- The refactor respects the file/module rules from `dependency-rules.md`: no new logic in `lib.rs` or `mod.rs`, and the new file name describes the behavior it owns.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was a local responsibility split inside an existing crate/module boundary.
+- The first verification pass surfaced an unused import warning in `step.rs`; I removed it and reran formatting and the full workspace tests.
+
+Next likely task
+- Continue cleanup in the same seam by checking whether linked-session serial coordination can reduce internal visibility or split validation helpers further, or return to the next concrete behavior decision around same-step guest-start transfer completion handling.
