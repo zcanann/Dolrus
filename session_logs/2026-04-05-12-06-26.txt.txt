@@ -1,0 +1,51 @@
+Session: 2026-04-05 12:06:26 -07:00
+Base commit: 0f6bd6c
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-02-08.txt.txt
+- session_logs/2026-04-05-11-58-16.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior-locking work inside the `emulation-session` layer.
+- The most recent sessions locked down guest-started multiplayer propagation and later completion for the two-machine case, but topology-sensitive later-completion coverage for three and four attached GBAs was still missing.
+- This work stayed inside the existing linked-session orchestration boundary described by `dependency-rules.md` and did not add new architecture.
+
+Chosen task
+- Add regression coverage for later session-owned completion of guest-started multiplayer transfers across three-machine and four-machine linked-session topologies.
+- Reason: this was the highest-leverage next concrete seam from repo state and the recent logs because guest-start multiplayer coordination had just been clarified for two machines, and the next likely risk was topology scaling in the same coordination path.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_completes_three_machine_guest_started_multiplayer_transfers_on_a_later_session_owned_step`.
+  - Added `step_completes_four_machine_guest_started_multiplayer_transfers_on_a_later_session_owned_step`.
+  - Added a local helper, `run_guest_started_multiplayer_later_completion_test`, to keep the guest-start BIOS setup and later-completion assertions aligned across the two new topology cases.
+  - The regressions drive a guest-started multiplayer transfer through an oversized initial machine step that only exposes and propagates the master transfer, then perform a later coordinated step with enough budget to finish the transfer.
+  - Each new test asserts:
+    - the later step does not re-report propagation,
+    - completion is reported with the correct post-event cycle count,
+    - machine-local serial stepping still does not claim to have advanced the transfer,
+    - every attached machine receives the full synchronized multiplayer receive buffer for its topology,
+    - the active transfer is cleared on every machine after coordinated completion.
+
+Why this helps
+- Guest-started multiplayer later-completion behavior is now locked down across the topologies that matter for linked GBA work, not just the two-machine happy path.
+- Future refactors in session-owned multiplayer stepping, receive-buffer assembly, or topology validation now have direct regression coverage for three-machine and four-machine completion behavior after guest execution starts the transfer.
+- This keeps the active serial seam progressing by behavior coverage instead of speculative architecture.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended behavior-locking tests for the existing linked-session multiplayer coordination path.
+
+Next likely task
+- Add the matching guest-start multiplayer coverage for topology-sensitive failure paths after propagation, likely around later session-owned completion rejecting topology drift or device-count/device-id mutations in three-machine and four-machine sessions once the transfer is already session-owned.
