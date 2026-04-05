@@ -1,0 +1,47 @@
+Session: 2026-04-05 13:07:22 -07:00
+Base commit: af0c44b
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-00-09.txt.txt
+- session_logs/2026-04-05-12-51-58.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remains GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had just split and extended guest-started later-completion coverage for linked normal transfers, but that seam still only proved success and full disappearance.
+- The generic in-flight validation path already enforced mutation and partial-disappearance failures for normal transfers, yet the guest-started later-completion seam did not have dedicated regressions proving it exercised those safeguards after propagation.
+
+Chosen task
+- Extend guest-started linked normal later-completion regression coverage with partial-disappearance and in-flight request-mutation cases for `Normal8` and `Normal32`.
+- Reason: this was the highest-leverage next task because it stays inside the current linked-session porting seam, locks down behavior that future guest-driven serial coordination depends on, and verifies a real validation path rather than doing more test-only file shuffling.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added partial-disappearance regressions for guest-started `Normal8` later completion across three-machine and four-machine linked sessions.
+  - Added partial-disappearance regressions for guest-started `Normal32` later completion across three-machine and four-machine linked sessions.
+  - Added in-flight send-data mutation regressions for guest-started `Normal8` later completion across three-machine and four-machine linked sessions.
+  - Added in-flight send-data mutation regressions for guest-started `Normal32` later completion across three-machine and four-machine linked sessions.
+  - Added focused helper harnesses so the new guest-start later-completion validation cases reuse the existing propagation setup without widening into unrelated test seams.
+
+Behavior learned and locked down
+- After a guest-started linked normal transfer is propagated and left pending for a later session-owned step, clearing only one secondary machine now has dedicated regression coverage for the expected partial-disappearance error path.
+- That later-completion seam also now explicitly proves that mutating a guest secondary machine's in-flight `Normal8` or `Normal32` request payload is rejected through the tracked in-flight validation path before the session owner completes it.
+- The remaining machines keep their original coordinated remaining-cycle count when those later-completion validation failures surface, so the regressions confirm the session is rejecting drift before performing completion work.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended linked-session normal transfer regression coverage within the existing orchestrator architecture.
+- The work remained inside the emulation layer and respected the existing placement guardrails from `docs/architecture/dependency-rules.md`.
+
+Next likely task
+- Extend the same guest-started normal later-completion seam with cycle-count reconfiguration, local-restart, and mode-switch regressions, or return to linked-session implementation work if a concrete serial behavior gap becomes the next blocker.

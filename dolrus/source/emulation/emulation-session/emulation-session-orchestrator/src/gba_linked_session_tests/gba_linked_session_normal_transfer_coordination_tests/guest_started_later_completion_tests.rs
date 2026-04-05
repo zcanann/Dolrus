@@ -51,6 +51,48 @@ fn step_rejects_fully_cleared_four_machine_guest_started_normal_8_transfer_befor
 }
 
 #[test]
+fn step_rejects_third_machine_partial_guest_started_normal_8_transfer_disappearance_before_later_completion() {
+    run_guest_started_normal_8_later_completion_partial_disappearance_test(
+        "emulation-session-three-machine-guest-start-normal-8-partial-disappearance-test",
+        SessionId(277),
+        &[0x11, 0x22, 0x33],
+        2,
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_partial_guest_started_normal_8_transfer_disappearance_before_later_completion() {
+    run_guest_started_normal_8_later_completion_partial_disappearance_test(
+        "emulation-session-four-machine-guest-start-normal-8-partial-disappearance-test",
+        SessionId(278),
+        &[0x11, 0x22, 0x33, 0x44],
+        3,
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_guest_started_normal_8_send_data_mutation_before_later_completion() {
+    run_guest_started_normal_8_later_completion_request_mutation_test(
+        "emulation-session-three-machine-guest-start-normal-8-send-data-mutation-test",
+        SessionId(279),
+        &[0x11, 0x22, 0x33],
+        2,
+        0x44,
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_guest_started_normal_8_send_data_mutation_before_later_completion() {
+    run_guest_started_normal_8_later_completion_request_mutation_test(
+        "emulation-session-four-machine-guest-start-normal-8-send-data-mutation-test",
+        SessionId(280),
+        &[0x11, 0x22, 0x33, 0x44],
+        3,
+        0x55,
+    );
+}
+
+#[test]
 fn step_completes_guest_started_normal_32_transfers_on_a_later_session_owned_step() {
     run_guest_started_normal_32_later_completion_test(
         "emulation-session-guest-start-normal-32-later-completion-test",
@@ -101,6 +143,48 @@ fn step_rejects_fully_cleared_four_machine_guest_started_normal_32_transfer_befo
         "emulation-session-four-machine-guest-start-normal-32-full-disappearance-test",
         SessionId(276),
         &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_partial_guest_started_normal_32_transfer_disappearance_before_later_completion() {
+    run_guest_started_normal_32_later_completion_partial_disappearance_test(
+        "emulation-session-three-machine-guest-start-normal-32-partial-disappearance-test",
+        SessionId(281),
+        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC],
+        2,
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_partial_guest_started_normal_32_transfer_disappearance_before_later_completion() {
+    run_guest_started_normal_32_later_completion_partial_disappearance_test(
+        "emulation-session-four-machine-guest-start-normal-32-partial-disappearance-test",
+        SessionId(282),
+        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
+        3,
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_guest_started_normal_32_send_data_mutation_before_later_completion() {
+    run_guest_started_normal_32_later_completion_request_mutation_test(
+        "emulation-session-three-machine-guest-start-normal-32-send-data-mutation-test",
+        SessionId(283),
+        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC],
+        2,
+        0x1234_5678,
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_guest_started_normal_32_send_data_mutation_before_later_completion() {
+    run_guest_started_normal_32_later_completion_request_mutation_test(
+        "emulation-session-four-machine-guest-start-normal-32-send-data-mutation-test",
+        SessionId(284),
+        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
+        3,
+        0x1234_5678,
     );
 }
 
@@ -220,6 +304,131 @@ fn run_guest_started_normal_8_later_completion_full_disappearance_test(
     );
 }
 
+fn run_guest_started_normal_8_later_completion_partial_disappearance_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u8],
+    disappearing_machine_index: usize,
+) {
+    let expected_received_values = build_expected_normal_8_received_values(send_data_values);
+
+    run_guest_started_normal_8_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
+            session
+                .finish_serial_transfer(
+                    disappearing_machine_index,
+                    emulation_gba_serial::GbaSerialTransferCompletion::Normal8 {
+                        received_value: expected_received_values[disappearing_machine_index],
+                    },
+                    None,
+                )
+                .unwrap();
+
+            let completion_error = session
+                .step(coordinated_transfer_remaining_cycle_count + 3)
+                .unwrap_err();
+
+            assert_eq!(
+                completion_error.message(),
+                format!(
+                    "gba linked session observed only {} of {} attached machines still reporting an in-flight Normal8 transfer before the session owner completed it",
+                    machine_count - 1,
+                    machine_count
+                )
+            );
+            for machine_index in 0..machine_count {
+                let active_transfer = session
+                    .machine(machine_index)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap();
+
+                if machine_index == disappearing_machine_index {
+                    assert_eq!(active_transfer, None);
+                    continue;
+                }
+
+                assert_eq!(
+                    active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
+                    coordinated_transfer_remaining_cycle_count
+                );
+                assert!(active_transfer.is_some());
+            }
+        },
+    );
+}
+
+fn run_guest_started_normal_8_later_completion_request_mutation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u8],
+    mutated_machine_index: usize,
+    mutated_send_data: u8,
+) {
+    run_guest_started_normal_8_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
+            let expected_request = session
+                .machine(mutated_machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .unwrap();
+
+            session
+                .write_serial_normal_8_data(mutated_machine_index, mutated_send_data)
+                .unwrap();
+
+            let current_request = session
+                .machine(mutated_machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .unwrap();
+
+            let completion_error = session
+                .step(coordinated_transfer_remaining_cycle_count + 3)
+                .unwrap_err();
+
+            assert_eq!(
+                completion_error.message(),
+                format!(
+                    "gba linked session observed machine {mutated_machine_index} mutate its in-flight Normal8 transfer from {:?} to {:?} before the session owner completed it",
+                    expected_request, current_request
+                )
+            );
+            for machine_index in 0..machine_count {
+                assert_eq!(
+                    active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
+                    coordinated_transfer_remaining_cycle_count
+                );
+                assert!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap()
+                        .is_some()
+                );
+            }
+            assert_eq!(
+                session
+                    .machine(mutated_machine_index)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .normal_8_data(),
+                mutated_send_data
+            );
+        },
+    );
+}
+
 fn run_guest_started_normal_32_later_completion_test(
     thread_name: &str,
     session_id: SessionId,
@@ -332,6 +541,131 @@ fn run_guest_started_normal_32_later_completion_full_disappearance_test(
                     None
                 );
             }
+        },
+    );
+}
+
+fn run_guest_started_normal_32_later_completion_partial_disappearance_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u32],
+    disappearing_machine_index: usize,
+) {
+    let expected_received_values = build_expected_normal_32_received_values(send_data_values);
+
+    run_guest_started_normal_32_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
+            session
+                .finish_serial_transfer(
+                    disappearing_machine_index,
+                    emulation_gba_serial::GbaSerialTransferCompletion::Normal32 {
+                        received_value: expected_received_values[disappearing_machine_index],
+                    },
+                    None,
+                )
+                .unwrap();
+
+            let completion_error = session
+                .step(coordinated_transfer_remaining_cycle_count + 3)
+                .unwrap_err();
+
+            assert_eq!(
+                completion_error.message(),
+                format!(
+                    "gba linked session observed only {} of {} attached machines still reporting an in-flight Normal32 transfer before the session owner completed it",
+                    machine_count - 1,
+                    machine_count
+                )
+            );
+            for machine_index in 0..machine_count {
+                let active_transfer = session
+                    .machine(machine_index)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap();
+
+                if machine_index == disappearing_machine_index {
+                    assert_eq!(active_transfer, None);
+                    continue;
+                }
+
+                assert_eq!(
+                    active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32),
+                    coordinated_transfer_remaining_cycle_count
+                );
+                assert!(active_transfer.is_some());
+            }
+        },
+    );
+}
+
+fn run_guest_started_normal_32_later_completion_request_mutation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u32],
+    mutated_machine_index: usize,
+    mutated_send_data: u32,
+) {
+    run_guest_started_normal_32_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
+            let expected_request = session
+                .machine(mutated_machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .unwrap();
+
+            session
+                .write_serial_normal_32_data(mutated_machine_index, mutated_send_data)
+                .unwrap();
+
+            let current_request = session
+                .machine(mutated_machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .unwrap();
+
+            let completion_error = session
+                .step(coordinated_transfer_remaining_cycle_count + 3)
+                .unwrap_err();
+
+            assert_eq!(
+                completion_error.message(),
+                format!(
+                    "gba linked session observed machine {mutated_machine_index} mutate its in-flight Normal32 transfer from {:?} to {:?} before the session owner completed it",
+                    expected_request, current_request
+                )
+            );
+            for machine_index in 0..machine_count {
+                assert_eq!(
+                    active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32),
+                    coordinated_transfer_remaining_cycle_count
+                );
+                assert!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap()
+                        .is_some()
+                );
+            }
+            assert_eq!(
+                session
+                    .machine(mutated_machine_index)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .normal_32_data(),
+                mutated_send_data
+            );
         },
     );
 }
