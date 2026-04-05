@@ -1,0 +1,48 @@
+Session: 2026-04-05 12:37:40 -07:00
+Base commit: bc3387d
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-33-07.txt.txt
+- session_logs/2026-04-05-12-26-50.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- I inherited an uncommitted change in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs` plus the prior session log `session_logs/2026-04-05-12-33-07.txt.txt`.
+- I kept that in-progress multiplayer coordination test refactor and continued in the same seam instead of branching into unrelated work.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior locking inside `emulation-session`.
+- Recent sessions had already unified guest-start multiplayer later-completion setup and added scaled validation for connected-count drift, device-id drift, send-data mutation, transfer-cycle reconfiguration, and ready-state drift.
+- The next missing scaled later-completion seam from repo state and recent logs was partial in-flight transfer disappearance after guest-start propagation but before the later session-owned completion step.
+
+Chosen task
+- Add three-machine and four-machine regression coverage for guest-started multiplayer transfers that later become session-owned, then reject a secondary machine disappearing from the in-flight transfer set before completion.
+- Reason: this was the smallest high-leverage continuation in the active seam because it extends the same guest-start later-completion validation path without inventing architecture or widening into a different subsystem.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_rejects_third_machine_partial_transfer_disappearance_before_guest_started_later_completion`.
+  - Added `step_rejects_fourth_machine_partial_transfer_disappearance_before_guest_started_later_completion`.
+  - Added `run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test` to reuse the shared guest-start later-completion setup and assert the partially-cleared in-flight-transfer failure consistently across scaled topologies.
+
+Behavior learned and locked down
+- After guest-start propagation, later session-owned completion rejects sessions where one secondary machine has already cleared its multiplayer transfer instead of remaining part of the shared in-flight transfer set.
+- In both three-machine and four-machine topologies, the disappearing machine stays cleared while the remaining attached machines still preserve the synchronized in-flight transfer at the original coordinated cycle count.
+- This confirms the guest-start later-completion seam enforces transfer-presence stability, not only payload, timing, topology-field, and ready-state stability.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator --lib`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended existing linked-session multiplayer validation coverage.
+- The coordination test file still contains the inherited uncommitted refactor from the immediately previous session; I kept it because it is part of the same touched seam and the combined workspace now verifies cleanly.
+
+Next likely task
+- Add the remaining guest-start multiplayer later-completion regressions still missing in scaled topologies, especially serial mode-switch and local restart after propagation before the session-owned completion step.

@@ -665,103 +665,12 @@ fn step_keeps_guest_started_multiplayer_transfers_pending_when_machine_step_budg
 
 #[test]
 fn step_completes_guest_started_multiplayer_transfers_on_a_later_session_owned_step() {
-    std::thread::Builder::new()
-        .name("emulation-session-guest-start-multiplayer-later-completion-test".to_owned())
-        .stack_size(8 * 1024 * 1024)
-        .spawn(|| {
-            let session_id = SessionId(242);
-            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
-            let branch_to_self_bios = build_branch_to_self_test_bios();
-            let mut session = GbaLinkedSession::from_program_load_requests(
-                session_id,
-                &[
-                    GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
-                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
-                ],
-            )
-            .unwrap();
-
-            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2000);
-            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2000);
-
-            let propagation_step_outcome = session.step(20_000).unwrap();
-            let coordinated_transfer_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
-
-            assert!(
-                propagation_step_outcome
-                    .multiplayer_link_step_outcome()
-                    .propagated_master_transfer_start()
-            );
-            assert!(
-                !propagation_step_outcome
-                    .multiplayer_link_step_outcome()
-                    .completed_transfer()
-            );
-            assert_eq!(
-                active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
-                coordinated_transfer_cycle_count
-            );
-            assert_eq!(
-                active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
-                coordinated_transfer_cycle_count
-            );
-
-            let completion_step_outcome = session.step(coordinated_transfer_cycle_count + 3).unwrap();
-
-            assert!(
-                !completion_step_outcome
-                    .multiplayer_link_step_outcome()
-                    .propagated_master_transfer_start()
-            );
-            assert!(
-                completion_step_outcome
-                    .multiplayer_link_step_outcome()
-                    .completed_transfer()
-            );
-            assert_eq!(
-                completion_step_outcome
-                    .multiplayer_link_step_outcome()
-                    .completed_transfer_post_event_cycle_count(),
-                Some(3)
-            );
-            assert!(
-                !completion_step_outcome
-                    .machine_step_outcome(0)
-                    .unwrap()
-                    .serial_step_outcome()
-                    .advanced_transfer()
-            );
-            assert!(
-                !completion_step_outcome
-                    .machine_step_outcome(1)
-                    .unwrap()
-                    .serial_step_outcome()
-                    .advanced_transfer()
-            );
-            assert_eq!(
-                session
-                    .machine(0)
-                    .unwrap()
-                    .serial_port_state()
-                    .unwrap()
-                    .multiplayer_receive_data(),
-                [0x1111, 0x2222, 0xFFFF, 0xFFFF]
-            );
-            assert_eq!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .serial_port_state()
-                    .unwrap()
-                    .multiplayer_receive_data(),
-                [0x1111, 0x2222, 0xFFFF, 0xFFFF]
-            );
-            assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
-            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
-        })
-        .unwrap()
-        .join()
-        .unwrap();
+    run_guest_started_multiplayer_later_completion_test(
+        "emulation-session-guest-start-multiplayer-later-completion-test",
+        SessionId(242),
+        &[0x1111, 0x2222],
+        &[0x1111, 0x2222, 0xFFFF, 0xFFFF],
+    );
 }
 
 #[test]
@@ -770,7 +679,6 @@ fn step_completes_three_machine_guest_started_multiplayer_transfers_on_a_later_s
         "emulation-session-three-machine-guest-start-multiplayer-later-completion-test",
         SessionId(243),
         &[0x1111, 0x2222, 0x3333],
-        &[0x2000, 0x2000, 0x2000],
         &[0x1111, 0x2222, 0x3333, 0xFFFF],
     );
 }
@@ -781,7 +689,6 @@ fn step_completes_four_machine_guest_started_multiplayer_transfers_on_a_later_se
         "emulation-session-four-machine-guest-start-multiplayer-later-completion-test",
         SessionId(244),
         &[0x1111, 0x2222, 0x3333, 0x4444],
-        &[0x2000, 0x2000, 0x2000, 0x2000],
         &[0x1111, 0x2222, 0x3333, 0x4444],
     );
 }
@@ -1081,62 +988,44 @@ fn step_rejects_fourth_machine_multiplayer_ready_state_drift_before_guest_starte
     );
 }
 
+#[test]
+fn step_rejects_third_machine_partial_transfer_disappearance_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test(
+        "emulation-session-three-machine-guest-start-multiplayer-partial-disappearance-test",
+        SessionId(256),
+        &[0x1111, 0x2222, 0x3333],
+        2,
+        [0x1111, 0x2222, 0x3333, 0xFFFF],
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_partial_transfer_disappearance_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test(
+        "emulation-session-four-machine-guest-start-multiplayer-partial-disappearance-test",
+        SessionId(257),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        3,
+        [0x1111, 0x2222, 0x3333, 0x4444],
+    );
+}
+
 fn run_guest_started_multiplayer_later_completion_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_values: &[u16],
-    initial_serial_control_values: &[u16],
     expected_receive_data: &[u16; 4],
 ) {
-    let thread_name = thread_name.to_owned();
-    let send_data_values = send_data_values.to_vec();
-    let initial_serial_control_values = initial_serial_control_values.to_vec();
     let expected_receive_data = *expected_receive_data;
 
-    std::thread::Builder::new()
-        .name(thread_name)
-        .stack_size(8 * 1024 * 1024)
-        .spawn(move || {
-            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
-            let branch_to_self_bios = build_branch_to_self_test_bios();
-            let mut program_load_requests = Vec::with_capacity(send_data_values.len());
-            program_load_requests.push(GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios));
-            for _secondary_machine_index in 1..send_data_values.len() {
-                program_load_requests.push(GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios));
-            }
-            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &program_load_requests).unwrap();
-
-            for (machine_index, (send_data_value, serial_control_value)) in send_data_values
-                .iter()
-                .zip(initial_serial_control_values.iter())
-                .enumerate()
-            {
-                configure_multiplayer_port(&mut session, machine_index, *send_data_value, *serial_control_value);
-            }
-
-            let propagation_step_outcome = session.step(20_000).unwrap();
-            let coordinated_transfer_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
-
-            assert!(
-                propagation_step_outcome
-                    .multiplayer_link_step_outcome()
-                    .propagated_master_transfer_start()
-            );
-            assert!(
-                !propagation_step_outcome
-                    .multiplayer_link_step_outcome()
-                    .completed_transfer()
-            );
-            for machine_index in 0..send_data_values.len() {
-                assert_eq!(
-                    active_multiplayer_remaining_cycle_count(session.machine(machine_index).unwrap()),
-                    coordinated_transfer_cycle_count
-                );
-            }
-
+    run_guest_started_multiplayer_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_cycle_count, machine_count| {
             let completion_step_outcome = session.step(coordinated_transfer_cycle_count + 3).unwrap();
 
-            assert_eq!(completion_step_outcome.machine_step_outcomes().len(), send_data_values.len());
+            assert_eq!(completion_step_outcome.machine_step_outcomes().len(), machine_count);
             assert!(
                 !completion_step_outcome
                     .multiplayer_link_step_outcome()
@@ -1153,7 +1042,7 @@ fn run_guest_started_multiplayer_later_completion_test(
                     .completed_transfer_post_event_cycle_count(),
                 Some(3)
             );
-            for machine_index in 0..send_data_values.len() {
+            for machine_index in 0..machine_count {
                 assert!(
                     !completion_step_outcome
                         .machine_step_outcome(machine_index)
@@ -1179,10 +1068,62 @@ fn run_guest_started_multiplayer_later_completion_test(
                     None
                 );
             }
-        })
-        .unwrap()
-        .join()
-        .unwrap();
+        },
+    );
+}
+
+fn run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    disappearing_machine_index: usize,
+    disappearing_machine_receive_data: [u16; 4],
+) {
+    run_guest_started_multiplayer_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_cycle_count, machine_count| {
+            session
+                .finish_serial_transfer(
+                    disappearing_machine_index,
+                    emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
+                        received_data: disappearing_machine_receive_data,
+                    },
+                    None,
+                )
+                .unwrap();
+
+            let completion_error = session.step(coordinated_transfer_cycle_count + 3).unwrap_err();
+
+            assert_eq!(
+                completion_error.message(),
+                format!(
+                    "gba linked session observed only {} of {} attached machines still reporting an in-flight Multiplayer transfer before the session owner completed it",
+                    machine_count - 1,
+                    machine_count
+                )
+            );
+            for machine_index in 0..machine_count {
+                let active_transfer = session
+                    .machine(machine_index)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap();
+
+                if machine_index == disappearing_machine_index {
+                    assert_eq!(active_transfer, None);
+                    continue;
+                }
+
+                assert_eq!(
+                    active_multiplayer_remaining_cycle_count(session.machine(machine_index).unwrap()),
+                    coordinated_transfer_cycle_count
+                );
+                assert!(active_transfer.is_some());
+            }
+        },
+    );
 }
 
 fn run_guest_started_multiplayer_later_completion_validation_test<MutateSession, AssertMutation>(
@@ -1194,6 +1135,43 @@ fn run_guest_started_multiplayer_later_completion_validation_test<MutateSession,
 ) where
     MutateSession: FnOnce(&mut GbaLinkedSession) -> String + Send + 'static,
     AssertMutation: FnOnce(&GbaLinkedSession) + Send + 'static,
+{
+    run_guest_started_multiplayer_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_cycle_count, machine_count| {
+            let expected_error_message = mutate_session(session);
+
+            let completion_error = session.step(coordinated_transfer_cycle_count + 3).unwrap_err();
+
+            assert_eq!(completion_error.message(), expected_error_message);
+            for machine_index in 0..machine_count {
+                assert_eq!(
+                    active_multiplayer_remaining_cycle_count(session.machine(machine_index).unwrap()),
+                    coordinated_transfer_cycle_count
+                );
+                assert!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap()
+                        .is_some()
+                );
+            }
+            assert_mutation(session);
+        },
+    );
+}
+
+fn run_guest_started_multiplayer_later_completion_session_test<TestBody>(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    test_body: TestBody,
+) where
+    TestBody: FnOnce(&mut GbaLinkedSession, u32, usize) + Send + 'static,
 {
     let thread_name = thread_name.to_owned();
     let send_data_values = send_data_values.to_vec();
@@ -1235,26 +1213,7 @@ fn run_guest_started_multiplayer_later_completion_validation_test<MutateSession,
                 );
             }
 
-            let expected_error_message = mutate_session(&mut session);
-
-            let completion_error = session.step(coordinated_transfer_cycle_count + 3).unwrap_err();
-
-            assert_eq!(completion_error.message(), expected_error_message);
-            for machine_index in 0..send_data_values.len() {
-                assert_eq!(
-                    active_multiplayer_remaining_cycle_count(session.machine(machine_index).unwrap()),
-                    coordinated_transfer_cycle_count
-                );
-                assert!(
-                    session
-                        .machine(machine_index)
-                        .unwrap()
-                        .active_serial_transfer()
-                        .unwrap()
-                        .is_some()
-                );
-            }
-            assert_mutation(&session);
+            test_body(&mut session, coordinated_transfer_cycle_count, send_data_values.len());
         })
         .unwrap()
         .join()

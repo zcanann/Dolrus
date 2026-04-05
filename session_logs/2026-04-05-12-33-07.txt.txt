@@ -1,0 +1,44 @@
+Session: 2026-04-05 12:33:07 -07:00
+Base commit: bc3387d
+
+Context reviewed
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-26-50.txt.txt
+- session_logs/2026-04-05-12-22-37.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior work inside `emulation-session`.
+- Recent sessions expanded guest-started multiplayer later-completion regression coverage for three- and four-machine topologies.
+- The most immediate friction in the touched area was not missing architecture but duplicated guest-start multiplayer coordination test scaffolding that was making the remaining regression seams harder to extend cleanly.
+
+Chosen task
+- Remove redundant guest-start multiplayer later-completion test scaffolding in the multiplayer coordination test file and route the two-machine success case through the same shared harness already used by scaled topologies.
+- Reason: this was the highest-leverage controlled-burn task from repo state because it deleted duplicated setup and assertions in the actively touched test seam without inventing new architecture or broadening into unrelated subsystems.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Replaced the bespoke two-machine `step_completes_guest_started_multiplayer_transfers_on_a_later_session_owned_step` body with a call into the shared later-completion harness.
+  - Removed the unused `initial_serial_control_values` harness parameter, which had become fixed at `0x2000` for every guest-start later-completion caller.
+  - Added `run_guest_started_multiplayer_later_completion_session_test` to centralize the thread/session/program-load setup and propagation assertions that had been duplicated between the success and validation helpers.
+  - Rewired `run_guest_started_multiplayer_later_completion_test` and `run_guest_started_multiplayer_later_completion_validation_test` to use that shared setup helper.
+
+Behavior learned and locked down
+- No linked-session behavior changed. This session only deleted duplicate multiplayer guest-start test scaffolding and kept the existing guest-start later-completion assertions intact across two-, three-, and four-machine cases.
+- The guest-start later-completion seam now has one setup path, which should make the remaining restart, mode-switch, or transfer-disappearance regressions cheaper to add without bloating the coordination test file further.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session was a local controlled-burn cleanup inside existing test architecture.
+
+Next likely task
+- Add the remaining guest-start multiplayer later-completion regressions that still only exist in the zero-cycle or already-active validation paths, especially local restart, serial mode-switch, or partial transfer disappearance after propagation in three- and four-machine sessions.
