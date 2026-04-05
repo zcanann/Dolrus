@@ -1,0 +1,74 @@
+Session: 2026-04-05 10:07:04 -07:00
+Base commit: b60dccb
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-09-55-44.txt.txt
+- session_logs/2026-04-05-09-45-08.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo is still in GBA bring-up and behavior-locking work, not a gameplay-complete emulator.
+- The recent sessions had already locked the owner-ROM cross-mode thunk and the `0x080276E4 -> 0x08027726` Thumb stack chain, but the live owner-ROM failure still depended on an earlier caller-pop stack segment that feeds `r13 = 0x03007E42` into that chain.
+- Per the dependency rules, this behavior belongs in the shared ARM7TDMI layer rather than another GBA-machine-only regression.
+
+Observed runtime evidence before the change
+- Re-ran from `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file '0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba'`
+- The failure remains:
+  - `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+- The detailed report now shows the surviving earlier stack-pointer source behind the already-covered `0x080276E4` chain:
+  - `Thumb 0x08016EBE: 0xB4C0 r13 0x03007E2A -> 0x03007E22`
+  - `Thumb 0x08016FC4: 0xBC18 r13 0x03007E22 -> 0x03007E2A`
+  - `Thumb 0x08016FCA: 0xBCF0 r13 0x03007E2A -> 0x03007E3A`
+  - `Thumb 0x08016FCC: 0xBC01 r13 0x03007E3A -> 0x03007E3E`
+  - `Thumb 0x08032896: 0xBC01 r13 0x03007E3E -> 0x03007E42`
+  - `Thumb 0x080276E4: 0xB530 r13 0x03007E42 -> 0x03007E36`
+- This is the next concrete live producer feeding the previously locked owner-ROM thunk path.
+
+Chosen task
+- Add a shared ARM7TDMI Thumb block-transfer regression for the pre-`0x080276E4` caller-pop chain that preserves the misaligned stack pointer into the next caller push.
+- Reason: the most obvious runtime fix is still blocked by proof. The highest-leverage next step was to lock the newly surfaced lower-level Thumb push/pop behavior in the CPU layer so future work can isolate the remaining producer before this chain rather than re-questioning GBA-machine-specific wiring.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_block_data_transfer_execution.rs`.
+- Added `owner_rom_style_thumb_caller_stack_chain_preserves_the_misaligned_stack_pointer_into_the_next_push`.
+- The new regression executes the exact owner-ROM-style Thumb block-transfer chain surfaced in the live report:
+  - `0xB4C0` (`push {r6, r7}`)
+  - `0xBC18` (`pop {r3, r4}`)
+  - `0xBCF0` (`pop {r4-r7}`)
+  - `0xBC01` (`pop {r0}`)
+  - `0xBC01` (`pop {r0}`)
+  - `0xB530` (`push {r4, r5, lr}`)
+- It starts from the live misaligned entry state `r13 = 0x03007E2A` and asserts the full stack-pointer chain:
+  - `0x03007E2A -> 0x03007E22`
+  - `0x03007E22 -> 0x03007E2A`
+  - `0x03007E2A -> 0x03007E3A`
+  - `0x03007E3A -> 0x03007E3E`
+  - `0x03007E3E -> 0x03007E42`
+  - `0x03007E42 -> 0x03007E36`
+- It also asserts the aligned word-access pattern and register restoration/staging across that chain, including the final `push {r4, r5, lr}` handoff into the already-covered `0x080276E4` seam.
+
+Why this helps
+- The lower-level Thumb caller-pop segment that produces the `0x03007E42` entry state is now pinned in the shared ARM7TDMI seam rather than only inferred from the larger owner-ROM machine trace.
+- Combined with the existing GBA-machine regressions, coverage now bridges the live stack-pointer path from `0x08016EBE` through `0x08027726` without inventing new architecture.
+- This narrows the remaining investigation further upstream of the newly locked caller-pop chain.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-arm-arm7tdmi owner_rom_style_thumb_caller_stack_chain_preserves_the_misaligned_stack_pointer_into_the_next_push -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I used a temporary captured detailed report to inspect the live owner-ROM chain and deleted that temporary file before ending the session.
+- I did not change runtime behavior in this session.
+- No ADR was added. This remained a targeted lower-layer execution regression.
+
+Next likely task
+- Follow the surviving stack-pointer source one step earlier than `Thumb 0x08016EBE` / `Thumb 0x08032896`, or lock the immediately adjacent `Arm 0x030029A4 -> 0x030029EC` local-frame producer chain if it proves to be the next stable cut point.

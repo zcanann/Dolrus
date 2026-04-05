@@ -483,6 +483,215 @@ mod tests {
     }
 
     #[test]
+    fn owner_rom_style_thumb_caller_stack_chain_preserves_the_misaligned_stack_pointer_into_the_next_push() {
+        let mut register_file = thumb_register_file();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7E2A)
+            .unwrap();
+        register_file.write_register(6, 0x6666_6666).unwrap();
+        register_file.write_register(7, 0x7777_7777).unwrap();
+        register_file
+            .write_register(ARM_LINK_REGISTER_INDEX, 0x0802_7729)
+            .unwrap();
+
+        let mut memory = RecordingMemory {
+            next_load_values: vec![
+                0x6666_6666,
+                0x7777_7777,
+                0x4444_4444,
+                0x5555_5555,
+                0x6666_6666,
+                0x7777_7777,
+                0x0801_6FD1,
+                0x0803_2899,
+            ],
+            ..RecordingMemory::default()
+        };
+
+        let outer_push_execution_outcome = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(&mut register_file, &mut memory, 0xB4C0).unwrap();
+        assert_eq!(
+            outer_push_execution_outcome,
+            Some(Arm7tdmiThumbBlockDataTransferExecutionOutcome::StoreMultiple {
+                register_list: 0x00C0,
+                base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback {
+                    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                    value: 0x0300_7E22,
+                },
+            })
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E22
+        );
+
+        let unwind_saved_pair_execution_outcome = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(&mut register_file, &mut memory, 0xBC18).unwrap();
+        assert_eq!(
+            unwind_saved_pair_execution_outcome,
+            Some(Arm7tdmiThumbBlockDataTransferExecutionOutcome::LoadMultiple {
+                register_list: 0x0018,
+                base_writeback: Some(Arm7tdmiThumbBlockDataTransferBaseWriteback {
+                    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                    value: 0x0300_7E2A,
+                }),
+                loaded_program_counter: None,
+            })
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E2A
+        );
+        assert_eq!(register_file.read_register(3).unwrap(), 0x6666_6666);
+        assert_eq!(register_file.read_register(4).unwrap(), 0x7777_7777);
+
+        let unwind_inner_frame_execution_outcome = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(&mut register_file, &mut memory, 0xBCF0).unwrap();
+        assert_eq!(
+            unwind_inner_frame_execution_outcome,
+            Some(Arm7tdmiThumbBlockDataTransferExecutionOutcome::LoadMultiple {
+                register_list: 0x00F0,
+                base_writeback: Some(Arm7tdmiThumbBlockDataTransferBaseWriteback {
+                    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                    value: 0x0300_7E3A,
+                }),
+                loaded_program_counter: None,
+            })
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E3A
+        );
+        assert_eq!(register_file.read_register(4).unwrap(), 0x4444_4444);
+        assert_eq!(register_file.read_register(5).unwrap(), 0x5555_5555);
+        assert_eq!(register_file.read_register(6).unwrap(), 0x6666_6666);
+        assert_eq!(register_file.read_register(7).unwrap(), 0x7777_7777);
+
+        let unwind_mid_return_execution_outcome = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(&mut register_file, &mut memory, 0xBC01).unwrap();
+        assert_eq!(
+            unwind_mid_return_execution_outcome,
+            Some(Arm7tdmiThumbBlockDataTransferExecutionOutcome::LoadMultiple {
+                register_list: 0x0001,
+                base_writeback: Some(Arm7tdmiThumbBlockDataTransferBaseWriteback {
+                    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                    value: 0x0300_7E3E,
+                }),
+                loaded_program_counter: None,
+            })
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E3E
+        );
+        assert_eq!(register_file.read_register(0).unwrap(), 0x0801_6FD1);
+
+        let unwind_outer_return_execution_outcome = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(&mut register_file, &mut memory, 0xBC01).unwrap();
+        assert_eq!(
+            unwind_outer_return_execution_outcome,
+            Some(Arm7tdmiThumbBlockDataTransferExecutionOutcome::LoadMultiple {
+                register_list: 0x0001,
+                base_writeback: Some(Arm7tdmiThumbBlockDataTransferBaseWriteback {
+                    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                    value: 0x0300_7E42,
+                }),
+                loaded_program_counter: None,
+            })
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E42
+        );
+        assert_eq!(register_file.read_register(0).unwrap(), 0x0803_2899);
+
+        let next_caller_push_execution_outcome = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(&mut register_file, &mut memory, 0xB530).unwrap();
+        assert_eq!(
+            next_caller_push_execution_outcome,
+            Some(Arm7tdmiThumbBlockDataTransferExecutionOutcome::StoreMultiple {
+                register_list: 0x4030,
+                base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback {
+                    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                    value: 0x0300_7E36,
+                },
+            })
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E36
+        );
+        assert_eq!(
+            memory.accesses,
+            vec![
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E20,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x6666_6666,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E24,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x7777_7777,
+                },
+                RecordedMemoryAccess::Load {
+                    address: 0x0300_7E20,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                },
+                RecordedMemoryAccess::Load {
+                    address: 0x0300_7E24,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                },
+                RecordedMemoryAccess::Load {
+                    address: 0x0300_7E28,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                },
+                RecordedMemoryAccess::Load {
+                    address: 0x0300_7E2C,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                },
+                RecordedMemoryAccess::Load {
+                    address: 0x0300_7E30,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                },
+                RecordedMemoryAccess::Load {
+                    address: 0x0300_7E34,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                },
+                RecordedMemoryAccess::Load {
+                    address: 0x0300_7E38,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                },
+                RecordedMemoryAccess::Load {
+                    address: 0x0300_7E3C,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E34,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x4444_4444,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E38,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x5555_5555,
+                },
+                RecordedMemoryAccess::Store {
+                    address: 0x0300_7E3C,
+                    access_width: Arm7tdmiMemoryAccessWidth::Word,
+                    value: 0x0802_7729,
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn rejects_execution_from_arm_state() {
         let mut register_file = ArmRegisterFile::default();
         let mut memory = RecordingMemory::default();
