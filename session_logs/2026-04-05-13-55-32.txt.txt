@@ -1,0 +1,45 @@
+Session: 2026-04-05 13:55:32 -07:00
+Base commit: b4c26c7
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-51-15.txt.txt
+- session_logs/2026-04-05-13-45-55.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already moved direct multiplayer topology validation coverage into the completion seam in `coordinated_transfer_tests.rs`.
+- The guest-started later-completion file still contained larger-topology connected-device-count and multiplayer-device-id regressions whose failure path no longer reached `validate_multiplayer_topology`.
+
+Chosen task
+- Remove misleading larger-topology guest-started later-completion multiplayer topology-field regressions from `guest_started_later_completion_tests.rs`.
+- Reason: this was the highest-leverage next concrete task because those tests only exercised active-request mutation drift before completion, while the direct completion seam already held the authoritative topology validation coverage added in the previous session.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Removed the three-machine and four-machine guest-started later-completion connected-device-count drift tests.
+  - Removed the three-machine and four-machine guest-started later-completion duplicate multiplayer-device-id drift tests.
+  - Removed the three-machine guest-started later-completion out-of-range multiplayer-device-id drift test.
+
+Behavior learned and locked down
+- In the guest-started later-completion path, mutating `connected_device_count` or `multiplayer_device_id` changes the machine's active `Multiplayer` request, so those cases fail through request-stability validation before completion runs.
+- The direct completion seam in `complete_ready_multiplayer_transfer` remains the correct place to validate multiplayer topology invariants such as duplicate ids, out-of-range ids, and connected-device-count mismatches.
+- Removing the larger-topology guest-started variants reduces misleading test surface without weakening completion-path topology coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session stayed inside the existing emulation-layer linked-session architecture and only removed redundant regression coverage.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+
+Next likely task
+- Continue the same signal-preserving cleanup in adjacent linked-session serial seams where larger-topology tests may still be named like topology validation but actually fail through earlier generic request-stability checks.
