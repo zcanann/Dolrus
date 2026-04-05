@@ -172,7 +172,7 @@ impl GbaMachine {
         self.timer_controller = emulation_gba_timers::GbaTimerController::new();
         self.completed_frame = None;
         self.next_completed_frame_index = FrameIndex(0);
-        self.visible_frame = GbaMachineVisibleFrame::new();
+        self.visible_frame = Box::new(GbaMachineVisibleFrame::new());
         self.clear_no_bios_irq_scratch_words()?;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             register_bank.reset_to_power_on_defaults();

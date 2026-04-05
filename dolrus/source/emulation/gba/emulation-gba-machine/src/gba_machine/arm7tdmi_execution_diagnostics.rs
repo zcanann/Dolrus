@@ -25,11 +25,15 @@ const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
-const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 24] = [
+const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 31] = [
     0x0300_7DCC,
     0x0300_7DCE,
     0x0300_7E0C,
     0x0300_7E0E,
+    0x0300_7E24,
+    0x0300_7E26,
+    0x0300_7E28,
+    0x0300_7E2A,
     0x0300_7E2C,
     0x0300_7E2E,
     0x0300_7E30,
@@ -40,6 +44,9 @@ const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 24] = [
     0x0300_7E3A,
     0x0300_7E3C,
     0x0300_7E3E,
+    0x0300_7E40,
+    0x0300_7E42,
+    0x0300_7E44,
     0x0300_7E60,
     0x0300_7E62,
     0x0300_7E64,
@@ -3516,6 +3523,10 @@ mod tests {
         assert!(formatted_history.contains("0x03007DCE: none"));
         assert!(formatted_history.contains("0x03007E0C: none"));
         assert!(formatted_history.contains("0x03007E0E: none"));
+        assert!(formatted_history.contains("0x03007E24: none"));
+        assert!(formatted_history.contains("0x03007E26: none"));
+        assert!(formatted_history.contains("0x03007E28: none"));
+        assert!(formatted_history.contains("0x03007E2A: none"));
         assert!(formatted_history.contains("0x03007E2C: none"));
         assert!(formatted_history.contains("0x03007E2E: none"));
         assert!(formatted_history.contains("0x03007E30: none"));
@@ -3526,6 +3537,9 @@ mod tests {
         assert!(formatted_history.contains("0x03007E3A: none"));
         assert!(formatted_history.contains("0x03007E3C: none"));
         assert!(formatted_history.contains("0x03007E3E: none"));
+        assert!(formatted_history.contains("0x03007E40: none"));
+        assert!(formatted_history.contains("0x03007E42: none"));
+        assert!(formatted_history.contains("0x03007E44: none"));
         assert!(formatted_history.contains("0x03007E60: none"));
         assert!(formatted_history.contains("0x03007E62: Arm 0x03000804: store16 0x03007E62 <- 0x000002FC"));
         assert!(formatted_history.contains("0x03007E66: none"));
@@ -3558,6 +3572,40 @@ mod tests {
         let formatted_history = tracked_work_ram_write_history.format_for_watched_stack_addresses();
 
         assert!(formatted_history.contains("0x03007E2C: Arm 0x03002A0C: store16 0x03007E2C <- 0x00000000"));
+    }
+
+    #[test]
+    fn earlier_owner_rom_stack_frame_addresses_survive_tracked_history_eviction() {
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_29A8,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E24,
+            0x0000_1234,
+        );
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_29A8,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E42,
+            0x0000_5678,
+        );
+        for write_index in 0..ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT as u32 {
+            tracked_work_ram_write_history.record_write(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000 + write_index * 4,
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_1000 + write_index * 4,
+                0xABCD_0000 + write_index,
+            );
+        }
+
+        let formatted_history = tracked_work_ram_write_history.format_for_watched_stack_addresses();
+
+        assert!(formatted_history.contains("0x03007E24: Arm 0x030029A8: store16 0x03007E24 <- 0x00001234"));
+        assert!(formatted_history.contains("0x03007E42: Arm 0x030029A8: store16 0x03007E42 <- 0x00005678"));
     }
 
     #[test]

@@ -1,3 +1,5 @@
+use std::mem::size_of;
+
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 use emulation_gba_input::GbaKey;
@@ -13,6 +15,11 @@ const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
 const GBA_SUPERVISOR_STACK_POINTER: u32 = 0x0300_7FE0;
 const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
 const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
+
+#[test]
+fn gba_machine_keeps_large_frame_buffers_off_the_stack() {
+    assert!(size_of::<GbaMachine>() < 65_536);
+}
 
 #[test]
 fn initializes_bios_boot_register_banks_with_mgba_reset_stack_pointers() {

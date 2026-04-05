@@ -5,16 +5,16 @@ use super::GbaMachine;
 use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 
 impl GbaMachine {
-    pub const fn visible_frame(&self) -> &GbaMachineVisibleFrame {
-        &self.visible_frame
+    pub fn visible_frame(&self) -> &GbaMachineVisibleFrame {
+        self.visible_frame.as_ref()
     }
 
-    pub const fn completed_frame(&self) -> Option<&GbaMachineCompletedFrame> {
-        self.completed_frame.as_ref()
+    pub fn completed_frame(&self) -> Option<&GbaMachineCompletedFrame> {
+        self.completed_frame.as_deref()
     }
 
     pub(crate) fn clear_visible_frame(&mut self) {
-        self.visible_frame.clear();
+        self.visible_frame.as_mut().clear();
     }
 
     pub(crate) fn latch_completed_visible_frame(&mut self) -> Result<(), DolrusError> {
@@ -24,7 +24,10 @@ impl GbaMachine {
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine completed frame index overflowed"))?;
 
-        self.completed_frame = Some(GbaMachineCompletedFrame::new(completed_frame_index, self.visible_frame.clone()));
+        self.completed_frame = Some(Box::new(GbaMachineCompletedFrame::new(
+            completed_frame_index,
+            self.visible_frame.as_ref().clone(),
+        )));
         self.next_completed_frame_index = FrameIndex(next_completed_frame_index);
         Ok(())
     }
@@ -46,6 +49,8 @@ impl GbaMachine {
             )));
         }
 
-        self.visible_frame.capture_scanline_output(scanline_output)
+        self.visible_frame
+            .as_mut()
+            .capture_scanline_output(scanline_output)
     }
 }

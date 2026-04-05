@@ -1,0 +1,58 @@
+Session: 2026-04-04 18:49:16
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-18-38-51.txt.txt
+- session_logs/2026-04-04-18-30-32.txt.txt
+
+Why this task:
+- The latest verified workspace state removed the stack-overflow blocker, so the highest-leverage next task returned to the owner-ROM skip-BIOS IRQ failure.
+- The live repro still ended at `bx 0xE8BD500F -> Thumb 0xE8BD500E`, but the existing watched stack window only retained the middle of the misaligned owner-ROM save/restore frame.
+- The smallest architecture-safe enabling task was therefore to widen the watched stack diagnostics so the full misaligned `STMDB`/`LDMDB` frame survives eviction and shows the upstream producer state without guessing at a behavior fix.
+
+Work completed:
+- Expanded the watched stack window in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` to cover the full owner-ROM halfword range around the active frame:
+  - added `0x03007E24`
+  - added `0x03007E26`
+  - added `0x03007E28`
+  - added `0x03007E2A`
+  - added `0x03007E40`
+  - added `0x03007E42`
+  - added `0x03007E44`
+- Updated the watched-stack formatting test to assert the new addresses appear in the report.
+- Added `earlier_owner_rom_stack_frame_addresses_survive_tracked_history_eviction` so the newly watched early/late frame halfwords remain available after tracked-history churn.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine`
+- Result: passed (`978 passed; 0 failed`).
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+- Ran from `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: still fails at `address 0xE8BD500E is not mapped to a bus device`, but the expanded watched-stack report now exposes the missing edges of the owner-ROM frame.
+
+New owner-ROM findings:
+- The owner-ROM stack frame now shows the earlier halfwords that were previously invisible:
+  - `0x03007E24: Arm 0x030029A8: store16 0x03007E24 <- 0x00004B20`
+  - `0x03007E26: Arm 0x030029A8: store16 0x03007E26 <- 0x00000300`
+  - `0x03007E28: Arm 0x030029A8: store16 0x03007E28 <- 0x00006C04`
+  - `0x03007E2A: Arm 0x030029A8: store16 0x03007E2A <- 0x0000FFFE`
+- The report also shows the later edge of the same surrounding frame is not owned by that ARM save at all:
+  - `0x03007E40: Thumb 0x080199D4: store16 0x03007E40 <- 0x00006C04`
+  - `0x03007E42: Thumb 0x080199D4: store16 0x03007E42 <- 0x0000FFFE`
+  - `0x03007E44: Thumb 0x080199D4: store16 0x03007E44 <- 0x00000000`
+- That sharpens the current seam:
+  - `Arm 0x030029A8` materializes the earlier misaligned owner-ROM save frame at `0x03007E24..0x03007E3E`.
+  - `Thumb 0x080199D4` later seeds `0x03007E40..0x03007E44`.
+  - the bad callback literal at `0x0300083C` still comes from `Arm 0x03000C54` storing `r6=0`, where the current retained producer chain still points back through `Arm 0x03002A0C: 0xE91B6870`.
+
+Notes:
+- No ADR was added. This was a diagnostics expansion inside the emulation layer, not a new architecture decision.
+- The earlier uncommitted `GbaMachine` stack-footprint cleanup from the previous session was preserved and re-verified by the workspace test run.
+
+Next follow-up:
+- Stay on the owner-ROM no-BIOS IRQ path.
+- Use the now-complete `0x03007E24..0x03007E44` frame to determine whether `Arm 0x03002A0C` is consuming the intended saved words for the callback-thunk copy or whether the issue is earlier stack construction/state, before changing guest-visible IRQ behavior.

@@ -76,9 +76,9 @@ pub struct GbaMachine {
     ppu_controller: GbaPpuController,
     serial_controller: GbaSerialController,
     timer_controller: GbaTimerController,
-    completed_frame: Option<GbaMachineCompletedFrame>,
+    completed_frame: Option<Box<GbaMachineCompletedFrame>>,
     next_completed_frame_index: FrameIndex,
-    visible_frame: GbaMachineVisibleFrame,
+    visible_frame: Box<GbaMachineVisibleFrame>,
 }
 
 impl GbaMachine {
@@ -107,7 +107,7 @@ impl GbaMachine {
             timer_controller: GbaTimerController::new(),
             completed_frame: None,
             next_completed_frame_index: FrameIndex(0),
-            visible_frame: GbaMachineVisibleFrame::new(),
+            visible_frame: Box::new(GbaMachineVisibleFrame::new()),
         })
     }
 

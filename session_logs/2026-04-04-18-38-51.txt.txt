@@ -1,0 +1,53 @@
+Session: 2026-04-04 18:38:51
+
+Context reviewed:
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-18-30-32.txt.txt
+- session_logs/2026-04-04-18-25-03.txt.txt
+
+Why this task:
+- The recent sessions were blocked from the canonical `cargo test --workspace` verification by pre-existing Windows test-thread stack overflows that appeared first in `app-headless`, but reproduced lower in `emulation-gba-loader`.
+- The highest-leverage controlled-burn task was to remove oversized stack-resident frame state from `emulation-gba-machine`, because that machine value was being returned by value through loader/app layers and was needlessly carrying large visible/completed frame buffers inline.
+- This stayed within current milestone work and removed a verification blocker without inventing new architecture.
+
+Work completed:
+- Shrunk `GbaMachine` by moving frame-heavy state off the stack:
+  - Changed `completed_frame` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` from `Option<GbaMachineCompletedFrame>` to `Option<Box<GbaMachineCompletedFrame>>`.
+  - Changed `visible_frame` in the same file from `GbaMachineVisibleFrame` to `Box<GbaMachineVisibleFrame>`.
+- Updated frame access/manipulation in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/visible_frame.rs` to dereference the boxed storage while keeping the public read API shape unchanged (`&GbaMachineVisibleFrame`, `Option<&GbaMachineCompletedFrame>`).
+- Updated boot/reset initialization in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` to rebuild boxed frame storage after resets.
+- Changed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_completed_frame.rs` so completed frames also store their visible frame on the heap.
+- Added a regression test in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs` asserting the machine stays below a 64 KiB stack footprint.
+
+Controlled-burn outcome:
+- Before the change, a quick size check showed:
+  - `GbaMachine=181624`
+  - `GbaMachineVisibleFrame=76962`
+  - `GbaMachineCompletedFrame=76976`
+- After the change:
+  - `GbaMachine=27696`
+  - `GbaMachineVisibleFrame=76962`
+  - `GbaMachineCompletedFrame=16`
+- This removed the stack-overflow behavior from default-stack test execution without adding new app/runtime abstractions.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine`
+- Result: passed (`977 passed; 0 failed`).
+- Ran from `dolrus/`: `cargo test -p emulation-gba-loader`
+- Result: passed (`33 passed; 0 failed`).
+- Ran from `dolrus/`: `cargo test -p app-headless headless_gba_linked_session_program_media_output_formatter`
+- Result: passed (`18 passed; 0 failed`) without requiring `RUST_MIN_STACK`.
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Notes:
+- No ADR was added. This was a local representation cleanup inside the emulation layer, not a new architecture decision.
+- The user-facing frame APIs were intentionally kept stable so higher layers did not need placement or ownership changes.
+
+Next follow-up:
+- Return to the owner-ROM no-BIOS IRQ investigation from the prior sessions now that workspace verification is unblocked again.
+- If more stack pressure appears in linked-session tests later, inspect other large by-value publications, but no further burn work was needed for this unit.
