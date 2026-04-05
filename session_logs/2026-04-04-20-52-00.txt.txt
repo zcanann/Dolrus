@@ -1,0 +1,40 @@
+Session date: 2026-04-04 20:52:00 -07:00
+
+Context reviewed:
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-20-46-56.txt.txt
+- session_logs/2026-04-04-20-31-16.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still point at Phase 1/early GBA bring-up, so the highest-leverage controlled-burn target was recent ARM7TDMI diagnostics scaffolding rather than new architecture.
+- The last two session logs showed a two-step progression: first, a widened stack-register write history plus a filtered `recent stack-base register writes` report; then a newer `current stack-base register value sources` section that already exposes the live stack-base provenance chains needed for the active owner-ROM fault.
+- I selected removal of the older filtered write-history path because it had become redundant, increased error-report noise, and had forced the general register write ring to expand from 24 to 128 entries without being the current debugging surface anymore.
+
+Work completed:
+- Removed the obsolete `recent stack-base register writes` section from ARM7TDMI execution error formatting.
+- Deleted the `format_for_selected_registers` helper that only existed to support that removed section.
+- Shrunk `ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT` back to 24 now that live current-value provenance is the active stack-register diagnostic.
+- Deleted the now-obsolete focused unit test for the removed filtered stack-register history output.
+- Fixed the error-report format string placeholder count after removing the redundant diagnostics section.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_base_register_value_sources_report_live_register_provenance`
+- From `dolrus/`: `cargo test --workspace`
+
+Verification result:
+- `cargo test --workspace` passed.
+
+Notes:
+- This was a removal-only cleanup inside `emulation-gba-machine`, so it stayed within the existing GBA machine diagnostics layer and did not introduce any new cross-layer dependencies.
+- The remaining live stack-base provenance section still covers the actionable register context for the current owner-ROM repro, while the generic recent register write history remains available in its smaller baseline form.
+
+Next likely task:
+- Continue the owner-ROM fault investigation by extending register-value provenance for arithmetic and block-transfer producers, since that is the remaining gap called out by the latest session and is now less obscured by redundant stack-history output.

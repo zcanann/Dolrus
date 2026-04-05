@@ -18,7 +18,8 @@ const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT: usize = 16384;
-const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 128;
+const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
+const ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 16384;
 const ARM7TDMI_REGISTER_VALUE_SOURCE_CHAIN_LIMIT: usize = 4;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
@@ -72,6 +73,7 @@ pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
     recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory,
     tracked_data_load_history: GbaMachineArm7tdmiTrackedDataLoadHistory,
     recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
+    tracked_general_register_write_history: GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory,
     recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
     recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
     recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory,
@@ -91,6 +93,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory::new(),
             tracked_data_load_history: GbaMachineArm7tdmiTrackedDataLoadHistory::new(),
             recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new(),
+            tracked_general_register_write_history: GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory::new(),
             recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new(),
             recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
             recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory::new(),
@@ -109,6 +112,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.recent_data_load_history.clear();
         self.tracked_data_load_history.clear();
         self.recent_general_register_write_history.clear();
+        self.tracked_general_register_write_history.clear();
         self.recent_hle_software_interrupt_history.clear();
         self.recent_program_status_register_history.clear();
         self.recent_work_ram_write_history.clear();
@@ -223,6 +227,12 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
         current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
     ) {
+        let instruction_general_register_values = self
+            .current_instruction_general_register_values
+            .unwrap_or(*previous_general_register_values);
+        let instruction_general_register_value_sources = self
+            .current_instruction_general_register_value_sources
+            .unwrap_or(self.latest_general_register_value_sources);
         self.recent_general_register_write_history
             .record_register_changes(
                 instruction_sequence_number,
@@ -230,6 +240,18 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
                 instruction_address,
                 opcode_bits,
                 software_interrupt,
+                previous_general_register_values,
+                current_general_register_values,
+            );
+        self.tracked_general_register_write_history
+            .record_register_changes(
+                instruction_sequence_number,
+                execution_mode,
+                instruction_address,
+                opcode_bits,
+                software_interrupt,
+                &instruction_general_register_values,
+                &instruction_general_register_value_sources,
                 previous_general_register_values,
                 current_general_register_values,
             );
@@ -911,28 +933,91 @@ impl GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
 
         formatted_history
     }
+}
 
-    fn format_for_selected_registers(
-        &self,
-        label: &str,
-        register_indices: &[usize],
-    ) -> String {
-        let selected_entries: Vec<_> = self
-            .entries
-            .iter()
-            .filter(|register_write| register_indices.contains(&register_write.register_index))
-            .collect();
-        if selected_entries.is_empty() {
-            return format!("{label}: none");
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiTrackedGeneralRegisterWrite {
+    register_write: GbaMachineArm7tdmiRecentGeneralRegisterWrite,
+    instruction_general_register_values: [u32; ARM_GENERAL_REGISTER_COUNT],
+    instruction_general_register_value_sources: [Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+}
+
+#[derive(Debug)]
+struct GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
+    entries: VecDeque<GbaMachineArm7tdmiTrackedGeneralRegisterWrite>,
+    entries_by_instruction_register: BTreeMap<(u64, usize), GbaMachineArm7tdmiTrackedGeneralRegisterWrite>,
+}
+
+impl GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory {
+    fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT),
+            entries_by_instruction_register: BTreeMap::new(),
         }
-
-        let mut formatted_history = format!("{label}:");
-        for register_write in selected_entries {
-            formatted_history.push_str(&format!("\n  {}", format_recent_general_register_write(register_write)));
-        }
-
-        formatted_history
     }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.entries_by_instruction_register.clear();
+    }
+
+    fn record_register_changes(
+        &mut self,
+        instruction_sequence_number: u64,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        opcode_bits: u32,
+        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+    ) {
+        for register_index in 0..ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            let previous_value = previous_general_register_values[register_index];
+            let current_value = current_general_register_values[register_index];
+            if previous_value == current_value {
+                continue;
+            }
+
+            let tracked_write = GbaMachineArm7tdmiTrackedGeneralRegisterWrite {
+                register_write: GbaMachineArm7tdmiRecentGeneralRegisterWrite {
+                    instruction_sequence_number,
+                    execution_mode,
+                    instruction_address,
+                    opcode_bits,
+                    software_interrupt,
+                    register_index,
+                    previous_value,
+                    current_value,
+                },
+                instruction_general_register_values: *instruction_general_register_values,
+                instruction_general_register_value_sources: *instruction_general_register_value_sources,
+            };
+            if self.entries.len() == ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT {
+                if let Some(evicted_write) = self.entries.pop_front() {
+                    self.entries_by_instruction_register
+                        .remove(&tracked_general_register_write_key(&evicted_write.register_write));
+                }
+            }
+
+            self.entries_by_instruction_register
+                .insert(tracked_general_register_write_key(&tracked_write.register_write), tracked_write);
+            self.entries.push_back(tracked_write);
+        }
+    }
+
+    fn tracked_write_for_register_write(
+        &self,
+        register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite,
+    ) -> Option<&GbaMachineArm7tdmiTrackedGeneralRegisterWrite> {
+        self.entries_by_instruction_register
+            .get(&tracked_general_register_write_key(register_write))
+    }
+}
+
+fn tracked_general_register_write_key(register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite) -> (u64, usize) {
+    (register_write.instruction_sequence_number, register_write.register_index)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1329,7 +1414,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -1343,7 +1428,6 @@ impl GbaMachine {
             self.arm7tdmi_execution_diagnostics
                 .recent_general_register_write_history
                 .format_for_error(),
-            self.format_arm7tdmi_recent_stack_base_register_writes(),
             self.format_arm7tdmi_current_stack_base_register_value_sources(),
             self.arm7tdmi_execution_diagnostics
                 .recent_work_ram_write_history
@@ -1922,12 +2006,6 @@ impl GbaMachine {
 
     fn format_arm7tdmi_stack_word_window(&self) -> String {
         self.format_arm7tdmi_word_window("stack word window", 13)
-    }
-
-    fn format_arm7tdmi_recent_stack_base_register_writes(&self) -> String {
-        self.arm7tdmi_execution_diagnostics
-            .recent_general_register_write_history
-            .format_for_selected_registers("recent stack-base register writes", &[11, 12, 13])
     }
 
     fn format_arm7tdmi_current_stack_base_register_value_sources(&self) -> String {
@@ -3002,6 +3080,345 @@ impl GbaMachine {
         }
     }
 
+    fn resolve_arm7tdmi_tracked_register_write(
+        &self,
+        register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite,
+    ) -> Option<&GbaMachineArm7tdmiTrackedGeneralRegisterWrite> {
+        self.arm7tdmi_execution_diagnostics
+            .tracked_general_register_write_history
+            .tracked_write_for_register_write(register_write)
+    }
+
+    fn format_arm7tdmi_tracked_register_write_provenance_with_depth(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        depth: usize,
+    ) -> Option<String> {
+        match tracked_write.register_write.execution_mode {
+            ArmExecutionMode::Arm => self.format_arm7tdmi_arm_tracked_register_write_provenance(tracked_write, depth),
+            ArmExecutionMode::Thumb => self.format_arm7tdmi_thumb_tracked_register_write_provenance(tracked_write, depth),
+        }
+    }
+
+    fn format_arm7tdmi_arm_tracked_register_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        depth: usize,
+    ) -> Option<String> {
+        self.format_arm7tdmi_arm_data_processing_immediate_register_write_provenance(tracked_write, depth)
+            .or_else(|| self.format_arm7tdmi_arm_data_processing_register_write_provenance(tracked_write, depth))
+            .or_else(|| {
+                decode_arm7tdmi_arm_block_data_transfer_opcode(tracked_write.register_write.opcode_bits)
+                    .and_then(|opcode| self.format_arm7tdmi_arm_block_transfer_writeback_register_provenance(tracked_write, opcode, depth))
+            })
+    }
+
+    fn format_arm7tdmi_thumb_tracked_register_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        depth: usize,
+    ) -> Option<String> {
+        decode_arm7tdmi_thumb_block_data_transfer_opcode(tracked_write.register_write.opcode_bits as u16)
+            .and_then(|opcode| self.format_arm7tdmi_thumb_block_transfer_writeback_register_provenance(tracked_write, opcode, depth))
+    }
+
+    fn format_arm7tdmi_arm_data_processing_immediate_register_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        depth: usize,
+    ) -> Option<String> {
+        let opcode_bits = tracked_write.register_write.opcode_bits;
+        if opcode_bits & 0x0E00_0000 != 0x0200_0000 {
+            return None;
+        }
+
+        let destination_register_index = ((opcode_bits >> 12) & 0xF) as usize;
+        if destination_register_index != tracked_write.register_write.register_index {
+            return None;
+        }
+
+        let source_register_index = ((opcode_bits >> 16) & 0xF) as usize;
+        let immediate_value = u32::from((opcode_bits & 0xFF) as u8).rotate_right(((opcode_bits >> 8) & 0xF) * 2);
+        let operation_code = ((opcode_bits >> 21) & 0xF) as u8;
+        let result_register_value = tracked_write.register_write.current_value;
+
+        let mut formatted_provenance = match operation_code {
+            0x0 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: and r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x1 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: eor r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x2 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: sub r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x3 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: rsb r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x4 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: add r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x5 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: adc r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x6 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: sbc r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x7 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: rsc r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0xC => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: orr r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0xD => format!(
+                "provenance: mov r{destination_register_index}, #0x{immediate_value:X}; result r{destination_register_index}=0x{result_register_value:08X}"
+            ),
+            0xE => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: bic r{destination_register_index}, r{source_register_index}, #0x{immediate_value:X}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0xF => format!(
+                "provenance: mvn r{destination_register_index}, #0x{immediate_value:X}; result r{destination_register_index}=0x{result_register_value:08X}"
+            ),
+            _ => return None,
+        };
+
+        if matches!(operation_code, 0x0 | 0x1 | 0x2 | 0x3 | 0x4 | 0x5 | 0x6 | 0x7 | 0xC | 0xE) {
+            formatted_provenance.push_str(&format!(
+                "\n        source register source: {}",
+                self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[source_register_index], depth,)
+            ));
+        }
+
+        Some(formatted_provenance)
+    }
+
+    fn format_arm7tdmi_arm_data_processing_register_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        depth: usize,
+    ) -> Option<String> {
+        let opcode_bits = tracked_write.register_write.opcode_bits;
+        if opcode_bits & 0x0E00_0000 != 0 {
+            return None;
+        }
+
+        let shifted_operand_spec = emulation_arm_interpreter::decode_arm_shifted_register_operand_spec(opcode_bits)?;
+        let destination_register_index = ((opcode_bits >> 12) & 0xF) as usize;
+        if destination_register_index != tracked_write.register_write.register_index {
+            return None;
+        }
+
+        let source_register_index = ((opcode_bits >> 16) & 0xF) as usize;
+        let second_operand_description =
+            format_arm7tdmi_shifted_register_write_offset_operand(&shifted_operand_spec, &tracked_write.instruction_general_register_values);
+        let result_register_value = tracked_write.register_write.current_value;
+        let operation_code = ((opcode_bits >> 21) & 0xF) as u8;
+
+        let mut formatted_provenance = match operation_code {
+            0x0 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: and r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x1 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: eor r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x2 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: sub r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x3 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: rsb r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x4 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: add r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x5 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: adc r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x6 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: sbc r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0x7 => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: rsc r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0xC => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: orr r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0xD => format!(
+                "provenance: mov r{destination_register_index}, {second_operand_description}; result r{destination_register_index}=0x{result_register_value:08X}"
+            ),
+            0xE => {
+                let source_register_value = tracked_write.instruction_general_register_values[source_register_index];
+                format!(
+                    "provenance: bic r{destination_register_index}, r{source_register_index}, {second_operand_description}; pre r{source_register_index}=0x{source_register_value:08X}, result r{destination_register_index}=0x{result_register_value:08X}"
+                )
+            }
+            0xF => format!(
+                "provenance: mvn r{destination_register_index}, {second_operand_description}; result r{destination_register_index}=0x{result_register_value:08X}"
+            ),
+            _ => return None,
+        };
+
+        if matches!(operation_code, 0x0 | 0x1 | 0x2 | 0x3 | 0x4 | 0x5 | 0x6 | 0x7 | 0xC | 0xE) {
+            formatted_provenance.push_str(&format!(
+                "\n        source register source: {}",
+                self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[source_register_index], depth,)
+            ));
+        }
+        formatted_provenance.push_str(&format!(
+            "\n        shifted operand source: {}",
+            self.format_arm7tdmi_register_value_source(
+                tracked_write.instruction_general_register_value_sources[shifted_operand_spec.source_register_index],
+                depth,
+            )
+        ));
+        if let ArmShiftAmount::Register(shift_register_index) = shifted_operand_spec.shift_amount {
+            formatted_provenance.push_str(&format!(
+                "\n        shift register source: {}",
+                self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[shift_register_index], depth,)
+            ));
+        }
+
+        Some(formatted_provenance)
+    }
+
+    fn format_arm7tdmi_arm_block_transfer_writeback_register_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        opcode: Arm7tdmiArmBlockDataTransferOpcode,
+        depth: usize,
+    ) -> Option<String> {
+        let (is_load, base_register_index, register_list, increment_address, pre_index, writeback) = match opcode {
+            Arm7tdmiArmBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+                writeback,
+                ..
+            } => (true, base_register_index, register_list, increment_address, pre_index, writeback),
+            Arm7tdmiArmBlockDataTransferOpcode::Store {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+                writeback,
+                ..
+            } => (false, base_register_index, register_list, increment_address, pre_index, writeback),
+        };
+        if !writeback || base_register_index != tracked_write.register_write.register_index {
+            return None;
+        }
+
+        let base_register_value = tracked_write.instruction_general_register_values[base_register_index];
+        let writeback_value = tracked_write.register_write.current_value;
+        let mut formatted_provenance = format!(
+            "provenance: {} r{base_register_index}!, {}; pre r{base_register_index}=0x{base_register_value:08X}, writeback r{base_register_index}=0x{writeback_value:08X}",
+            format_arm7tdmi_block_transfer_mnemonic(is_load, increment_address, pre_index),
+            format_arm7tdmi_block_transfer_operation(register_list),
+        );
+        formatted_provenance.push_str(&format!(
+            "\n        base register source: {}",
+            self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[base_register_index], depth,)
+        ));
+
+        Some(formatted_provenance)
+    }
+
+    fn format_arm7tdmi_thumb_block_transfer_writeback_register_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiTrackedGeneralRegisterWrite,
+        opcode: Arm7tdmiThumbBlockDataTransferOpcode,
+        depth: usize,
+    ) -> Option<String> {
+        let (is_load, base_register_index, register_list, increment_address, pre_index) = match opcode {
+            Arm7tdmiThumbBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            } => (true, base_register_index, register_list, increment_address, pre_index),
+            Arm7tdmiThumbBlockDataTransferOpcode::Store {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            } => (false, base_register_index, register_list, increment_address, pre_index),
+        };
+        if base_register_index != tracked_write.register_write.register_index {
+            return None;
+        }
+
+        let base_register_value = tracked_write.instruction_general_register_values[base_register_index];
+        let writeback_value = tracked_write.register_write.current_value;
+        let mut formatted_provenance = format!(
+            "provenance: {} r{base_register_index}!, {}; pre r{base_register_index}=0x{base_register_value:08X}, writeback r{base_register_index}=0x{writeback_value:08X}",
+            format_arm7tdmi_block_transfer_mnemonic(is_load, increment_address, pre_index),
+            format_arm7tdmi_block_transfer_operation(register_list),
+        );
+        formatted_provenance.push_str(&format!(
+            "\n        base register source: {}",
+            self.format_arm7tdmi_register_value_source(tracked_write.instruction_general_register_value_sources[base_register_index], depth,)
+        ));
+
+        Some(formatted_provenance)
+    }
+
     fn format_arm7tdmi_register_value_source(
         &self,
         register_write: Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>,
@@ -3016,7 +3433,18 @@ impl GbaMachine {
             return formatted_source;
         }
 
+        let tracked_write = self.resolve_arm7tdmi_tracked_register_write(&register_write);
         let Some(source_load) = self.resolve_arm7tdmi_register_write_source_load(&register_write) else {
+            let Some(tracked_write) = tracked_write else {
+                return formatted_source;
+            };
+            let Some(register_write_provenance) = self.format_arm7tdmi_tracked_register_write_provenance_with_depth(tracked_write, depth + 1) else {
+                return formatted_source;
+            };
+
+            let nested_line_prefix = register_value_source_chain_line_prefix(depth);
+            formatted_source.push('\n');
+            formatted_source.push_str(&indent_multiline_text(&register_write_provenance, &nested_line_prefix));
             return formatted_source;
         };
 

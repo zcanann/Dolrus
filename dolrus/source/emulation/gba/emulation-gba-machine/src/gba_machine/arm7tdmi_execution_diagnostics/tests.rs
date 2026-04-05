@@ -456,47 +456,6 @@ fn recent_general_register_write_history_keeps_only_the_most_recent_entries() {
 }
 
 #[test]
-fn recent_general_register_write_history_can_focus_on_stack_base_registers() {
-    let mut recent_general_register_write_history = GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new();
-
-    recent_general_register_write_history.record_register_changes(
-        1,
-        emulation_arm_core::ArmExecutionMode::Arm,
-        0x0300_2574,
-        0xE24C_B004,
-        None,
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1E, 0, 0, 0, 0],
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1A, 0, 0, 0, 0],
-    );
-    recent_general_register_write_history.record_register_changes(
-        2,
-        emulation_arm_core::ArmExecutionMode::Arm,
-        0x0300_2578,
-        0xE1A0_C00D,
-        None,
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1E, 0, 0, 0],
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1A, 0, 0, 0],
-    );
-    recent_general_register_write_history.record_register_changes(
-        3,
-        emulation_arm_core::ArmExecutionMode::Thumb,
-        0x0803_D262,
-        0x0000_BC02,
-        None,
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1A, 0, 0],
-        &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0300_7E1E, 0, 0],
-    );
-
-    let formatted_history = recent_general_register_write_history.format_for_selected_registers("recent stack-base register writes", &[11, 12, 13]);
-
-    assert!(formatted_history.contains("recent stack-base register writes:"));
-    assert!(formatted_history.contains("r11 0x03007E1E -> 0x03007E1A"));
-    assert!(formatted_history.contains("r12 0x03007E1E -> 0x03007E1A"));
-    assert!(formatted_history.contains("r13 0x03007E1A -> 0x03007E1E"));
-    assert!(!formatted_history.contains("r0 0x00000000 -> 0x00000001"));
-}
-
-#[test]
 fn current_stack_base_register_value_sources_report_live_register_provenance() {
     let mut machine = GbaMachine::new().unwrap();
     machine
@@ -683,6 +642,259 @@ fn current_stack_base_register_value_sources_report_live_register_provenance() {
     assert!(formatted_sources.contains("source load: Arm 0x03002698: load32 0x03007DE4 -> 0x03007E1A"));
     assert!(formatted_sources.contains("source write: Arm 0x03002680: store32 0x03007DE4 <- 0x03007E1A"));
     assert!(formatted_sources.contains("r13=0x03007DD2"));
+}
+
+#[test]
+fn current_stack_base_register_value_sources_preserve_arithmetic_source_snapshots() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(11, 0x0300_7E1A)?;
+            register_file.write_register(12, 0x0000_0078)
+        })
+        .unwrap();
+
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        10,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2448,
+        0xE1A0_C00D,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0,
+            0x0300_2450,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0,
+            0x0300_2450,
+        ],
+    );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        11,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2574,
+        0xE24C_B004,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0,
+            0x0300_257C,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0,
+            0x0300_257C,
+        ],
+    );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        12,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2600,
+        0xE3A0_C078,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0x0300_7E1E,
+            0x0300_7E1E,
+            0,
+            0x0300_2608,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7E1A,
+            0x0000_0078,
+            0x0300_7E1E,
+            0,
+            0x0300_2608,
+        ],
+    );
+
+    let formatted_sources = machine.format_arm7tdmi_current_stack_base_register_value_sources();
+
+    assert!(formatted_sources.contains("r11=0x03007E1A"));
+    assert!(formatted_sources.contains("Arm 0x03002574: 0xE24CB004 r11 0x03007E1E -> 0x03007E1A"));
+    assert!(formatted_sources.contains("provenance: sub r11, r12, #0x4; pre r12=0x03007E1E, result r11=0x03007E1A"));
+    assert!(formatted_sources.contains("source register source: Arm 0x03002448: 0xE1A0C00D r12 0x00000000 -> 0x03007E1E"));
+}
+
+#[test]
+fn current_stack_base_register_value_sources_report_block_transfer_writeback_provenance() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(11, 0x0300_7DCA)?;
+            register_file.write_register(13, 0x0300_7DD2)
+        })
+        .unwrap();
+
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        19,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_2440,
+        0xE1A0_D00B,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DCA,
+            0,
+            0,
+            0,
+            0x0300_2448,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DCA,
+            0,
+            0x0300_7DCA,
+            0,
+            0x0300_2448,
+        ],
+    );
+    machine.arm7tdmi_execution_diagnostics.record_register_changes(
+        20,
+        emulation_arm_core::ArmExecutionMode::Arm,
+        0x0300_244C,
+        0xE8BD_0030,
+        None,
+        &[
+            0,
+            0,
+            0,
+            0,
+            0x1111_1111,
+            0x2222_2222,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DCA,
+            0,
+            0x0300_7DCA,
+            0,
+            0x0300_2454,
+        ],
+        &[
+            0,
+            0,
+            0,
+            0,
+            0xAAAA_AAAA,
+            0xBBBB_BBBB,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DCA,
+            0,
+            0x0300_7DD2,
+            0,
+            0x0300_2454,
+        ],
+    );
+
+    let formatted_sources = machine.format_arm7tdmi_current_stack_base_register_value_sources();
+
+    assert!(formatted_sources.contains("r13=0x03007DD2"));
+    assert!(formatted_sources.contains("Arm 0x0300244C: 0xE8BD0030 r13 0x03007DCA -> 0x03007DD2"));
+    assert!(formatted_sources.contains("provenance: ldmia r13!, {r4-r5}; pre r13=0x03007DCA, writeback r13=0x03007DD2"));
+    assert!(formatted_sources.contains("base register source: Arm 0x03002440: 0xE1A0D00B r13 0x00000000 -> 0x03007DCA"));
 }
 
 #[test]

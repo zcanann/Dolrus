@@ -1,0 +1,42 @@
+Session date: 2026-04-04 21:02:31 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-20-52-00.txt.txt
+- session_logs/2026-04-04-20-46-56.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still place this work in early GBA bring-up, and the two latest session logs narrowed the active blocker to ARM7TDMI diagnostics around the owner-ROM stack fault rather than a new subsystem port.
+- The highest-leverage next concrete task was extending live register-value provenance past load-backed writes, because the current fault investigation had already exposed arithmetic stack-base producers like `sub` and block-transfer writeback producers like `ldmia ...!` as the remaining blind spots.
+- I kept the change inside `emulation-gba-machine` diagnostics so it stayed within the current milestone and did not introduce new layer crossings.
+
+Work completed:
+- Added a tracked ARM7TDMI general-register write history that preserves pre-instruction register values and register-source snapshots for each retained register write.
+- Wired `record_register_changes` to capture those tracked write snapshots alongside the existing recent-history view.
+- Extended `format_arm7tdmi_register_value_source` so non-load register writes can now explain themselves from tracked snapshots instead of stopping at the top-level write line.
+- Added provenance formatting for ARM data-processing immediate/register writes, including arithmetic and move-style stack-base producers.
+- Added provenance formatting for ARM and Thumb block-transfer base-register writeback so stack-pointer producers like `ldmia ...!` now explain their writeback path.
+- Added focused tests proving that arithmetic provenance uses the original source snapshot even after the operand register changes later, and that block-transfer stack-pointer writeback is reported in the current stack-base register source report.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_base_register_value_sources_preserve_arithmetic_source_snapshots`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_base_register_value_sources_report_block_transfer_writeback_provenance`
+- From `dolrus/`: `cargo test --workspace`
+
+Verification result:
+- `cargo test --workspace` passed.
+
+Notes:
+- The new tracked register-write history is diagnostics-only state inside `emulation-gba-machine`; it does not change emulation behavior or dependency direction.
+- This closes the exact provenance gap called out by the prior session for current stack-base diagnostics, so owner-ROM fault reports can now attribute stack-base values to arithmetic and block-transfer writeback producers instead of only load chains.
+
+Next likely task:
+- Re-run the owner ROM repro and inspect the newly expanded stack-base chains to identify the first incorrect producer feeding the `0x7DEE0300` pointer construction; if the next unexplained hop comes from Thumb arithmetic/address operations, extend the same tracked-write provenance coverage there.
