@@ -1,0 +1,73 @@
+Session: 2026-04-05 16:17:51 -07:00
+Base commit: 83a7bb8
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-16-11-39.txt.txt
+- session_logs/2026-04-05-15-59-28.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent session had already landed `83a7bb8`, so I continued from the linked-session multiplayer in-flight validation seam instead of carrying forward uncommitted work.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had closed machine-1 gaps in multiplayer start-validation coverage for prepared guest execution.
+- Repo state still had a matching multiplayer in-flight asymmetry: two-machine coverage validated machine 1, while larger topologies focused on the last guest machine and left machine 1 untested across several in-flight failure classes.
+
+Chosen task
+- Add missing machine-1 larger-topology in-flight multiplayer validation coverage for three-machine and four-machine sessions.
+- Reason: this stayed inside the current multiplayer coordination milestone, directly followed the recent start-validation work, and closed a real topology asymmetry in the next adjacent seam without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+  - Added three-machine and four-machine machine-1 coverage for:
+    - in-flight multiplayer send-data mutation after zero-cycle propagation;
+    - remaining-cycle divergence after propagation;
+    - remaining-cycle divergence when all transfers are already active before tracking;
+    - transfer cycle-count reconfiguration after zero-cycle propagation;
+    - local restart after zero-cycle propagation;
+    - ready-state mutation after zero-cycle propagation;
+    - mode switching while a linked multiplayer transfer is in progress; and
+    - partial transfer clearing before the session owner completes the transfer.
+  - Added local helper builders and assertion helpers to keep the new three-machine and four-machine machine-1 cases aligned:
+    - `build_multiplayer_zero_cycle_propagated_validation_session`
+    - `build_multiplayer_inflight_validation_session`
+    - `build_active_multiplayer_start_tracking_validation_session`
+    - `run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test`
+    - `run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test`
+    - `run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test`
+    - `run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test`
+    - `run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test`
+    - `run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test`
+    - `run_secondary_multiplayer_mode_switch_inflight_validation_test`
+    - `run_secondary_multiplayer_partial_clear_before_completion_validation_test`
+    - `build_multiplayer_received_data`
+
+Behavior learned and locked down
+- In larger multiplayer topologies, machine 1 is just as capable as the last guest machine of drifting once a multiplayer transfer is in flight.
+- The orchestrator rejects the same machine-1 failure classes in three-machine and four-machine sessions that it already rejected in two-machine sessions and for the later guest machine:
+  - send-data mutation;
+  - countdown divergence after propagation;
+  - countdown divergence while coordinating already-active transfers;
+  - transfer timing reconfiguration;
+  - local restart;
+  - ready-state mutation;
+  - mode switching to JoyBus during an in-flight multiplayer transfer; and
+  - partial transfer completion/clearing ahead of session-owned completion.
+- These remain in-flight validation concerns rather than start-validation concerns because the illegal state appears after propagation or during already-active transfer tracking, but before the session owner completes coordination.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work only expanded emulation-layer orchestrator validation coverage and consolidated new multi-topology test setup into local test helpers.
+- No production Rust behavior changed; this unit only added test coverage for existing linked-session multiplayer coordination rules.
+
+Next likely task
+- Continue the multiplayer in-flight validation seam by closing the remaining larger-topology identity/count asymmetries in the already-active tracking tests, especially connected-device-count drift and multiplayer device-id validation paths that still center on the three-machine last guest.
