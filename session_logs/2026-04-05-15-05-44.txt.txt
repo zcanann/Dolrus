@@ -1,0 +1,49 @@
+Session: 2026-04-05 15:05:44 -07:00
+Base commit: a204591
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-15-00-03.txt.txt
+- session_logs/2026-04-05-14-55-22.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already covered guest-started multiplayer later-completion completion timing and IRQ deferral, plus the analogous normal-mode timing seam.
+- The remaining asymmetry in this seam was multiplayer guest-started later-completion validation coverage for three- and four-machine sessions: mutation, ready-state drift, restart, mode-switch, and disappearance regressions still only existed for two-machine sessions.
+
+Chosen task
+- Add the missing three- and four-machine guest-started multiplayer later-completion validation regressions.
+- Reason: this was the highest-leverage next task because it closes the remaining multi-machine regression gap in the active linked-session serial seam without inventing new architecture, and it brings multiplayer coverage up to the same validation standard already established for linked normal transfers.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added three- and four-machine guest-started multiplayer send-data mutation regressions.
+  - Added three- and four-machine guest-started multiplayer transfer cycle count reconfiguration regressions.
+  - Added three- and four-machine guest-started multiplayer ready-state drift regressions.
+  - Added three- and four-machine guest-started multiplayer local restart regressions.
+  - Added three- and four-machine guest-started multiplayer mode-switch regressions.
+  - Added three- and four-machine guest-started multiplayer partial disappearance regressions.
+  - Added three- and four-machine guest-started multiplayer full disappearance regressions.
+
+Behavior learned and locked down
+- Guest-started linked multiplayer later-completion validation now holds across two-, three-, and four-machine sessions instead of only the two-machine seam.
+- The session rejects the same mutation classes for multi-machine guest-started multiplayer transfers that it already rejected for guest-started normal transfers: request mutation, transfer timing drift, ready-state drift, local restart, serial mode switch, and transfer disappearance before session-owned completion.
+- Multi-machine guest-started multiplayer completion expectations remain consistent with existing coordination behavior: three-machine disappearance expectations use `[0x1111, 0x2222, 0x3333, 0xFFFF]`, while four-machine expectations use all four participant values.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This session only tightened emulation-layer regression coverage inside the existing linked-session architecture.
+- Diff summary for this unit: 1 file changed, 260 insertions.
+
+Next likely task
+- Continue the same linked-session seam by checking whether guest-started multiplayer start-validation and in-flight validation coverage still have three- and four-machine asymmetries, or move to the next nearby serial-coordination gap that would block future link behavior porting.
