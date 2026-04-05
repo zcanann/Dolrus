@@ -952,6 +952,82 @@ fn step_surfaces_post_completion_cycle_counts_for_linked_normal_32_transfers() {
 }
 
 #[test]
+fn step_surfaces_post_completion_cycle_counts_for_four_machine_linked_normal_8_transfers() {
+    let session_id = SessionId(154);
+    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
+
+    configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+    configure_normal_8_port(&mut session, 2, 0x33, 0x4000);
+    configure_normal_8_port(&mut session, 3, 0x44, 0x4000);
+
+    let step_outcome = session.step(67).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 4);
+    assert!(step_outcome.normal_link_step_outcome().completed_transfer());
+    assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_mode(),
+        Some(GbaSerialMode::Normal8)
+    );
+    assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(3)
+    );
+    for machine_index in 0..4 {
+        assert_eq!(
+            step_outcome
+                .machine_step_outcome(machine_index)
+                .unwrap()
+                .serial_step_outcome()
+                .transfer_ready_post_event_cycle_count(),
+            Some(3)
+        );
+    }
+}
+
+#[test]
+fn step_surfaces_post_completion_cycle_counts_for_four_machine_linked_normal_32_transfers() {
+    let session_id = SessionId(155);
+    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
+
+    configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
+    configure_normal_32_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
+    configure_normal_32_port(&mut session, 3, 0xDDEE_F011, 0x5000);
+
+    let step_outcome = session.step(259).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 4);
+    assert!(step_outcome.normal_link_step_outcome().completed_transfer());
+    assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_mode(),
+        Some(GbaSerialMode::Normal32)
+    );
+    assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(3)
+    );
+    for machine_index in 0..4 {
+        assert_eq!(
+            step_outcome
+                .machine_step_outcome(machine_index)
+                .unwrap()
+                .serial_step_outcome()
+                .transfer_ready_post_event_cycle_count(),
+            Some(3)
+        );
+    }
+}
+
+#[test]
 fn step_consumes_post_completion_cycles_for_linked_normal_8_serial_irqs() {
     run_linked_normal_serial_irq_timing_test(
         "emulation-session-normal-8-serial-irq-timing-test",
@@ -980,6 +1056,22 @@ fn step_consumes_post_completion_cycles_for_linked_normal_32_serial_irqs() {
 }
 
 #[test]
+fn step_consumes_post_completion_cycles_for_four_machine_linked_normal_8_serial_irqs() {
+    run_linked_normal_serial_irq_timing_test(
+        "emulation-session-four-machine-normal-8-serial-irq-timing-test",
+        SessionId(156),
+        4,
+        GbaSerialMode::Normal8,
+        |session| {
+            configure_normal_8_port(session, 0, 0x11, 0x4082);
+            configure_normal_8_port(session, 1, 0x22, 0x4000);
+            configure_normal_8_port(session, 2, 0x33, 0x4000);
+            configure_normal_8_port(session, 3, 0x44, 0x4000);
+        },
+    );
+}
+
+#[test]
 fn step_consumes_post_completion_cycles_for_three_machine_linked_normal_8_serial_irqs() {
     run_linked_normal_serial_irq_timing_test(
         "emulation-session-three-machine-normal-8-serial-irq-timing-test",
@@ -990,6 +1082,22 @@ fn step_consumes_post_completion_cycles_for_three_machine_linked_normal_8_serial
             configure_normal_8_port(session, 0, 0x11, 0x4082);
             configure_normal_8_port(session, 1, 0x22, 0x4000);
             configure_normal_8_port(session, 2, 0x33, 0x4000);
+        },
+    );
+}
+
+#[test]
+fn step_consumes_post_completion_cycles_for_four_machine_linked_normal_32_serial_irqs() {
+    run_linked_normal_serial_irq_timing_test(
+        "emulation-session-four-machine-normal-32-serial-irq-timing-test",
+        SessionId(157),
+        4,
+        GbaSerialMode::Normal32,
+        |session| {
+            configure_normal_32_port(session, 0, 0x1122_3344, 0x5082);
+            configure_normal_32_port(session, 1, 0x5566_7788, 0x5000);
+            configure_normal_32_port(session, 2, 0x99AA_BBCC, 0x5000);
+            configure_normal_32_port(session, 3, 0xDDEE_F011, 0x5000);
         },
     );
 }

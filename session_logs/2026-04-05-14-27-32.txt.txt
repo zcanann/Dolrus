@@ -1,0 +1,45 @@
+Session: 2026-04-05 14:27:32 -07:00
+Base commit: d2e9e3d
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-14-22-50.txt.txt
+- session_logs/2026-04-05-14-16-44.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- The immediately preceding session extended four-machine direct completion coverage for linked normal transfers, but the adjacent post-completion timing seam still only exercised normal serial IRQ delivery on two- and three-machine topologies.
+- The README milestone direction still favors concrete deterministic emulation behavior and regression coverage inside the emulation layer, and `dependency-rules.md` kept this work inside `emulation/*`.
+
+Chosen task
+- Add four-machine post-completion timing regressions for linked normal transfers in `gba_linked_session_normal_transfer_coordination_tests.rs`.
+- Reason: this closes the max-topology gap immediately next to the newly-covered direct completion seam and hardens behavior that later GBA serial bring-up will rely on.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Added four-machine `Normal8` post-event cycle count coverage.
+  - Added four-machine `Normal32` post-event cycle count coverage.
+  - Added four-machine `Normal8` post-completion serial IRQ timing coverage.
+  - Added four-machine `Normal32` post-completion serial IRQ timing coverage.
+
+Behavior learned and locked down
+- Linked normal transfers surface the same `completed_transfer_post_event_cycle_count` and per-machine `transfer_ready_post_event_cycle_count` values across the full four-machine topology for both `Normal8` and `Normal32`.
+- The serial IRQ timing helper also behaves correctly at four machines, so post-completion cycles are consumed before guest IRQ handlers observe the interrupt on every attached console.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended regression coverage within the existing emulation-layer linked-session architecture.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+
+Next likely task
+- Extend the same max-topology post-completion timing coverage to linked multiplayer transfers, which still appear to stop at three-machine timing assertions.
