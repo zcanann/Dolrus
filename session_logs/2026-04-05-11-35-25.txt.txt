@@ -1,0 +1,57 @@
+Session: 2026-04-05 11:35:25 -07:00
+Base commit: e8b8975
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-11-20-02.txt.txt
+- session_logs/2026-04-05-11-16-30.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- The recent sessions had finished trimming duplicated machine diagnostics coverage and explicitly called for moving back to a concrete GBA behavior seam.
+- The highest-leverage next seam in current repo state was linked-session serial coordination: real guest CPU execution can start serial transfers, and the session layer must either coordinate those starts correctly or reject them deterministically.
+
+Chosen task
+- Teach `emulation-session-orchestrator` to coordinate guest-started linked serial transfers after machine stepping when every attached machine is already configured for the same link mode.
+- Reason: this directly expands runnable linked-session behavior for BIOS/program-driven serial activity without inventing new architecture, and it stays inside the `emulation-session` ownership boundary defined by the dependency rules.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+- Added post-step guest-start coordination for linked serial transfers:
+  - If no serial work was prepared before the step, the session now re-checks post-step serial state.
+  - When every attached machine is already configured for the same serial mode and machine 0 started a linked transfer during guest execution, the session now propagates that start instead of deferring or misclassifying it.
+  - For guest-started normal transfers, the session now activates secondaries and advances them to match machine 0's already-consumed countdown progress.
+  - For guest-started multiplayer transfers, the session now activates secondaries with the master's established transfer timing and advances them to the master's current remaining-cycle position.
+  - The new post-step propagation path is deliberately gated so it does not run when other attached machines are still in different serial modes; those cases keep the prior partial-active-transfer validation behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`.
+  - Added a secondary multiplayer activation path that accepts an explicit transfer cycle count from the session layer.
+  - Preserved the machine-owned receive-register reset and busy/clock signal setup when using the explicit-cycle activation path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/serial.rs`.
+  - Exposed the explicit-cycle secondary multiplayer activation seam through `GbaMachine`.
+- Added coverage in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`
+- New tests verify that guest CPU execution can start machine-0 linked transfers and that the session propagates secondaries into aligned timing/countdown state for both normal and multiplayer modes.
+
+Why this helps
+- Linked-session coordination now handles a real execution path that future BIOS-driven and program-driven serial bring-up depends on, instead of only owner-prepared transfer starts.
+- The fix keeps the deterministic emulation mechanics in machine/serial crates while letting the session layer own cross-machine propagation and countdown alignment, which matches the placement guardrails.
+- This gives future porting work a cleaner baseline for real linked serial behavior without weakening the existing validation paths for mismatched or partially configured sessions.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was a behavior port inside existing session/serial ownership boundaries.
+- One intermediate revision briefly changed error ordering for partially active transfers when peers were still in different modes; I narrowed the new propagation path so those legacy validation surfaces still behave the same.
+
+Next likely task
+- Extend the same guest-start coordination coverage to linked normal-32 transfer starts and decide whether same-step guest-start completions need explicit support or should remain a deliberate validation error until more precise start-timing surfaces exist.

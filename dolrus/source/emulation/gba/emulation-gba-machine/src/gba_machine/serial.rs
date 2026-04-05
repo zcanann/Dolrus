@@ -53,6 +53,16 @@ impl GbaMachine {
             .with_io_register_bank_mut(|register_bank| serial_controller.activate_secondary_multiplayer_transfer(register_bank))
     }
 
+    pub fn activate_secondary_multiplayer_transfer_with_cycle_count(
+        &mut self,
+        transfer_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        let serial_controller = &mut self.serial_controller;
+        self.memory_map.with_io_register_bank_mut(|register_bank| {
+            serial_controller.activate_secondary_multiplayer_transfer_with_cycle_count(register_bank, transfer_cycle_count)
+        })
+    }
+
     pub fn activate_secondary_normal_transfer(
         &mut self,
         transfer_cycle_count: u32,

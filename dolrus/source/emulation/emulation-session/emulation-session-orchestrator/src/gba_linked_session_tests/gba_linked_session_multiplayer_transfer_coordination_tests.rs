@@ -565,3 +565,56 @@ fn run_linked_multiplayer_serial_irq_timing_test(
         .join()
         .unwrap();
 }
+
+#[test]
+fn step_propagates_guest_started_multiplayer_transfers_once_machine_0_exposes_a_fresh_master_transfer() {
+    std::thread::Builder::new()
+        .name("emulation-session-guest-start-multiplayer-propagation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(235);
+            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2000);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2000);
+
+            for _step_index in 0..128 {
+                let step_outcome = session.step(1).unwrap();
+                if !step_outcome
+                    .multiplayer_link_step_outcome()
+                    .propagated_master_transfer_start()
+                {
+                    continue;
+                }
+
+                let machine_0_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+                let machine_1_cycle_count = active_multiplayer_cycle_count(session.machine(1).unwrap());
+
+                assert!(
+                    !step_outcome
+                        .multiplayer_link_step_outcome()
+                        .completed_transfer()
+                );
+                assert_eq!(machine_0_cycle_count, machine_1_cycle_count);
+                assert_eq!(
+                    active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
+                    active_multiplayer_remaining_cycle_count(session.machine(1).unwrap())
+                );
+                return;
+            }
+
+            panic!("expected guest execution to expose a fresh multiplayer master transfer that the linked session could propagate");
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

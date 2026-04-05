@@ -62,6 +62,17 @@ impl GbaSerialController {
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
     ) -> Result<(), DolrusError> {
+        let transfer_cycle_count = self
+            .transfer_cycle_count(register_bank)?
+            .ok_or_else(|| DolrusError::new("gba serial multiplayer activation could not resolve transfer timing from the current register state"))?;
+        self.activate_secondary_multiplayer_transfer_with_cycle_count(register_bank, transfer_cycle_count)
+    }
+
+    pub fn activate_secondary_multiplayer_transfer_with_cycle_count(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        transfer_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
         if self.current_mode != GbaSerialMode::Multiplayer {
             return Err(DolrusError::new(format!(
                 "gba serial secondary multiplayer activation requires multiplayer mode, but current mode is {:?}",
@@ -86,13 +97,9 @@ impl GbaSerialController {
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
         self.synchronize_multiplayer_state(register_bank);
-        self.refresh_transfer_progress(
-            register_bank,
-            self.current_mode,
-            previous_serial_control,
-            GbaSerialControl::new(register_bank.serial_control()),
-        )?;
+        self.reset_multiplayer_receive_registers(register_bank)?;
         self.set_mode_control_signal(register_bank, GBA_SERIAL_CLOCK_SIGNAL_MASK, false);
+        self.begin_transfer(transfer_cycle_count);
 
         Ok(())
     }
