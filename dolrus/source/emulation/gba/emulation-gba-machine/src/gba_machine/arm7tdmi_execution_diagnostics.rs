@@ -12,12 +12,13 @@ use emulation_arm_interpreter::{
     ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec, ThumbAddSubtractSecondOperand, ThumbAddressOperationOpcode, ThumbDataProcessingOpcode,
     ThumbImmediateDataProcessingOperation, decode_thumb_address_operation_opcode, decode_thumb_data_processing_opcode,
 };
+use emulation_gba_dma::GbaDmaChannelId;
 
 mod work_ram_history;
 
 use self::work_ram_history::{
-    GbaMachineArm7tdmiRecentWorkRamWrite, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
-    GbaMachineArm7tdmiWorkRamRegion,
+    GbaMachineArm7tdmiDmaWorkRamWriteContext, GbaMachineArm7tdmiRecentWorkRamWrite, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
+    GbaMachineArm7tdmiTrackedWorkRamWriteHistory, GbaMachineArm7tdmiWorkRamRegion,
 };
 
 use super::GbaMachine;
@@ -142,8 +143,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         &mut self,
         current_instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
     ) -> u64 {
-        let instruction_sequence_number = self.next_instruction_sequence_number;
-        self.next_instruction_sequence_number = self.next_instruction_sequence_number.saturating_add(1);
+        let instruction_sequence_number = self.reserve_execution_sequence_number();
         self.current_instruction_sequence_number = Some(instruction_sequence_number);
         self.current_instruction_general_register_values = Some(*current_instruction_general_register_values);
         self.current_instruction_general_register_value_sources = Some(self.latest_general_register_value_sources);
@@ -154,6 +154,12 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.current_instruction_sequence_number = None;
         self.current_instruction_general_register_values = None;
         self.current_instruction_general_register_value_sources = None;
+    }
+
+    fn reserve_execution_sequence_number(&mut self) -> u64 {
+        let sequence_number = self.next_instruction_sequence_number;
+        self.next_instruction_sequence_number = self.next_instruction_sequence_number.saturating_add(1);
+        sequence_number
     }
 
     pub(crate) fn memory_view(&mut self) -> GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
@@ -302,6 +308,36 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
         self.tracked_work_ram_write_history
             .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+    }
+
+    pub(crate) fn record_dma_work_ram_write(
+        &mut self,
+        channel_id: GbaDmaChannelId,
+        source_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+        remaining_transfer_unit_count: u32,
+    ) {
+        let instruction_sequence_number = self.reserve_execution_sequence_number();
+        self.recent_work_ram_write_history.record_dma_write(
+            instruction_sequence_number,
+            channel_id,
+            source_address,
+            access_width,
+            address,
+            value,
+            remaining_transfer_unit_count,
+        );
+        self.tracked_work_ram_write_history.record_dma_write(
+            instruction_sequence_number,
+            channel_id,
+            source_address,
+            access_width,
+            address,
+            value,
+            remaining_transfer_unit_count,
+        );
     }
 }
 
@@ -1316,17 +1352,24 @@ fn format_recent_work_ram_write(work_ram_write: &GbaMachineArm7tdmiRecentWorkRam
         };
         format!(" ({region_label}=0x{:08X})", work_ram_write.canonical_address)
     };
-
-    format!(
-        "{}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
+    let instruction_context = if let Some(dma_transfer_context) = work_ram_write.dma_transfer_context {
+        format_dma_work_ram_write_context(dma_transfer_context)
+    } else {
         format_instruction_context(
             work_ram_write.execution_mode,
             work_ram_write.instruction_address,
             work_ram_write.software_interrupt,
-        ),
-        work_ram_write.bus_address,
-        work_ram_write.value,
+        )
+    };
+
+    format!(
+        "{}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
+        instruction_context, work_ram_write.bus_address, work_ram_write.value,
     )
+}
+
+fn format_dma_work_ram_write_context(dma_transfer_context: GbaMachineArm7tdmiDmaWorkRamWriteContext) -> String {
+    format!("DMA {:?} src 0x{:08X}", dma_transfer_context.channel_id, dma_transfer_context.source_address)
 }
 
 fn format_instruction_context(
@@ -1932,7 +1975,7 @@ impl GbaMachine {
         self.format_arm7tdmi_work_ram_write_producer_source_loads("current stack window producer source loads", current_stack_latest_writes)
     }
 
-    fn format_arm7tdmi_current_stack_window_producer_write_provenances(&self) -> String {
+    pub(crate) fn format_arm7tdmi_current_stack_window_producer_write_provenances(&self) -> String {
         let Some(current_stack_window_addresses) = self.arm7tdmi_current_stack_halfword_window_addresses() else {
             return "current stack window producer write provenance: unavailable".to_owned();
         };
@@ -2512,6 +2555,17 @@ impl GbaMachine {
         tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
         depth: usize,
     ) -> Option<String> {
+        if let Some(dma_transfer_context) = tracked_write.dma_transfer_context {
+            return Some(format!(
+                "provenance: DMA {:?} transferred 0x{:08X} from 0x{:08X} to 0x{:08X}; remaining units after transfer={}",
+                dma_transfer_context.channel_id,
+                tracked_write.value,
+                dma_transfer_context.source_address,
+                tracked_write.bus_address,
+                dma_transfer_context.remaining_transfer_unit_count,
+            ));
+        }
+
         let instruction_general_register_values = tracked_write.instruction_general_register_values?;
         let instruction_general_register_value_sources = tracked_write.instruction_general_register_value_sources?;
 

@@ -1,0 +1,74 @@
+Session date: 2026-04-04 22:03:00 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-21-51-46.txt.txt
+- session_logs/2026-04-04-21-41-09.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep the active work inside early GBA bring-up, with the owner-ROM skip-BIOS IRQ repro remaining the current blocker rather than a new subsystem port.
+- The last session narrowed the missing provenance seam to non-CPU writers that can populate work RAM before the bad `0x020008A0` load.
+- From repo state, the highest-leverage next concrete task was the smallest enabling follow-up that fit the existing diagnostics architecture: record DMA-origin work-RAM writes in the ARM7TDMI diagnostics timeline so later load/source reports can distinguish CPU/HLE producers from DMA producers.
+
+Work completed:
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs` so tracked work-RAM writes can carry DMA source metadata:
+  - DMA channel id,
+  - DMA source address,
+  - remaining transfer unit count,
+  - and an execution-sequence slot shared with instruction diagnostics.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so:
+  - instruction and external DMA events both reserve sequence numbers from the same monotonically increasing counter,
+  - DMA work-RAM writes are recorded into both recent and tracked histories,
+  - DMA writes format with explicit source/channel context in recent history,
+  - DMA writes emit dedicated provenance text instead of falling through ARM/Thumb decode paths,
+  - and the current stack-window producer provenance formatter is crate-visible for integration coverage.
+- Hooked `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs` so successful DMA destination stores now report work-RAM writes into the diagnostics layer using the prepared transfer metadata before commit.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`
+  proving both:
+  - DMA writes format in recent work-RAM history, and
+  - a real serviced DMA transfer into watched stack work RAM now surfaces DMA provenance in the stack-window producer report.
+
+Observed owner-ROM repro impact:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The high-level failure is still unchanged:
+  `address 0x7DEE0300 is not mapped to a bus device`
+- The failing path shown in the detailed report is still the same bad stack materialization:
+  - `Arm 0x03002698: load32 0x03007DE6 -> 0x7DEE0300`
+- The important change is architectural rather than outcome-changing: the diagnostics layer can now attribute DMA-origin work-RAM producers when they are the latest retained source for later loads or stack slots. That was the missing provenance seam identified in the previous session.
+- In this specific repro window, the printed bad path still showed CPU stores as the latest retained producers for `0x03007DE4..0x03007DE7`, so this session did not yet prove that DMA is the missing writer for `0x020008A0`. It removed that blind spot for future iterations.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs
+- session_logs/2026-04-04-22-03-00.txt.txt
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine recent_work_ram_write_history_formats_dma_write_contexts -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_formats_dma_writes -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine non_io_memory_dma_writes_are_recorded_in_arm7tdmi_work_ram_diagnostics -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+
+Verification result:
+- `cargo test --workspace` passed.
+- The owner-ROM repro still fails on the same unmapped `0x7DEE0300` access, but DMA work-RAM writes are now represented in the same retained diagnostics timeline used by the existing CPU/HLE provenance flow.
+
+Notes:
+- This stayed inside the emulation layer and within the existing ARM7TDMI diagnostics boundary, so it remained inside the placement guardrails from `docs/architecture/dependency-rules.md`.
+- No ADR was needed. This was a diagnostics capability extension using existing machine/DMA seams rather than a new architecture decision.
+- The execution-sequence counter now orders both instructions and DMA-origin external writes, which keeps retained before/after source-region history meaningful across CPU and non-CPU write paths.
+
+Next likely task:
+- Stay on the owner-ROM skip-BIOS IRQ repro.
+- Re-run the detailed investigation specifically around `0x020008A0..0x020008A3` and any nearby stack/source words that still show unexplained values.
+- If the next report still does not show a retained DMA producer for the bad source word, the remaining likely gap is another external writer outside the currently tracked set or an earlier retained-write eviction boundary rather than DMA.

@@ -75,6 +75,29 @@ fn non_io_memory_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
 }
 
 #[test]
+fn non_io_memory_dma_writes_are_recorded_in_arm7tdmi_work_ram_diagnostics() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_0010;
+    let destination_address = 0x0300_7DE4;
+
+    write_word(&mut machine, source_address, 0x5566_7788);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, destination_address))
+        .unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let dma_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let formatted_provenance = machine.format_arm7tdmi_current_stack_window_producer_write_provenances();
+
+    assert_eq!(dma_transfer_outcome.destination_address(), destination_address);
+    assert_eq!(read_halfword(&machine, destination_address), 0x7788);
+    assert_eq!(read_halfword(&machine, destination_address + 2), 0x5566);
+    assert!(formatted_provenance.contains("Arm 0x02000010 producer for 0x03007DE4:"));
+    assert!(formatted_provenance.contains("provenance: DMA Dma0 transferred 0x55667788 from 0x02000010 to 0x03007DE4; remaining units after transfer=1"));
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn machine_step_services_pending_immediate_dma_before_executing_the_next_instruction() {
     let mut machine = GbaMachine::new().unwrap();
     let dma_channel_id = GbaDmaChannelId::Dma0;

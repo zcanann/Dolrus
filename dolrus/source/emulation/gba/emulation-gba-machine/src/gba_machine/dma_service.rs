@@ -118,6 +118,14 @@ impl GbaMachine {
                     prepared_transfer.transferred_value(),
                     prepared_transfer.remaining_transfer_unit_count(),
                 )?;
+                self.arm7tdmi_execution_diagnostics.record_dma_work_ram_write(
+                    prepared_transfer.channel_id(),
+                    prepared_transfer.source_address(),
+                    prepared_transfer.transfer_width().access_width(),
+                    prepared_transfer.destination_address(),
+                    prepared_transfer.transferred_value(),
+                    prepared_transfer.remaining_transfer_unit_count(),
+                );
                 let transfer_outcome = dma_controller.commit_prepared_transfer(register_bank, prepared_transfer)?;
                 let audio_mmio_timed_replay_safe = destination_store_outcome.audio_mmio_timed_replay_safe();
                 apply_staged_dma_mmio_writes(

@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ArmExecutionMode};
+use emulation_gba_dma::GbaDmaChannelId;
 
 use super::{
     ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT, ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, ARM7TDMI_WATCHED_STACK_ADDRESSES,
@@ -17,7 +18,15 @@ pub(super) enum GbaMachineArm7tdmiWorkRamRegion {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiDmaWorkRamWriteContext {
+    pub(super) channel_id: GbaDmaChannelId,
+    pub(super) remaining_transfer_unit_count: u32,
+    pub(super) source_address: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiRecentWorkRamWrite {
+    pub(super) dma_transfer_context: Option<GbaMachineArm7tdmiDmaWorkRamWriteContext>,
     pub(super) instruction_sequence_number: Option<u64>,
     pub(super) execution_mode: ArmExecutionMode,
     pub(super) instruction_address: u32,
@@ -55,7 +64,18 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
-        self.record_write_with_context(None, execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
+        self.record_write_with_context(
+            None,
+            None,
+            execution_mode,
+            instruction_address,
+            None,
+            None,
+            None,
+            access_width,
+            bus_address,
+            value,
+        );
     }
 
     pub(super) fn record_write_with_instruction_snapshot(
@@ -71,6 +91,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
     ) {
         self.record_write_with_context(
             instruction_sequence_number,
+            None,
             execution_mode,
             instruction_address,
             None,
@@ -93,6 +114,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
     ) {
         self.record_write_with_context(
             None,
+            None,
             execution_mode,
             instruction_address,
             Some(software_interrupt),
@@ -107,6 +129,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
     fn record_write_with_context(
         &mut self,
         instruction_sequence_number: Option<u64>,
+        dma_transfer_context: Option<GbaMachineArm7tdmiDmaWorkRamWriteContext>,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
@@ -125,6 +148,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         }
 
         self.entries.push_back(GbaMachineArm7tdmiRecentWorkRamWrite {
+            dma_transfer_context,
             instruction_sequence_number,
             execution_mode,
             instruction_address,
@@ -137,6 +161,34 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
             region,
             value,
         });
+    }
+
+    pub(crate) fn record_dma_write(
+        &mut self,
+        instruction_sequence_number: u64,
+        channel_id: GbaDmaChannelId,
+        source_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+        remaining_transfer_unit_count: u32,
+    ) {
+        self.record_write_with_context(
+            Some(instruction_sequence_number),
+            Some(GbaMachineArm7tdmiDmaWorkRamWriteContext {
+                channel_id,
+                remaining_transfer_unit_count,
+                source_address,
+            }),
+            ArmExecutionMode::Arm,
+            source_address,
+            None,
+            None,
+            None,
+            access_width,
+            bus_address,
+            value,
+        );
     }
 
     pub(super) fn format_for_error(&self) -> String {
@@ -180,7 +232,18 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         bus_address: u32,
         value: u32,
     ) {
-        self.record_write_with_context(None, execution_mode, instruction_address, None, None, None, access_width, bus_address, value);
+        self.record_write_with_context(
+            None,
+            None,
+            execution_mode,
+            instruction_address,
+            None,
+            None,
+            None,
+            access_width,
+            bus_address,
+            value,
+        );
     }
 
     pub(super) fn record_write_with_instruction_snapshot(
@@ -196,6 +259,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     ) {
         self.record_write_with_context(
             instruction_sequence_number,
+            None,
             execution_mode,
             instruction_address,
             None,
@@ -218,6 +282,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     ) {
         self.record_write_with_context(
             None,
+            None,
             execution_mode,
             instruction_address,
             Some(software_interrupt),
@@ -232,6 +297,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     fn record_write_with_context(
         &mut self,
         instruction_sequence_number: Option<u64>,
+        dma_transfer_context: Option<GbaMachineArm7tdmiDmaWorkRamWriteContext>,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
@@ -245,6 +311,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
             return;
         };
         let recorded_write = GbaMachineArm7tdmiRecentWorkRamWrite {
+            dma_transfer_context,
             instruction_sequence_number,
             execution_mode,
             instruction_address,
@@ -267,6 +334,34 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         }
 
         self.entries.push_back(recorded_write);
+    }
+
+    pub(crate) fn record_dma_write(
+        &mut self,
+        instruction_sequence_number: u64,
+        channel_id: GbaDmaChannelId,
+        source_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+        remaining_transfer_unit_count: u32,
+    ) {
+        self.record_write_with_context(
+            Some(instruction_sequence_number),
+            Some(GbaMachineArm7tdmiDmaWorkRamWriteContext {
+                channel_id,
+                remaining_transfer_unit_count,
+                source_address,
+            }),
+            ArmExecutionMode::Arm,
+            source_address,
+            None,
+            None,
+            None,
+            access_width,
+            bus_address,
+            value,
+        );
     }
 
     pub(super) fn format_for_recent_control_transfer_addresses(

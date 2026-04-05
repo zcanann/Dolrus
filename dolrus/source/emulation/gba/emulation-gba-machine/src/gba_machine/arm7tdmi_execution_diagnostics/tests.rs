@@ -961,6 +961,26 @@ fn recent_work_ram_write_history_formats_hle_write_contexts() {
 }
 
 #[test]
+fn recent_work_ram_write_history_formats_dma_write_contexts() {
+    let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
+
+    recent_work_ram_write_history.record_dma_write(
+        0,
+        emulation_gba_dma::GbaDmaChannelId::Dma2,
+        0x0200_0100,
+        Arm7tdmiMemoryAccessWidth::Word,
+        0x0200_0200,
+        0x1122_3344,
+        3,
+    );
+
+    let formatted_history = recent_work_ram_write_history.format_for_error();
+
+    assert!(formatted_history.contains("DMA Dma2 src 0x02000100:"));
+    assert!(formatted_history.contains("store32 0x02000200 <- 0x11223344"));
+}
+
+#[test]
 fn recent_work_ram_write_history_ignores_non_ram_addresses() {
     let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
 
@@ -2280,6 +2300,30 @@ fn current_stack_producer_write_provenance_decodes_thumb_address_operation_base_
     assert!(formatted_provenance.contains("base register source: Thumb 0x03003D50: 0xA902 r1 0x00000000 -> 0x03007DE4"));
     assert!(formatted_provenance.contains("provenance: add r1, r13, #0x8; pre r13=0x03007DDC, result r1=0x03007DE4"));
     assert!(formatted_provenance.contains("base register source: none"));
+}
+
+#[test]
+fn current_stack_producer_write_provenance_formats_dma_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, 0x0300_7DE4))
+        .unwrap();
+
+    machine
+        .arm7tdmi_execution_diagnostics
+        .record_dma_work_ram_write(
+            emulation_gba_dma::GbaDmaChannelId::Dma0,
+            0x0200_0100,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7DE4,
+            0x1122_3344,
+            0,
+        );
+
+    let formatted_provenance = machine.format_arm7tdmi_current_stack_window_producer_write_provenances();
+
+    assert!(formatted_provenance.contains("Arm 0x02000100 producer for 0x03007DE4:"));
+    assert!(formatted_provenance.contains("provenance: DMA Dma0 transferred 0x11223344 from 0x02000100 to 0x03007DE4; remaining units after transfer=0"));
 }
 
 #[test]
