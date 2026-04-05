@@ -648,6 +648,16 @@ fn step_surfaces_post_completion_cycle_counts_for_linked_multiplayer_transfers()
             .completed_transfer_post_event_cycle_count(),
         Some(3)
     );
+    for machine_index in 0..2 {
+        assert_eq!(
+            step_outcome
+                .machine_step_outcome(machine_index)
+                .unwrap()
+                .serial_step_outcome()
+                .transfer_ready_post_event_cycle_count(),
+            Some(3)
+        );
+    }
 }
 
 #[test]
@@ -682,6 +692,53 @@ fn step_surfaces_post_completion_cycle_counts_for_three_machine_linked_multiplay
             .completed_transfer_post_event_cycle_count(),
         Some(3)
     );
+    for machine_index in 0..3 {
+        assert_eq!(
+            step_outcome
+                .machine_step_outcome(machine_index)
+                .unwrap()
+                .serial_step_outcome()
+                .transfer_ready_post_event_cycle_count(),
+            Some(3)
+        );
+    }
+}
+
+#[test]
+fn step_surfaces_post_completion_cycle_counts_for_four_machine_linked_multiplayer_transfers() {
+    let session_id = SessionId(158);
+    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
+
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2083);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2003);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2003);
+    configure_multiplayer_port(&mut session, 3, 0x4444, 0x2003);
+
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    let step_outcome = session.step(total_cycle_count + 3).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 4);
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert_eq!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(3)
+    );
+    for machine_index in 0..4 {
+        assert_eq!(
+            step_outcome
+                .machine_step_outcome(machine_index)
+                .unwrap()
+                .serial_step_outcome()
+                .transfer_ready_post_event_cycle_count(),
+            Some(3)
+        );
+    }
 }
 
 #[test]
@@ -694,6 +751,21 @@ fn step_consumes_post_completion_cycles_for_three_machine_linked_multiplayer_ser
             configure_multiplayer_port(session, 0, 0x1111, 0x6083);
             configure_multiplayer_port(session, 1, 0x2222, 0x6003);
             configure_multiplayer_port(session, 2, 0x3333, 0x6003);
+        },
+    );
+}
+
+#[test]
+fn step_consumes_post_completion_cycles_for_four_machine_linked_multiplayer_serial_irqs() {
+    run_linked_multiplayer_serial_irq_timing_test(
+        "emulation-session-four-machine-multiplayer-serial-irq-timing-test",
+        SessionId(159),
+        4,
+        |session| {
+            configure_multiplayer_port(session, 0, 0x1111, 0x6083);
+            configure_multiplayer_port(session, 1, 0x2222, 0x6003);
+            configure_multiplayer_port(session, 2, 0x3333, 0x6003);
+            configure_multiplayer_port(session, 3, 0x4444, 0x6003);
         },
     );
 }
@@ -743,6 +815,14 @@ fn run_linked_multiplayer_serial_irq_timing_test(
                 Some(3)
             );
             for machine_index in 0..machine_count {
+                assert_eq!(
+                    transfer_step_outcome
+                        .machine_step_outcome(machine_index)
+                        .unwrap()
+                        .serial_step_outcome()
+                        .transfer_ready_post_event_cycle_count(),
+                    Some(3)
+                );
                 assert_eq!(
                     session
                         .machine(machine_index)

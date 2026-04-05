@@ -26,7 +26,7 @@ impl GbaLinkedSession {
         self.synchronize_serial_mode_compatibility(&serial_port_states)?;
         let synchronized_serial_port_states = self.collect_serial_port_states()?;
         let serial_step_plan = self.prepare_serial_step(&synchronized_serial_port_states)?;
-        let machine_step_outcomes = self
+        let mut machine_step_outcomes = self
             .machines
             .iter_mut()
             .map(|machine| machine.step(elapsed_cycles))
@@ -44,6 +44,11 @@ impl GbaLinkedSession {
             GbaLinkedSessionSerialStepPlan::Multiplayer { prepared_serial_port_states } => {
                 self.validate_prepared_multiplayer_transfer_state(&prepared_serial_port_states)?;
                 multiplayer_link_step_outcome = self.step_multiplayer_link(elapsed_cycles)?;
+                if let Some(remaining_cycles_after_completion) = multiplayer_link_step_outcome.completed_transfer_post_event_cycle_count() {
+                    for machine_step_outcome in &mut machine_step_outcomes {
+                        machine_step_outcome.record_serial_transfer_ready_post_event_cycle_count(remaining_cycles_after_completion);
+                    }
+                }
             }
             GbaLinkedSessionSerialStepPlan::Normal {
                 prepared_serial_port_states,

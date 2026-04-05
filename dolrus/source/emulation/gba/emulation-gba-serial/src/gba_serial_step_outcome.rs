@@ -21,7 +21,7 @@ impl GbaSerialStepOutcome {
         self.advanced_transfer = true;
     }
 
-    pub(crate) fn record_transfer_ready_to_finish(
+    pub fn record_transfer_ready_to_finish(
         &mut self,
         remaining_cycles_after_transfer_ready: u32,
     ) {

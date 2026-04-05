@@ -1,0 +1,51 @@
+Session: 2026-04-05 14:34:49 -07:00
+Base commit: 3e13c1c
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-14-27-32.txt.txt
+- session_logs/2026-04-05-14-22-50.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- The two most recent sessions finished four-machine direct completion and four-machine post-completion timing coverage for linked normal transfers.
+- The adjacent multiplayer seam still stopped at two- and three-machine post-completion timing assertions even though the linked session supports four attached GBAs and uses the same session-owned completion timing model.
+
+Chosen task
+- Add four-machine post-completion timing regressions for linked multiplayer transfers and wire any missing per-machine completion timing metadata through the linked-session step outcome.
+- Reason: this closes the remaining max-topology timing gap on the multiplayer seam that future serial and IRQ porting work will rely on.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Added four-machine linked multiplayer post-completion cycle count coverage.
+  - Added four-machine linked multiplayer serial IRQ timing coverage.
+  - Tightened the existing two- and three-machine multiplayer timing tests to assert per-machine `transfer_ready_post_event_cycle_count`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - When a session-owned multiplayer completion occurs, the linked session now annotates every returned `GbaMachineStepOutcome` with the shared post-completion cycle count.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_step_outcome.rs`.
+  - Added a mutator so the orchestrator can record session-owned serial completion timing on machine step outcomes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_step_outcome.rs`.
+  - Exposed the existing transfer-ready timing recorder so the machine step outcome wrapper can forward multiplayer completion timing into the serial step outcome.
+
+Behavior learned and locked down
+- Linked multiplayer transfers now surface `transfer_ready_post_event_cycle_count` on every machine step outcome for two-, three-, and four-machine session-owned completions, matching the aggregate multiplayer link step outcome.
+- Four-machine linked multiplayer serial IRQ timing now confirms that the post-completion cycles are consumed before guest IRQ handlers observe the serial interrupt on every attached console.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- The new regressions initially failed because multiplayer coordination exposed only the aggregate `completed_transfer_post_event_cycle_count` and not the per-machine serial step timing metadata.
+- I did not add an ADR. This session extended existing emulation-layer linked-session behavior without changing crate placement or dependency direction.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+
+Next likely task
+- Extend the same max-topology post-completion timing assertions to guest-started multiplayer later-completion coverage, which still validates aggregate completion timing but does not yet assert per-machine `transfer_ready_post_event_cycle_count`.

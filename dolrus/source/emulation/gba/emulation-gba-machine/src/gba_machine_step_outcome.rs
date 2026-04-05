@@ -119,4 +119,12 @@ impl GbaMachineStepOutcome {
     pub(crate) fn record_vblank_dma_activation(&mut self) {
         self.vblank_dma_activation_count += 1;
     }
+
+    pub fn record_serial_transfer_ready_post_event_cycle_count(
+        &mut self,
+        remaining_cycles_after_transfer_ready: u32,
+    ) {
+        self.serial_step_outcome
+            .record_transfer_ready_to_finish(remaining_cycles_after_transfer_ready);
+    }
 }
