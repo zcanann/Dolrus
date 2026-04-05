@@ -158,6 +158,30 @@ fn servicing_pending_irqs_without_a_loaded_bios_records_the_acknowledged_irq_bit
 }
 
 #[test]
+fn servicing_pending_irqs_without_a_loaded_bios_records_acknowledge_flag_writes_in_execution_diagnostics() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(0);
+
+    let _step_outcome = machine.step(1).unwrap();
+
+    let formatted_history = machine
+        .arm7tdmi_execution_diagnostics
+        .format_recent_work_ram_writes_for_error();
+
+    assert!(formatted_history.contains("Machine no-BIOS IRQ acknowledge flags update: store16 0x03FFFFF8 (iwram=0x03007FF8) <- 0x00000008"));
+}
+
+#[test]
 fn no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_returns_to_mainline() {
     const MAINLINE_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
     const HLE_IRQ_HANDLER_ADDRESS: u32 = 0x0300_0200;

@@ -2,7 +2,10 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_io::GBA_IO_REGISTER_IME_OFFSET;
 
-use super::{GbaMachine, arm7tdmi_irq_delivery::synchronize_arm7tdmi_irq_entry_delay, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
+use super::{
+    GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext, arm7tdmi_irq_delivery::synchronize_arm7tdmi_irq_entry_delay,
+    arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
+};
 
 pub(super) const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
 
@@ -72,7 +75,8 @@ impl GbaMachine {
         &mut self,
         acknowledge_flags: u16,
     ) -> Result<(), DolrusError> {
-        self.memory_map.store(
+        self.store_machine_work_ram_value(
+            GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqAcknowledgeFlagsUpdate,
             GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS,
             Arm7tdmiMemoryAccessWidth::Halfword,
             u32::from(acknowledge_flags),

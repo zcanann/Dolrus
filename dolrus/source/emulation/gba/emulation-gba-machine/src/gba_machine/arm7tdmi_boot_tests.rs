@@ -207,6 +207,23 @@ fn loaded_program_entry_clears_no_bios_irq_scratch_words_for_skip_bios_boot() {
 }
 
 #[test]
+fn loaded_program_entry_records_no_bios_irq_scratch_word_clears_in_execution_diagnostics() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+        .unwrap();
+
+    machine.initialize_loaded_program_entry().unwrap();
+
+    let formatted_history = machine
+        .arm7tdmi_execution_diagnostics
+        .format_recent_work_ram_writes_for_error();
+
+    assert!(formatted_history.contains("Machine no-BIOS IRQ scratch-word clear: store32 0x03FFFFF8 (iwram=0x03007FF8) <- 0x00000000"));
+    assert!(formatted_history.contains("Machine no-BIOS IRQ scratch-word clear: store32 0x03FFFFFC (iwram=0x03007FFC) <- 0x00000000"));
+}
+
+#[test]
 fn loaded_program_entry_prefers_skip_bios_cartridge_boot_over_a_staged_multiboot_payload() {
     let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
     let mut machine = GbaMachine::new().unwrap();

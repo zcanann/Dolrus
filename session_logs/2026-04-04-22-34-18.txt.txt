@@ -1,0 +1,72 @@
+Session date: 2026-04-04 22:34:18 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-22-22-15.txt.txt
+- session_logs/2026-04-04-22-13-50.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep the active work inside early GBA bring-up, with the owner-ROM skip-BIOS IRQ repro remaining the current blocker instead of a new subsystem port.
+- The last two sessions had already covered DMA writers, retained-history ambiguity, and HLE `RegisterRamReset` clears. The remaining concrete blind spot in production code was the no-BIOS helper path: machine-owned work-RAM writes in `boot.rs` and `no_bios_interrupt_wait.rs` that bypassed the tracked ARM7TDMI work-RAM history.
+- That made explicit tracking for machine-owned no-BIOS helper writes the highest-leverage next task. It stays inside `emulation-gba-machine`, fits the existing diagnostics boundary, and removes another genuine source of uncertainty before broadening the investigation again.
+
+Work completed:
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs` with a machine-owned work-RAM write context alongside the existing CPU, DMA, and HLE cases.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so machine-owned work-RAM writes:
+  - enter recent and tracked work-RAM history,
+  - format with explicit no-BIOS helper labels,
+  - and produce a concrete provenance string instead of falling back to `unavailable`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_work_ram_write_helpers.rs` with a shared helper that stores work-RAM values and records them in the diagnostics timeline.
+- Routed the remaining no-BIOS helper writes through that helper:
+  - `clear_no_bios_irq_scratch_words()` in `boot.rs`,
+  - `write_no_bios_irq_acknowledge_flags()` in `no_bios_interrupt_wait.rs`.
+- Added regression coverage for:
+  - raw history formatting of machine-owned work-RAM writes,
+  - machine-owned producer provenance formatting,
+  - skip-BIOS boot scratch-word clears appearing in diagnostics,
+  - and no-BIOS IRQ acknowledge-flag writes appearing in diagnostics during real IRQ service.
+
+Observed owner-ROM repro impact:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The high-level failure is still unchanged:
+  `address 0x7DEE0300 is not mapped to a bus device`
+- The detailed report still centers on the same unexplained source chain:
+  - `Thumb 0x0803D238: load32 0x020008A0 -> 0x00000228`
+  - retained source-region writes still only show the later `Thumb 0x0803D270` stores, with `before load: none`
+- Searching the updated repro output did not surface any `Machine no-BIOS ...` lines in the visible failing window. Inference from that result:
+  - this session closed a real diagnostics blind spot for no-BIOS helper writes,
+  - but the active owner-ROM failure still does not appear to be driven by one of those helper writes in the visible report window.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_work_ram_write_helpers.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/no_bios_interrupt_wait.rs
+- session_logs/2026-04-04-22-34-18.txt.txt
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+
+Verification result:
+- `cargo test --workspace` passed.
+- The targeted owner-ROM repro still fails on the same unmapped `0x7DEE0300` access, with the same `0x020008A0 -> 0x00000228` chain.
+
+Notes:
+- No ADR was needed. This was a diagnostics integration change inside the existing GBA machine and ARM7TDMI execution diagnostics boundary.
+- The remaining production direct work-RAM seam outside this specific no-BIOS task is multiboot payload staging in `boot.rs`; it was not part of this unit because the active blocker remains the skip-BIOS owner-ROM repro.
+
+Next likely task:
+- Stay on the owner-ROM skip-BIOS IRQ repro.
+- Since CPU, DMA, HLE writes, `RegisterRamReset`, retained-history accounting, and now machine-owned no-BIOS helper writes are all covered, the next smallest enabling step is a source-specific diagnostic aimed directly at the unexplained `0x020008A0..0x020008A3` producer chain.
+- If that still does not expose a producer, inspect whether another unsequenced writer path outside CPU/DMA/HLE/no-BIOS helpers can still populate EWRAM without entering the current tracked timeline.

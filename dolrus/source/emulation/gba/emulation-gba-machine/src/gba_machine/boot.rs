@@ -1,9 +1,9 @@
 use common_errors::DolrusError;
 use common_types::FrameIndex;
-use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile};
 
-use super::GbaMachine;
+use super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext};
 use crate::{GbaMachineBootPath, GbaMachineVisibleFrame};
 
 const GBA_BIOS_ENTRY_ADDRESS: u32 = 0x0000_0000;
@@ -181,10 +181,18 @@ impl GbaMachine {
     }
 
     fn clear_no_bios_irq_scratch_words(&mut self) -> Result<(), DolrusError> {
-        self.memory_map
-            .store(GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0)?;
-        self.memory_map
-            .store(GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0)
+        self.store_machine_work_ram_value(
+            GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqScratchWordsClear,
+            GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0,
+        )?;
+        self.store_machine_work_ram_value(
+            GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqScratchWordsClear,
+            GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0,
+        )
     }
 }
 

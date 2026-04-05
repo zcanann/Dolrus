@@ -2,10 +2,10 @@ use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
 use super::{
-    ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory,
-    GbaMachineArm7tdmiRecentDataLoadHistory, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
-    GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedDataLoadHistory,
-    GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiMachineWorkRamWriteContext, GbaMachineArm7tdmiRecentControlTransfer,
+    GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentDataLoadHistory, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
+    GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory, GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
+    GbaMachineArm7tdmiTrackedDataLoadHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 };
 use crate::GbaMachine;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
@@ -978,6 +978,23 @@ fn recent_work_ram_write_history_formats_dma_write_contexts() {
 
     assert!(formatted_history.contains("DMA Dma2 src 0x02000100:"));
     assert!(formatted_history.contains("store32 0x02000200 <- 0x11223344"));
+}
+
+#[test]
+fn recent_work_ram_write_history_formats_machine_write_contexts() {
+    let mut recent_work_ram_write_history = GbaMachineArm7tdmiRecentWorkRamWriteHistory::new();
+
+    recent_work_ram_write_history.record_machine_write(
+        GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqScratchWordsClear,
+        Arm7tdmiMemoryAccessWidth::Word,
+        0x03FF_FFF8,
+        0,
+    );
+
+    let formatted_history = recent_work_ram_write_history.format_for_error();
+
+    assert!(formatted_history.contains("Machine no-BIOS IRQ scratch-word clear:"));
+    assert!(formatted_history.contains("store32 0x03FFFFF8 (iwram=0x03007FF8) <- 0x00000000"));
 }
 
 #[test]
@@ -2644,6 +2661,28 @@ fn current_stack_producer_write_provenance_formats_dma_writes() {
 
     assert!(formatted_provenance.contains("Arm 0x02000100 producer for 0x03007DE4:"));
     assert!(formatted_provenance.contains("provenance: DMA Dma0 transferred 0x11223344 from 0x02000100 to 0x03007DE4; remaining units after transfer=0"));
+}
+
+#[test]
+fn current_stack_producer_write_provenance_formats_machine_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, 0x0300_7DE4))
+        .unwrap();
+
+    machine
+        .arm7tdmi_execution_diagnostics
+        .record_machine_work_ram_write(
+            GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqAcknowledgeFlagsUpdate,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7DE4,
+            0x0000_0001,
+        );
+
+    let formatted_provenance = machine.format_arm7tdmi_current_stack_window_producer_write_provenances();
+
+    assert!(formatted_provenance.contains("Machine no-BIOS IRQ acknowledge flags update producer for 0x03007DE4:"));
+    assert!(formatted_provenance.contains("provenance: machine-owned no-BIOS IRQ acknowledge-flags helper wrote 0x00000001 to 0x03007DE4"));
 }
 
 #[test]

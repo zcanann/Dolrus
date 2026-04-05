@@ -16,6 +16,7 @@ use emulation_gba_dma::GbaDmaChannelId;
 
 mod work_ram_history;
 
+pub(crate) use self::work_ram_history::GbaMachineArm7tdmiMachineWorkRamWriteContext;
 use self::work_ram_history::{
     GbaMachineArm7tdmiDmaWorkRamWriteContext, GbaMachineArm7tdmiRecentWorkRamWrite, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     GbaMachineArm7tdmiTrackedWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow, GbaMachineArm7tdmiWorkRamRegion,
@@ -137,6 +138,11 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.current_instruction_general_register_values = None;
         self.current_instruction_general_register_value_sources = None;
         self.next_instruction_sequence_number = 0;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn format_recent_work_ram_writes_for_error(&self) -> String {
+        self.recent_work_ram_write_history.format_for_error()
     }
 
     pub(crate) fn begin_instruction(
@@ -338,6 +344,19 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             value,
             remaining_transfer_unit_count,
         );
+    }
+
+    pub(crate) fn record_machine_work_ram_write(
+        &mut self,
+        machine_write_context: GbaMachineArm7tdmiMachineWorkRamWriteContext,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        self.recent_work_ram_write_history
+            .record_machine_write(machine_write_context, access_width, address, value);
+        self.tracked_work_ram_write_history
+            .record_machine_write(machine_write_context, access_width, address, value);
     }
 }
 
@@ -1352,15 +1371,7 @@ fn format_recent_work_ram_write(work_ram_write: &GbaMachineArm7tdmiRecentWorkRam
         };
         format!(" ({region_label}=0x{:08X})", work_ram_write.canonical_address)
     };
-    let instruction_context = if let Some(dma_transfer_context) = work_ram_write.dma_transfer_context {
-        format_dma_work_ram_write_context(dma_transfer_context)
-    } else {
-        format_instruction_context(
-            work_ram_write.execution_mode,
-            work_ram_write.instruction_address,
-            work_ram_write.software_interrupt,
-        )
-    };
+    let instruction_context = format_work_ram_write_context_entry(work_ram_write);
 
     format!(
         "{}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
@@ -1368,8 +1379,43 @@ fn format_recent_work_ram_write(work_ram_write: &GbaMachineArm7tdmiRecentWorkRam
     )
 }
 
+fn format_work_ram_write_context_entry(work_ram_write: &GbaMachineArm7tdmiRecentWorkRamWrite) -> String {
+    if let Some(dma_transfer_context) = work_ram_write.dma_transfer_context {
+        return format_dma_work_ram_write_context(dma_transfer_context);
+    }
+
+    if let Some(machine_write_context) = work_ram_write.machine_write_context {
+        return format_machine_work_ram_write_context(machine_write_context);
+    }
+
+    format_instruction_context(
+        work_ram_write.execution_mode,
+        work_ram_write.instruction_address,
+        work_ram_write.software_interrupt,
+    )
+}
+
+fn format_work_ram_write_producer_context(work_ram_write: &GbaMachineArm7tdmiRecentWorkRamWrite) -> String {
+    if let Some(machine_write_context) = work_ram_write.machine_write_context {
+        return format_machine_work_ram_write_context(machine_write_context);
+    }
+
+    format_instruction_context(
+        work_ram_write.execution_mode,
+        work_ram_write.instruction_address,
+        work_ram_write.software_interrupt,
+    )
+}
+
 fn format_dma_work_ram_write_context(dma_transfer_context: GbaMachineArm7tdmiDmaWorkRamWriteContext) -> String {
     format!("DMA {:?} src 0x{:08X}", dma_transfer_context.channel_id, dma_transfer_context.source_address)
+}
+
+fn format_machine_work_ram_write_context(machine_write_context: GbaMachineArm7tdmiMachineWorkRamWriteContext) -> String {
+    match machine_write_context {
+        GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqAcknowledgeFlagsUpdate => "Machine no-BIOS IRQ acknowledge flags update".to_owned(),
+        GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqScratchWordsClear => "Machine no-BIOS IRQ scratch-word clear".to_owned(),
+    }
 }
 
 fn format_arm7tdmi_work_ram_retention_note(
@@ -2090,11 +2136,7 @@ impl GbaMachine {
         watched_stack_addresses: &[u32],
     ) -> String {
         let watched_stack_address_list = format_watched_stack_address_list(watched_stack_addresses);
-        let producer_context = format_instruction_context(
-            tracked_write.execution_mode,
-            tracked_write.instruction_address,
-            tracked_write.software_interrupt,
-        );
+        let producer_context = format_work_ram_write_producer_context(tracked_write);
         let mut formatted_group = format!("  {producer_context} producer for {watched_stack_address_list}:");
         for canonical_address in watched_stack_addresses {
             formatted_group.push_str(&format!("\n    0x{canonical_address:08X}:"));
@@ -2124,11 +2166,7 @@ impl GbaMachine {
         watched_stack_addresses: &[u32],
     ) -> String {
         let watched_stack_address_list = format_watched_stack_address_list(watched_stack_addresses);
-        let producer_context = format_instruction_context(
-            tracked_write.execution_mode,
-            tracked_write.instruction_address,
-            tracked_write.software_interrupt,
-        );
+        let producer_context = format_work_ram_write_producer_context(tracked_write);
         let tracked_loads = surrounding_instruction_window_addresses(
             tracked_write.execution_mode,
             tracked_write.instruction_address,
@@ -2607,6 +2645,15 @@ impl GbaMachine {
                 dma_transfer_context.source_address,
                 tracked_write.bus_address,
                 dma_transfer_context.remaining_transfer_unit_count,
+            ));
+        }
+
+        if let Some(machine_write_context) = tracked_write.machine_write_context {
+            return Some(format!(
+                "provenance: {} wrote 0x{:08X} to 0x{:08X}",
+                format_machine_work_ram_write_provenance_label(machine_write_context),
+                tracked_write.value,
+                tracked_write.bus_address,
             ));
         }
 
@@ -3838,6 +3885,13 @@ impl GbaMachine {
         let byte_2 = self.memory_map.read_u8(address.wrapping_add(2)).ok()?;
         let byte_3 = self.memory_map.read_u8(address.wrapping_add(3)).ok()?;
         Some(u32::from_le_bytes([byte_0, byte_1, byte_2, byte_3]))
+    }
+}
+
+fn format_machine_work_ram_write_provenance_label(machine_write_context: GbaMachineArm7tdmiMachineWorkRamWriteContext) -> &'static str {
+    match machine_write_context {
+        GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqAcknowledgeFlagsUpdate => "machine-owned no-BIOS IRQ acknowledge-flags helper",
+        GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqScratchWordsClear => "machine-owned no-BIOS IRQ scratch-word clear",
     }
 }
 

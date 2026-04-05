@@ -59,3 +59,4 @@ Next likely task:
 - Stay on the owner-ROM skip-BIOS IRQ repro.
 - Since CPU, DMA, active HLE SWI writes, retained source-region history, retention-window notes, and now `RegisterRamReset` clears are all covered, the next smallest enabling step is to inspect the remaining machine-owned non-CPU write seams that can still mutate memory outside this timeline, especially skip-BIOS/no-BIOS helper writes that are not associated with an active HLE software interrupt.
 - If that inspection does not reveal another relevant writer for the `0x020008A0` chain, the next targeted move should be a source-specific diagnostic for the no-BIOS/IRQ helper path rather than broadening generic history retention again.
+- Owner: If stuck, consider running other games to surface bugs. Likely they will 'agree' on the issues and allow piecing together information from another angle.

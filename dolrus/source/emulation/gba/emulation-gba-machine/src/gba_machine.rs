@@ -14,6 +14,7 @@ mod dma_service;
 mod game_pak;
 mod hle_software_interrupt;
 mod keypad;
+mod machine_work_ram_write_helpers;
 mod mmio_addressing;
 mod mmio_ownership;
 mod mmio_store;

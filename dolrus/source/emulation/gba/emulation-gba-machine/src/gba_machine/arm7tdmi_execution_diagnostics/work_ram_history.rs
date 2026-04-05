@@ -25,6 +25,12 @@ pub(super) struct GbaMachineArm7tdmiDmaWorkRamWriteContext {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum GbaMachineArm7tdmiMachineWorkRamWriteContext {
+    NoBiosIrqAcknowledgeFlagsUpdate,
+    NoBiosIrqScratchWordsClear,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow {
     pub(super) evicted_entry_count: u64,
     pub(super) oldest_retained_instruction_sequence_number: Option<u64>,
@@ -35,6 +41,7 @@ pub(super) struct GbaMachineArm7tdmiTrackedWorkRamWriteRetentionWindow {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiRecentWorkRamWrite {
     pub(super) dma_transfer_context: Option<GbaMachineArm7tdmiDmaWorkRamWriteContext>,
+    pub(super) machine_write_context: Option<GbaMachineArm7tdmiMachineWorkRamWriteContext>,
     pub(super) instruction_sequence_number: Option<u64>,
     pub(super) execution_mode: ArmExecutionMode,
     pub(super) instruction_address: u32,
@@ -75,6 +82,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         self.record_write_with_context(
             None,
             None,
+            None,
             execution_mode,
             instruction_address,
             None,
@@ -100,6 +108,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         self.record_write_with_context(
             instruction_sequence_number,
             None,
+            None,
             execution_mode,
             instruction_address,
             None,
@@ -123,9 +132,32 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         self.record_write_with_context(
             None,
             None,
+            None,
             execution_mode,
             instruction_address,
             Some(software_interrupt),
+            None,
+            None,
+            access_width,
+            bus_address,
+            value,
+        );
+    }
+
+    pub(crate) fn record_machine_write(
+        &mut self,
+        machine_write_context: GbaMachineArm7tdmiMachineWorkRamWriteContext,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
+        self.record_write_with_context(
+            None,
+            None,
+            Some(machine_write_context),
+            ArmExecutionMode::Arm,
+            0,
+            None,
             None,
             None,
             access_width,
@@ -138,6 +170,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
         &mut self,
         instruction_sequence_number: Option<u64>,
         dma_transfer_context: Option<GbaMachineArm7tdmiDmaWorkRamWriteContext>,
+        machine_write_context: Option<GbaMachineArm7tdmiMachineWorkRamWriteContext>,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
@@ -157,6 +190,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
 
         self.entries.push_back(GbaMachineArm7tdmiRecentWorkRamWrite {
             dma_transfer_context,
+            machine_write_context,
             instruction_sequence_number,
             execution_mode,
             instruction_address,
@@ -188,6 +222,7 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
                 remaining_transfer_unit_count,
                 source_address,
             }),
+            None,
             ArmExecutionMode::Arm,
             source_address,
             None,
@@ -246,6 +281,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         self.record_write_with_context(
             None,
             None,
+            None,
             execution_mode,
             instruction_address,
             None,
@@ -271,6 +307,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         self.record_write_with_context(
             instruction_sequence_number,
             None,
+            None,
             execution_mode,
             instruction_address,
             None,
@@ -294,9 +331,32 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         self.record_write_with_context(
             None,
             None,
+            None,
             execution_mode,
             instruction_address,
             Some(software_interrupt),
+            None,
+            None,
+            access_width,
+            bus_address,
+            value,
+        );
+    }
+
+    pub(crate) fn record_machine_write(
+        &mut self,
+        machine_write_context: GbaMachineArm7tdmiMachineWorkRamWriteContext,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        bus_address: u32,
+        value: u32,
+    ) {
+        self.record_write_with_context(
+            None,
+            None,
+            Some(machine_write_context),
+            ArmExecutionMode::Arm,
+            0,
+            None,
             None,
             None,
             access_width,
@@ -309,6 +369,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         &mut self,
         instruction_sequence_number: Option<u64>,
         dma_transfer_context: Option<GbaMachineArm7tdmiDmaWorkRamWriteContext>,
+        machine_write_context: Option<GbaMachineArm7tdmiMachineWorkRamWriteContext>,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
@@ -323,6 +384,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         };
         let recorded_write = GbaMachineArm7tdmiRecentWorkRamWrite {
             dma_transfer_context,
+            machine_write_context,
             instruction_sequence_number,
             execution_mode,
             instruction_address,
@@ -365,6 +427,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
                 remaining_transfer_unit_count,
                 source_address,
             }),
+            None,
             ArmExecutionMode::Arm,
             source_address,
             None,
@@ -463,11 +526,10 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         let mut grouped_writes: Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> = Vec::new();
 
         for (canonical_address, last_write) in latest_writes {
-            if let Some((_, grouped_addresses)) = grouped_writes.iter_mut().find(|(grouped_write, _)| {
-                grouped_write.execution_mode == last_write.execution_mode
-                    && grouped_write.instruction_address == last_write.instruction_address
-                    && grouped_write.software_interrupt == last_write.software_interrupt
-            }) {
+            if let Some((_, grouped_addresses)) = grouped_writes
+                .iter_mut()
+                .find(|(grouped_write, _)| same_work_ram_write_producer_context(grouped_write, &last_write))
+            {
                 grouped_addresses.push(canonical_address);
             } else {
                 grouped_writes.push((last_write, vec![canonical_address]));
@@ -576,4 +638,25 @@ fn work_ram_write_touches_canonical_address_range(
     let range_end_address = first_canonical_address.saturating_add(byte_count.saturating_sub(1));
 
     write_start_address <= range_end_address && first_canonical_address <= write_end_address
+}
+
+fn same_work_ram_write_producer_context(
+    left_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+    right_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+) -> bool {
+    if let (Some(left_context), Some(right_context)) = (left_write.dma_transfer_context, right_write.dma_transfer_context) {
+        return left_context.channel_id == right_context.channel_id && left_context.source_address == right_context.source_address;
+    }
+
+    if let (Some(left_context), Some(right_context)) = (left_write.machine_write_context, right_write.machine_write_context) {
+        return left_context == right_context;
+    }
+
+    left_write.dma_transfer_context.is_none()
+        && right_write.dma_transfer_context.is_none()
+        && left_write.machine_write_context.is_none()
+        && right_write.machine_write_context.is_none()
+        && left_write.execution_mode == right_write.execution_mode
+        && left_write.instruction_address == right_write.instruction_address
+        && left_write.software_interrupt == right_write.software_interrupt
 }
