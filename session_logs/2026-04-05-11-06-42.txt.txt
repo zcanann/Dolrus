@@ -1,0 +1,54 @@
+Session: 2026-04-05 11:06:42 -07:00
+Base commit: 3e5f48c
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-59-21.txt.txt
+- session_logs/2026-04-05-10-54-08.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- The last two sessions had already trimmed unsupported-opcode machine diagnostics tests down substantially.
+- `emulation-gba-machine` still carried several unsupported-opcode integration tests in `basic_execution_tests.rs` that mainly re-proved formatter details already covered directly in `arm7tdmi_execution_diagnostics/tests.rs`.
+- Per `docs/architecture/dependency-rules.md`, the machine crate should keep machine-owned integration proof and avoid retaining broad lower-seam behavior bundles when smaller direct diagnostics-unit coverage already locks the wording and retention rules.
+
+Chosen task
+- Remove the remaining redundant section-by-section unsupported-opcode machine diagnostics tests and keep only the machine-owned integration assertions.
+- Reason: this was the highest-leverage next task from repo state because the machine diagnostics surface was still noisier than necessary, which slows future porting work in the machine crate without adding distinct coverage.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+- Removed five unsupported-opcode machine tests that were primarily duplicating direct diagnostics-unit formatter coverage:
+  - `unsupported_arm_opcode_errors_include_recent_hle_software_interrupt_history`
+  - `unsupported_arm_opcode_errors_include_recent_program_status_register_history`
+  - `unsupported_arm_opcode_errors_include_recent_data_load_history`
+  - `unsupported_arm_opcode_errors_include_recent_general_register_write_history`
+  - `unsupported_arm_opcode_errors_include_recent_work_ram_write_history`
+- Kept the broader machine-owned integration checks that still matter at this layer:
+  - the overall unsupported-opcode error surface check,
+  - tracked work-RAM writes for recent control-transfer targets,
+  - HLE work-RAM writes for recent branch targets,
+  - and current stack-window producer sections.
+
+Why this helps
+- `emulation-gba-machine` now keeps its unsupported-opcode regression surface focused on integration seams the machine actually owns.
+- Detailed formatter wording, retention, and per-section history formatting continue to be covered directly in `arm7tdmi_execution_diagnostics/tests.rs`, where those assertions are cheaper to maintain and easier to reason about.
+- This reduces duplicate regression weight without weakening diagnostics behavior coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was test-surface cleanup aligned with the existing dependency rules.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess the remaining unsupported-opcode machine diagnostics assertions and trim any other checks that still primarily prove lower-seam formatter details rather than machine-owned error-surface behavior.
