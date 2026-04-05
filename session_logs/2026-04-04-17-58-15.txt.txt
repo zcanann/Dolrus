@@ -1,0 +1,90 @@
+Session: 2026-04-04 17:58:15
+Base commit: f86c23b
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-17-48-50.txt.txt
+- session_logs/2026-04-04-17-42-20.txt.txt
+
+Milestone context:
+- This stayed on the active Phase 1 / early GBA bring-up blocker in `emulation/gba/emulation-gba-machine`.
+- The owner-ROM skip-BIOS IRQ failure is still the invalid Thumb fetch at `address 0xE8BD500E is not mapped to a bus device`.
+- The prior sessions had already traced the bad zero to stack-backed `LDMDB` loads, but the write-side provenance for the producing `STMDB` instructions still terminated at:
+  - `provenance: opcode 0xE92DDFF0 is not a decoded ARM load/store class`
+  - `provenance: opcode 0xE92DD870 is not a decoded ARM load/store class`
+- That blocked the next behavior fix because the report could not yet identify which guest register each watched stack slot came from, nor the earlier register-write chain that fed those block stores.
+
+Why this task was chosen:
+- The obvious behavior fix was still blocked by missing write-side provenance for the stack-building `STMDB` instructions at `0x03002570` and `0x030029A8`.
+- The next smallest enabling task was to teach the diagnostics layer to decode ARM block-transfer stores and resolve the stored source register for each watched stack slot.
+- This stayed inside existing GBA machine diagnostics responsibilities and did not require any architecture change or crate movement.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Added shared block-transfer register-index resolution so diagnostics can map both block-load destinations and block-store sources by transfer position.
+  - Extended block-transfer mnemonic formatting to cover both `ldm*` and `stm*` forms.
+  - Added local block-transfer start-address resolution for diagnostics so a tracked halfword work-RAM write can be mapped back to the correct stored word/register within an ARM block transfer.
+  - Changed work-RAM write provenance formatting to decode ARM block-transfer stores in addition to single/halfword store classes.
+  - Added ARM block-store provenance formatting that reports:
+    - the `stmia/stmib/stmda/stmdb` form,
+    - the register list,
+    - pre-transfer base value,
+    - effective stored word address for the tracked slot,
+    - the source register chosen for that slot,
+    - writeback value,
+    - base-register source chain,
+    - source-register source chain.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+  - Added `unsupported_arm_opcode_errors_chain_block_store_register_sources_for_watched_stack_producers`.
+  - The new regression proves a watched-stack load can now trace its source write through an `STMDB` producer and back to the register load that fed the stored word.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The final failure is unchanged, but the decorated report no longer dead-ends at the `STMDB` producers.
+- The previously opaque watched-stack source writes now expand into concrete block-store provenance:
+  - `source write: Arm 0x03002570: store16 0x03007E0C <- 0x00007E3E`
+    - `provenance: stmdb r13!, {r4-r12, r14-r15}; pre r13=0x03007E1E, effective 0x03007E0C, stored r11=0x03007E3E, writeback r13=0x03007DF2`
+    - `source register source: Arm 0x030029AC: 0xE24CB004 r11 0x00005656 -> 0x03007E3E`
+  - `source write: Arm 0x030029A8: store16 0x03007E2C <- 0x00000000`
+    - `provenance: stmdb r13!, {r4-r6, r11-r12, r14-r15}; pre r13=0x03007E42, effective 0x03007E2C, stored r6=0x00000000, writeback r13=0x03007E26`
+    - `source register source: Thumb 0x08016FCA: 0xBCF0 r6 0x000001C0 -> 0x00000000`
+- This materially sharpens the next behavior task:
+  - the bad zero is not just written by `STMDB` at `0x030029A8`,
+  - it is specifically the `r6` value present before that store,
+  - and that `r6` now traces back to `Thumb 0x08016FCA: 0xBCF0`,
+  - while the earlier stack-frame word at `0x03007E0C` now traces to `r11` produced by `Arm 0x030029AC: 0xE24CB004`.
+
+Interpretation:
+- This was another enabling diagnostics unit, not the final behavior fix.
+- No ADR was needed because the change stayed within existing diagnostics behavior in the machine layer.
+- The next highest-leverage follow-up is now narrower than before:
+  - inspect why the guest reaches `Thumb 0x08016FCA: 0xBCF0` with `r6 -> 0`,
+  - and compare the resulting guest state around `0x030029A8` / `0x030029AC` against expected owner-ROM behavior or mGBA.
+- In other words, the next session should stop focusing on generic `STMDB/LDMDB` decode gaps and instead investigate the concrete guest-state producers now exposed by the report.
+
+Verification:
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_chain_block_store_register_sources_for_watched_stack_producers -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_chain_multi_load_register_sources_for_watched_stack_producers -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- The owner-ROM repro command above still fails at the same final invalid Thumb branch, but now includes the block-store provenance described above.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: failed in `app-headless` due a pre-existing stack overflow in:
+  - `headless_gba_linked_session_program_media_output_formatter::tests::applied_program_cartridge_state_formatter_reports_combined_save_and_scan_updates`
+
+Diff footprint before stop:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-17-58-15.txt.txt`
+
+Next follow-up:
+- Stay on the owner-ROM no-BIOS IRQ path.
+- Use the newly exposed store-side provenance to inspect the concrete guest-state chain feeding `Arm 0x030029A8` and `Arm 0x030029AC`, especially:
+  - `Thumb 0x08016FCA: 0xBCF0` for the bad zero in `r6`,
+  - `Arm 0x030029AC: 0xE24CB004` for the `r11 -> 0x03007E3E` stack-frame word.
+- The next behavior task should compare those guest-state transitions against expected state or mGBA rather than adding more generic diagnostics around the later `LDMDB` consumers.
+
+Stop condition:
+- Stopped after one coherent diagnostics unit, ran the required Rust verification command, recorded the unchanged workspace-test blocker, and left the repo ready for the next targeted owner-ROM behavior investigation step.
