@@ -524,6 +524,58 @@ fn completion_rejects_multiplayer_connected_count_drift_when_ready_transfers_are
 }
 
 #[test]
+fn completion_rejects_fourth_machine_duplicate_multiplayer_device_id_when_ready_transfers_are_completed() {
+    let mut session = build_four_machine_ready_multiplayer_completion_session(SessionId(331));
+
+    assert_eq!(session.set_serial_multiplayer_device_id(3, 2).unwrap(), 2);
+
+    let completion_error = session
+        .complete_ready_multiplayer_transfer_for_test(0)
+        .unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "gba linked session observed duplicate multiplayer device id 2 while completing a multiplayer transfer"
+    );
+    assert_eq!(
+        session
+            .machine(3)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_device_id(),
+        2
+    );
+    assert_ready_multiplayer_transfers_remain_active(&session, 4);
+}
+
+#[test]
+fn completion_rejects_fourth_machine_multiplayer_connected_count_drift_when_ready_transfers_are_completed() {
+    let mut session = build_four_machine_ready_multiplayer_completion_session(SessionId(332));
+
+    session.set_serial_connected_device_count(3, 2).unwrap();
+
+    let completion_error = session
+        .complete_ready_multiplayer_transfer_for_test(0)
+        .unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "gba linked session expected connected device count 3 for 4 attached machines while completing a multiplayer transfer, but machine 3 reported 2"
+    );
+    assert_eq!(
+        session
+            .machine(3)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .connected_device_count(),
+        2
+    );
+    assert_ready_multiplayer_transfers_remain_active(&session, 4);
+}
+
+#[test]
 fn step_advances_multiplayer_transfers_without_completing_them_until_every_machine_is_ready() {
     let session_id = SessionId(31);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
@@ -730,6 +782,21 @@ fn build_two_machine_ready_multiplayer_completion_session(session_id: SessionId)
 
     let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
     for machine_index in 0..2 {
+        assert!(
+            session
+                .advance_serial_transfer_cycles(machine_index, total_cycle_count)
+                .unwrap()
+        );
+    }
+
+    session
+}
+
+fn build_four_machine_ready_multiplayer_completion_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = build_four_machine_active_multiplayer_start_session(session_id);
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+    for machine_index in 0..4 {
         assert!(
             session
                 .advance_serial_transfer_cycles(machine_index, total_cycle_count)

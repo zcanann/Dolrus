@@ -1,0 +1,45 @@
+Session: 2026-04-05 14:04:01 -07:00
+Base commit: a8f5cea
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-55-32.txt.txt
+- session_logs/2026-04-05-13-51-15.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remained GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions had already moved misleading guest-started multiplayer topology-field regressions out of the later-completion file and strengthened the direct two-machine completion seam.
+- The next leverage point was the max-topology direct completion seam, because four-machine guest-started topology drift no longer represented where completion-phase multiplayer topology validation actually runs.
+
+Chosen task
+- Add four-machine direct completion-phase multiplayer topology regressions in `coordinated_transfer_tests.rs`.
+- Reason: this extends coverage at the real `validate_multiplayer_topology` completion seam for the largest supported linked topology, replacing signal that had previously lived in misleading guest-started later-completion tests.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Added a four-machine ready-completion helper that advances an already-active four-machine multiplayer session to the completion boundary.
+  - Added a direct completion test for fourth-machine duplicate multiplayer device id drift.
+  - Added a direct completion test for fourth-machine connected-device-count drift.
+
+Behavior learned and locked down
+- The direct multiplayer completion seam now explicitly covers max-topology fourth-machine duplicate-id and connected-device-count drift while ready transfers remain active after validation failure.
+- A four-machine out-of-range multiplayer device-id completion regression is not meaningful: the serial hardware surface masks multiplayer ids to two bits (`0..=3`), so a four-machine session cannot hold a device id outside the attached topology.
+- This keeps topology validation coverage aligned with the actual completion path instead of reintroducing guest-started later-completion tests that fail earlier through request stability.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session stayed within the existing emulation-layer linked-session architecture and only strengthened direct completion-path regression coverage.
+- The work respected `docs/architecture/dependency-rules.md` by staying inside `emulation/*`.
+
+Next likely task
+- Continue tightening direct linked-session serial completion coverage where the max supported topology still depends on smaller-topology proxies, especially in adjacent normal-transfer seams or any remaining multiplayer completion checks that only cover non-maximal machine counts.
