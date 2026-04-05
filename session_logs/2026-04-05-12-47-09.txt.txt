@@ -1,0 +1,46 @@
+Session: 2026-04-05 12:47:09 -07:00
+Base commit: 46978a9
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-43-04.txt.txt
+- session_logs/2026-04-05-12-37-40.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remains GBA linked-session multiplayer behavior in `emulation-session-orchestrator`.
+- Recent sessions had already covered guest-started multiplayer later-completion validation for connected-count drift, device-id drift, payload mutation, transfer-cycle reconfiguration, ready-state drift, local restart, mode switch, and partial transfer disappearance in scaled topologies.
+- Repo state still left the guest-started later-completion seam without direct coverage for the fully-cleared in-flight transfer failure branch.
+
+Chosen task
+- Add guest-started multiplayer later-completion regression coverage for the fully-cleared in-flight transfer case across two-machine, three-machine, and four-machine topologies.
+- Reason: this was the highest-leverage next task in the current seam because it locks the remaining `active_transfer_count == 0` validation branch without widening into new architecture or a different subsystem.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_rejects_fully_cleared_guest_started_multiplayer_transfer_before_later_completion`.
+  - Added `step_rejects_fully_cleared_three_machine_guest_started_multiplayer_transfer_before_later_completion`.
+  - Added `step_rejects_fully_cleared_four_machine_guest_started_multiplayer_transfer_before_later_completion`.
+  - Added `run_guest_started_multiplayer_later_completion_fully_cleared_transfer_disappearance_test` to reuse the existing guest-start later-completion harness for the fully-cleared disappearance branch.
+
+Behavior learned and locked down
+- After guest-start propagation, later session-owned multiplayer completion rejects the case where every attached machine has already cleared the in-flight transfer before the session-owned completion step runs.
+- The rejection is consistent across two-machine, three-machine, and four-machine linked sessions.
+- In that fully-cleared state, every machine reports `None` for the active serial transfer instead of preserving a partially active transfer set.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator --lib`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended existing linked-session multiplayer validation coverage.
+
+Next likely task
+- Continue the same guest-start validation seam for any remaining two-machine parity gaps, or shift to the analogous guest-start later-completion coverage in the normal transfer coordination seam if multiplayer later-completion coverage is now complete.

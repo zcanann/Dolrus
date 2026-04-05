@@ -1054,6 +1054,36 @@ fn step_rejects_third_machine_partial_transfer_disappearance_before_guest_starte
 }
 
 #[test]
+fn step_rejects_fully_cleared_guest_started_multiplayer_transfer_before_later_completion() {
+    run_guest_started_multiplayer_later_completion_fully_cleared_transfer_disappearance_test(
+        "emulation-session-guest-start-multiplayer-full-disappearance-test",
+        SessionId(262),
+        &[0x1111, 0x2222],
+        [0x1111, 0x2222, 0xFFFF, 0xFFFF],
+    );
+}
+
+#[test]
+fn step_rejects_fully_cleared_three_machine_guest_started_multiplayer_transfer_before_later_completion() {
+    run_guest_started_multiplayer_later_completion_fully_cleared_transfer_disappearance_test(
+        "emulation-session-three-machine-guest-start-multiplayer-full-disappearance-test",
+        SessionId(263),
+        &[0x1111, 0x2222, 0x3333],
+        [0x1111, 0x2222, 0x3333, 0xFFFF],
+    );
+}
+
+#[test]
+fn step_rejects_fully_cleared_four_machine_guest_started_multiplayer_transfer_before_later_completion() {
+    run_guest_started_multiplayer_later_completion_fully_cleared_transfer_disappearance_test(
+        "emulation-session-four-machine-guest-start-multiplayer-full-disappearance-test",
+        SessionId(264),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        [0x1111, 0x2222, 0x3333, 0x4444],
+    );
+}
+
+#[test]
 fn step_rejects_fourth_machine_partial_transfer_disappearance_before_guest_started_later_completion() {
     run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test(
         "emulation-session-four-machine-guest-start-multiplayer-partial-disappearance-test",
@@ -1175,6 +1205,47 @@ fn run_guest_started_multiplayer_later_completion_partial_transfer_disappearance
                     coordinated_transfer_cycle_count
                 );
                 assert!(active_transfer.is_some());
+            }
+        },
+    );
+}
+
+fn run_guest_started_multiplayer_later_completion_fully_cleared_transfer_disappearance_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    received_data: [u16; 4],
+) {
+    run_guest_started_multiplayer_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_cycle_count, machine_count| {
+            for machine_index in 0..machine_count {
+                session
+                    .finish_serial_transfer(
+                        machine_index,
+                        emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer { received_data },
+                        None,
+                    )
+                    .unwrap();
+            }
+
+            let completion_error = session.step(coordinated_transfer_cycle_count + 3).unwrap_err();
+
+            assert_eq!(
+                completion_error.message(),
+                "gba linked session observed an in-flight Multiplayer transfer disappear before the session owner completed it"
+            );
+            for machine_index in 0..machine_count {
+                assert_eq!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap(),
+                    None
+                );
             }
         },
     );
