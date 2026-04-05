@@ -1,0 +1,33 @@
+Session: 2026-04-04 19:18:28
+
+Context reviewed:
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-19-13-09.txt.txt
+- session_logs/2026-04-04-19-00-05.txt.txt
+
+Why this task:
+- The active milestone work is still the GBA bring-up path, and the two latest sessions both concentrated on `emulation-gba-machine` ARM7TDMI diagnostics for the owner-ROM skip-BIOS IRQ failure.
+- In that exact seam, `arm7tdmi_execution_diagnostics.rs` had grown into a 3.4k-line mixed-responsibility file that bundled production diagnostics logic with nearly 900 lines of diagnostics-history unit tests.
+- The smallest architecture-safe cleanup that directly reduces friction for the next owner-ROM diagnostics changes was to separate those tests into their own module file without changing crate placement, behavior, or dependency direction.
+
+Work completed:
+- Extracted the embedded diagnostics-history test module out of `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs` to hold the moved unit tests as a child test module of the diagnostics implementation.
+- Replaced the inline test block in `arm7tdmi_execution_diagnostics.rs` with `#[cfg(test)] mod tests;`.
+- Kept all production diagnostics code in place, preserving existing emulation-layer placement and internal API usage from `arm7tdmi_memory.rs`.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Notes:
+- No ADR was added. This was a local file-responsibility cleanup inside the emulation layer, not an architecture decision.
+- This session intentionally stopped after one coherent cleanup unit; no owner-ROM behavior changes were attempted.
+
+Next follow-up:
+- Continue cleanup in the same active diagnostics seam by splitting production-only responsibilities inside `arm7tdmi_execution_diagnostics.rs` if further owner-ROM diagnostics work continues there.
+- Otherwise return to the owner-ROM skip-BIOS IRQ investigation with the tests now out of the main implementation file.

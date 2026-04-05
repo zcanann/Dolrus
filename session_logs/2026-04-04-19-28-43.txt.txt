@@ -1,0 +1,53 @@
+Session: 2026-04-04 19:28:43
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-19-18-28.txt.txt
+- session_logs/2026-04-04-19-13-09.txt.txt
+
+Why this task:
+- The active GBA bring-up blocker is still the owner-ROM skip-BIOS IRQ failure in the 007 repro.
+- Re-running the headless owner-ROM repro showed the current crash is not a generic unmapped-bus problem. The concrete failing chain is:
+  - BIOS HLE IRQ vector dispatches into the game IRQ trampoline at `0x03000710`.
+  - The trampoline later executes `Arm 0x030007F8: load32 0x0300083C -> 0x00000000`.
+  - `Arm 0x03000800: load32 0x00000000 -> 0xE8BD500F` then reads open-bus BIOS-prefetch state because the callback-table pointer stayed zero.
+  - `Arm 0x0300080C: bx r0` then branches into `Thumb 0xE8BD500E` and crashes.
+- The exact reason `0x0300083C` is zero is still underconstrained between wrong callback-table state and an earlier control-flow/data divergence, so the smallest enabling task was to make the watched-stack source-load diagnostics show the source memory window directly at each tracked load site.
+
+Work completed:
+- Kept the prior uncommitted diagnostics cleanup from the previous session in place:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+  - `session_logs/2026-04-04-19-18-28.txt.txt`
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so each watched-stack producer source load now includes a `source word window` centered on the loaded address.
+- Added a regression assertion in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` to lock in that the watched-stack provenance section now prints the source window for a tracked data load.
+- Re-ran the owner-ROM repro and confirmed the new diagnostics now expose the callback-table slot directly:
+  - `source word window (current=0x0300083C)` shows the VBlank callback-table word is `0x00000000` at the relevant load.
+  - The following load from `0x00000000` then shows the BIOS/open-bus path that yields `0xE8BD500F`.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-machine`
+- Result: passed (`980 passed; 0 failed`).
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+- Ran from `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: still fails at `address 0xE8BD500E is not mapped to a bus device`, but the new report now directly shows:
+  - `Arm 0x030007F8: load32 0x0300083C -> 0x00000000`
+  - `source write: Arm 0x03000C54: store16 0x0300883C (iwram=0x0300083C) <- 0x00000000`
+  - `source word window (current=0x00000000)` for the subsequent open-bus load that feeds `bx r0`
+
+Notes:
+- No ADR was added. This was a local diagnostics improvement inside the emulation layer, not an architecture decision.
+- The owner-ROM crash is unchanged. This session intentionally stopped after one coherent enabling unit once the callback-table slot became directly visible in the machine diagnostics.
+
+Next follow-up:
+- Stay on the owner-ROM skip-BIOS IRQ seam.
+- Compare the `0x0300083C` callback-table entry lifecycle against mGBA / the owner ROM’s intended IRQ-table setup to determine whether Dolrus is:
+  - delivering the wrong IRQ into the table,
+  - reaching the trampoline before the VBlank slot is initialized, or
+  - diverging earlier in the stack/callback producer chain that currently zeros the slot via `Arm 0x03000C54`.
+- If the callback-table zeroing matches mGBA, move further downstream into the game IRQ trampoline logic; otherwise tighten the earlier stack/data producer path beginning at `Thumb 0x08016FCA`.
