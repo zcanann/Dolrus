@@ -1,0 +1,70 @@
+Session date: 2026-04-04 22:45:22 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-22-34-18.txt.txt
+- session_logs/2026-04-04-22-22-15.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep the work inside early GBA bring-up, with the skip-BIOS owner-ROM repro as the active blocker rather than a new subsystem port.
+- The last session had already closed machine-owned no-BIOS helper writes and pointed directly at the unexplained `Thumb 0x0803D238: load32 0x020008A0 -> 0x00000228` chain.
+- Repo inspection showed the current diagnostics only reconstructed source-region writers from the generic tracked work-RAM history at error-report time. That meant the `0x020008A0..0x020008A3` source region could still lose its relevant producer if it had already fallen out of the retained window by the time the later unsupported access surfaced.
+- That made load-time capture for the watched `0x020008A0..0x020008A3` source region the highest-leverage next task. It stays inside `emulation-gba-machine`, fits the existing ARM7TDMI diagnostics boundary, and directly targets the remaining blind spot from the owner-ROM repro.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so tracked data loads can capture a watched source-region snapshot at load time before later history eviction obscures it.
+- Added a watched source-region target for the current owner-ROM repro at `0x020008A0..0x020008A3`.
+- Extended tracked data-load history with per-load watched-source snapshots keyed by instruction sequence/load index, including cleanup on tracked-load eviction.
+- Routed the normal memory diagnostics path through that capture so real execution now snapshots the watched source region automatically when the critical `load32` occurs.
+- Updated source-write/source-region formatting so, when a watched source snapshot exists, the error report prefers the captured before-load writes instead of only consulting the later retained global work-RAM history.
+- Added a regression in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs` that:
+  - records a watched-region source write,
+  - records the later load from `0x020008A0`,
+  - evicts the generic tracked work-RAM history with unrelated writes,
+  - writes a later value to the same watched region,
+  - and confirms the current-stack provenance still reports the original before-load producer instead of degrading to `none before load`.
+
+Observed owner-ROM repro impact:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The high-level failure is still unchanged:
+  `address 0x7DEE0300 is not mapped to a bus device`
+- The critical chain is still the same:
+  - `Arm 0x03002698: load32 0x03007DE6 -> 0x7DEE0300`
+  - deeper provenance still reaches `Thumb 0x0803D238: load32 0x020008A0 -> 0x00000228`
+- The new watched-source snapshot did not reveal an earlier tracked producer for `0x020008A0..0x020008A3` in the live repro window. The report still shows:
+  - `source write: none before load; latest retained write is later: Thumb 0x0803D270: store16 0x020008A0 <- 0x0000033C`
+  - `retained source-region writes for 0x020008A0..0x020008A3: before load: none`
+- Inference from that result:
+  - this session removed the timing ambiguity of “maybe the right producer existed at load time but was only lost later,”
+  - but the active owner-ROM failure still has no tracked before-load producer for that region even when captured at load time,
+  - so the remaining source is either outside the current tracked write seams or already older than the tracked window before the load itself.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+- session_logs/2026-04-04-22-45-22.txt.txt
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_preserves_watched_source_region_writes_across_history_eviction -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_notes_retained_history_eviction_when_source_region_writes_fall_out -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+
+Verification result:
+- Both focused diagnostics regressions passed.
+- `cargo test --workspace` passed.
+- The owner-ROM repro still fails on the same unmapped `0x7DEE0300` access, and the new watched-source snapshot still shows no tracked before-load producer for `0x020008A0..0x020008A3`.
+
+Notes:
+- No ADR was needed. This was a diagnostics refinement inside the existing GBA machine and ARM7TDMI execution diagnostics boundary.
+- The main value of this unit is negative information: the missing `0x020008A0` producer was not merely disappearing between the load and the later unsupported access report.
+
+Next likely task:
+- Stay on the owner-ROM skip-BIOS repro.
+- Since load-time capture still found no tracked before-load producer for `0x020008A0..0x020008A3`, the next smallest enabling step is to inspect or instrument the remaining write seams that can populate EWRAM without entering the tracked work-RAM history seen by ARM7TDMI diagnostics.
+- Concretely, the next useful direction is a targeted write-side capture for the watched `0x020008A0..0x020008A3` region itself, or an audit of non-CPU/non-DMA/non-HLE memory mutation paths that can stage EWRAM content before the `Thumb 0x0803D238` load.
