@@ -1,0 +1,55 @@
+Session: 2026-04-05 10:59:21 -07:00
+Base commit: 4b67aa6
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-54-08.txt.txt
+- session_logs/2026-04-05-10-48-42.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- The two most recent sessions had already removed owner-ROM-specific execution harnesses from `emulation-gba-machine`.
+- The remaining oversized machine-level unsupported-opcode diagnostics tests in `basic_execution_tests.rs` were still re-proving lower ARM and Thumb provenance-decoding details that now have direct coverage inside `arm7tdmi_execution_diagnostics/tests.rs`.
+- Per `docs/architecture/dependency-rules.md`, `emulation-gba-machine` should keep machine-owned integration proof and avoid retaining broad lower-seam behavior bundles when a smaller direct seam assertion will do.
+
+Chosen task
+- Shrink the remaining machine-level unsupported-opcode diagnostics coverage down to one machine-owned integration assertion.
+- Reason: the highest-leverage next step was to stop re-testing detailed provenance-decoding behavior through full machine execution once that detail already had dedicated diagnostics-unit coverage. This keeps the machine test surface focused on whether unsupported-opcode errors expose the right sections, not on reproducing every nested formatter chain through live instruction execution.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+- Renamed `unsupported_arm_opcode_errors_include_current_stack_window_producer_instruction_windows` to `unsupported_arm_opcode_errors_include_current_stack_window_producer_sections`.
+- Simplified that integration test so it still proves the machine-owned error surface includes:
+  - tracked current stack window writes,
+  - current stack window producer instruction windows,
+  - current stack window producer source loads,
+  - and the producer window for the active stack write.
+- Removed five redundant unsupported-opcode machine tests that were mainly asserting lower-seam provenance-decoding details already covered directly in diagnostics-unit tests:
+  - `unsupported_arm_opcode_errors_chain_nested_load_sources_for_current_stack_window_producers`
+  - `unsupported_arm_opcode_errors_chain_multi_load_register_sources_for_current_stack_window_producers`
+  - `unsupported_arm_opcode_errors_chain_block_store_register_sources_for_watched_stack_producers`
+  - `unsupported_arm_opcode_errors_do_not_mislabel_later_work_ram_writes_as_load_sources`
+  - `unsupported_thumb_opcode_errors_chain_thumb_pop_sources_for_watched_stack_producers`
+
+Why this helps
+- `emulation-gba-machine` now keeps one focused unsupported-opcode integration proof for the stack-window diagnostics surface it owns.
+- Detailed provenance formatting and retention semantics continue to be covered directly in `arm7tdmi_execution_diagnostics/tests.rs`, where they are cheaper to understand and maintain.
+- This reduces duplicated regression weight in the machine crate without weakening diagnostics behavior coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This was test placement cleanup aligned with the existing dependency rules.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess the remaining unsupported-opcode diagnostics integration assertions in `basic_execution_tests.rs` and trim any other checks that still primarily prove direct formatter wording already locked down in `arm7tdmi_execution_diagnostics/tests.rs`.
