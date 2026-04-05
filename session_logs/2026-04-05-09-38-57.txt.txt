@@ -1,0 +1,78 @@
+Session: 2026-04-05 09:38:57 -07:00
+Base commit: 6bf7bd5
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-09-28-05.txt.txt
+- session_logs/2026-04-05-01-08-40.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Observed repro state before the change
+- Re-ran from `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file '0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba'`
+- It still failed with:
+  - `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+- The current detailed report kept pointing at the same composed seam:
+  - cross-mode ARM/Thumb thunk leaves the System-mode frame base at `r11=0x03007E1A`
+  - the later local-slot word store/load produces `0x03007DEE` at `0x03007DE4`
+  - the rotated misaligned word load at `Arm 0x03002698: load32 0x03007DE6 -> 0x7DEE0300` feeds the unmapped store
+- The report also continued to show that the preserved writer feeding the earlier stack slot came from the same owner-ROM save/restore chain already captured in prior sessions, so I still did not have a proven runtime mismatch to fix.
+
+Chosen task
+- Add a fast owner-ROM execution regression that reproduces the current unmapped-store failure path in a unit test instead of relying on the multi-minute headless ROM repro.
+- Reason: the direct behavior fix is still blocked on proving which earlier producer is wrong. The next smallest enabling step was to lock the exact composed path now visible in the diagnostics:
+  - banked IRQ/System stack handling
+  - mixed ARM/Thumb thunk return
+  - frame-base derivation into `r11=0x03007E1A`
+  - stack-frame save/restore
+  - rotated misaligned load into `0x7DEE0300`
+  - failing store to the unmapped address
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Added `OWNER_ROM_IRQ_THUNK_UNMAPPED_STORE_REPRO_ARM_OPCODES`.
+- Added `owner_rom_irq_thunk_reproduces_the_unmapped_rotated_store_address_without_corrupting_irq_sp`.
+- The new regression:
+  - reuses the existing mixed ARM/Thumb thunk setup
+  - executes through the frame-base derivation plus the later stack-frame store/load sequence
+  - asserts the composed path reaches:
+    - `r11 = 0x03007E1A`
+    - `r12 = 0x03007E1E`
+    - `r13 = 0x03007E1E`
+    - aligned local-slot word `0x03007DEE`
+    - misaligned rotated load result `r2 = 0x7DEE0300`
+  - then asserts the next `str r0, [r2]` fails with the same unmapped-address error as the live ROM repro
+  - finally switches back to IRQ mode and confirms the banked IRQ stack pointer remains `0x03007F74`
+
+Why this helps
+- The current live owner-ROM failure path now has a deterministic, sub-second repro inside `emulation-gba-machine`.
+- Future sessions can investigate or change:
+  - CPSR/SPSR handling
+  - banked stack switching
+  - ARM/Thumb control transfer behavior
+  - block-transfer stack save/restore rules
+  - nearby stack-frame producers
+  without having to wait for the full headless ROM run each time.
+- This keeps the work inside the existing GBA machine execution-test seam and does not invent new architecture.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_irq_thunk_reproduces_the_unmapped_rotated_store_address_without_corrupting_irq_sp -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I intentionally did not force a runtime behavior change in this session because the current evidence still shows a faithfully reproduced failure path, not yet a concrete mismatch against the intended ARM/GBA behavior.
+- The headless owner-ROM repro still fails at `address 0x7DEE0300 is not mapped to a bus device`; this session made that path cheap to replay in tests.
+- No ADR was added. This remained a targeted execution-test addition in the existing emulation-layer GBA machine seam.
+
+Next likely task
+- Use the new fast regression plus the existing headless diagnostics to isolate which earlier producer is actually wrong rather than re-proving the late rotated-load symptom.
+- The next smallest implementation step is likely one of:
+  - compare the earlier owner-ROM producer sequence around the `0x030029A8/0x030029B0 -> 0x03002570/0x03002574` frame-base chain against mGBA and add the smallest regression that captures a concrete mismatch, or
+  - prove a CPSR/SPSR or banked-register mismatch in the pre-existing `0x030007F4/0x03000820` mode-switch path and then land a direct behavior fix.

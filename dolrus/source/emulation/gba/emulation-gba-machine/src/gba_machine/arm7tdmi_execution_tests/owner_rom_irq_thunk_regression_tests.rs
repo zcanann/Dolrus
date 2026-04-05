@@ -56,6 +56,20 @@ const OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_THUMB_OPCODES: [u16; 3] = [
     0x4710, // bx r2
 ];
 
+const OWNER_ROM_IRQ_THUNK_UNMAPPED_STORE_REPRO_ARM_OPCODES: [u32; 11] = [
+    0xE92D_D870, // stmdb r13!, {r4-r6, r11-r12, r14-r15}
+    0xE24D_D008, // sub r13, r13, #0x8
+    0xE12F_FF10, // bx r0
+    0xE1A0_C00D, // mov r12, r13
+    0xE24C_B004, // sub r11, r12, #0x4
+    0xE92D_0FF0, // stmdb r13!, {r4-r11}
+    0xE8BD_0FF0, // ldmia r13!, {r4-r11}
+    0xE24B_202C, // sub r2, r11, #0x2C
+    0xE50B_2034, // str r2, [r11, -#0x34]
+    0xE51B_2034, // ldr r2, [r11, -#0x34]
+    0xE582_0000, // str r0, [r2]
+];
+
 #[test]
 fn owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load() {
     let mut machine = GbaMachine::new().unwrap();
@@ -298,6 +312,101 @@ fn owner_rom_irq_thunk_cross_mode_stack_pointer_chain_uses_the_system_stack_with
     assert_eq!(machine.arm7tdmi_register_file().read_register(11).unwrap(), 0x0300_7E1A);
     assert_eq!(machine.arm7tdmi_register_file().read_register(12).unwrap(), 0x0300_7E1E);
     assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), 0x0300_7E1E);
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            assert_eq!(
+                register_file.read_register(13)?,
+                OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_BANKED_IRQ_STACK_POINTER
+            );
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
+            assert_eq!(register_file.read_register(13)?, 0x0300_7E1E);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn owner_rom_irq_thunk_reproduces_the_unmapped_rotated_store_address_without_corrupting_irq_sp() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    for (opcode_index, opcode) in OWNER_ROM_IRQ_THUNK_UNMAPPED_STORE_REPRO_ARM_OPCODES
+        .into_iter()
+        .enumerate()
+    {
+        write_word(
+            &mut machine,
+            OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_ARM_START_ADDRESS + (opcode_index as u32 * 4),
+            opcode,
+        );
+    }
+    for (opcode_index, opcode) in OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_THUMB_OPCODES
+        .into_iter()
+        .enumerate()
+    {
+        write_halfword(
+            &mut machine,
+            OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_THUMB_START_ADDRESS + (opcode_index as u32 * 2),
+            opcode,
+        );
+    }
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, 0x0800_0010)?;
+            register_file.write_register(13, OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_INITIAL_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            register_file.write_register(13, OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_BANKED_IRQ_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
+            register_file.write_register(0, OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_THUMB_START_ADDRESS | 1)?;
+            register_file.write_register(2, OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_ARM_RETURN_ADDRESS)?;
+            register_file.write_register(4, 0x1111_1111)?;
+            register_file.write_register(5, 0x2222_2222)?;
+            register_file.write_register(6, 0x3333_3333)?;
+            register_file.write_register(7, 0x4444_4444)?;
+            register_file.write_register(8, 0x5555_5555)?;
+            register_file.write_register(9, 0x6666_6666)?;
+            register_file.write_register(10, 0x7777_7777)?;
+            register_file.write_register(11, 0x8888_8888)?;
+            register_file.write_register(12, 0x9999_9999)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_PUSHED_LINK_REGISTER_VALUE)?;
+            register_file.write_register(
+                ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+                OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_ARM_START_ADDRESS + 8,
+            )
+        })
+        .unwrap();
+
+    for _instruction_index in 0..13 {
+        machine.execute_next_arm7tdmi_instruction().unwrap();
+    }
+
+    assert_eq!(machine.arm7tdmi_register_file().read_register(11).unwrap(), 0x0300_7E1A);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(12).unwrap(), 0x0300_7E1E);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), 0x0300_7E1E);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(OWNER_ROM_STACK_FRAME_CHAIN_LOCAL_SLOT_ALIGNED_ADDRESS, Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap(),
+        0x0300_7DEE
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(OWNER_ROM_STACK_FRAME_CHAIN_LOCAL_SLOT_MISALIGNED_ADDRESS, Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap(),
+        0x7DEE_0300
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x7DEE_0300);
+
+    let error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+    assert!(
+        error
+            .message()
+            .contains("address 0x7DEE0300 is not mapped to a bus device")
+    );
 
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
