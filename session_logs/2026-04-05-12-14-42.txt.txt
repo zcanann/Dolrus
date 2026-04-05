@@ -1,0 +1,52 @@
+Session: 2026-04-05 12:14:42 -07:00
+Base commit: f3e7970
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-06-26.txt.txt
+- session_logs/2026-04-05-12-02-08.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA linked-session behavior-locking work inside the `emulation-session` layer.
+- Recent sessions locked down guest-started multiplayer propagation and later completion across two-, three-, and four-machine topologies, but the later-failure path after guest-start handoff was still uncovered.
+- This work stayed inside the existing linked-session orchestration boundary described by `dependency-rules.md` and did not add new architecture.
+
+Chosen task
+- Add regression coverage for guest-started multiplayer transfers that are already session-owned, then reject later-step topology-field mutations before completion in three-machine and four-machine linked sessions.
+- Reason: this was the highest-leverage next seam from repo state and the recent logs because the happy-path guest-start completion contract was already locked down, while the mutation/failure path after propagation still lacked explicit coverage.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added three-machine and four-machine regressions for later-step rejection after guest-start propagation when a secondary machine mutates:
+    - multiplayer connected device count,
+    - multiplayer device id to a duplicate value.
+  - Added the three-machine regression for later-step rejection when a secondary machine mutates its multiplayer device id to the representable out-of-range value.
+  - Added `run_guest_started_multiplayer_later_completion_validation_test` to share the guest-start BIOS setup, propagation assertions, and later-step validation across these cases.
+  - Added `build_guest_started_multiplayer_request_mutation_error_message` to derive the exact in-flight request mutation error message from the tracked and mutated transfer requests.
+
+Behavior learned and locked down
+- These later-step failures do not reach `complete_ready_multiplayer_transfer` topology validation first.
+- After guest-start propagation, tracked in-flight request stability rejects connected-count and device-id mutations before the session-owned completion step advances the transfer countdown.
+- The regressions now explicitly assert that:
+  - the later session step fails with the in-flight mutation error,
+  - the transfer remains active on every attached machine after the rejection,
+  - the synchronized remaining cycle count is unchanged because rejection happens before session-owned advancement.
+- I did not add a four-machine out-of-range device-id regression. The multiplayer device id is a 2-bit field, so with four attached machines every representable value (`0..=3`) is in range and only duplicate-id drift is meaningfully testable there.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator --lib`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended behavior-locking tests for the existing linked-session multiplayer coordination and tracked in-flight validation path.
+
+Next likely task
+- Add the matching guest-start later-step mutation coverage for other topology-sensitive multiplayer fields or timing/state mutations that are still only covered in the direct propagation and already-active paths, so the guest-start handoff seam stays fully behavior-locked.
