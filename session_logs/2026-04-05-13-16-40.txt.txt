@@ -1,0 +1,50 @@
+Session: 2026-04-05 13:16:40 -07:00
+Base commit: e42b578
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-13-07-22.txt.txt
+- session_logs/2026-04-05-13-00-09.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remains GBA linked-session serial coordination inside `emulation-session-orchestrator`.
+- Recent sessions extended guest-started linked normal later-completion success, disappearance, and request-mutation coverage.
+- That seam still lacked regressions for transfer-cycle reconfiguration, local restart, and mode switching, even though multiplayer later-completion coverage already locked those validation paths down.
+
+Chosen task
+- Extend guest-started linked normal later-completion regression coverage with transfer-cycle reconfiguration, local restart, and mode-switch cases for `Normal8` and `Normal32`.
+- Reason: this stayed inside the current linked-session porting seam, added coverage for the next obvious validation gaps without inventing new architecture, and locked down behavior future guest-driven serial coordination depends on.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Added guest-start later-completion transfer-cycle reconfiguration regressions for `Normal8` across three-machine and four-machine linked sessions.
+  - Added guest-start later-completion local-restart regressions for `Normal8` across three-machine and four-machine linked sessions.
+  - Added guest-start later-completion mode-switch regressions for `Normal8` across three-machine and four-machine linked sessions.
+  - Added guest-start later-completion transfer-cycle reconfiguration regressions for `Normal32` across three-machine and four-machine linked sessions.
+  - Added guest-start later-completion local-restart regressions for `Normal32` across three-machine and four-machine linked sessions.
+  - Added guest-start later-completion mode-switch regressions for `Normal32` across three-machine and four-machine linked sessions.
+  - Added a shared helper for normal mode-switch error construction so both normal-width seams use the same expectation path.
+
+Behavior learned and locked down
+- Reconfiguring the configured cycle count of a guest-started in-flight linked normal transfer is rejected before the session-owned completion step for both `Normal8` and `Normal32`.
+- Switching a secondary machine from linked normal mode to JoyBus during guest-start later completion is rejected through the tracked in-flight mode-drift validation path for both normal widths.
+- Guest-start local restart of a secondary linked normal transfer changes transfer generation as expected, but in this later-completion seam it currently surfaces through the generic in-flight request-mutation error path because the restarted request resets the remaining cycle count before identity validation runs.
+- The unaffected machines keep their coordinated remaining cycle counts when these failures surface, so the regressions verify the session is still rejecting drift before completion work executes.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended linked-session normal transfer regression coverage inside the existing orchestrator architecture.
+- The work remained inside the emulation layer and respected the placement guardrails from `docs/architecture/dependency-rules.md`.
+
+Next likely task
+- Extend the guest-started normal later-completion seam with any remaining owner-side drift coverage that is still unique to normal transfers, or move back to implementation work in linked-session serial coordination if a concrete missing behavior becomes the next blocker.
