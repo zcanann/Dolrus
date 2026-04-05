@@ -1,6 +1,9 @@
 use emulation_common_bus::BusDevice;
 
-use crate::{GBA_DEBUG_BIOS_CHECKSUM, GBA_DS_BIOS_CHECKSUM, GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmware, GbaFirmwareImageKind};
+use crate::{
+    GBA_DEBUG_BIOS_CHECKSUM, GBA_DS_BIOS_CHECKSUM, GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD, GBA_OFFICIAL_BIOS_CHECKSUM,
+    GbaFirmware, GbaFirmwareImageKind,
+};
 
 #[test]
 fn rejects_bios_images_that_do_not_match_the_gba_bios_window_size() {
@@ -134,6 +137,30 @@ fn missing_bios_execution_prefetch_uses_the_hle_irq_trampoline_bytes() {
     firmware.latch_sequential_prefetch_word(0x0184, 4).unwrap();
 
     assert_eq!(firmware.read_cpu_visible_word_aligned(0x0000, false).unwrap(), 0xE3A0_0301);
+}
+
+#[test]
+fn hle_software_interrupt_prefetch_exposes_the_expected_non_bios_bios_window_pattern() {
+    let mut firmware = GbaFirmware::new();
+
+    firmware.latch_hle_software_interrupt_prefetch_word();
+
+    assert_eq!(
+        firmware.read_cpu_visible_word_aligned(0x0BB0, false).unwrap(),
+        GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD
+    );
+    assert_eq!(
+        firmware
+            .read_cpu_visible_halfword_aligned(0x0BB0, false)
+            .unwrap(),
+        0x2004
+    );
+    assert_eq!(
+        firmware
+            .read_cpu_visible_halfword_aligned(0x0BB2, false)
+            .unwrap(),
+        0xE3A0
+    );
 }
 
 fn load_firmware_with_checksum(checksum: u32) -> GbaFirmware {

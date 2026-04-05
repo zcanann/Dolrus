@@ -260,6 +260,46 @@ fn thumb_skip_bios_get_bios_checksum_sets_expected_registers_and_keeps_thumb_fal
 }
 
 #[test]
+fn no_bios_hle_software_interrupts_refresh_the_external_bios_window_prefetch_pattern() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_halfword(&mut machine, instruction_address, THUMB_GET_BIOS_CHECKSUM_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(
+        machine
+            .memory_map
+            .load_cpu_visible_bios_value(0x0000_0BB0, Arm7tdmiMemoryAccessWidth::Word, false)
+            .unwrap(),
+        GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load_cpu_visible_bios_value(0x0000_0BB0, Arm7tdmiMemoryAccessWidth::Halfword, false)
+            .unwrap(),
+        0x2004
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load_cpu_visible_bios_value(0x0000_0BB2, Arm7tdmiMemoryAccessWidth::Halfword, false)
+            .unwrap(),
+        0xE3A0
+    );
+}
+
+#[test]
 fn arm_skip_bios_midi_key_2_freq_reads_the_key_argument_and_keeps_arm_fallthrough_execution() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_MIDI_KEY_2_FREQ_OPCODE.to_le_bytes());

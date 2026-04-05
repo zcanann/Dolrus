@@ -1,6 +1,6 @@
 pub(super) use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 pub(super) use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
-pub(super) use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM};
+pub(super) use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD, GBA_OFFICIAL_BIOS_CHECKSUM};
 pub(super) use emulation_gba_interrupts::GbaInterruptKind;
 pub(super) use emulation_gba_io::{
     GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET,

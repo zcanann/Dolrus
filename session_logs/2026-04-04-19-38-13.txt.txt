@@ -1,0 +1,45 @@
+Session: 2026-04-04 19:38:13
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-19-28-43.txt.txt
+- session_logs/2026-04-04-19-18-28.txt.txt
+
+Why this task:
+- The active GBA bring-up blocker remained the owner-ROM skip-BIOS IRQ failure.
+- Re-running the owner-ROM repro showed a specific reference-backed behavior gap rather than just a diagnostics gap: mGBA refreshes the external BIOS-window prefetch value after HLE software interrupts, and Dolrus did not.
+- That gap was architecture-safe to fix inside the existing GBA firmware/memory/machine layers and small enough to complete as one coherent enabling unit.
+
+Work completed:
+- Added `GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD` (`0xE3A0_2004`) to `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware.rs`.
+- Added `GbaFirmware::latch_hle_software_interrupt_prefetch_word()` and re-exported the new constant from `dolrus/source/emulation/gba/emulation-gba-firmware/src/lib.rs`.
+- Added `GbaMemoryMap::latch_hle_software_interrupt_bios_prefetch_word()` in `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs` so every successful no-BIOS HLE software interrupt now refreshes the firmware BIOS prefetch word after applying its effect.
+- Added firmware regression coverage in `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_tests.rs` to lock in the non-BIOS BIOS-window pattern exposed after a HLE software interrupt.
+- Added machine-level regression coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs` to verify a no-BIOS HLE software interrupt refreshes the external BIOS-window readback pattern seen by later code.
+
+Verification:
+- Ran from `dolrus/`: `cargo fmt --all`
+- Ran from `dolrus/`: `cargo test -p emulation-gba-firmware`
+- Result: passed.
+- Ran from `dolrus/`: `cargo test --workspace`
+- Result: passed.
+- Ran from `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: still fails at `address 0xE8BD500E is not mapped to a bus device`.
+
+Observed repro status after the fix:
+- The owner-ROM failure is unchanged at the high level.
+- The crash still comes from the callback-table slot at `0x0300083C` staying zero and eventually feeding `Arm 0x03000800: load32 0x00000000 -> 0xE8BD500F`.
+- The earlier helper loads that feed `0x03007E6A` still show `Arm 0x03000BB4: load16 0x00000BB0 -> 0x00000000` and `Arm 0x03000BB8: load16 0x00000BB2 -> 0x00000000`, so the newly fixed HLE SWI prefetch refresh was real but not sufficient to unblock this owner-ROM path.
+
+Notes:
+- No ADR was added. This was a concrete firmware-behavior correction inside the emulation layer, not an architecture decision.
+- This session intentionally stopped after one coherent implementation unit once the no-BIOS HLE SWI prefetch behavior was fixed, covered, and re-verified.
+
+Next follow-up:
+- Stay on the owner-ROM skip-BIOS IRQ seam.
+- Compare Dolrus against mGBA for the remaining BIOS-window prefetch lifecycle beyond HLE SWIs, especially the low-BIOS reads at `0x00000BB0`/`0x00000BB2` that still resolve to zero in the owner-ROM path.
+- If those reads should still observe a nonzero BIOS-prefetch pattern, fix the broader BIOS-prefetch state transition seam; otherwise move back to the stack/callback producer chain rooted at `Thumb 0x08016FCA` and `Arm 0x03000BBC`.

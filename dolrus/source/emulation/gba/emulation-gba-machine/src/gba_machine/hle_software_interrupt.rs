@@ -139,6 +139,9 @@ impl GbaMachine {
             } => self.apply_rl_uncomp(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Byte),
             GbaMachineHleSoftwareInterrupt::Sqrt { input } => self.apply_sqrt(input),
             GbaMachineHleSoftwareInterrupt::VBlankIntrWait => self.apply_vblank_intr_wait(),
-        }
+        }?;
+
+        self.memory_map
+            .latch_hle_software_interrupt_bios_prefetch_word()
     }
 }

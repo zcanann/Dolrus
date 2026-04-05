@@ -6,6 +6,7 @@ use crate::gba_hle_bios::read_hle_bios_u8;
 
 pub const GBA_FIRMWARE_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GBA_FIRMWARE_BIOS_ADDRESS_MASK: u32 = (GBA_FIRMWARE_BIOS_BYTE_COUNT - 1) as u32;
+pub const GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD: u32 = 0xE3A0_2004;
 
 pub const GBA_OFFICIAL_BIOS_CHECKSUM: u32 = 0xBAAE_187F;
 pub const GBA_DS_BIOS_CHECKSUM: u32 = 0xBAAE_1880;
@@ -110,6 +111,10 @@ impl GbaFirmware {
             }
         };
         Ok(())
+    }
+
+    pub fn latch_hle_software_interrupt_prefetch_word(&mut self) {
+        self.bios_prefetch_word = GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD;
     }
 
     pub fn read_cpu_visible_u8(
