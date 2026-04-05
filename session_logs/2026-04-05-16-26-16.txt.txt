@@ -1,0 +1,58 @@
+Session: 2026-04-05 16:26:16 -07:00
+Base commit: 97281da
+
+Context reviewed
+- AGENTS.md CONTROLLED BURN RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-16-17-51.txt.txt
+- session_logs/2026-04-05-16-11-39.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in the GBA linked-session multiplayer validation seam inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the current GBA linked-session serial coordination milestone in the emulation layer.
+- Recent sessions expanded larger-topology multiplayer validation coverage, especially machine-1 gaps.
+- Repo state showed the in-flight multiplayer validation file had already gained generic secondary-machine helper runners, but many older last-guest tests still duplicated the same setup and assertions by hand.
+
+Chosen task
+- Remove redundant last-guest multiplayer in-flight validation boilerplate and delete dead zero-cycle multiplayer test-support helpers.
+- Reason: this was the highest-leverage controlled-burn slice in the recent touched area because it reduced maintenance noise in the active seam, removed dead code revealed by the simplification, and preserved current architecture and coverage.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+  - Replaced hand-written third-machine and fourth-machine test bodies with existing generic helper runners for:
+    - send-data mutation after zero-cycle propagation;
+    - remaining-cycle divergence after propagation;
+    - remaining-cycle divergence when all transfers start active before tracking;
+    - transfer cycle-count reconfiguration after zero-cycle propagation;
+    - local restart after zero-cycle propagation;
+    - ready-state mutation after zero-cycle propagation;
+    - mode switching while a linked multiplayer transfer is in progress; and
+    - partial transfer clearing before the session owner completes the transfer.
+  - Kept the existing test names and coverage while removing duplicated setup/assertion code.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Deleted now-unused multiplayer zero-cycle propagation builders:
+    - `build_three_machine_multiplayer_session_after_zero_cycle_propagation`
+    - `build_four_machine_multiplayer_session_after_zero_cycle_propagation`
+    - `build_multiplayer_session_after_zero_cycle_propagation`
+
+Behavior learned and locked down
+- The generic secondary-machine in-flight validation helpers were already sufficient to express the last-guest larger-topology cases without any behavior loss.
+- The old zero-cycle multiplayer support builders were only scaffolding for the removed duplicated tests and could be deleted cleanly once those tests were routed through the generic helpers.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This change only removed redundant test boilerplate and dead test-support code inside the emulation-layer orchestrator validation seam.
+- No production Rust behavior changed.
+- Net diff shape: 2 files changed, 19 insertions, 669 deletions.
+
+Next likely task
+- Continue the controlled burn in adjacent linked-session validation seams that still carry the same topology-specific boilerplate pattern, especially multiplayer start-validation and coordination tests that now have helper-based coverage opportunities but still hand-code last-guest cases.

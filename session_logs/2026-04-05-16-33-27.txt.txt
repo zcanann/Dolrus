@@ -1,0 +1,65 @@
+Session: 2026-04-05 16:33:27 -07:00
+Base commit: 97281da
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-16-26-16.txt.txt
+- session_logs/2026-04-05-16-17-51.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted changes from the immediately prior session were present in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+  - `session_logs/2026-04-05-16-26-16.txt.txt`
+- I reviewed that diff and kept it. The cleanup matched the prior session log and stayed inside the active multiplayer in-flight validation seam.
+
+Current milestone context
+- This remained inside the current GBA linked-session serial coordination milestone in `emulation-session-orchestrator`.
+- Recent sessions had already closed machine-1 gaps across the multiplayer in-flight seam and then removed redundant last-guest boilerplate there.
+- Repo state still had a nearby asymmetry in `already_active_tracking_validation_tests`: larger-topology multiplayer identity/count validation was still centered on the last guest machine, and some machine-1 cases were missing entirely.
+
+Chosen task
+- Add the missing three-machine and four-machine machine-1 already-active multiplayer validation coverage for:
+  - duplicate multiplayer device ids; and
+  - connected-device-count drift.
+- Add the missing three-machine machine-1 out-of-range multiplayer device-id coverage.
+- Refactor the larger-topology already-active device-id/count validation cases onto local helper runners so the file no longer hand-codes each topology-specific body.
+- Reason: this was the highest-leverage next slice in the active seam because it closed a real remaining topology asymmetry immediately adjacent to the recent work, without changing production behavior or inventing architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Added helper-based larger-topology machine-1 tests for duplicate device ids in:
+    - three-machine sessions;
+    - four-machine sessions.
+  - Added helper-based larger-topology machine-1 tests for connected-device-count drift in:
+    - three-machine sessions;
+    - four-machine sessions.
+  - Added helper-based larger-topology machine-1 out-of-range device-id coverage for three-machine sessions.
+  - Refactored the existing third-machine/fourth-machine duplicate and connected-count cases, plus the existing third-machine out-of-range case, onto shared local helpers:
+    - `build_active_multiplayer_tracking_validation_session`
+    - `run_multiplayer_duplicate_device_id_when_all_transfers_are_already_active_before_tracking_test`
+    - `run_multiplayer_out_of_range_device_id_when_all_transfers_are_already_active_before_tracking_test`
+    - `run_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_test`
+
+Behavior learned and locked down
+- Machine 1 in larger already-active multiplayer topologies can drift in the same identity/count ways as the later guest machines, and the orchestrator rejects those states before coordination proceeds.
+- The already-active tracking seam now explicitly rejects machine-1 duplicate device ids and connected-count drift in both three-machine and four-machine sessions.
+- The already-active tracking seam now explicitly rejects machine-1 out-of-range device ids in three-machine sessions.
+- Four-machine out-of-range device-id validation remains intentionally absent here because the hardware register masks multiplayer device ids to two bits. During verification, trying to force device id `4` in a four-machine session returned `0`, confirming the previously documented masking constraint instead of creating a real out-of-range state.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded and simplified existing emulation-layer validation coverage.
+- No production Rust behavior changed.
+- The worktree still includes the carried-forward prior-session cleanup in the multiplayer in-flight validation file and test support file, plus both session logs for the two uncommitted sessions.
+
+Next likely task
+- Continue closing the remaining machine-1 vs. last-guest topology asymmetries in adjacent multiplayer start-validation or coordination seams, especially where larger-topology tests still only exercise the last guest for validation failures.
