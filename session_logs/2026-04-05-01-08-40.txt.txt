@@ -67,3 +67,4 @@ Next likely task
   - a block-transfer/source-value bug around the save/restore sequence that writes `0x03007E1A` into `0x03007DCC..0x03007DCF`, or
   - an earlier control/data producer that makes `r11=0x03007E1A` live before that store.
 - The next smallest implementation step is likely a focused regression or direct behavior fix around the `Arm 0x0300245C -> Arm 0x0300250C` producer/consumer pair now that the relevant source writes are visible in the deterministic report.
+- Owner injected comment: If it helps, consider running other games aside from 007 to get a better collective understanding, or view the same errors from different angles to get a better understanding.

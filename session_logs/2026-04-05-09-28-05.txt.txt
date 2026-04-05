@@ -1,0 +1,73 @@
+Session: 2026-04-05 09:28:05 -07:00
+Base commit: ca50990
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-01-08-40.txt.txt
+- session_logs/2026-04-05-00-56-47.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- During this session, `session_logs/2026-04-05-01-08-40.txt.txt` gained an owner-injected follow-up note. I kept that change rather than discarding it.
+
+Observed repro state before the change
+- Re-ran from `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file '0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba'`
+- It still failed with:
+  - `Dolrus headless run failed: address 0x7DEE0300 is not mapped to a bus device`
+- The current report still tied the bad address to the same owner-ROM chain:
+  - cross-mode stack-base production into `r11=0x03007E1A`
+  - later local-slot word store/load through that misaligned frame base
+  - rotated word load `Arm 0x03002698: load32 0x03007DE6 -> 0x7DEE0300`
+
+Investigation summary
+- Cross-checked the current ARM7TDMI load/store and block-transfer behavior against local Dolrus code and local mGBA sources.
+- Confirmed the following currently match mGBA-style behavior already present in the repo:
+  - unaligned word loads rotate the aligned source word
+  - word stores align the destination address
+  - block transfers align word addresses while preserving misaligned writeback values
+- That meant a direct runtime fix in the memory-access seam would have been speculative. The remaining uncertain seam was the composition of:
+  - banked IRQ/System stack ownership
+  - the mixed ARM/Thumb IRQ thunk
+  - later reuse of the resulting System-mode frame base
+
+Chosen task
+- Add a focused owner-ROM regression that locks the banked IRQ/System stack interaction around the existing mixed ARM/Thumb thunk.
+- Reason: the previous sessions already covered the cross-mode thunk and the later misaligned frame-slot load separately. The next smallest enabling step was to cover the remaining combined seam without inventing a behavior fix that the current evidence did not justify.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Added `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_uses_the_system_stack_without_corrupting_irq_sp`.
+- The regression:
+  - seeds distinct System and IRQ stack pointers
+  - executes the existing mixed ARM/Thumb thunk sequence in System mode
+  - asserts the resulting frame-base path still produces:
+    - `r11 = 0x03007E1A`
+    - `r12 = 0x03007E1E`
+    - `r13 = 0x03007E1E`
+  - then switches back to IRQ mode and asserts the IRQ banked stack pointer still remains `0x03007F74`
+
+Why this helps
+- It locks the combined owner-ROM seam that was still undercovered by the prior two sessions.
+- Future work can now change banked register handling, CPSR-driven bank switching, or the thunk path and immediately see whether the System-stack frame-base chain starts corrupting IRQ state.
+- This narrows the remaining live repro uncertainty away from generic memory alignment rules and toward an earlier control/data producer if the real-ROM failure persists.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_irq_thunk_cross_mode_stack_pointer_chain_uses_the_system_stack_without_corrupting_irq_sp -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_irq_thunk -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- I intentionally did not force a runtime behavior change in this session because the local mGBA source comparison supported the current unaligned load/store and block-transfer rules, so changing them here would have been guesswork.
+- No ADR was added. This remained a targeted execution-test addition inside the existing GBA machine seam.
+
+Next likely task
+- Use the now-locked banked-stack + mixed-thunk path to investigate an earlier owner-ROM producer that makes the misaligned System-mode frame base live at all, rather than continuing to probe generic memory semantics.
+- The next smallest implementation step is likely either:
+  - a focused regression around the earlier CPSR/banked-stack producer sequence visible in the runtime report, or
+  - a direct behavior fix once a concrete mismatch is proven in that earlier producer chain.
