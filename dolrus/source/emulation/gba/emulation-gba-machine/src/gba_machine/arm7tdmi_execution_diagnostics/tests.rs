@@ -1627,6 +1627,106 @@ fn current_stack_producer_write_provenance_reports_single_store_source_register_
 }
 
 #[test]
+fn current_stack_producer_write_provenance_decodes_thumb_immediate_store_source_chains() {
+    const THUMB_SOURCE_WRITE_TEST_ADDRESS: u32 = 0x0300_3D40;
+    const THUMB_STORE_PROVENANCE_TEST_ADDRESS: u32 = 0x0300_3D44;
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(13, 0x0300_7DE4))
+        .unwrap();
+    machine
+        .memory_map
+        .store(THUMB_STORE_PROVENANCE_TEST_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_6008)
+        .unwrap();
+
+    let mut source_execution_diagnostics = super::GbaMachineArm7tdmiExecutionDiagnostics::new();
+    source_execution_diagnostics.record_register_changes(
+        40,
+        emulation_arm_core::ArmExecutionMode::Thumb,
+        THUMB_SOURCE_WRITE_TEST_ADDRESS,
+        0x0000_1C08,
+        None,
+        &[
+            0,
+            0x0300_7DE4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DE4,
+            0,
+            THUMB_SOURCE_WRITE_TEST_ADDRESS + 2,
+        ],
+        &[
+            0x0678_0200,
+            0x0300_7DE4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x0300_7DE4,
+            0,
+            THUMB_SOURCE_WRITE_TEST_ADDRESS + 2,
+        ],
+    );
+    let register_value_sources = source_execution_diagnostics.latest_general_register_value_sources;
+    let instruction_general_register_values = [
+        0x0678_0200,
+        0x0300_7DE4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0300_7DE4,
+        0,
+        THUMB_STORE_PROVENANCE_TEST_ADDRESS + 2,
+    ];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write_with_instruction_snapshot(
+            Some(41),
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            THUMB_STORE_PROVENANCE_TEST_ADDRESS,
+            &instruction_general_register_values,
+            &register_value_sources,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_7DE4,
+            0x0678_0200,
+        );
+
+    let formatted_provenance = machine.format_arm7tdmi_current_stack_window_producer_write_provenances();
+
+    assert!(formatted_provenance.contains("Thumb 0x03003D44 producer for 0x03007DE4:"));
+    assert!(formatted_provenance.contains("provenance: str r0, [r1, +#0x0];"));
+    assert!(formatted_provenance.contains("stored r0=0x06780200"));
+    assert!(formatted_provenance.contains("base register source: none"));
+    assert!(formatted_provenance.contains("source register source: Thumb 0x03003D40: 0x1C08 r0 0x00000000 -> 0x06780200"));
+}
+
+#[test]
 fn register_snapshot_reports_missing_saved_program_status_registers_as_unavailable() {
     let mut register_file = ArmRegisterFile::default();
     register_file

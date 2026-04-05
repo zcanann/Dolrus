@@ -1,0 +1,59 @@
+Session date: 2026-04-04 21:10:38 -07:00
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-21-02-31.txt.txt
+- session_logs/2026-04-04-20-52-00.txt.txt
+
+Current milestone and task selection:
+- README and gba-porting-order.md still keep this work in early GBA bring-up, and the latest session had already reduced the active blocker to the owner-ROM no-BIOS IRQ repro rather than a new subsystem port.
+- Re-running the live owner-ROM repro on the prior tree showed the ARM-side stack-base provenance was no longer the blind spot. The remaining gap was Thumb work-RAM store provenance, where the active stack words still bottomed out at raw opcodes like `0x6008` and `0x6003`.
+- I selected a bounded diagnostics extension inside `emulation-gba-machine` and `emulation-arm-arm7tdmi` so the next owner-ROM investigation step can continue tracing the concrete producer chain instead of guessing at Thumb stack writes.
+
+Work completed:
+- Promoted the Thumb load/store opcode decoder surface from `emulation-arm-arm7tdmi` so machine diagnostics can decode Thumb single load/store instructions without re-implementing the ISA shape in a higher crate.
+- Extended ARM7TDMI work-RAM write provenance formatting to decode Thumb single-store classes in addition to Thumb block transfers.
+- Added decoded provenance for Thumb immediate-offset and register-offset stores, including:
+  - the store mnemonic (`str`, `strb`, `strh`),
+  - pre-instruction base register value,
+  - effective address,
+  - stored source-register value,
+  - base/source register provenance,
+  - offset-register provenance when present.
+- Added a focused regression test proving that current-stack producer reporting decodes a Thumb immediate word store and preserves the underlying source-register chain.
+
+Observed owner-ROM repro impact:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The high-level failure is unchanged:
+  `address 0x7DEE0300 is not mapped to a bus device`
+- The newly decoded report now resolves the previously opaque stack-word source writes:
+  - `Thumb 0x0803D244: str r0, [r1, +#0x0]` writes `0x02000678` into `0x03007E1E`
+  - `Thumb 0x0803D23E: str r3, [r0, +#0x0]` writes `0x02000228` into `0x03007E22`
+- That pushes the live fault chain one step deeper and shows the reversed pointer word is being assembled from decoded Thumb single stores, not an unknown block-transfer or ARM-side formatting gap.
+
+Files changed:
+- dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_load_store_opcode.rs
+- dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine current_stack_producer_write_provenance_decodes_thumb_immediate_store_source_chains -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine watched_stack_producer_write_provenance_reports_block_transfer_source_register_chains -- --nocapture`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- From `dolrus/`: `cargo test --workspace`
+
+Verification result:
+- `cargo test --workspace` passed.
+
+Notes:
+- This session stayed inside existing crate boundaries: Thumb opcode decoding remains in `emulation-arm-arm7tdmi`, and the new behavior in `emulation-gba-machine` is diagnostics-only formatting that consumes those decoder types.
+- The live owner-ROM repro now bottoms out at Thumb arithmetic producers like `Thumb 0x0803D242: 0x18D0` and `Thumb 0x0803D23C: 0x18D3`, which are register-source writes rather than memory-store formatting gaps.
+
+Next likely task:
+- Extend tracked register-write provenance for Thumb arithmetic/address-generation instructions so the owner-ROM repro can explain how `r0=0x02000678` and `r3=0x02000228` were computed before the decoded Thumb stores at `0x0803D244` and `0x0803D23E`.

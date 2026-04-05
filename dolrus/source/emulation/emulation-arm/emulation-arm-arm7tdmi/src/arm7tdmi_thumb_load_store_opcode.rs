@@ -16,7 +16,7 @@ const THUMB_IMMEDIATE_OFFSET_BYTE_ACCESS_BIT: u16 = 1 << 12;
 const THUMB_REGISTER_OFFSET_TYPE_BIT: u16 = 1 << 10;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Arm7tdmiThumbLoadStoreOpcode {
+pub enum Arm7tdmiThumbLoadStoreOpcode {
     LiteralLoad {
         destination_register_index: usize,
         immediate_offset: u32,
@@ -36,7 +36,7 @@ pub(crate) enum Arm7tdmiThumbLoadStoreOpcode {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Arm7tdmiThumbLoadStoreOperation {
+pub enum Arm7tdmiThumbLoadStoreOperation {
     StoreWord,
     StoreByte,
     StoreHalfword,
@@ -47,7 +47,7 @@ pub(crate) enum Arm7tdmiThumbLoadStoreOperation {
     LoadSignedHalfword,
 }
 
-pub(crate) fn decode_arm7tdmi_thumb_load_store_opcode(opcode: u16) -> Option<Arm7tdmiThumbLoadStoreOpcode> {
+pub fn decode_arm7tdmi_thumb_load_store_opcode(opcode: u16) -> Option<Arm7tdmiThumbLoadStoreOpcode> {
     if opcode & THUMB_LITERAL_LOAD_CLASS_MASK == THUMB_LITERAL_LOAD_CLASS_BITS {
         return Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
             destination_register_index: usize::from((opcode >> 8) & 0x0007),

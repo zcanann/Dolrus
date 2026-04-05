@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, VecDeque};
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode,
     Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
-    decode_arm7tdmi_arm_block_data_transfer_opcode, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
-    decode_arm7tdmi_thumb_block_data_transfer_opcode,
+    Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_block_data_transfer_opcode,
+    decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
+    decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 use emulation_arm_interpreter::{ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec};
@@ -2820,8 +2821,17 @@ impl GbaMachine {
                 depth,
             );
         }
+        if let Some(opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) {
+            return self.format_arm7tdmi_thumb_load_store_work_ram_write_provenance(
+                tracked_write,
+                instruction_general_register_values,
+                instruction_general_register_value_sources,
+                opcode,
+                depth,
+            );
+        }
 
-        Some(format!("provenance: opcode 0x{opcode_bits:04X} is not a decoded Thumb block-data store"))
+        Some(format!("provenance: opcode 0x{opcode_bits:04X} is not a decoded Thumb store class"))
     }
 
     fn format_arm7tdmi_arm_block_work_ram_write_provenance(
@@ -2934,6 +2944,99 @@ impl GbaMachine {
             "\n        source register source: {}",
             self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[source_register_index], depth)
         ));
+
+        Some(formatted_provenance)
+    }
+
+    fn format_arm7tdmi_thumb_load_store_work_ram_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        opcode: Arm7tdmiThumbLoadStoreOpcode,
+        depth: usize,
+    ) -> Option<String> {
+        match opcode {
+            Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. } => None,
+            Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+                base_register_index,
+                offset_register_index,
+                data_register_index,
+                operation,
+            } => self.format_arm7tdmi_thumb_single_work_ram_write_provenance(
+                tracked_write,
+                instruction_general_register_values,
+                instruction_general_register_value_sources,
+                base_register_index,
+                data_register_index,
+                Some(offset_register_index),
+                format!("r{offset_register_index}=0x{:08X}", instruction_general_register_values[offset_register_index]),
+                operation,
+                depth,
+            ),
+            Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+                base_register_index,
+                data_register_index,
+                immediate_offset,
+                operation,
+            } => self.format_arm7tdmi_thumb_single_work_ram_write_provenance(
+                tracked_write,
+                instruction_general_register_values,
+                instruction_general_register_value_sources,
+                base_register_index,
+                data_register_index,
+                None,
+                format!("#0x{immediate_offset:X}"),
+                operation,
+                depth,
+            ),
+        }
+    }
+
+    fn format_arm7tdmi_thumb_single_work_ram_write_provenance(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        instruction_general_register_value_sources: &[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
+        base_register_index: usize,
+        source_register_index: usize,
+        offset_register_index: Option<usize>,
+        offset_description: String,
+        operation: Arm7tdmiThumbLoadStoreOperation,
+        depth: usize,
+    ) -> Option<String> {
+        let transfer_label = match operation {
+            Arm7tdmiThumbLoadStoreOperation::StoreWord => "str",
+            Arm7tdmiThumbLoadStoreOperation::StoreByte => "strb",
+            Arm7tdmiThumbLoadStoreOperation::StoreHalfword => "strh",
+            Arm7tdmiThumbLoadStoreOperation::LoadWord
+            | Arm7tdmiThumbLoadStoreOperation::LoadByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => return None,
+        };
+
+        let base_register_value = instruction_general_register_values[base_register_index];
+        let source_register_value = instruction_general_register_values[source_register_index];
+        let addressing_operand = format_arm7tdmi_addressing_operand(base_register_index, true, true, &offset_description);
+        let mut formatted_provenance = format!(
+            "provenance: {transfer_label} r{source_register_index}, {addressing_operand}; pre r{base_register_index}=0x{base_register_value:08X}, effective 0x{:08X}, stored r{source_register_index}=0x{source_register_value:08X}",
+            tracked_write.bus_address,
+        );
+        formatted_provenance.push_str(&format!(
+            "\n        base register source: {}",
+            self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[base_register_index], depth)
+        ));
+        formatted_provenance.push_str(&format!(
+            "\n        source register source: {}",
+            self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[source_register_index], depth)
+        ));
+        if let Some(offset_register_index) = offset_register_index {
+            formatted_provenance.push_str(&format!(
+                "\n        offset register source: {}",
+                self.format_arm7tdmi_register_value_source(instruction_general_register_value_sources[offset_register_index], depth)
+            ));
+        }
 
         Some(formatted_provenance)
     }
