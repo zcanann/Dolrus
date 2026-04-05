@@ -1,0 +1,53 @@
+Session: 2026-04-05 10:35:17 -07:00
+Base commit: db0c095
+
+Context reviewed
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-28-36.txt.txt
+- session_logs/2026-04-05-10-23-03.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- Recent sessions moved owner-ROM IRQ-entry behavior out of `emulation-gba-machine` and into lower ARM seams whenever the behavior was generic CPU execution rather than machine composition.
+- Per `docs/architecture/dependency-rules.md`, generic deterministic ARM behavior belongs in the emulation ARM layer, while `emulation-gba-machine` should retain only machine-owned integration proof.
+
+Chosen task
+- Remove the now-redundant GBA-machine regression `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_uses_the_system_stack_without_corrupting_irq_sp`.
+- Reason: after reviewing the current lower seams and recent cleanup logs, this test no longer owned unique machine behavior. Its assertions were already covered by:
+  - ARM CPSR bank swapping preserving the System and IRQ stacks.
+  - ARM block-transfer writeback for the owner-ROM IRQ-entry push.
+  - ARM `bx` into Thumb and Thumb `bx` back into ARM.
+  - Thumb stack push/pop behavior across the owner-ROM-style caller chain.
+  - ARM `sub sp, sp, #8`, `mov r12, sp`, and `sub r11, r12, #4` frame-base derivation.
+- Existing GBA-machine control-transfer tests already cover mixed ARM/Thumb dispatch through the machine execution path, so this owner-ROM machine regression had become a duplicate proof.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Deleted `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_uses_the_system_stack_without_corrupting_irq_sp`.
+- Removed the now-unused `OWNER_ROM_IRQ_THUNK_STACK_POINTER_CHAIN_ARM_OPCODES` constant that existed only for the deleted regression.
+
+Why this helps
+- The GBA-machine owner-ROM regression file now stays closer to machine-visible outcomes rather than re-proving generic ARM execution that is already locked in lower seams.
+- Future ARM or GBA-machine cleanup is clearer because the remaining machine regressions still cover unique behavior:
+  - the later misaligned local-slot store/load chain,
+  - the unmapped rotated-store reproduction,
+  - and the copy-loop callback literal mirroring behavior.
+- No new architecture was introduced. This was placement cleanup aligned with the dependency rules and the recent owner-ROM test migration work.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed after the cleanup.
+
+Notes
+- I did not add an ADR. This was test-placement cleanup, not an architecture decision.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess whether `owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load` in `emulation-gba-machine` still owns unique machine-level value now that lower seams already cover the constituent ARM block-transfer and single-data-transfer alignment behavior. If it is still only re-proving shared ARM semantics, remove it next and leave the machine layer focused on the remaining owner-ROM outcomes that are not yet fully reduced.

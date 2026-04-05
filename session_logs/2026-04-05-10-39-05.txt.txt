@@ -1,0 +1,60 @@
+Session: 2026-04-05 10:39:05 -07:00
+Base commit: db0c095
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-10-35-17.txt.txt
+- session_logs/2026-04-05-10-28-36.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Carried-over changes existed in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs` from the prior session's redundant owner-ROM cleanup.
+- `session_logs/2026-04-05-10-35-17.txt.txt` also existed untracked from the prior session.
+- I kept both because they aligned with the current task and the documented architecture direction.
+
+Current milestone context
+- The repo remains in GBA bring-up and behavior-locking work.
+- Recent sessions have been moving generic owner-ROM IRQ-entry behavior out of `emulation-gba-machine` and into lower ARM seams when the behavior is deterministic CPU execution rather than machine composition.
+- Per `docs/architecture/dependency-rules.md`, shared ARM execution and memory semantics belong in the ARM and GBA memory seams, while the machine layer should keep only machine-owned integration proof.
+
+Chosen task
+- Remove the remaining GBA-machine regression `owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load`.
+- Reason: after reviewing the current lower seams, this test no longer owned unique machine behavior. Its assertions were already covered by:
+  - ARM7TDMI ARM block-transfer writeback preserving the misaligned owner-ROM stack push.
+  - ARM immediate/register data-processing coverage for the frame-base derivation chain.
+  - ARM single-data-transfer coverage for unaligned word-load rotation.
+  - GBA memory-map coverage for ARM7TDMI word-load rotation rules.
+- The surviving machine regression `owner_rom_irq_thunk_reproduces_the_unmapped_rotated_store_address_without_corrupting_irq_sp` still exercises the same stack/frame derivation path while adding the machine-visible unmapped-store failure that lower seams do not own.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Deleted `owner_rom_stack_frame_chain_preserves_the_misaligned_frame_pointer_and_rotated_local_word_load`.
+- Removed the now-unused stack-frame-only constants:
+  - `OWNER_ROM_STACK_FRAME_CHAIN_PROGRAM_ADDRESS`
+  - `OWNER_ROM_STACK_FRAME_CHAIN_STACK_POINTER`
+  - `OWNER_ROM_STACK_FRAME_CHAIN_FRAME_POINTER`
+  - `OWNER_ROM_STACK_FRAME_CHAIN_OPCODES`
+- Kept the earlier carried-over removal of `owner_rom_irq_thunk_cross_mode_stack_pointer_chain_uses_the_system_stack_without_corrupting_irq_sp` and its now-unused opcode constant because that cleanup remained correct and consistent with the lower-seam proof already present in the worktree.
+
+Why this helps
+- The GBA-machine owner-ROM regression file is now tighter and closer to true machine-owned outcomes.
+- Shared ARM semantics are now proved once in the lower seams instead of repeatedly in a machine harness.
+- Future owner-ROM cleanup is clearer because the remaining machine regressions still cover unique outcomes:
+  - the unmapped rotated-store reproduction with preserved IRQ banked SP,
+  - and the copy-loop callback literal mirroring behavior.
+- No new architecture was introduced. This was test placement cleanup aligned with the dependency rules.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed after the cleanup.
+
+Notes
+- I did not add an ADR. This was test-placement cleanup, not an architecture decision.
+- I did not change runtime behavior.
+
+Next likely task
+- Reassess whether `owner_rom_irq_thunk_copy_loop_can_zero_the_mirrored_callback_literal_slot` still owns uniquely machine-level value or whether its copy-loop semantics can be reduced further into lower ARM or memory seams while preserving only the mirrored callback-slot outcome at the machine layer.
