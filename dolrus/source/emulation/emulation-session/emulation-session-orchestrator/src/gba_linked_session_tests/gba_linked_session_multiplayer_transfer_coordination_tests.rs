@@ -989,6 +989,60 @@ fn step_rejects_fourth_machine_multiplayer_ready_state_drift_before_guest_starte
 }
 
 #[test]
+fn step_rejects_third_machine_locally_restarted_transfer_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-three-machine-guest-start-multiplayer-restart-test",
+        SessionId(258),
+        &[0x1111, 0x2222, 0x3333],
+        |session| build_guest_started_multiplayer_local_restart_error_message(session, 2),
+        |session| {
+            assert_eq!(session.machine(2).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Multiplayer);
+            assert_eq!(
+                active_multiplayer_remaining_cycle_count(session.machine(2).unwrap()),
+                active_multiplayer_cycle_count(session.machine(2).unwrap())
+            );
+        },
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_locally_restarted_transfer_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_validation_test(
+        "emulation-session-four-machine-guest-start-multiplayer-restart-test",
+        SessionId(259),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        |session| build_guest_started_multiplayer_local_restart_error_message(session, 3),
+        |session| {
+            assert_eq!(session.machine(3).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Multiplayer);
+            assert_eq!(
+                active_multiplayer_remaining_cycle_count(session.machine(3).unwrap()),
+                active_multiplayer_cycle_count(session.machine(3).unwrap())
+            );
+        },
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_mode_switch_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_mode_switch_test(
+        "emulation-session-three-machine-guest-start-multiplayer-mode-switch-test",
+        SessionId(260),
+        &[0x1111, 0x2222, 0x3333],
+        2,
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_mode_switch_before_guest_started_later_completion() {
+    run_guest_started_multiplayer_later_completion_mode_switch_test(
+        "emulation-session-four-machine-guest-start-multiplayer-mode-switch-test",
+        SessionId(261),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        3,
+    );
+}
+
+#[test]
 fn step_rejects_third_machine_partial_transfer_disappearance_before_guest_started_later_completion() {
     run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test(
         "emulation-session-three-machine-guest-start-multiplayer-partial-disappearance-test",
@@ -1121,6 +1175,52 @@ fn run_guest_started_multiplayer_later_completion_partial_transfer_disappearance
                     coordinated_transfer_cycle_count
                 );
                 assert!(active_transfer.is_some());
+            }
+        },
+    );
+}
+
+fn run_guest_started_multiplayer_later_completion_mode_switch_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    switched_machine_index: usize,
+) {
+    run_guest_started_multiplayer_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_cycle_count, machine_count| {
+            let expected_error_message = build_guest_started_multiplayer_mode_switch_error_message(session, switched_machine_index, 0xC000);
+
+            let completion_error = session.step(coordinated_transfer_cycle_count + 3).unwrap_err();
+
+            assert_eq!(completion_error.message(), expected_error_message);
+            for machine_index in 0..machine_count {
+                let serial_port_state = session
+                    .machine(machine_index)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap();
+
+                if machine_index == switched_machine_index {
+                    assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
+                    continue;
+                }
+
+                assert_eq!(serial_port_state.mode(), GbaSerialMode::Multiplayer);
+                assert_eq!(
+                    active_multiplayer_remaining_cycle_count(session.machine(machine_index).unwrap()),
+                    coordinated_transfer_cycle_count
+                );
+                assert!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap()
+                        .is_some()
+                );
             }
         },
     );
@@ -1300,5 +1400,69 @@ fn build_guest_started_multiplayer_ready_state_mutation_error_message(
 
     format!(
         "gba linked session observed machine {machine_index} mutate its in-flight Multiplayer ready state from {initial_ready_state} to {mutated_ready_state} before the session owner completed it"
+    )
+}
+
+fn build_guest_started_multiplayer_local_restart_error_message(
+    session: &mut GbaLinkedSession,
+    machine_index: usize,
+) -> String {
+    let initial_transfer_generation = session
+        .machine(machine_index)
+        .unwrap()
+        .serial_port_state()
+        .unwrap()
+        .active_transfer_generation()
+        .unwrap();
+
+    session
+        .write_serial_mode_control(machine_index, 0xC000)
+        .unwrap();
+    session
+        .write_serial_mode_control(machine_index, 0x0000)
+        .unwrap();
+    session.write_serial_control(machine_index, 0x2082).unwrap();
+
+    let restarted_machine_state = session
+        .machine(machine_index)
+        .unwrap()
+        .serial_port_state()
+        .unwrap();
+
+    assert_eq!(restarted_machine_state.mode(), GbaSerialMode::Multiplayer);
+    assert_ne!(restarted_machine_state.active_transfer_generation(), Some(initial_transfer_generation));
+
+    format!("gba linked session observed machine {machine_index} locally restart its in-flight Multiplayer transfer before the session owner completed it")
+}
+
+fn build_guest_started_multiplayer_mode_switch_error_message(
+    session: &mut GbaLinkedSession,
+    machine_index: usize,
+    mode_control_value: u16,
+) -> String {
+    let initial_mode = session
+        .machine(machine_index)
+        .unwrap()
+        .serial_port_state()
+        .unwrap()
+        .mode();
+
+    session
+        .write_serial_mode_control(machine_index, mode_control_value)
+        .unwrap();
+
+    let switched_mode = session
+        .machine(machine_index)
+        .unwrap()
+        .serial_port_state()
+        .unwrap()
+        .mode();
+
+    assert_eq!(initial_mode, GbaSerialMode::Multiplayer);
+    assert_ne!(switched_mode, initial_mode);
+
+    format!(
+        "gba linked session observed machine {machine_index} switch serial mode from {:?} to {:?} while a linked Multiplayer transfer was in progress",
+        initial_mode, switched_mode
     )
 }

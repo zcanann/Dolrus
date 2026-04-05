@@ -1,0 +1,49 @@
+Session: 2026-04-05 12:43:04 -07:00
+Base commit: c79c89b
+
+Context reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-12-37-40.txt.txt
+- session_logs/2026-04-05-12-33-07.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active seam remains GBA linked-session multiplayer behavior in `emulation-session-orchestrator`.
+- Recent sessions had already locked guest-started multiplayer later-completion coverage for connected-count drift, device-id drift, payload mutation, cycle-count reconfiguration, ready-state drift, and partial transfer disappearance in scaled topologies.
+- The next missing regressions from repo state and the prior handoff were local restart and serial mode-switch after guest-start propagation but before the later session-owned completion step.
+
+Chosen task
+- Add three-machine and four-machine regression coverage for guest-started multiplayer transfers that later become session-owned, then reject a secondary machine locally restarting or switching serial mode before completion.
+- Reason: this was the highest-leverage continuation in the active seam because it extends the same shared later-completion harness without inventing new architecture or widening into a different subsystem.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_rejects_third_machine_locally_restarted_transfer_before_guest_started_later_completion`.
+  - Added `step_rejects_fourth_machine_locally_restarted_transfer_before_guest_started_later_completion`.
+  - Added `step_rejects_third_machine_mode_switch_before_guest_started_later_completion`.
+  - Added `step_rejects_fourth_machine_mode_switch_before_guest_started_later_completion`.
+  - Added `run_guest_started_multiplayer_later_completion_mode_switch_test` so mode-switch validation can reuse the guest-start later-completion setup without assuming the switched machine still exposes a multiplayer transfer.
+  - Added `build_guest_started_multiplayer_local_restart_error_message` and `build_guest_started_multiplayer_mode_switch_error_message` to centralize the mutation setup and expected error construction.
+
+Behavior learned and locked down
+- After guest-start propagation, later session-owned multiplayer completion rejects a secondary machine that locally restarts its in-flight transfer before the session-owned completion step.
+- In both three-machine and four-machine topologies, the restarted machine returns to `Multiplayer` mode with a fresh transfer generation and a reset remaining-cycle countdown while the untouched machines preserve the original coordinated in-flight transfer.
+- After guest-start propagation, later session-owned multiplayer completion also rejects a secondary machine that switches serial mode to `JoyBus` before completion.
+- In both scaled topologies, the switched machine stays in `JoyBus` mode while the untouched machines keep their synchronized multiplayer transfer state.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator --lib`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- I did not add an ADR. This session only extended existing linked-session multiplayer validation coverage.
+
+Next likely task
+- Add the remaining guest-start multiplayer later-completion disappearance coverage for the fully-cleared case, or extend the same guest-start later-completion seam to any remaining two-machine validation gaps if repo state still wants explicit parity there.
