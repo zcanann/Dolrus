@@ -1,0 +1,52 @@
+Session: 2026-04-05 23:08:58 -07:00
+Base commit: 5a8d7c7
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-22-59-58.txt.txt
+- session_logs/2026-04-05-22-49-43.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The recent sessions had already split the multiplayer transfer-start guest-execution validation surface. The next largest adjacent hotspot in the same area was `start_propagation_validation_tests.rs`.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs` into focused local validation modules.
+- Reason: this was the highest-leverage remaining file in the active multiplayer transfer-start hotspot, and reducing its responsibility makes follow-on linked-session validation and future behavior work easier to navigate without changing production code.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+  - Reduced it to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/shared.rs`.
+  - Moved the prepared-session builder and reusable topology, device-id, and cycle-count validation runners into a shared helper module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/topology_validation_tests.rs`.
+  - Moved the attached-topology drift validation matrix into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/transfer_state_validation_tests.rs`.
+  - Moved the missing-primary, advanced-countdown, and partially-started transfer validation tests into a transfer-state-focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/device_id_validation_tests.rs`.
+  - Moved the duplicate and out-of-range multiplayer device-id validation tests into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/cycle_count_validation_tests.rs`.
+  - Moved the diverged transfer-cycle-count validation tests into a dedicated module.
+
+Behavior and structure learned
+- The multiplayer transfer-start propagation validation surface breaks cleanly into four concerns: topology drift, transfer state/order, device-id validation, and transfer-cycle-count validation.
+- No production behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+- The transfer-start area now follows the same thin-shell-plus-focused-submodules pattern used in the other recently cleaned linked-session validation surfaces.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass on the next remaining oversized multiplayer transfer-start file, most likely `guest_execution_validation_tests/owner_prepared_validation_tests.rs` or `already_active_tracking_validation_tests.rs`.
