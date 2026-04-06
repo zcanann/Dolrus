@@ -1,0 +1,66 @@
+Session: 2026-04-05 17:06:33 -07:00
+Base commit: aba168b
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-16-57-16.txt.txt
+- session_logs/2026-04-05-16-51-25.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer and multiplayer validation coverage inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The two most recent sessions had already closed second-machine larger-topology asymmetries in guest-started later-completion coverage for multiplayer and normal-transfer coordination.
+- Repo state still had the adjacent asymmetry in normal-transfer start validation: guest-execution validation covered machine 1 in two-machine sessions and the last guest in larger topologies, but not machine 1 in three-machine and four-machine sessions.
+
+Chosen task
+- Add the missing second-machine larger-topology guest-execution start-validation coverage for prepared normal transfers in:
+  - Normal8 send-data mutation;
+  - Normal8 transfer cycle-count reconfiguration;
+  - Normal8 mode switch;
+  - Normal8 transfer clear;
+  - Normal8 local restart;
+  - Normal32 send-data mutation;
+  - Normal32 transfer cycle-count reconfiguration;
+  - Normal32 mode switch;
+  - Normal32 transfer clear; and
+  - Normal32 local restart.
+- Reason: this was the highest-leverage next concrete task because it closes the same machine-1 vs. later-guest asymmetry in the next adjacent normal-transfer validation seam without inventing new architecture or changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Added shared local helper runners for second-machine larger-topology guest-execution validation setup in the prepared normal-transfer start-validation seam.
+  - Added three-machine and four-machine second-machine rejection coverage for Normal8:
+    - send-data mutation;
+    - transfer cycle-count reconfiguration;
+    - mode switch;
+    - transfer clear; and
+    - local restart.
+  - Added three-machine and four-machine second-machine rejection coverage for Normal32:
+    - send-data mutation;
+    - transfer cycle-count reconfiguration;
+    - mode switch;
+    - transfer clear; and
+    - local restart.
+
+Behavior learned and locked down
+- In prepared normal-transfer start validation, machine 1 can diverge in the same ways as later guests before the session owner finishes the first coordinated step.
+- Both Normal8 and Normal32 now explicitly reject second-machine larger-topology send-data mutation, transfer cycle-count reconfiguration, mode switch, transfer clear, and local restart in both three-machine and four-machine sessions.
+- The added helper runners kept the assertions aligned with existing behavior while shrinking the amount of repeated three-machine/four-machine setup needed for this specific machine-1 seam.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer validation coverage inside existing linked-session coordination behavior.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue auditing adjacent GBA linked-session normal-transfer validation seams for remaining machine-1 vs. later-guest asymmetries, especially outside guest-execution start validation if any larger-topology paths still only exercise the last guest.
