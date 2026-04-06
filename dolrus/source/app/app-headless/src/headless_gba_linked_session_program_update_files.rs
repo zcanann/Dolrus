@@ -242,6 +242,30 @@ impl HeadlessGbaLinkedSessionProgramUpdateFiles {
         final_cartridge_rom_file_path
     }
 
+    pub fn cartridge_rom_file_path_for_console_at_session_step(
+        &self,
+        console_index: usize,
+        session_step_index: usize,
+        program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    ) -> Option<String> {
+        let mut cartridge_rom_file_path = program_load_files
+            .cartridge_rom_file_path_for_console(console_index)
+            .map(str::to_owned);
+
+        for ((configured_session_step_index, configured_console_index), machine_program_update_files) in &self.step_file_updates {
+            if *configured_console_index != console_index {
+                continue;
+            }
+            if *configured_session_step_index > session_step_index {
+                break;
+            }
+
+            cartridge_rom_file_path = machine_program_update_files.effective_cartridge_rom_file_path_after_update(cartridge_rom_file_path);
+        }
+
+        cartridge_rom_file_path
+    }
+
     pub fn has_cartridge_rom_before_session_step(
         &self,
         console_index: usize,
@@ -454,6 +478,37 @@ mod tests {
 
         assert_eq!(
             program_update_files.final_cartridge_rom_file_path_for_console(0, &initial_program_load_files),
+            Some("C:/roms/final.gba".to_owned())
+        );
+    }
+
+    #[test]
+    fn cartridge_rom_file_path_for_console_at_session_step_uses_same_step_replacements() {
+        let initial_program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_cartridge_rom_file_path(0, "C:/roms/initial.gba")
+            .unwrap();
+        let program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_rom_file_path_step(0, 1, "C:/roms/replaced.gba")
+            .unwrap()
+            .with_clear_program_step(0, 2)
+            .unwrap()
+            .with_cartridge_rom_file_path_step(0, 3, "C:/roms/final.gba")
+            .unwrap();
+
+        assert_eq!(
+            program_update_files.cartridge_rom_file_path_for_console_at_session_step(0, 0, &initial_program_load_files),
+            Some("C:/roms/initial.gba".to_owned())
+        );
+        assert_eq!(
+            program_update_files.cartridge_rom_file_path_for_console_at_session_step(0, 1, &initial_program_load_files),
+            Some("C:/roms/replaced.gba".to_owned())
+        );
+        assert_eq!(
+            program_update_files.cartridge_rom_file_path_for_console_at_session_step(0, 2, &initial_program_load_files),
+            None
+        );
+        assert_eq!(
+            program_update_files.cartridge_rom_file_path_for_console_at_session_step(0, 3, &initial_program_load_files),
             Some("C:/roms/final.gba".to_owned())
         );
     }

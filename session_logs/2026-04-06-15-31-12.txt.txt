@@ -1,0 +1,59 @@
+Session: 2026-04-06 15:31:12 -07:00
+Base commit: 03443ea
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-15-24-13.txt.txt
+- session_logs/2026-04-06-15-12-36.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent owner-facing work in `app-headless` already added repo-aware BIOS, ROM, save loading, and final save-output derivation for GBA media.
+- The remaining small but useful owner-facing gap was step-scoped save replacement in linked-session scripts. Owners could already swap cartridge saves with `--cartridge-save-file-step`, but repo-local save derivation still required manually spelling the `.sav` path.
+- This stayed in `app/app-headless`, respected `docs/architecture/dependency-rules.md`, and did not introduce new cross-layer abstractions.
+
+Chosen task
+- Add repo-aware step-scoped cartridge save derivation to `app-headless`.
+- Reason: this is the smallest follow-up that unblocks cleaner linked-session media swap scripts against `game_library/` without inventing architecture outside the current app-layer seam.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`.
+  - Added `--game-library-gba-save-step CONSOLE=STEP`.
+  - Deferred step-save derivation until after argument parsing so the flag can resolve against either an already loaded cartridge ROM or a same-step ROM replacement.
+  - Added explicit parser errors when no cartridge ROM exists by the targeted step.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`.
+  - Added `cartridge_rom_file_path_for_console_at_session_step(...)` to compute the effective cartridge ROM path at a targeted linked-session step, including same-step ROM replacements and clears.
+  - Added focused tests covering initial-ROM use, same-step replacement use, and cleared-program behavior.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_help.rs`.
+  - Documented `--game-library-gba-save-step` in both run/step-batch usage strings and the save/game-library descriptions.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Added parser coverage for deriving repo-local step saves from an initial ROM.
+  - Added parser coverage for deriving repo-local step saves from a same-step ROM replacement.
+  - Added rejection coverage when no ROM exists by the targeted step.
+
+Behavior and structure learned
+- Step-scoped repo save derivation does not need a new state cache or cross-layer media abstraction; the existing program-update file model already has enough information once it can answer “which ROM path is active at this step?”
+- Resolving repo-local save paths after the full CLI parse is important so flag order does not matter for same-step ROM replacement scenarios.
+- The current owner-facing CLI seam continues to be a productive place for real workflow improvements without conflicting with the milestone architecture.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+- Owner-facing smoke run from `dolrus/`:
+  - `cargo run -q -p app-headless -- gba-linked-step-batch --session-steps 1 --cycles-per-step 0 --detailed-report --game-library-gba-bios 0 --game-library-gba-rom 0="Mario & Luigi - Superstar Saga (USA)" --game-library-gba-save-step 0=0`
+  - Passed.
+  - Reported a `program-update ... action=load-cartridge-save` line for `MARIO&LUIGIU(code=A88E,maker=01,save=Eeprom,...)` sourced from the repo-local ROM path.
+
+Notes
+- `cargo run -q -p app-headless` still emits pre-existing dead-code warnings in owner-reporting helpers; this session did not change those warnings.
+- No ADR was needed. This was a local owner-facing CLI improvement in the existing app layer.
+
+Next likely task
+- Extend the same repo-aware convenience to step-scoped save writeback derivation so linked-session cartridge swap scripts can preserve outgoing repo-local saves without manually spelling `--cartridge-save-output-file-step` paths.

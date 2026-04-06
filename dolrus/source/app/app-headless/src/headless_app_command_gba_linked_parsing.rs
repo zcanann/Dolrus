@@ -208,6 +208,7 @@ fn parse_gba_linked_command_arguments(
     let mut joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default();
     let mut machine_count_was_explicitly_set = false;
     let mut pending_game_library_gba_save_console_indices = Vec::new();
+    let mut pending_game_library_gba_save_steps = Vec::new();
     let mut pending_game_library_gba_save_output_console_indices = Vec::new();
 
     while argument_index < arguments.len() {
@@ -340,6 +341,15 @@ fn parse_gba_linked_command_arguments(
                 program_update_files = program_update_files.with_cartridge_save_file_path_step(console_index, session_step_index, cartridge_save_file_path)?;
                 argument_index += 2;
             }
+            "--game-library-gba-save-step" => {
+                pending_game_library_gba_save_steps.push(parse_console_indexed_step_argument(
+                    arguments,
+                    value_index,
+                    "repo game-library GBA save step",
+                    "--game-library-gba-save-step",
+                )?);
+                argument_index += 2;
+            }
             "--e-reader-scan-card-file-step" => {
                 let (console_index, session_step_index, e_reader_scan_card_file_path) =
                     parse_console_indexed_step_path_argument(arguments, value_index, "e-reader scan card file step", "--e-reader-scan-card-file-step")?;
@@ -445,6 +455,12 @@ fn parse_gba_linked_command_arguments(
     }
 
     program_load_files = resolve_pending_game_library_gba_save_flags(working_directory, program_load_files, &pending_game_library_gba_save_console_indices)?;
+    program_update_files = resolve_pending_game_library_gba_save_step_flags(
+        working_directory,
+        &program_load_files,
+        program_update_files,
+        &pending_game_library_gba_save_steps,
+    )?;
     cartridge_save_writeback_files = resolve_pending_game_library_gba_save_output_flags(
         working_directory,
         &program_load_files,
@@ -550,4 +566,26 @@ fn resolve_pending_game_library_gba_save_output_flags(
     }
 
     Ok(cartridge_save_writeback_files)
+}
+
+fn resolve_pending_game_library_gba_save_step_flags(
+    working_directory: &Path,
+    program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    mut program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles,
+    pending_game_library_gba_save_steps: &[(usize, usize)],
+) -> Result<HeadlessGbaLinkedSessionProgramUpdateFiles, DolrusError> {
+    for (console_index, session_step_index) in pending_game_library_gba_save_steps {
+        let cartridge_rom_file_path = program_update_files
+            .cartridge_rom_file_path_for_console_at_session_step(*console_index, *session_step_index, program_load_files)
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "app-headless expected a cartridge ROM file for GBA console {console_index} before or at session step {session_step_index} before --game-library-gba-save-step could derive the repo game-library cartridge save path"
+                ))
+            })?;
+        let cartridge_save_file_path =
+            resolve_game_library_gba_save_file_path_from_rom_path(working_directory, *console_index, &cartridge_rom_file_path, "--game-library-gba-save-step")?;
+        program_update_files = program_update_files.with_cartridge_save_file_path_step(*console_index, *session_step_index, cartridge_save_file_path)?;
+    }
+
+    Ok(program_update_files)
 }
