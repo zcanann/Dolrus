@@ -46,6 +46,9 @@ pub(crate) fn collect_machine_cartridge_hardware_snapshot(
     let e_reader_active_scan_card_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.active_scan_card_scanline_block_count());
     let e_reader_remaining_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.remaining_scanline_block_count());
     let rumble_active = machine.cartridge_rumble_active()?;
+    let light_sensor_luminance_level = machine.cartridge_light_sensor_luminance_level()?;
+    let gyro_sensor_sample = machine.cartridge_gyro_sensor_sample()?;
+    let tilt_sensor_sample_levels = machine.cartridge_tilt_sensor_sample_levels()?;
 
     if !provisioned_rtc_gpio
         && !provisioned_e_reader
@@ -63,26 +66,34 @@ pub(crate) fn collect_machine_cartridge_hardware_snapshot(
         && e_reader_active_scan_card_scanline_block_count == 0
         && e_reader_remaining_scanline_block_count == 0
         && !rumble_active
+        && light_sensor_luminance_level.is_none()
+        && gyro_sensor_sample.is_none()
+        && tilt_sensor_sample_levels.is_none()
     {
         return Ok(None);
     }
 
-    Ok(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-        provisioned_rtc_gpio,
-        provisioned_e_reader,
-        provisioned_light_sensor,
-        provisioned_gyro_sensor,
-        provisioned_rumble,
-        provisioned_tilt_sensor,
-        e_reader_scan_enabled,
-        e_reader_scan_x,
-        e_reader_scan_y,
-        e_reader_configured_scan_height,
-        e_reader_current_scanline_block_loaded,
-        e_reader_activated_scan_card_count,
-        e_reader_queued_scan_card_count,
-        e_reader_active_scan_card_scanline_block_count,
-        e_reader_remaining_scanline_block_count,
-        rumble_active,
-    )))
+    Ok(Some(
+        HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+            provisioned_rtc_gpio,
+            provisioned_e_reader,
+            provisioned_light_sensor,
+            provisioned_gyro_sensor,
+            provisioned_rumble,
+            provisioned_tilt_sensor,
+            e_reader_scan_enabled,
+            e_reader_scan_x,
+            e_reader_scan_y,
+            e_reader_configured_scan_height,
+            e_reader_current_scanline_block_loaded,
+            e_reader_activated_scan_card_count,
+            e_reader_queued_scan_card_count,
+            e_reader_active_scan_card_scanline_block_count,
+            e_reader_remaining_scanline_block_count,
+            rumble_active,
+        )
+        .with_light_sensor_luminance_level(light_sensor_luminance_level)
+        .with_gyro_sensor_sample(gyro_sensor_sample)
+        .with_tilt_sensor_sample_levels(tilt_sensor_sample_levels),
+    ))
 }

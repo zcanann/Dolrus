@@ -359,6 +359,17 @@ fn format_machine_cartridge_hardware_fragment_with_prefix(
             }
         ));
     }
+    if let Some(light_sensor_luminance_level) = machine_cartridge_hardware_snapshot.light_sensor_luminance_level() {
+        fragment.push_str(&format!(" {prefix}light-sensor-luminance={light_sensor_luminance_level}"));
+    }
+    if let Some(gyro_sensor_sample) = machine_cartridge_hardware_snapshot.gyro_sensor_sample() {
+        fragment.push_str(&format!(" {prefix}gyro-sensor-sample=0x{gyro_sensor_sample:04X}"));
+    }
+    if let Some((tilt_sensor_x_sample, tilt_sensor_y_sample)) = machine_cartridge_hardware_snapshot.tilt_sensor_sample_levels() {
+        fragment.push_str(&format!(
+            " {prefix}tilt-sensor-x-sample=0x{tilt_sensor_x_sample:04X} {prefix}tilt-sensor-y-sample=0x{tilt_sensor_y_sample:04X}"
+        ));
+    }
 
     fragment
 }
@@ -656,15 +667,58 @@ mod tests {
             Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
             Some("C:\\media\\warioware.gba".to_owned()),
         )
-        .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, false, false, true, true, false, false, 0, 0, 0, false, 0, 0, 0, 0, true,
-        )));
+        .with_cartridge_hardware_snapshot(Some(
+            HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(false, false, false, true, true, false, false, 0, 0, 0, false, 0, 0, 0, 0, true)
+                .with_gyro_sensor_sample(Some(0x0ABC)),
+        ));
 
         let formatted_line = format_final_machine_media_line(SessionId(211), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
         assert!(formatted_line.contains("provisioned_hardware=GyroSensor|Rumble"));
         assert!(formatted_line.contains("rumble=active"));
-        assert!(formatted_line.ends_with("provisioned_hardware=GyroSensor|Rumble rumble=active"));
+        assert!(formatted_line.contains("gyro-sensor-sample=0x0ABC"));
+        assert!(formatted_line.ends_with("provisioned_hardware=GyroSensor|Rumble rumble=active gyro-sensor-sample=0x0ABC"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_live_light_sensor_configuration() {
+        let machine_load_report = load_report_for_boktai_cartridge();
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(machine_load_report),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\boktai.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(
+            HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(false, false, true, false, false, false, false, 0, 0, 0, false, 0, 0, 0, 0, false)
+                .with_light_sensor_luminance_level(Some(3)),
+        ));
+
+        let formatted_line = format_final_machine_media_line(SessionId(218), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("provisioned_hardware=LightSensor"));
+        assert!(formatted_line.contains("light-sensor-luminance=3"));
+        assert!(formatted_line.ends_with("provisioned_hardware=LightSensor light-sensor-luminance=3"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_live_tilt_sensor_configuration() {
+        let machine_load_report = load_report_for_tilt_cartridge();
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(machine_load_report),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\tilt.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(
+            HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(false, false, false, false, false, true, false, 0, 0, 0, false, 0, 0, 0, 0, false)
+                .with_tilt_sensor_sample_levels(Some((0x0345, 0x0678))),
+        ));
+
+        let formatted_line = format_final_machine_media_line(SessionId(219), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("provisioned_hardware=TiltSensor"));
+        assert!(formatted_line.contains("tilt-sensor-x-sample=0x0345"));
+        assert!(formatted_line.contains("tilt-sensor-y-sample=0x0678"));
+        assert!(formatted_line.ends_with("provisioned_hardware=TiltSensor tilt-sensor-x-sample=0x0345 tilt-sensor-y-sample=0x0678"));
     }
 
     #[test]
@@ -930,6 +984,14 @@ mod tests {
 
     fn load_report_for_mixed_rumble_and_gyro_cartridge() -> GbaProgramLoadReport {
         let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"RZWE");
+
+        let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+
+        load_report
+    }
+
+    fn load_report_for_tilt_cartridge() -> GbaProgramLoadReport {
+        let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"KYGE");
 
         let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
 

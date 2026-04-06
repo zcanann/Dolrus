@@ -112,13 +112,6 @@ impl HeadlessGbaLinkedSessionDriver {
         &self.linked_session
     }
 
-    pub(crate) fn machine_load_report(
-        &self,
-        console_index: usize,
-    ) -> Result<Option<&GbaProgramLoadReport>, DolrusError> {
-        self.linked_session.machine_load_report(console_index)
-    }
-
     pub(crate) fn current_machine_load_report(
         &self,
         console_index: usize,

@@ -31,6 +31,10 @@ impl GbaCartridgeLightSensor {
         self.configured_luminance = luminance_level;
     }
 
+    pub(crate) const fn configured_luminance(&self) -> u8 {
+        self.configured_luminance
+    }
+
     pub(crate) fn observe_pins(
         &mut self,
         pin_state: u8,

@@ -325,4 +325,16 @@ impl GbaMachine {
     pub fn cartridge_rumble_active(&self) -> Result<bool, DolrusError> {
         self.memory_map.cartridge_rumble_active()
     }
+
+    pub fn cartridge_light_sensor_luminance_level(&self) -> Result<Option<u8>, DolrusError> {
+        self.memory_map.cartridge_light_sensor_luminance_level()
+    }
+
+    pub fn cartridge_gyro_sensor_sample(&self) -> Result<Option<u16>, DolrusError> {
+        self.memory_map.cartridge_gyro_sensor_sample()
+    }
+
+    pub fn cartridge_tilt_sensor_sample_levels(&self) -> Result<Option<(u16, u16)>, DolrusError> {
+        self.memory_map.cartridge_tilt_sensor_sample_levels()
+    }
 }

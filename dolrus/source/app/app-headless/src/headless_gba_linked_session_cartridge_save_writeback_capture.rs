@@ -1,9 +1,4 @@
-use emulation_gba_loader::GbaProgramLoadReport;
-
-use crate::headless_gba_linked_session_machine_media_snapshot::{
-    HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot, HeadlessGbaLinkedSessionMachineMediaSnapshot,
-};
-use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
+use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback {
@@ -37,23 +32,6 @@ impl HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback {
 
     pub const fn session_step_index(&self) -> usize {
         self.session_step_index
-    }
-
-    pub fn machine_load_report(&self) -> Option<&GbaProgramLoadReport> {
-        self.machine_media_snapshot.machine_load_report()
-    }
-
-    pub const fn machine_media_provenance(&self) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
-        self.machine_media_snapshot.machine_media_provenance()
-    }
-
-    pub fn cartridge_rom_source_path(&self) -> Option<&str> {
-        self.machine_media_snapshot.cartridge_rom_source_path()
-    }
-
-    pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
-        self.machine_media_snapshot
-            .machine_cartridge_hardware_snapshot()
     }
 
     pub const fn machine_media_snapshot(&self) -> &HeadlessGbaLinkedSessionMachineMediaSnapshot {

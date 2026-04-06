@@ -104,6 +104,24 @@ impl GbaCartridge {
         self.gpio.as_ref().is_some_and(GbaCartridgeGpio::rumble_active)
     }
 
+    pub fn light_sensor_luminance_level(&self) -> Option<u8> {
+        self.gpio
+            .as_ref()
+            .and_then(GbaCartridgeGpio::light_sensor_luminance_level)
+    }
+
+    pub fn gyro_sensor_sample(&self) -> Option<u16> {
+        self.gpio
+            .as_ref()
+            .and_then(GbaCartridgeGpio::gyro_sensor_sample)
+    }
+
+    pub fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
+        self.tilt_sensor
+            .as_ref()
+            .map(GbaCartridgeTiltSensor::configured_sample_levels)
+    }
+
     pub const fn pristine_rom_byte_count(&self) -> usize {
         self.pristine_rom_byte_count
     }

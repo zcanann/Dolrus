@@ -1,0 +1,87 @@
+Session: 2026-04-06 16:02:29 -07:00
+Base commit: 6e0fcd0
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-15-44-10.txt.txt
+- session_logs/2026-04-06-15-38-20.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- I kept the existing uncommitted `app-headless` accessor cleanup from the prior session because it was still aligned with the same owner-facing reporting seam and it remained covered by full workspace verification.
+
+Current milestone context
+- The recent logs showed `app-headless` cleanup and repo-local save-path convenience work, but the owner note in the April 5 session logs explicitly called out the need to stop doing test-only cleanup and run the headless client against real targets from `game_library/`.
+- I used the README objectives as the high-level target and the dependency rules as the placement guardrail, then exercised real GBA cartridge workflows through the owner-facing headless path instead of adding more test-only structure.
+
+Chosen task
+- Surface live cartridge sensor configuration in the owner-facing `final-media` and related media snapshot reporting path.
+- Reason: real media-backed headless runs for Boktai, WarioWare Twisted, and Yoshi Topsy-Turvy showed that step-applied hardware updates were visible only on the immediate `program-update` line, while the final media summary dropped the resulting live sensor state. That made real-target diffing weaker than it needed to be.
+
+Implementation
+- Extended the emulation-layer cartridge ownership seam so headless reporting can read current cartridge hardware configuration without poking into private internals.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_light_sensor.rs`.
+    - Added a getter for the configured light-sensor luminance.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gyro_sensor.rs`.
+    - Added a getter for the configured gyro sample.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tilt_sensor.rs`.
+    - Added a getter for the configured tilt sample pair.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`.
+    - Added GPIO-level accessors for current light-sensor luminance and gyro sample.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+    - Added cartridge-level accessors for light-sensor luminance, gyro sample, and tilt sample levels.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+    - Threaded the new cartridge accessors through the memory-map seam.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+    - Exposed the new hardware-state accessors through `GbaMachine`.
+- Extended the headless media snapshot/reporting seam to carry and print those live values.
+  - Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`.
+    - Added optional light-sensor, gyro, and tilt fields plus builder-style setters/getters on `HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot`.
+  - Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`.
+    - Collected live sensor configuration from `GbaMachine` into the cartridge hardware snapshot.
+  - Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+    - Added `light-sensor-luminance=...`, `gyro-sensor-sample=0x....`, and `tilt-sensor-x-sample` / `tilt-sensor-y-sample` to cartridge hardware fragments, which means both `program-update` and `final-media` lines now show the live owner-controlled sensor state.
+- Kept the prior uncommitted app-headless cleanup changes from the previous session in place:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_capture.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_load_request_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`
+  - These remained part of the same verified owner-facing seam and were not reverted.
+
+Behavior and structure learned
+- The real media-backed headless path was already strong enough to boot several commercial ROMs from `game_library/`, including:
+  - `Mario & Luigi - Superstar Saga (USA).gba`
+  - `Pokemon - Edicion Rubi (S) (V1.0).gba`
+  - `Drill Dozer (U).gba`
+  - `Boktai - The Sun is in Your Hand (U) [!].gba`
+  - `Mawaru - Made in Wario (J).gba`
+- Loader-side required hardware detection for those real ROMs looked correct, so the next meaningful owner-facing gap was visibility of the live post-update sensor state rather than another loader override.
+- The right placement for that fix stayed within the existing emulation GBA cartridge/memory/machine seams plus the app-headless reporting seam. No new cross-layer abstraction or ADR was needed.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+- Real-target owner-facing checks after rebuilding `app-headless.exe`:
+  - `target\debug\app-headless.exe gba-linked-step-batch --session-steps 1 --cycles-per-step 64 --game-library-gba-bios 0 --game-library-gba-rom "0=Boktai - The Sun is in Your Hand (U) [!].gba" --light-sensor-step 0=0=255 --detailed-report`
+    - Passed.
+    - `final-media` now included `light-sensor-luminance=255`.
+  - `target\debug\app-headless.exe gba-linked-step-batch --session-steps 1 --cycles-per-step 64 --game-library-gba-bios 0 --game-library-gba-rom "0=Mawaru - Made in Wario (J).gba" --gyro-sensor-step 0=0=1024 --detailed-report`
+    - Passed.
+    - `final-media` now included `gyro-sensor-sample=0x0400`.
+  - `target\debug\app-headless.exe gba-linked-step-batch --session-steps 1 --cycles-per-step 64 --game-library-gba-bios 0 --game-library-gba-rom "0=Yoshi Topsy-Turvy (U).gba" --tilt-sensor-step 0=0=837=1656 --detailed-report`
+    - Passed.
+    - `final-media` now included `tilt-sensor-x-sample=0x0345 tilt-sensor-y-sample=0x0678`.
+
+Notes
+- During post-test real-target verification, `cargo run -p app-headless` was temporarily blocked by a Windows file lock on `target\debug\app-headless.exe`. I resolved that by stopping the two lingering `app-headless` processes that were still holding the binary open, then rebuilt `app-headless` and reran the real-target checks directly through the updated executable.
+- No ADR was needed. This stayed within existing emulation and app-layer reporting seams.
+
+Next likely task
+- Keep following the owner’s direction and drive the next unit from a real target again, most likely a deeper real-media headless run that exercises save-backed or RTC-backed carts for longer and looks for the next concrete emulation or owner-reporting seam that breaks under actual `game_library/` content.

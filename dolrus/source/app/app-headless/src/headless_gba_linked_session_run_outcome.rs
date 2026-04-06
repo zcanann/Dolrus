@@ -108,14 +108,6 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             .and_then(HeadlessGbaLinkedSessionMachineMediaSnapshot::machine_media_provenance)
     }
 
-    pub fn final_machine_media_provenance(
-        &self,
-        console_index: usize,
-    ) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
-        self.final_machine_media(console_index)
-            .and_then(HeadlessGbaLinkedSessionMachineMediaSnapshot::machine_media_provenance)
-    }
-
     pub fn final_machine_media_views(&self) -> Vec<HeadlessGbaLinkedSessionFinalMachineMediaView<'_>> {
         self.final_machine_media_snapshots
             .iter()
@@ -136,14 +128,6 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         console_index: usize,
     ) -> Option<&str> {
         self.initial_machine_media(console_index)
-            .and_then(HeadlessGbaLinkedSessionMachineMediaSnapshot::cartridge_rom_source_path)
-    }
-
-    pub fn final_machine_cartridge_rom_source_path(
-        &self,
-        console_index: usize,
-    ) -> Option<&str> {
-        self.final_machine_media(console_index)
             .and_then(HeadlessGbaLinkedSessionMachineMediaSnapshot::cartridge_rom_source_path)
     }
 
@@ -339,7 +323,6 @@ mod tests {
         );
 
         assert_eq!(run_outcome.initial_machine_media_provenance(0), None);
-        assert_eq!(run_outcome.final_machine_media_provenance(0), None);
         assert_eq!(run_outcome.final_machine_media_views()[0].machine_media_provenance(), None);
         assert_eq!(run_outcome.initial_machine_load_report_count(), 1);
         assert_eq!(run_outcome.initial_machine_load_report(0).unwrap().boot_path(), GbaMachineBootPath::SkipBios);
@@ -366,8 +349,8 @@ mod tests {
             run_outcome.initial_machine_media_provenance(0),
             Some(crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
         );
-        assert_eq!(run_outcome.final_machine_media_provenance(0), None);
         assert_eq!(run_outcome.initial_machine_cartridge_rom_source_path(0), Some("C:/roms/initial.gba"));
-        assert_eq!(run_outcome.final_machine_cartridge_rom_source_path(0), None);
+        assert_eq!(run_outcome.final_machine_media_views()[0].machine_media_provenance(), None);
+        assert_eq!(run_outcome.final_machine_media_views()[0].cartridge_rom_source_path(), None);
     }
 }

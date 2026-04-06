@@ -345,16 +345,21 @@ mod tests {
                     &HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(0, 2, "C:/captures/step-2.sav"),
                 )
                 .unwrap();
+                let machine_media_snapshot = writeback.machine_media_snapshot();
 
                 assert_eq!(writeback.console_index(), 0);
                 assert_eq!(writeback.session_step_index(), 2);
                 assert_eq!(
-                    writeback.machine_media_provenance(),
+                    machine_media_snapshot.machine_media_provenance(),
                     Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
                 );
-                assert!(writeback.machine_load_report().is_some());
-                assert_eq!(writeback.cartridge_rom_source_path(), Some("C:/roms/test.gba"));
-                assert!(writeback.machine_cartridge_hardware_snapshot().is_none());
+                assert!(machine_media_snapshot.machine_load_report().is_some());
+                assert_eq!(machine_media_snapshot.cartridge_rom_source_path(), Some("C:/roms/test.gba"));
+                assert!(
+                    machine_media_snapshot
+                        .machine_cartridge_hardware_snapshot()
+                        .is_none()
+                );
                 assert_eq!(writeback.output_file_path(), "C:/captures/step-2.sav");
                 assert_eq!(writeback.save_bytes(), cartridge_save_bytes.as_slice());
             })

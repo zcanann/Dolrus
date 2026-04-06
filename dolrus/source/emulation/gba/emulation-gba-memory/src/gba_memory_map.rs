@@ -417,6 +417,18 @@ impl GbaMemoryMap {
         Ok(self.cartridge()?.rumble_active())
     }
 
+    pub fn cartridge_light_sensor_luminance_level(&self) -> Result<Option<u8>, DolrusError> {
+        Ok(self.cartridge()?.light_sensor_luminance_level())
+    }
+
+    pub fn cartridge_gyro_sensor_sample(&self) -> Result<Option<u16>, DolrusError> {
+        Ok(self.cartridge()?.gyro_sensor_sample())
+    }
+
+    pub fn cartridge_tilt_sensor_sample_levels(&self) -> Result<Option<(u16, u16)>, DolrusError> {
+        Ok(self.cartridge()?.tilt_sensor_sample_levels())
+    }
+
     pub fn load_cpu_visible_bios_value(
         &mut self,
         address: u32,

@@ -70,6 +70,18 @@ impl GbaCartridgeGpio {
         self.rumble.as_ref().is_some_and(GbaCartridgeRumble::active)
     }
 
+    pub(crate) fn light_sensor_luminance_level(&self) -> Option<u8> {
+        self.light_sensor
+            .as_ref()
+            .map(GbaCartridgeLightSensor::configured_luminance)
+    }
+
+    pub(crate) fn gyro_sensor_sample(&self) -> Option<u16> {
+        self.gyro_sensor
+            .as_ref()
+            .map(GbaCartridgeGyroSensor::configured_sample)
+    }
+
     pub(crate) fn set_light_sensor_luminance_level(
         &mut self,
         luminance_level: u8,

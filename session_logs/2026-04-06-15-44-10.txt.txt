@@ -1,0 +1,61 @@
+Session: 2026-04-06 15:44:10 -07:00
+Base commit: 6e0fcd0
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-15-38-20.txt.txt
+- session_logs/2026-04-06-15-31-12.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions kept improving the owner-facing `app-headless` GBA linked-session CLI around repo-local ROM/save derivation.
+- The recent logs also called out pre-existing dead-code warnings in owner-reporting helpers during normal `cargo run -q -p app-headless` flows.
+- Under the CONTROLLED BURN runbook, the highest-leverage next task was to remove duplicate accessor surface that no longer served production code and was actively adding warning noise to normal owner-facing runs.
+
+Chosen task
+- Remove redundant `app-headless` accessors that were only used by tests and duplicated live runtime/reporting views.
+- Reason: this directly reduces warning noise in the current owner-facing seam without inventing new architecture, and it trims code that was getting in the way of clean verification while GBA bring-up work continues.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_capture.rs`.
+  - Removed duplicate passthrough accessors for load report, provenance, ROM source path, and hardware snapshot.
+  - Kept the existing `machine_media_snapshot()` seam so tests and callers can inspect the captured state through the real snapshot type instead of a mirrored wrapper API.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Removed the duplicate `machine_load_report(...)` accessor.
+  - Existing production code already uses `current_machine_load_report(...)`, which is the surviving single seam for current per-console load-report inspection.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Removed duplicate final-state convenience accessors for media provenance and cartridge ROM source path.
+  - The existing `final_machine_media_views()` API remains the canonical final-state inspection surface.
+- Updated tests in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_load_request_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`
+  - Repointed assertions to the surviving production-facing seams: `current_machine_load_report(...)`, `machine_media_snapshot()`, and `final_machine_media_views()`.
+
+Behavior and structure learned
+- `app-headless` had accumulated a few mirrored accessor layers around machine media identity as owner-facing reporting evolved.
+- The real stable seams are already present:
+  - current driver state: `current_machine_load_report(...)`
+  - captured writeback context: `machine_media_snapshot()`
+  - final run state: `final_machine_media_views()`
+- Removing the duplicate convenience methods made the binary path cleaner without reducing test coverage or owner-facing behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run -q -p app-headless -- --help`
+- Passed.
+- The help run completed without the earlier dead-code warnings.
+
+Notes
+- No ADR was needed. This was a local controlled-burn cleanup inside `app/app-headless` and stayed within the existing app-layer reporting seam.
+
+Next likely task
+- Continue controlled burn in `app-headless` by collapsing any remaining duplicated owner-reporting helper surface that only mirrors existing runtime views, or move back to the next small GBA owner-flow enablement once warning noise stays flat.

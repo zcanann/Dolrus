@@ -37,6 +37,10 @@ impl GbaCartridgeTiltSensor {
         self.configured_y_sample = y_sample.min(TILT_SENSOR_MAX_SAMPLE);
     }
 
+    pub(crate) const fn configured_sample_levels(&self) -> (u16, u16) {
+        (self.configured_x_sample, self.configured_y_sample)
+    }
+
     pub(crate) fn read_u8(
         &self,
         local_address: u32,

@@ -27,6 +27,10 @@ impl GbaCartridgeGyroSensor {
         self.configured_sample = sample.min(GBA_CARTRIDGE_GYRO_MAX_SAMPLE);
     }
 
+    pub(crate) const fn configured_sample(&self) -> u16 {
+        self.configured_sample
+    }
+
     pub(crate) fn observe_pins(
         &mut self,
         pin_state: u8,

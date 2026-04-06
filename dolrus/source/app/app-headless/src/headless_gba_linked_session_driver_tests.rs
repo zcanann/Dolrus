@@ -58,10 +58,17 @@ fn from_program_load_requests_builds_a_driver_from_explicit_multiboot_media() {
                     .connected_device_count(),
                 0
             );
-            assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            assert_eq!(
+                driver
+                    .current_machine_load_report(0)
+                    .unwrap()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::Multiboot
+            );
             assert!(
                 driver
-                    .machine_load_report(0)
+                    .current_machine_load_report(0)
                     .unwrap()
                     .unwrap()
                     .cartridge_metadata()
@@ -172,9 +179,23 @@ fn from_optional_program_load_requests_builds_a_mixed_driver_with_blank_consoles
                     .connected_device_count(),
                 2
             );
-            assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Bios);
-            assert!(driver.machine_load_report(1).unwrap().is_none());
-            assert_eq!(driver.machine_load_report(2).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            assert_eq!(
+                driver
+                    .current_machine_load_report(0)
+                    .unwrap()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::Bios
+            );
+            assert!(driver.current_machine_load_report(1).unwrap().is_none());
+            assert_eq!(
+                driver
+                    .current_machine_load_report(2)
+                    .unwrap()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::Multiboot
+            );
         })
         .unwrap()
         .join()
@@ -206,9 +227,16 @@ fn from_machine_count_and_optional_program_load_requests_builds_trailing_blank_c
                     .len(),
                 3
             );
-            assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
-            assert!(driver.machine_load_report(1).unwrap().is_none());
-            assert!(driver.machine_load_report(2).unwrap().is_none());
+            assert_eq!(
+                driver
+                    .current_machine_load_report(0)
+                    .unwrap()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::Multiboot
+            );
+            assert!(driver.current_machine_load_report(1).unwrap().is_none());
+            assert!(driver.current_machine_load_report(2).unwrap().is_none());
         })
         .unwrap()
         .join()
@@ -239,9 +267,16 @@ fn from_machine_count_and_owned_program_load_requests_builds_trailing_blank_cons
                     .len(),
                 3
             );
-            assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
-            assert!(driver.machine_load_report(1).unwrap().is_none());
-            assert!(driver.machine_load_report(2).unwrap().is_none());
+            assert_eq!(
+                driver
+                    .current_machine_load_report(0)
+                    .unwrap()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::Multiboot
+            );
+            assert!(driver.current_machine_load_report(1).unwrap().is_none());
+            assert!(driver.current_machine_load_report(2).unwrap().is_none());
         })
         .unwrap()
         .join()
@@ -279,7 +314,14 @@ fn from_machine_count_and_owned_program_load_requests_preloads_queued_e_reader_s
             let driver =
                 HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(session_id, 1, &owned_program_load_requests).unwrap();
 
-            assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::SkipBios);
+            assert_eq!(
+                driver
+                    .current_machine_load_report(0)
+                    .unwrap()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::SkipBios
+            );
             assert!(
                 driver
                     .linked_session()
@@ -318,7 +360,7 @@ fn from_linked_session_preserves_preloaded_machine_load_reports() {
 
             let driver = HeadlessGbaLinkedSessionDriver::from_linked_session(GbaLinkedSession::from_machines(session_id, vec![machine]).unwrap());
 
-            let load_report = driver.machine_load_report(0).unwrap().unwrap();
+            let load_report = driver.current_machine_load_report(0).unwrap().unwrap();
 
             assert_eq!(load_report.boot_path(), GbaMachineBootPath::SkipBios);
             assert_eq!(
@@ -347,7 +389,7 @@ fn load_machine_program_replaces_only_the_requested_console_and_discards_stale_f
             driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
 
             assert_eq!(driver.queued_completed_frame_publication_count(), 2);
-            assert!(driver.machine_load_report(0).unwrap().is_none());
+            assert!(driver.current_machine_load_report(0).unwrap().is_none());
 
             let load_report = driver
                 .load_machine_program(
@@ -357,8 +399,15 @@ fn load_machine_program_replaces_only_the_requested_console_and_discards_stale_f
                 .unwrap();
 
             assert_eq!(load_report.boot_path(), GbaMachineBootPath::Multiboot);
-            assert!(driver.machine_load_report(0).unwrap().is_none());
-            assert_eq!(driver.machine_load_report(1).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            assert!(driver.current_machine_load_report(0).unwrap().is_none());
+            assert_eq!(
+                driver
+                    .current_machine_load_report(1)
+                    .unwrap()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::Multiboot
+            );
             assert_eq!(
                 driver
                     .linked_session()
@@ -413,7 +462,7 @@ fn clear_machine_program_discards_existing_load_state_and_stale_frame_publicatio
 
             driver.clear_machine_program(0).unwrap();
 
-            assert!(driver.machine_load_report(0).unwrap().is_none());
+            assert!(driver.current_machine_load_report(0).unwrap().is_none());
             assert!(driver.cartridge_save_bytes(0).unwrap().is_none());
             assert_eq!(driver.queued_completed_frame_publication_count(), 0);
         })

@@ -20,6 +20,9 @@ pub struct HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
     e_reader_active_scan_card_scanline_block_count: usize,
     e_reader_remaining_scanline_block_count: usize,
     rumble_active: bool,
+    light_sensor_luminance_level: Option<u8>,
+    gyro_sensor_sample: Option<u16>,
+    tilt_sensor_sample_levels: Option<(u16, u16)>,
 }
 
 impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
@@ -58,7 +61,34 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
             e_reader_active_scan_card_scanline_block_count,
             e_reader_remaining_scanline_block_count,
             rumble_active,
+            light_sensor_luminance_level: None,
+            gyro_sensor_sample: None,
+            tilt_sensor_sample_levels: None,
         }
+    }
+
+    pub(crate) const fn with_light_sensor_luminance_level(
+        mut self,
+        light_sensor_luminance_level: Option<u8>,
+    ) -> Self {
+        self.light_sensor_luminance_level = light_sensor_luminance_level;
+        self
+    }
+
+    pub(crate) const fn with_gyro_sensor_sample(
+        mut self,
+        gyro_sensor_sample: Option<u16>,
+    ) -> Self {
+        self.gyro_sensor_sample = gyro_sensor_sample;
+        self
+    }
+
+    pub(crate) const fn with_tilt_sensor_sample_levels(
+        mut self,
+        tilt_sensor_sample_levels: Option<(u16, u16)>,
+    ) -> Self {
+        self.tilt_sensor_sample_levels = tilt_sensor_sample_levels;
+        self
     }
 
     pub const fn provisioned_rtc_gpio(&self) -> bool {
@@ -123,6 +153,18 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
 
     pub const fn rumble_active(&self) -> bool {
         self.rumble_active
+    }
+
+    pub const fn light_sensor_luminance_level(&self) -> Option<u8> {
+        self.light_sensor_luminance_level
+    }
+
+    pub const fn gyro_sensor_sample(&self) -> Option<u16> {
+        self.gyro_sensor_sample
+    }
+
+    pub const fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
+        self.tilt_sensor_sample_levels
     }
 }
 
