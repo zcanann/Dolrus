@@ -1,0 +1,56 @@
+Session: 2026-04-05 18:00:27 -07:00
+Base commit: 925fe80
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-52-46.txt.txt
+- session_logs/2026-04-05-17-46-03.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer coordination coverage, especially guest-started later-completion validation inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The recent sessions had expanded guest-started later-completion coverage for `Normal8` and `Normal32`.
+- Repo state still had a structural cleanup gap: the guest-started later-completion support for `Normal8` and `Normal32` was duplicated almost line-for-line, which made every new parity case require mirrored edits across large support files.
+
+Chosen task
+- Collapse duplicate guest-started normal later-completion support into shared generic helpers, while keeping the existing `Normal8` and `Normal32` test entry points stable.
+- Reason: this was the highest-leverage cleanup task in the recently touched area because it removes maintenance drag from the current milestone without changing architecture boundaries, and it makes future parity additions cheaper and less error-prone.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs`.
+  - Expanded `GuestStartedNormalTransferSessionTestConfig` with the mode-specific operations needed to drive shared assertions.
+  - Added shared helpers for:
+    - successful later completion;
+    - full and partial disappearance before session-owned completion;
+    - send-data mutation;
+    - remaining-cycle divergence;
+    - transfer cycle-count mutation;
+    - local restart; and
+    - mode switching.
+  - Moved the `Normal8`/`Normal32` differences behind small mode-specific adapter functions for reading send data, mutating send data, constructing completion values, and selecting the reconfiguration control value used by the cycle-count mutation tests.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_normal_8_later_completion_test_support.rs`.
+  - Reduced the file to thin `Normal8` wrappers around the shared helper implementations.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_normal_32_later_completion_test_support.rs`.
+  - Reduced the file to thin `Normal32` wrappers around the shared helper implementations.
+
+Behavior and structure learned
+- The guest-started later-completion validation seam is mode-agnostic at the coordination layer; the only `Normal8` vs `Normal32` differences here are port configuration, send/receive register access, completion payload shape, and the control value used to provoke cycle-count reconfiguration.
+- Keeping those mode-specific details in a small config object preserves the existing test surface while removing duplicated coordination logic.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only cleaned up emulation-layer test structure in the current milestone area.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue cleanup in the same seam by reducing the repetitive case matrices in `guest_started_later_completion_normal_8_tests.rs` and `guest_started_later_completion_normal_32_tests.rs`, or inspect whether the multiplayer guest-started later-completion support has the same duplication pattern and should be normalized the same way.

@@ -1,0 +1,56 @@
+Session: 2026-04-05 18:10:43 -07:00
+Base commit: 925fe80
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-18-00-27.txt.txt
+- session_logs/2026-04-05-17-52-46.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- It already contained the prior session's guest-started normal later-completion helper refactor plus the untracked session log `session_logs/2026-04-05-18-00-27.txt.txt`.
+- I kept those in-flight changes and treated them as current repo state because they aligned with the recent milestone work and passed verification by the end of this session.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- Recent work had already collapsed the duplicated `Normal8` and `Normal32` guest-started later-completion support helpers into shared generic helpers.
+- Repo state still had a high-maintenance gap: the two top-level test files for that seam still duplicated large case matrices almost line-for-line, so every new parity case required mirrored edits in both files.
+
+Chosen task
+- Collapse the duplicated guest-started normal later-completion case matrices into a shared table-driven test generator while preserving the existing test surface and architecture boundaries.
+- Reason: this was the highest-leverage next task in the current seam because it removes the remaining maintenance drag left after the helper refactor, keeps future parity additions cheap, and does not invent new architecture.
+
+Implementation
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_test_matrix.rs`.
+  - Introduced `generate_guest_started_normal_later_completion_tests!`, a shared test-only macro that generates the repetitive later-completion test functions from compact case declarations.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Registered the new shared test-matrix module.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests.rs`.
+  - Replaced hundreds of lines of repeated test bodies with compact case declarations that reuse shared send-data constants and the new generator macro.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests.rs`.
+  - Applied the same table-driven structure for `Normal32`, keeping test names, session ids, thread names, and coverage parity intact.
+
+Behavior and structure learned
+- The guest-started normal later-completion seam is now factored in two layers:
+  - shared semantic assertions in `guest_started_later_completion_test_common.rs`; and
+  - shared case-matrix generation in `guest_started_later_completion_test_matrix.rs`.
+- With that split, future additions in this area usually only need:
+  - one helper change if the assertion behavior changes; or
+  - one new case declaration per mode if coverage expands.
+- The rewritten top-level test files are now data declarations rather than duplicated imperative test bodies, which makes cross-mode parity easier to review.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only reduced test-maintenance overhead inside an existing emulation-layer seam.
+- No production Rust behavior changed.
+- The worktree still includes the prior session's helper refactor and its untracked session log, both of which were included in the successful workspace verification.
+
+Next likely task
+- Apply the same case-matrix reduction pattern to the multiplayer guest-started later-completion validation tests, which still contain a large amount of repeated topology-by-machine coverage.

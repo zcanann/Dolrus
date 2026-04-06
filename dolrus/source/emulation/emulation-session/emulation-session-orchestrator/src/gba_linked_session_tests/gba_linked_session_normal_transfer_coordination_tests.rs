@@ -1,5 +1,6 @@
 mod guest_started_later_completion_normal_32_tests;
 mod guest_started_later_completion_normal_8_tests;
+mod guest_started_later_completion_test_matrix;
 mod guest_started_later_completion_tests;
 
 use super::gba_linked_session_test_support::*;
