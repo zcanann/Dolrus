@@ -1,0 +1,51 @@
+Session: 2026-04-05 23:35:30 -07:00
+Base commit: 7827b3a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-23-29-24.txt.txt
+- session_logs/2026-04-05-23-24-53.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The most recent session logs had already split the adjacent multiplayer inflight propagation and already-active tracking validation hotspots.
+- The last remaining oversized file in the same multiplayer inflight validation tree was `gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs`.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs` into focused local validation modules.
+- Reason: this was the next smallest coherent cleanup unit in the active linked-session hotspot, and it separated cleanly into remaining-cycle divergence, mode-switch, partial-clear, and full-clear validation groups without changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs`.
+  - Reduced it to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/remaining_cycle_validation_tests.rs`.
+  - Moved the propagated remaining-cycle divergence validation tests and helper into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/mode_switch_validation_tests.rs`.
+  - Moved the in-flight multiplayer mode-switch rejection validation tests and helper into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/partial_clear_validation_tests.rs`.
+  - Moved the partial-clear-before-owner-completion validation tests and helper into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/full_clear_validation_tests.rs`.
+  - Moved the full-clear-before-owner-completion validation tests and helper into a focused module.
+
+Behavior and structure learned
+- The multiplayer inflight validation tree now follows the same thin-shell-plus-focused-submodules pattern across already-active tracking, propagation, and inflight-progress surfaces.
+- No production behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+- The multiplayer inflight hotspot is now materially easier to navigate for future behavior work because each failure mode lives in its own local file.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass in the adjacent normal-transfer inflight validation tree, most likely `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs`.
