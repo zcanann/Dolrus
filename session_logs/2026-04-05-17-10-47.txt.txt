@@ -1,0 +1,48 @@
+Session: 2026-04-05 17:10:47 -07:00
+Base commit: 8373ffe
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-06-33.txt.txt
+- session_logs/2026-04-05-16-57-16.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer start-validation coverage inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The two most recent sessions had just closed machine-1 larger-topology asymmetries in adjacent normal-transfer coordination and guest-execution start-validation seams.
+- Repo state still had the same machine-1 vs. later-guest asymmetry in `already_active_tracking_validation_tests`, where larger-topology start-validation coverage for already-active transfers still exercised only the last guest.
+
+Chosen task
+- Add missing second-machine larger-topology already-active start-validation coverage for normal transfers in:
+  - Normal8 remaining-cycle divergence; and
+  - Normal32 transfer-cycle divergence.
+- Reason: this was the highest-leverage next concrete task because it closes the next adjacent machine-1 asymmetry in the normal-transfer start-validation module without inventing new architecture or changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Added helper runners for second-machine larger-topology already-active validation setup.
+  - Added three-machine and four-machine second-machine rejection coverage for Normal8 remaining-cycle divergence while all transfers are already active before tracking.
+  - Added three-machine and four-machine second-machine rejection coverage for Normal32 transfer-cycle divergence while all transfers are already active before tracking.
+
+Behavior learned and locked down
+- In already-active normal-transfer tracking, machine 1 can diverge in the same ways as later guests before linked-session validation runs.
+- Larger-topology start validation now explicitly rejects second-machine Normal8 remaining-cycle divergence and Normal32 transfer-cycle divergence in both three-machine and four-machine sessions.
+- The helper runners keep the second-machine assertions aligned across the two larger-topology cases without altering production logic.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer validation coverage inside existing linked-session orchestration behavior.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue auditing adjacent normal-transfer validation seams for remaining machine-1 vs. later-guest asymmetries, especially `start_propagation_validation_tests` or `gba_linked_session_normal_transfer_inflight_validation_tests` paths that still cover only the last guest in three-machine and four-machine sessions.
