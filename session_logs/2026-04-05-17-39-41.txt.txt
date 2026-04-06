@@ -1,0 +1,49 @@
+Session: 2026-04-05 17:39:41 -07:00
+Base commit: 0122662
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-35-46.txt.txt
+- session_logs/2026-04-05-17-31-11.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- The pending changes were:
+  - an uncommitted edit in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`; and
+  - the untracked session log `session_logs/2026-04-05-17-35-46.txt.txt`.
+- The uncommitted edit matched the latest session log and removed duplicated Normal8 already-active inflight coverage, so I kept it and continued from there.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- Recent work had been tightening normal-transfer validation coverage and removing overlap between dedicated already-active tracking tests and the larger inflight validation file.
+- Repo state still had an uncovered asymmetry in the inflight refresh path: already-active `Normal32` remaining-cycle divergence was covered for the base two-machine case and for machine 1 in larger topologies, but not for machine 2 in three-machine sessions or machine 3 in four-machine sessions.
+
+Chosen task
+- Add the missing larger-topology already-active `Normal32` inflight validation coverage for downstream machines.
+- Reason: this was the highest-leverage next concrete task because it closes the remaining larger-topology asymmetry on the `Normal32` refresh-path branch without inventing new architecture, and it matches the multiplayer validation surface that already exercises equivalent non-owner machine drift.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Preserved the prior-session duplicate-test cleanup already present in the worktree.
+  - Added `step_rejects_third_machine_diverged_normal_32_remaining_cycle_counts_when_all_transfers_start_active_before_tracking`.
+  - Added `step_rejects_fourth_machine_diverged_normal_32_remaining_cycle_counts_when_all_transfers_start_active_before_tracking`.
+  - Reused the existing shared helper `run_secondary_normal_32_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test`, so no new test-support builders or production code were needed.
+
+Behavior learned and locked down
+- When the linked session refreshes tracking around already-active `Normal32` transfers, remaining-cycle drift must be rejected for any non-owner machine in larger topologies, not only for machine 1.
+- The already-active `Normal32` inflight refresh seam now explicitly covers machine 2 in three-machine sessions and machine 3 in four-machine sessions.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer validation coverage and preserved an existing test cleanup in the same area.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue normal-transfer inflight validation parity work by checking whether any remaining larger-topology asymmetries still exist outside the already-active `Normal32` seam, especially by comparing the normal inflight suite against the multiplayer inflight suite and the guest-started later-completion helpers.

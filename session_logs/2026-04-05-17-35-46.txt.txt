@@ -1,0 +1,45 @@
+Session: 2026-04-05 17:35:46 -07:00
+Base commit: 0122662
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-31-11.txt.txt
+- session_logs/2026-04-05-17-26-08.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer validation coverage inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This remained inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The recent sessions kept expanding normal-transfer validation coverage, especially around larger-topology asymmetries and the "already active before tracking" refresh path.
+- Repo state showed the inflight-validation file continuing to absorb cases that overlap a dedicated normal-transfer start-validation module, which was increasing test noise and making the seam boundary less obvious.
+
+Chosen task
+- Remove duplicated Normal8 "already active before tracking" validation coverage from `gba_linked_session_normal_transfer_inflight_validation_tests`.
+- Reason: this was the highest-leverage controlled-burn task because the same Normal8 seam was already covered in `gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`, so the inflight file was carrying redundant tests that slowed maintenance and blurred the intended module boundary.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Removed the private helper `run_secondary_normal_8_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test`.
+  - Removed the duplicated two-machine, three-machine, and four-machine second-machine Normal8 remaining-cycle divergence tests for the "all transfers start active before tracking" seam.
+- Left the Normal32 remaining-cycle divergence coverage in place because that seam is not duplicated in the dedicated start-validation module.
+
+Behavior learned and locked down
+- The Normal8 "already active before tracking" rejection path already belongs to the dedicated start-validation module, and keeping it there is sufficient to preserve coverage.
+- The inflight-validation file still retains distinct refresh-path coverage that is not duplicated elsewhere, including the Normal32 remaining-cycle divergence branch.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only cleanup inside the existing emulation-layer structure.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue controlled-burn review of the linked-session normal-transfer test surface, especially for any remaining overlap between the dedicated start-validation modules and the large inflight-validation or guest-execution files.
