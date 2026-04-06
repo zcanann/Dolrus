@@ -1,0 +1,52 @@
+Session: 2026-04-05 18:55:57 -07:00
+Base commit: 2c0aa56
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-18-42-20.txt.txt
+- session_logs/2026-04-05-18-27-51.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer guest-execution validation tests inside `emulation-session-orchestrator`.
+- The previous session had already introduced the normal guest-execution matrix for second-machine wrappers, leaving the third-machine and fourth-machine non-owner wrappers as the next largest duplication seam in the same file.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination/start-validation milestone in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit continued the matrix-driven test reduction already established in adjacent linked-session seams without inventing new production architecture.
+
+Chosen task
+- Collapse the remaining third-machine and fourth-machine non-owner normal-transfer guest-execution validation wrappers into the shared matrix generator.
+- Reason: this was the highest-leverage next unit from repo state because it directly followed the previous matrix introduction, removed a large amount of repeated topology-by-machine boilerplate, and kept the current milestone focused on reducing maintenance overhead in the linked-session serial validation hotspot.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Removed the inline third-machine and fourth-machine wrapper tests for normal 8 and normal 32 guest-execution validation.
+  - Extended `generate_prepared_normal_guest_execution_validation_tests!` entries to cover:
+    - send-data mutation,
+    - mode switching,
+    - transfer clearing,
+    - local restart, and
+    - cycle-count reconfiguration
+    for the remaining third-machine and fourth-machine non-owner cases.
+  - Reused the existing generalized helper runners instead of adding new machine-specific helper functions.
+
+Behavior and structure learned
+- The generalized normal-transfer guest-execution helpers were already sufficient for the remaining third-machine and fourth-machine non-owner cases once the wrappers were expressed declaratively.
+- This reduction leaves the normal-transfer guest-execution file much closer to the surrounding matrix-driven seams used in recent multiplayer and coordination refactors.
+- No production Rust behavior changed. This unit only reduced duplicated test structure in the current emulation-layer milestone.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This change stayed within existing test architecture and crate boundaries.
+
+Next likely task
+- Continue reducing `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` by collapsing the remaining inline two-machine guest-execution wrappers that still duplicate the same helper-backed behavior outside the shared matrix.
