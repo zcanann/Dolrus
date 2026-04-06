@@ -272,6 +272,71 @@ fn run_second_machine_locally_restarted_normal_32_transfer_after_zero_cycle_prop
     }
 }
 
+fn run_second_machine_mode_switch_while_a_linked_normal_transfer_is_in_progress_test(
+    session_id: SessionId,
+    attached_machine_count: usize,
+    build_session: fn(SessionId) -> GbaLinkedSession,
+) {
+    let mut session = build_session(session_id);
+
+    session.write_serial_mode_control(1, 0xC000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 1 switch serial mode from Normal32 to JoyBus while a linked Normal32 transfer was in progress"
+    );
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+
+    assert_eq!(active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 256);
+
+    for machine_index in 2..attached_machine_count {
+        assert_eq!(active_normal_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32), 256);
+    }
+}
+
+fn run_second_machine_cleared_linked_normal_transfer_before_owner_completion_test(
+    session_id: SessionId,
+    attached_machine_count: usize,
+    build_session: fn(SessionId) -> GbaLinkedSession,
+) {
+    let mut session = build_session(session_id);
+
+    session.write_serial_control(1, 0x4000).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session observed only {} of {} attached machines still reporting an in-flight Normal8 transfer before the session owner completed it",
+            attached_machine_count - 1,
+            attached_machine_count
+        )
+    );
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert!(
+        session
+            .machine(0)
+            .unwrap()
+            .active_serial_transfer()
+            .unwrap()
+            .is_some()
+    );
+
+    for machine_index in 2..attached_machine_count {
+        assert!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .is_some()
+        );
+    }
+}
+
 #[test]
 fn step_rejects_mutated_normal_8_send_data_after_zero_cycle_propagation() {
     let session_id = SessionId(117);
@@ -1303,6 +1368,16 @@ fn step_rejects_mode_switches_while_a_linked_normal_transfer_is_in_progress() {
 }
 
 #[test]
+fn step_rejects_second_machine_mode_switches_while_a_linked_normal_transfer_is_in_progress_in_three_machine_sessions() {
+    run_second_machine_mode_switch_while_a_linked_normal_transfer_is_in_progress_test(SessionId(489), 3, build_three_machine_normal_32_inflight_session);
+}
+
+#[test]
+fn step_rejects_second_machine_mode_switches_while_a_linked_normal_transfer_is_in_progress_in_four_machine_sessions() {
+    run_second_machine_mode_switch_while_a_linked_normal_transfer_is_in_progress_test(SessionId(490), 4, build_four_machine_normal_32_inflight_session);
+}
+
+#[test]
 fn step_rejects_third_machine_mode_switches_while_a_linked_normal_transfer_is_in_progress() {
     let mut session = build_three_machine_normal_32_inflight_session(SessionId(149));
 
@@ -1347,6 +1422,16 @@ fn step_rejects_cleared_linked_transfers_before_the_session_owner_completes_them
         step_error.message(),
         "gba linked session observed only 1 of 2 attached machines still reporting an in-flight Normal8 transfer before the session owner completed it"
     );
+}
+
+#[test]
+fn step_rejects_second_machine_cleared_linked_normal_transfers_before_the_session_owner_completes_them_in_three_machine_sessions() {
+    run_second_machine_cleared_linked_normal_transfer_before_owner_completion_test(SessionId(491), 3, build_three_machine_normal_8_inflight_session);
+}
+
+#[test]
+fn step_rejects_second_machine_cleared_linked_normal_transfers_before_the_session_owner_completes_them_in_four_machine_sessions() {
+    run_second_machine_cleared_linked_normal_transfer_before_owner_completion_test(SessionId(492), 4, build_four_machine_normal_8_inflight_session);
 }
 
 #[test]

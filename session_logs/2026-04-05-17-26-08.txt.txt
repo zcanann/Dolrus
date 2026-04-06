@@ -1,0 +1,48 @@
+Session: 2026-04-05 17:26:08 -07:00
+Base commit: 0310e6e
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-20-24.txt.txt
+- session_logs/2026-04-05-17-15-17.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer inflight validation coverage inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The two most recent sessions had closed machine-1 asymmetries in adjacent normal-transfer start-propagation and zero-cycle inflight validation seams.
+- Repo state still had the next adjacent machine-1 asymmetries in `gba_linked_session_normal_transfer_inflight_validation_tests`, where larger-topology mode-switch and transfer-clearing rejection paths still exercised only later guests.
+
+Chosen task
+- Add missing second-machine larger-topology inflight validation coverage for:
+  - Normal32 mode-switch rejection while a linked transfer is in progress; and
+  - Normal8 partial transfer-clearing rejection before session-owned completion.
+- Reason: this was the highest-leverage next concrete task because it closes the remaining obvious machine-1 asymmetries in the current inflight validation seam without inventing architecture or changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Added helper runners for second-machine larger-topology mode-switch and partial-clear inflight validation setup.
+  - Added three-machine and four-machine second-machine rejection coverage for switching from Normal32 to JoyBus while a linked transfer remains in progress.
+  - Added three-machine and four-machine second-machine rejection coverage for clearing an in-flight Normal8 transfer before the session owner completes it.
+
+Behavior learned and locked down
+- In larger-topology Normal32 inflight validation, machine 1 can switch modes in the same way already covered for later guests, and the linked session must reject that drift before state advances.
+- When machine 1 switches from Normal32 to JoyBus on this error path, it no longer reports an active transfer by the time validation trips; the new helper assertions now reflect that observed behavior instead of assuming the transfer remains present.
+- Larger-topology partial-clear validation now explicitly rejects second-machine disappearance from an in-flight Normal8 transfer while the primary and later guests still report active participation.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer validation coverage inside existing linked-session orchestration behavior.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue auditing `gba_linked_session_normal_transfer_inflight_validation_tests` for any remaining machine-1 larger-topology asymmetries adjacent to these seams, especially fully-cleared or mixed-drift rejection paths that still skew toward later guests.
