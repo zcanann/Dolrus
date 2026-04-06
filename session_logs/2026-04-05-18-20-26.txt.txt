@@ -1,0 +1,52 @@
+Session: 2026-04-05 18:20:26 -07:00
+Base commit: 4147224
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-18-10-43.txt.txt
+- session_logs/2026-04-05-18-00-27.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session multiplayer and normal transfer coordination tests inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The previous two sessions had already normalized the guest-started normal later-completion seam and pointed at multiplayer guest-started later-completion coverage as the next duplicated maintenance hotspot.
+- Repo state already had shared multiplayer later-completion assertion helpers, so the remaining leverage was collapsing the repeated test matrices rather than inventing new architecture or changing production behavior.
+
+Chosen task
+- Collapse the multiplayer guest-started later-completion progression and validation test bodies into shared table-driven case declarations.
+- Reason: this was the highest-leverage next unit from the current repo state because it removes the remaining repetitive topology-by-machine coverage in the same milestone seam, keeps future parity additions cheap, and stays fully inside the existing emulation-layer test architecture.
+
+Implementation
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_matrix.rs`.
+  - Introduced `generate_guest_started_multiplayer_later_completion_tests!`, a shared test-only macro that generates the repetitive multiplayer later-completion test functions from compact case declarations.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests.rs`.
+  - Registered the new shared test-matrix module.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_progression_tests.rs`.
+  - Replaced the repetitive progression test bodies with shared send-data and receive-data constants plus compact case declarations for propagation, same-step budgeting, later completion, and IRQ timing.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests.rs`.
+  - Replaced the large repeated validation test matrix with compact case declarations covering send-data mutation, cycle-count reconfiguration, ready-state drift, local restart, mode switching, and partial/full disappearance.
+  - Kept the existing validation helper functions in place so only the top-level matrix changed.
+
+Behavior and structure learned
+- The multiplayer guest-started later-completion seam now mirrors the normal-transfer seam structurally:
+  - shared semantic assertions in `guest_started_later_completion_test_common.rs`; and
+  - shared case-matrix generation in `guest_started_later_completion_test_matrix.rs`.
+- With that split, future coverage expansion in this area is mostly declarative: add a new case entry and reuse the existing helper surface rather than duplicating another full test body.
+- No production Rust behavior changed; this unit only reduced test maintenance overhead in the current milestone area.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only reduced test duplication inside an existing emulation-layer seam.
+
+Next likely task
+- Inspect the adjacent multiplayer coordination/start-validation seams for the same topology-by-machine duplication pattern, especially where guest-started and already-active multiplayer coverage still repeats nearly identical case matrices.

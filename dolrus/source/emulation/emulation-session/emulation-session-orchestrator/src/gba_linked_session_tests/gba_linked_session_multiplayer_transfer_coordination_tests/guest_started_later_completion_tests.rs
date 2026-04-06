@@ -1,3 +1,4 @@
 mod guest_started_later_completion_progression_tests;
 mod guest_started_later_completion_test_common;
+mod guest_started_later_completion_test_matrix;
 mod guest_started_later_completion_validation_tests;
