@@ -213,22 +213,6 @@ pub(super) fn build_four_machine_normal_32_inflight_session(session_id: SessionI
     )
 }
 
-pub(super) fn build_three_machine_multiplayer_inflight_session(session_id: SessionId) -> GbaLinkedSession {
-    build_multiplayer_inflight_session(session_id, &[(0x1111, 0x2082), (0x2222, 0x2002), (0x3333, 0x2002)])
-}
-
-pub(super) fn build_four_machine_multiplayer_inflight_session(session_id: SessionId) -> GbaLinkedSession {
-    build_multiplayer_inflight_session(
-        session_id,
-        &[
-            (0x1111, 0x2082),
-            (0x2222, 0x2002),
-            (0x3333, 0x2002),
-            (0x4444, 0x2002),
-        ],
-    )
-}
-
 pub(super) fn build_three_machine_normal_8_session_after_zero_cycle_propagation(session_id: SessionId) -> GbaLinkedSession {
     build_normal_8_session_after_zero_cycle_propagation(session_id, &[(0x11, 0x4082), (0x22, 0x4000), (0x33, 0x4000)])
 }
@@ -260,19 +244,6 @@ pub(super) fn build_four_machine_normal_32_session_after_zero_cycle_propagation(
     )
 }
 
-fn build_multiplayer_inflight_session(
-    session_id: SessionId,
-    port_configurations: &[(u16, u16)],
-) -> GbaLinkedSession {
-    let mut session = GbaLinkedSession::new(session_id, port_configurations.len()).unwrap();
-
-    for (console_index, (send_data, serial_control_value)) in port_configurations.iter().enumerate() {
-        configure_multiplayer_port(&mut session, console_index, *send_data, *serial_control_value);
-    }
-    session.step(1).unwrap();
-
-    session
-}
 fn build_normal_8_inflight_session(
     session_id: SessionId,
     port_configurations: &[(u8, u16)],

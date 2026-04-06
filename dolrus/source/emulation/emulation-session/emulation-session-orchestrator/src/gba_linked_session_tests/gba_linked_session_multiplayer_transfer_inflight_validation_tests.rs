@@ -335,95 +335,17 @@ fn step_rejects_fourth_machine_partially_cleared_linked_multiplayer_transfers_be
 
 #[test]
 fn step_rejects_fully_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them() {
-    let session_id = SessionId(123);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session.step(1).unwrap();
-
-    session
-        .finish_serial_transfer(
-            0,
-            emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
-                received_data: [0x1111, 0x2222, 0xFFFF, 0xFFFF],
-            },
-            None,
-        )
-        .unwrap();
-    session
-        .finish_serial_transfer(
-            1,
-            emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
-                received_data: [0x1111, 0x2222, 0xFFFF, 0xFFFF],
-            },
-            None,
-        )
-        .unwrap();
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        "gba linked session observed an in-flight Multiplayer transfer disappear before the session owner completed it"
-    );
-    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
-    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    run_fully_cleared_multiplayer_transfer_before_owner_completion_validation_test(SessionId(123), &TWO_MACHINE_SEND_DATA);
 }
 
 #[test]
 fn step_rejects_fully_cleared_three_machine_linked_multiplayer_transfers_before_the_session_owner_completes_them() {
-    let mut session = build_three_machine_multiplayer_inflight_session(SessionId(154));
-
-    for machine_index in 0..3 {
-        session
-            .finish_serial_transfer(
-                machine_index,
-                emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
-                    received_data: [0x1111, 0x2222, 0x3333, 0xFFFF],
-                },
-                None,
-            )
-            .unwrap();
-    }
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        "gba linked session observed an in-flight Multiplayer transfer disappear before the session owner completed it"
-    );
-    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
-    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
-    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+    run_fully_cleared_multiplayer_transfer_before_owner_completion_validation_test(SessionId(154), &THREE_MACHINE_SEND_DATA);
 }
 
 #[test]
 fn step_rejects_fully_cleared_four_machine_linked_multiplayer_transfers_before_the_session_owner_completes_them() {
-    let mut session = build_four_machine_multiplayer_inflight_session(SessionId(160));
-
-    for machine_index in 0..4 {
-        session
-            .finish_serial_transfer(
-                machine_index,
-                emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
-                    received_data: [0x1111, 0x2222, 0x3333, 0x4444],
-                },
-                None,
-            )
-            .unwrap();
-    }
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        "gba linked session observed an in-flight Multiplayer transfer disappear before the session owner completed it"
-    );
-    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
-    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
-    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
-    assert_eq!(session.machine(3).unwrap().active_serial_transfer().unwrap(), None);
+    run_fully_cleared_multiplayer_transfer_before_owner_completion_validation_test(SessionId(160), &FOUR_MACHINE_SEND_DATA);
 }
 
 fn build_multiplayer_zero_cycle_propagated_validation_session(
@@ -829,6 +751,43 @@ fn run_secondary_multiplayer_partial_clear_before_completion_validation_test(
                 .unwrap()
                 .is_some(),
             expected_active_transfer
+        );
+    }
+}
+
+fn run_fully_cleared_multiplayer_transfer_before_owner_completion_validation_test(
+    session_id: SessionId,
+    send_data_values: &[u16],
+) {
+    let mut session = build_multiplayer_inflight_validation_session(session_id, send_data_values);
+
+    for machine_index in 0..send_data_values.len() {
+        session
+            .finish_serial_transfer(
+                machine_index,
+                emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
+                    received_data: build_multiplayer_received_data(send_data_values),
+                },
+                None,
+            )
+            .unwrap();
+    }
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed an in-flight Multiplayer transfer disappear before the session owner completed it"
+    );
+
+    for machine_index in 0..send_data_values.len() {
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            None
         );
     }
 }
