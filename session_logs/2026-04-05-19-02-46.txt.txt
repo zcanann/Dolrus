@@ -1,0 +1,55 @@
+Session: 2026-04-05 19:02:46 -07:00
+Base commit: 9bf7347
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-18-55-57.txt.txt
+- session_logs/2026-04-05-18-42-20.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer guest-execution validation tests inside `emulation-session-orchestrator`.
+- The previous two sessions had already introduced a shared matrix for the three-machine and four-machine non-owner wrappers, leaving the remaining two-machine non-owner wrappers as the next highest-leverage duplication seam in the same file.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination and start-validation milestone in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit continued reducing duplicated linked-session validation coverage without inventing new production architecture or stepping outside the current milestone.
+
+Chosen task
+- Collapse the remaining two-machine non-owner normal-transfer guest-execution validation wrappers into the shared matrix generator.
+- Reason: this directly followed the recent matrix reductions in the same hotspot, removed the last repeated two-machine non-owner wrapper bodies, and left only the session-owner-specific inline cases for a future pass.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Added shared two-machine send-data constants for normal 8 and normal 32 coverage.
+  - Replaced the remaining inline two-machine non-owner wrappers with `generate_prepared_normal_guest_execution_validation_tests!` entries for:
+    - normal 8 mode switching,
+    - normal 8 transfer clearing,
+    - normal 8 local restart,
+    - normal 8 cycle-count reconfiguration,
+    - normal 32 send-data mutation,
+    - normal 32 mode switching,
+    - normal 32 transfer clearing,
+    - normal 32 local restart, and
+    - normal 32 cycle-count reconfiguration.
+  - Added `assert_completed_normal_32_transfer_states` plus a dedicated completion-edge helper for the two-machine normal 32 cycle-count mutation case so the existing `step(256)` assertion shape stayed intact while still moving the wrapper into the matrix.
+
+Behavior and structure learned
+- The existing generalized normal-transfer guest-execution helpers were already sufficient for all remaining two-machine non-owner wrappers except the normal 32 cycle-count mutation case.
+- That normal 32 cycle-count case still asserts the completion-edge state rather than the earlier prepared state, so it needed a small dedicated helper instead of being forced through the existing prepared-state helper.
+- No production Rust behavior changed. This unit only reduced duplicated test structure in the current emulation-layer milestone.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This change stayed within existing test architecture and crate boundaries.
+
+Next likely task
+- Continue reducing `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` by collapsing the remaining session-owner inline wrappers into shared helpers and matrix entries where the assertion shapes still line up.
