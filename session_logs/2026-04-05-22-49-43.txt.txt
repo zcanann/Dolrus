@@ -1,0 +1,56 @@
+Session: 2026-04-05 22:49:43 -07:00
+Base commit: c4d2740
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-22-44-06.txt.txt
+- session_logs/2026-04-05-22-35-35.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- I inherited the uncommitted multiplayer guest-started later-completion support split from the prior session, plus its session log.
+- I kept those changes because they matched the active cleanup pass, stayed inside `emulation/emulation-session/*`, and verified cleanly after this session's follow-on work.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- After the carried-forward multiplayer support split, the next largest adjacent hotspot in the same area was `guest_started_later_completion_validation_tests.rs`.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests.rs` into focused local validation modules.
+- Reason: this was the next smallest coherent cleanup unit in the multiplayer guest-started later-completion area, and reducing that file's responsibility makes future linked-session porting and test maintenance less error-prone.
+
+Implementation
+- Kept the carried-forward multiplayer support split in place under `guest_started_later_completion_test_common/`.
+  - `guest_started_later_completion_session_test_support.rs` remained focused on the reusable session harness and shared mode-switch message helper.
+  - The previously added progression and disappearance helpers stayed as their own focused support files.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests.rs`.
+  - Reduced it to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests/shared.rs`.
+  - Moved the reusable two/three/four-machine send and receive data fixtures into a focused shared module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests/mutation_validation_tests.rs`.
+  - Moved the send-data mutation, transfer-cycle reconfiguration, and ready-state drift validation matrices plus their local helper runners into a mutation-focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests/restart_and_mode_switch_validation_tests.rs`.
+  - Moved the local-restart and mode-switch validation matrices into a dedicated module and kept the local restart assertion helper there.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests/disappearance_validation_tests.rs`.
+  - Moved the partial-disappearance and fully-cleared disappearance validation matrices into a dedicated module.
+
+Behavior and structure learned
+- The multiplayer guest-started later-completion validation surface breaks cleanly into three concerns: mutation drift, restart or mode-switch drift, and disappearance handling.
+- The prior session's support-module split and this session's validation-module split fit together without needing any production-code changes.
+- No behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This remained a test-only structural cleanup inside an existing crate and layer.
+- The worktree now contains both this session's validation split and the carried-forward multiplayer support split from the prior session.
+
+Next likely task
+- Continue the same cleanup pass on the next remaining oversized linked-session hotspot, most likely one of the large guest-execution validation matrices under normal or multiplayer transfer start validation tests.

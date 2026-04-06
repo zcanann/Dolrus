@@ -1,5 +1,8 @@
+mod guest_started_later_completion_disappearance_validation_test_support;
+mod guest_started_later_completion_progression_test_support;
 mod guest_started_later_completion_session_test_support;
 mod guest_started_later_completion_validation_test_support;
 
-pub(super) use guest_started_later_completion_session_test_support::*;
+pub(super) use guest_started_later_completion_disappearance_validation_test_support::*;
+pub(super) use guest_started_later_completion_progression_test_support::*;
 pub(super) use guest_started_later_completion_validation_test_support::*;

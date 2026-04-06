@@ -1,5 +1,7 @@
 use super::super::super::super::gba_linked_session_test_support::*;
-use super::guest_started_later_completion_session_test_support::run_guest_started_multiplayer_later_completion_session_test;
+use super::guest_started_later_completion_session_test_support::{
+    build_guest_started_multiplayer_mode_switch_error_message, run_guest_started_multiplayer_later_completion_session_test,
+};
 
 pub(crate) fn run_guest_started_multiplayer_later_completion_mode_switch_test(
     thread_name: &str,
@@ -199,36 +201,4 @@ pub(crate) fn build_guest_started_multiplayer_local_restart_error_message(
     assert_ne!(restarted_machine_state.active_transfer_generation(), Some(initial_transfer_generation));
 
     format!("gba linked session observed machine {machine_index} locally restart its in-flight Multiplayer transfer before the session owner completed it")
-}
-
-pub(crate) fn build_guest_started_multiplayer_mode_switch_error_message(
-    session: &mut GbaLinkedSession,
-    machine_index: usize,
-    mode_control_value: u16,
-) -> String {
-    let initial_mode = session
-        .machine(machine_index)
-        .unwrap()
-        .serial_port_state()
-        .unwrap()
-        .mode();
-
-    session
-        .write_serial_mode_control(machine_index, mode_control_value)
-        .unwrap();
-
-    let switched_mode = session
-        .machine(machine_index)
-        .unwrap()
-        .serial_port_state()
-        .unwrap()
-        .mode();
-
-    assert_eq!(initial_mode, GbaSerialMode::Multiplayer);
-    assert_ne!(switched_mode, initial_mode);
-
-    format!(
-        "gba linked session observed machine {machine_index} switch serial mode from {:?} to {:?} while a linked Multiplayer transfer was in progress",
-        initial_mode, switched_mode
-    )
 }

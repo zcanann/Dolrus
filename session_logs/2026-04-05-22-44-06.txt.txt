@@ -1,0 +1,51 @@
+Session: 2026-04-05 22:44:06 -07:00
+Base commit: c4d2740
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-22-35-35.txt.txt
+- session_logs/2026-04-05-22-24-33.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The recent sessions had already split the shared linked-session helpers and the normal guest-started later-completion support surface. The closest remaining mixed-responsibility hotspot was the multiplayer guest-started later-completion support file.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common/guest_started_later_completion_session_test_support.rs` into focused local support modules.
+- Reason: the file was still over 400 lines and mixed progression helpers, disappearance validation helpers, and the reusable guest-started session harness in one place. That was the next smallest cleanup unit that reduces churn for future multiplayer linked-session work.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs`.
+  - Added focused sibling module declarations and re-exports for progression and disappearance validation helpers.
+  - Kept the test-facing common surface stable while dropping the broad re-export of the session harness module.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common/guest_started_later_completion_session_test_support.rs`.
+  - Reduced it to the reusable guest-started multiplayer session runner and the shared mode-switch error helper.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common/guest_started_later_completion_progression_test_support.rs`.
+  - Moved the propagation, same-step-budget, later-completion, and serial-IRQ progression helpers into a progression-focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common/guest_started_later_completion_disappearance_validation_test_support.rs`.
+  - Moved the partial-disappearance and full-disappearance validation helpers into a dedicated validation module.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common/guest_started_later_completion_validation_test_support.rs`.
+  - Pointed mode-switch validation at the shared session-harness helper so mode-switch mutation logic no longer duplicated that helper locally.
+
+Behavior and structure learned
+- The multiplayer guest-started later-completion support surface had the same clean seams as the normal-transfer path: reusable session harness, progression assertions, disappearance validation, and mutation validation.
+- Keeping the test-common re-exports focused let the higher-level test modules keep their existing imports unchanged while narrowing internal responsibilities.
+- No production behavior changed. This session only reorganized test support code inside `emulation-session-orchestrator`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass on the next remaining oversized linked-session test hotspot, most likely `guest_started_later_completion_validation_tests.rs` in the same multiplayer coordination area or another large validation matrix under `gba_linked_session_tests`.
