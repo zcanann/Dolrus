@@ -1,0 +1,50 @@
+Session: 2026-04-05 21:58:08 -07:00
+Base commit: 85c9329
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-21-39-37.txt.txt
+- session_logs/2026-04-05-21-32-26.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo was still in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This remained in the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The recent sessions had been splitting oversized linked-session test hotspots so future GBA serial and media bring-up changes stop reopening the same monolithic surfaces.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs` into focused local support modules.
+- Reason: this was the largest remaining linked-session test hotspot by file size, and it still mixed program replacement lifecycle cases, cartridge media update cases, cached load-report refresh drift cases, and busy-state rejection cases in one file. That was the clearest remaining structural seam in the active cleanup area.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`.
+  - Replaced the monolithic implementation with submodule declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/program_loading_lifecycle_tests.rs`.
+  - Moved the basic load/clear program lifecycle coverage into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/cartridge_state_update_tests.rs`.
+  - Moved cartridge save-state and e-Reader media update coverage into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/load_report_refresh_tests.rs`.
+  - Moved cached-versus-live load-report refresh and hardware/media drift coverage into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/replacement_rejection_tests.rs`.
+  - Moved the active-transfer and pending-JoyBus replacement rejection coverage into a dedicated module.
+
+Behavior and structure learned
+- The program-loading surface had four distinct seams: console replacement lifecycle, cartridge media mutation, cached load-report refresh after underlying machine drift, and replacement rejection while serial or JoyBus work is active.
+- Keeping those responsibilities in local sibling modules preserves the current coverage while reducing reopen churn for future linked-session media and JoyBus work.
+- No production behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass on the next remaining oversized linked-session hotspot, likely `gba_linked_session_construction_tests.rs` or `gba_linked_session_test_support.rs` if the goal is to keep future GBA session bring-up changes local instead of reopening broad shared files.
