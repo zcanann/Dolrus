@@ -41,3 +41,4 @@ Verification
 
 Next likely task
 - Continue the same cleanup pass on the next large linked-session hotspot, likely `gba_linked_session_program_loading_tests.rs` or another remaining common support surface that still mixes multiple behavior seams.
+- Owner: Are we just spending forever on tests? Maybe run headless against some actual games so we can get some real direction.
