@@ -1,0 +1,53 @@
+Session: 2026-04-05 17:20:24 -07:00
+Base commit: 974111b
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-15-17.txt.txt
+- session_logs/2026-04-05-17-10-47.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer start-validation coverage inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The two most recent sessions had closed machine-1 larger-topology asymmetries in adjacent normal-transfer start-validation seams.
+- Repo state still had the next adjacent machine-1 asymmetry in `gba_linked_session_normal_transfer_inflight_validation_tests`, where larger-topology zero-cycle inflight validation paths still exercised only later guests.
+
+Chosen task
+- Add missing second-machine larger-topology inflight validation coverage for zero-cycle propagated normal transfers in:
+  - Normal8 send-data mutation;
+  - Normal8 transfer-timing reconfiguration;
+  - Normal32 send-data mutation;
+  - Normal32 transfer-timing reconfiguration;
+  - Normal8 local restart; and
+  - Normal32 local restart.
+- Reason: this was the highest-leverage next concrete task because it closes the next adjacent machine-1 asymmetry in normal-transfer inflight validation without inventing new architecture or changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Added helper runners for second-machine larger-topology zero-cycle inflight validation setup.
+  - Added three-machine and four-machine second-machine rejection coverage for Normal8 and Normal32 send-data mutation after zero-cycle start propagation.
+  - Added three-machine and four-machine second-machine rejection coverage for Normal8 and Normal32 transfer-cycle reconfiguration after zero-cycle start propagation.
+  - Added three-machine and four-machine second-machine rejection coverage for Normal8 and Normal32 local restart after zero-cycle start propagation.
+
+Behavior learned and locked down
+- After zero-cycle propagation, machine 1 can drift in the same inflight ways already covered for later guests in three-machine and four-machine linked sessions.
+- Linked-session inflight validation now explicitly rejects second-machine Normal8/Normal32 request mutation, transfer-timing mutation, and local restart before session-owned completion in larger topologies.
+- The helper runners keep the machine-1 assertions aligned across these adjacent zero-cycle inflight seams without altering production logic.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer validation coverage inside existing linked-session orchestration behavior.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue auditing `gba_linked_session_normal_transfer_inflight_validation_tests` for the remaining machine-1 larger-topology asymmetries outside the zero-cycle propagation seam, especially mode-switch and transfer-clearing rejection paths that still appear to cover only later guests.
