@@ -100,6 +100,15 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
             .is_some_and(HeadlessGbaMachineProgramLoadFiles::has_cartridge_rom_file)
     }
 
+    pub fn cartridge_rom_file_path_for_console(
+        &self,
+        console_index: usize,
+    ) -> Option<&str> {
+        self.machine_program_load_files
+            .get(console_index)
+            .and_then(|machine_program_load_files| machine_program_load_files.cartridge_rom_file_path.as_deref())
+    }
+
     pub fn validate_for_machine_count(
         &self,
         machine_count: usize,

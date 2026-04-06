@@ -6,6 +6,7 @@ use common_errors::DolrusError;
 const GAME_LIBRARY_DIRECTORY_NAME: &str = "game_library";
 const GBA_GAME_LIBRARY_DIRECTORY_NAME: &str = "gba";
 const GBA_BIOS_FILE_NAME: &str = "gba_bios.bin";
+const GBA_CARTRIDGE_SAVE_FILE_EXTENSION: &str = "sav";
 const MAX_AMBIGUOUS_MATCH_NAMES: usize = 5;
 
 pub(super) fn resolve_game_library_gba_bios_file_path(
@@ -79,6 +80,37 @@ pub(super) fn resolve_game_library_gba_rom_query(
     Err(build_ambiguous_game_library_rom_error(console_index, rom_query, &substring_matches))
 }
 
+pub(super) fn resolve_game_library_gba_save_file_path_from_rom_path(
+    working_directory: &Path,
+    console_index: usize,
+    cartridge_rom_file_path: &str,
+    flag: &str,
+) -> Result<String, DolrusError> {
+    let save_file_path = derive_game_library_gba_save_file_path_from_rom_path(working_directory, console_index, cartridge_rom_file_path, flag)?;
+
+    if !save_file_path.is_file() {
+        return Err(DolrusError::new(format!(
+            "app-headless could not find the repo game-library GBA cartridge save for GBA console {console_index} at '{}' while resolving {flag}",
+            save_file_path.display()
+        )));
+    }
+
+    Ok(save_file_path.display().to_string())
+}
+
+pub(super) fn derive_game_library_gba_save_output_file_path_from_rom_path(
+    working_directory: &Path,
+    console_index: usize,
+    cartridge_rom_file_path: &str,
+    flag: &str,
+) -> Result<String, DolrusError> {
+    Ok(
+        derive_game_library_gba_save_file_path_from_rom_path(working_directory, console_index, cartridge_rom_file_path, flag)?
+            .display()
+            .to_string(),
+    )
+}
+
 fn discover_repository_root(
     working_directory: &Path,
     flag: &str,
@@ -97,6 +129,37 @@ fn discover_repository_root(
     )))
 }
 
+fn derive_game_library_gba_save_file_path_from_rom_path(
+    working_directory: &Path,
+    console_index: usize,
+    cartridge_rom_file_path: &str,
+    flag: &str,
+) -> Result<PathBuf, DolrusError> {
+    let repository_root = discover_repository_root(working_directory, flag)?;
+    let gba_game_library_directory = repository_root
+        .join(GAME_LIBRARY_DIRECTORY_NAME)
+        .join(GBA_GAME_LIBRARY_DIRECTORY_NAME);
+
+    if !gba_game_library_directory.is_dir() {
+        return Err(DolrusError::new(format!(
+            "app-headless could not find the repo game-library GBA directory for GBA console {console_index} at '{}'",
+            gba_game_library_directory.display()
+        )));
+    }
+
+    let Some(cartridge_rom_file_stem) = Path::new(cartridge_rom_file_path)
+        .file_stem()
+        .and_then(|file_stem| file_stem.to_str())
+    else {
+        return Err(DolrusError::new(format!(
+            "app-headless could not derive the repo game-library GBA cartridge save path for GBA console {console_index} from ROM path '{}' while resolving {flag}",
+            cartridge_rom_file_path
+        )));
+    };
+
+    Ok(gba_game_library_directory.join(format!("{cartridge_rom_file_stem}.{GBA_CARTRIDGE_SAVE_FILE_EXTENSION}")))
+}
+
 fn list_game_library_gba_rom_paths(gba_game_library_directory: &Path) -> Result<Vec<PathBuf>, DolrusError> {
     let mut rom_paths = fs::read_dir(gba_game_library_directory)
         .map_err(|error| {
@@ -107,7 +170,13 @@ fn list_game_library_gba_rom_paths(gba_game_library_directory: &Path) -> Result<
         })?
         .filter_map(|directory_entry_result| directory_entry_result.ok())
         .map(|directory_entry| directory_entry.path())
-        .filter(|entry_path| entry_path.is_file())
+        .filter(|entry_path| {
+            entry_path.is_file()
+                && entry_path
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("gba"))
+        })
         .collect::<Vec<_>>();
 
     rom_paths.sort_by(|left_path, right_path| left_path.file_name().cmp(&right_path.file_name()));
@@ -164,7 +233,10 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query};
+    use super::{
+        derive_game_library_gba_save_output_file_path_from_rom_path, resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query,
+        resolve_game_library_gba_save_file_path_from_rom_path,
+    };
 
     #[test]
     fn resolves_repo_game_library_gba_bios_from_a_nested_working_directory() {
@@ -222,6 +294,53 @@ mod tests {
             resolution_error.message(),
             "app-headless found multiple repo game-library GBA cartridge ROM matches for GBA console 0 from query 'boktai': 'Boktai - The Sun is in Your Hand (U).gba', 'Boktai 2 - Solar Boy Django (U).gba'"
         );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn resolves_repo_game_library_gba_save_paths_from_rom_paths() {
+        let temporary_repository_root = create_temporary_repository_layout("save-resolution");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let cartridge_rom_file_path = gba_game_library_directory.join("Mario & Luigi - Superstar Saga (USA).gba");
+        let cartridge_save_file_path = gba_game_library_directory.join("Mario & Luigi - Superstar Saga (USA).sav");
+
+        fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
+
+        let resolved_save_file_path = resolve_game_library_gba_save_file_path_from_rom_path(
+            &nested_working_directory,
+            0,
+            &cartridge_rom_file_path.display().to_string(),
+            "--game-library-gba-save",
+        )
+        .unwrap();
+
+        assert_eq!(resolved_save_file_path, cartridge_save_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn derives_repo_game_library_gba_save_output_paths_from_rom_paths_even_before_the_save_exists() {
+        let temporary_repository_root = create_temporary_repository_layout("save-output-derivation");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let cartridge_rom_file_path = gba_game_library_directory.join("Mario & Luigi - Superstar Saga (USA).gba");
+        let cartridge_save_file_path = gba_game_library_directory.join("Mario & Luigi - Superstar Saga (USA).sav");
+
+        fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let derived_save_output_file_path = derive_game_library_gba_save_output_file_path_from_rom_path(
+            &nested_working_directory,
+            0,
+            &cartridge_rom_file_path.display().to_string(),
+            "--game-library-gba-save-output",
+        )
+        .unwrap();
+
+        assert_eq!(derived_save_output_file_path, cartridge_save_file_path.display().to_string());
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

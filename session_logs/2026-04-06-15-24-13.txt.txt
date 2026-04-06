@@ -1,0 +1,65 @@
+Session: 2026-04-06 15:24:13 -07:00
+Base commit: 6471ae9
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-15-12-36.txt.txt
+- session_logs/2026-04-05-23-47-40.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The recent owner-facing work had already added repo-aware BIOS and ROM resolution to `app-headless`.
+- The next highest-leverage enabling gap was repo-aware cartridge save loading and writeback so real-target runs can round-trip repo-local GBA media without manually spelling save paths.
+- This stayed in `app/app-headless`, respected `docs/architecture/dependency-rules.md`, and did not introduce new cross-layer abstractions.
+
+Chosen task
+- Add repo-aware GBA cartridge save loading and save writeback derivation to `app-headless`.
+- Reason: this directly improves owner-facing real-target workflows against `game_library/` and unblocks cleaner ROM+save smoke runs without inventing new emulator architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/headless_game_library_gba_media.rs`.
+  - Added helpers to derive `game_library/gba/<rom-basename>.sav` from a configured ROM path for both existing-save loads and final save-output targets.
+  - Added resolver tests for save-path derivation.
+  - Fixed an underlying bug in ROM resolution so `--game-library-gba-rom` now only scans `.gba` files under `game_library/gba/` instead of matching unrelated files like `.sav`.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`.
+  - Added `--game-library-gba-save CONSOLE` to seed save bytes from the repo-local save derived from the configured ROM.
+  - Added `--game-library-gba-save-output CONSOLE` to derive the final writeback target from the final configured ROM, including step-loaded ROM replacements.
+  - Added explicit parser errors when those repo save flags are used without enough ROM context.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_help.rs`.
+  - Documented the new repo-aware save flags in all usage strings and save/game-library descriptions.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Added `cartridge_rom_file_path_for_console(...)` so parser-side derivation can inspect configured initial ROM paths.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_program_update_files.rs`.
+  - Added ROM-path tracking helper logic parallel to the existing final-ROM-presence logic.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`.
+  - Added `final_cartridge_rom_file_path_for_console(...)` so repo-aware final save-output targets can derive from the last configured ROM after step updates.
+  - Added tests for final ROM-path tracking across replacement and clear/reload steps.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Added end-to-end parser tests for repo-aware save loading, missing-ROM rejection, and final save-output derivation from step-loaded ROMs.
+
+Behavior and structure learned
+- The existing repo ROM query path was too broad because it treated every file in `game_library/gba/` as a ROM candidate; save support exposed that immediately.
+- Deriving repo save paths from ROM basename is the smallest useful owner-facing seam because it avoids duplicating ROM queries while staying local to `app-headless`.
+- Final save writeback derivation needs the last ROM path, not just final ROM presence, so the right place to expose that is the existing program-update file model rather than a new parser-only state cache.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+- Owner-facing smoke run from `dolrus/`:
+  - `cargo run -q -p app-headless -- --completed-frame-publications 0 --detailed-report --game-library-gba-bios 0 --game-library-gba-rom 0="Mario & Luigi - Superstar Saga (USA)" --game-library-gba-save 0`
+  - Passed.
+  - Reported `MARIO&LUIGIU(code=A88E,maker=01,save=Eeprom,pristine_rom_bytes=16777216,visible_rom_bytes=16777216,header_check=valid)` with `OfficialGbaBios(checksum=0xBAAE187F)` and the repo-local cartridge source path.
+
+Notes
+- `cargo run -q -p app-headless` still emits pre-existing dead-code warnings in owner-reporting helpers; this session did not change those warnings.
+- No ADR was needed. This was an owner-facing CLI improvement in the existing app layer.
+
+Next likely task
+- Extend repo-aware game-library convenience to step-scoped cartridge save updates so owner-facing linked-session scripts can swap in repo-local saves during program replacement steps without manual save paths.

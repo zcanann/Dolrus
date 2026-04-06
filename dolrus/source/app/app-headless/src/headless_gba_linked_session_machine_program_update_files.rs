@@ -384,6 +384,23 @@ impl HeadlessGbaMachineProgramUpdateFiles {
             .unwrap_or(program_has_cartridge_rom)
     }
 
+    pub(crate) fn effective_cartridge_rom_file_path_after_update(
+        &self,
+        cartridge_rom_file_path: Option<String>,
+    ) -> Option<String> {
+        if self.clear_program {
+            return None;
+        }
+        if self.updates_only_existing_cartridge_state() {
+            return cartridge_rom_file_path;
+        }
+        if self.has_program_load_files() {
+            return self.cartridge_rom_file_path.clone();
+        }
+
+        cartridge_rom_file_path
+    }
+
     fn has_boot_media(&self) -> bool {
         self.bios_file_path.is_some() || self.cartridge_rom_file_path.is_some() || self.multiboot_ewram_payload_file_path.is_some()
     }

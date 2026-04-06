@@ -302,6 +302,132 @@ fn parse_gba_linked_run_command_accepts_repo_game_library_media_flags() {
 }
 
 #[test]
+fn parse_gba_linked_run_command_accepts_repo_game_library_save_flags() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-flags");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let cartridge_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Mario & Luigi - Superstar Saga (USA).gba");
+    let cartridge_save_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Mario & Luigi - Superstar Saga (USA).sav");
+
+    fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-run".to_owned(),
+            "--game-library-gba-rom".to_owned(),
+            "0=Mario & Luigi - Superstar Saga (USA)".to_owned(),
+            "--game-library-gba-save".to_owned(),
+            "0".to_owned(),
+            "--game-library-gba-save-output".to_owned(),
+            "0".to_owned(),
+        ],
+        &working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+                .unwrap()
+                .with_cartridge_save_file_path(0, cartridge_save_file_path.display().to_string())
+                .unwrap(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+                .with_cartridge_save_output_file_path(0, cartridge_save_file_path.display().to_string())
+                .unwrap(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn parse_repo_game_library_save_flags_require_an_initial_cartridge_rom() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-without-rom");
+    let working_directory = temporary_repository_root.join("dolrus");
+
+    let parse_error = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-run".to_owned(),
+            "--game-library-gba-save".to_owned(),
+            "0".to_owned(),
+        ],
+        &working_directory,
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        parse_error.message(),
+        "app-headless expected a cartridge ROM file for GBA console 0 before --game-library-gba-save could derive the repo game-library cartridge save path"
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn parse_repo_game_library_save_output_flags_can_derive_from_step_loaded_final_roms() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-output-step-rom");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let cartridge_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.gba");
+    let cartridge_save_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.sav");
+
+    fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-step-batch".to_owned(),
+            "--session-steps".to_owned(),
+            "1".to_owned(),
+            "--cartridge-rom-file-step".to_owned(),
+            format!("0=0={}", cartridge_rom_file_path.display()),
+            "--game-library-gba-save-output".to_owned(),
+            "0".to_owned(),
+        ],
+        &working_directory,
+    )
+    .unwrap();
+
+    match command {
+        HeadlessAppCommand::RunGbaLinkedSession {
+            cartridge_save_writeback_files,
+            ..
+        } => {
+            assert_eq!(
+                cartridge_save_writeback_files,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+                    .with_cartridge_save_output_file_path(0, cartridge_save_file_path.display().to_string())
+                    .unwrap()
+            );
+        }
+        other_command => panic!("expected a linked-session run command, received {other_command:?}"),
+    }
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn parse_repo_game_library_media_flags_reject_ambiguous_rom_queries() {
     let temporary_repository_root = create_temporary_repository_layout("repo-game-library-ambiguous-query");
     let working_directory = temporary_repository_root.join("dolrus");

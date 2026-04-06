@@ -222,6 +222,26 @@ impl HeadlessGbaLinkedSessionProgramUpdateFiles {
         final_program_has_cartridge_rom
     }
 
+    pub fn final_cartridge_rom_file_path_for_console(
+        &self,
+        console_index: usize,
+        program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    ) -> Option<String> {
+        let mut final_cartridge_rom_file_path = program_load_files
+            .cartridge_rom_file_path_for_console(console_index)
+            .map(str::to_owned);
+
+        for ((_, configured_console_index), machine_program_update_files) in &self.step_file_updates {
+            if *configured_console_index != console_index {
+                continue;
+            }
+
+            final_cartridge_rom_file_path = machine_program_update_files.effective_cartridge_rom_file_path_after_update(final_cartridge_rom_file_path);
+        }
+
+        final_cartridge_rom_file_path
+    }
+
     pub fn has_cartridge_rom_before_session_step(
         &self,
         console_index: usize,
@@ -417,6 +437,25 @@ mod tests {
         assert_eq!(program_update_files.final_program_has_cartridge_rom_file_for_console(1), Some(false));
         assert_eq!(program_update_files.final_program_has_cartridge_rom_file_for_console(2), Some(true));
         assert_eq!(program_update_files.final_program_has_cartridge_rom_file_for_console(3), None);
+    }
+
+    #[test]
+    fn final_cartridge_rom_file_path_for_console_tracks_initial_and_step_replaced_rom_paths() {
+        let initial_program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_cartridge_rom_file_path(0, "C:/roms/initial.gba")
+            .unwrap();
+        let program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_rom_file_path_step(0, 1, "C:/roms/replaced.gba")
+            .unwrap()
+            .with_clear_program_step(0, 2)
+            .unwrap()
+            .with_cartridge_rom_file_path_step(0, 3, "C:/roms/final.gba")
+            .unwrap();
+
+        assert_eq!(
+            program_update_files.final_cartridge_rom_file_path_for_console(0, &initial_program_load_files),
+            Some("C:/roms/final.gba".to_owned())
+        );
     }
 
     #[test]
