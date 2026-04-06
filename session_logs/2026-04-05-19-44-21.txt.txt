@@ -1,0 +1,52 @@
+Session: 2026-04-05 19:44:21 -07:00
+Base commit: 7144774
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-19-34-46.txt.txt
+- session_logs/2026-04-05-19-29-56.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination and inflight-validation cleanup pass in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit prioritized a structural cleanup that directly reduces friction in the currently active linked-session validation hotspot instead of inventing new architecture.
+
+Chosen task
+- Split the monolithic multiplayer inflight-validation test module into focused submodules and remove the last bespoke owner send-data mutation body by routing it through the same helper shape as the guest cases.
+- Reason: the recent sessions had already collapsed most duplicated multiplayer inflight wrappers, and the remaining file was still a large single-responsibility violation compared with the already-split start-validation and coordination suites next to it. Improving this boundary was the highest-leverage next cleanup in the active area.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+  - Replaced the large inline implementation with module declarations plus shared send-data fixtures.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/shared.rs`.
+  - Centralized the configured-session builders for zero-cycle propagation, already-active tracking, inflight validation, and shared received-data construction.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests.rs`.
+  - Moved the zero-cycle propagation mutation/reconfiguration/restart/ready-state tests and helpers here.
+  - Collapsed the primary-machine send-data mutation test into the same generic helper used by the secondary-machine cases.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Moved the already-active-before-tracking remaining-cycle and device-id/count drift validations here.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs`.
+  - Moved the active inflight remaining-cycle divergence, mode-switch, partial-clear, and fully-cleared validations here.
+
+Behavior and structure learned
+- The multiplayer inflight suite naturally breaks into three seams: zero-cycle propagation mutations, already-active tracking validation, and steady-state inflight completion validation.
+- The old top-level file was mostly acting as an index over those seams already; the split makes the responsibility boundaries explicit without changing behavior.
+- The previously bespoke primary-machine send-data mutation case was not structurally unique and fit the same helper contract as the other send-data mutation tests.
+- No production Rust behavior changed. This unit only reorganized test code and removed a remaining duplicate test body.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This change stayed within existing crate, layer, and test architecture boundaries.
+
+Next likely task
+- Continue the same cleanup pass by splitting or de-duplicating the much larger `gba_linked_session_normal_transfer_inflight_validation_tests.rs` hotspot, starting with the active normal-transfer inflight cases that mirror the multiplayer structure now made explicit here.

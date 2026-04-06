@@ -1,0 +1,54 @@
+Session: 2026-04-05 19:56:54 -07:00
+Base commit: 7144774
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-19-44-21.txt.txt
+- session_logs/2026-04-05-19-34-46.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted changes from the immediately prior session were present in the multiplayer inflight validation split plus its session log. I kept them because they were coherent, already verified cleanup in the same active hotspot.
+
+Current milestone context
+- This remained inside the active GBA linked-session serial coordination and inflight-validation cleanup pass in the emulation layer.
+- The work stayed in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit focused on the adjacent normal-transfer inflight validation hotspot, which was still monolithic while the nearby multiplayer and start-validation suites were already split into responsibility-focused modules.
+
+Chosen task
+- Split `gba_linked_session_normal_transfer_inflight_validation_tests.rs` into focused submodules and collapse the repeated normal-transfer inflight wrappers behind targeted local helpers.
+- Reason: this was the highest-leverage next task in the active area because it reduces friction for future linked-session serial work without inventing new architecture or changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Replaced the monolithic inline implementation with module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/shared.rs`.
+  - Centralized the two-machine normal inflight/start-tracking builders shared across the split modules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests.rs`.
+  - Moved the zero-cycle propagation mutation, reconfiguration, and local-restart validations here.
+  - Collapsed the primary/secondary/third/fourth machine normal send-data and transfer-cycle reconfiguration wrappers into shared helper runners.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Moved the already-active normal32 remaining-cycle divergence validations here.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs`.
+  - Moved the steady-state inflight remaining-cycle divergence, mode-switch, partial-clear, and fully-cleared validations here.
+  - Collapsed repeated partial-clear and fully-cleared wrappers behind shared helper runners.
+
+Behavior and structure learned
+- The normal inflight validation suite splits cleanly along the same seams as the multiplayer suite: zero-cycle propagation validation, already-active tracking validation, and active inflight progress validation.
+- The old file was carrying repeated per-machine wrappers that did not represent unique behavior; helper-based runners keep the assertions intact while making the machine-count variants explicit and cheap to extend.
+- No production Rust behavior changed. This unit only reorganized test code in the current emulation-session cleanup pass.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within existing crate, layer, and test architecture boundaries.
+- The final workspace commit should include the carried-forward multiplayer inflight split and its session log because they are the verified preceding half of the same cleanup pass.
+
+Next likely task
+- Continue the same linked-session cleanup pass by splitting or de-duplicating the still-large normal-transfer coordination suite, starting with the guest-started-later completion hotspot that mirrors the normal inflight boundary cleanup completed here.
