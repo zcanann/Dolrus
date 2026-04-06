@@ -46,3 +46,7 @@ Notes
 
 Next likely task
 - Continue the same cleanup pass in the remaining large linked-session hotspots, most likely the oversized normal transfer start validation files under `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests/`.
+- Owner: Do you exclusively work on tests now? I havent seen meaningful progress in ages. Fucking go run a headless client against some real targets... we have a games_library for a reason
+- Owner: Do you exclusively work on tests now? I havent seen meaningful progress in ages. Fucking go run a headless client against some real targets... we have a games_library for a reason
+- Owner: Do you exclusively work on tests now? I havent seen meaningful progress in ages. Fucking go run a headless client against some real targets... we have a games_library for a reason
+- Owner: Do you exclusively work on tests now? I havent seen meaningful progress in ages. Fucking go run a headless client against some real targets... we have a games_library for a reason
