@@ -3,6 +3,7 @@ mod guest_started_later_completion_normal_8_tests;
 mod guest_started_later_completion_test_matrix;
 mod guest_started_later_completion_tests;
 mod guest_started_propagation_tests;
+mod post_completion_cycle_count_tests;
 mod serial_irq_timing_tests;
 
 use super::gba_linked_session_test_support::*;
@@ -915,117 +916,6 @@ fn step_completes_four_machine_normal_32_transfers_that_are_already_ready_before
                 .active_serial_transfer()
                 .unwrap(),
             None
-        );
-    }
-}
-
-#[test]
-fn step_surfaces_post_completion_cycle_counts_for_linked_normal_32_transfers() {
-    let session_id = SessionId(101);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
-    configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
-
-    let step_outcome = session.step(259).unwrap();
-
-    assert!(step_outcome.normal_link_step_outcome().completed_transfer());
-    assert_eq!(
-        step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer_post_event_cycle_count(),
-        Some(3)
-    );
-    assert_eq!(
-        step_outcome
-            .machine_step_outcome(0)
-            .unwrap()
-            .serial_step_outcome()
-            .transfer_ready_post_event_cycle_count(),
-        Some(3)
-    );
-    assert_eq!(
-        step_outcome
-            .machine_step_outcome(1)
-            .unwrap()
-            .serial_step_outcome()
-            .transfer_ready_post_event_cycle_count(),
-        Some(3)
-    );
-}
-
-#[test]
-fn step_surfaces_post_completion_cycle_counts_for_four_machine_linked_normal_8_transfers() {
-    let session_id = SessionId(154);
-    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
-
-    configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
-    configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
-    configure_normal_8_port(&mut session, 2, 0x33, 0x4000);
-    configure_normal_8_port(&mut session, 3, 0x44, 0x4000);
-
-    let step_outcome = session.step(67).unwrap();
-
-    assert_eq!(step_outcome.machine_step_outcomes().len(), 4);
-    assert!(step_outcome.normal_link_step_outcome().completed_transfer());
-    assert_eq!(
-        step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer_mode(),
-        Some(GbaSerialMode::Normal8)
-    );
-    assert_eq!(
-        step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer_post_event_cycle_count(),
-        Some(3)
-    );
-    for machine_index in 0..4 {
-        assert_eq!(
-            step_outcome
-                .machine_step_outcome(machine_index)
-                .unwrap()
-                .serial_step_outcome()
-                .transfer_ready_post_event_cycle_count(),
-            Some(3)
-        );
-    }
-}
-
-#[test]
-fn step_surfaces_post_completion_cycle_counts_for_four_machine_linked_normal_32_transfers() {
-    let session_id = SessionId(155);
-    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
-
-    configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
-    configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
-    configure_normal_32_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
-    configure_normal_32_port(&mut session, 3, 0xDDEE_F011, 0x5000);
-
-    let step_outcome = session.step(259).unwrap();
-
-    assert_eq!(step_outcome.machine_step_outcomes().len(), 4);
-    assert!(step_outcome.normal_link_step_outcome().completed_transfer());
-    assert_eq!(
-        step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer_mode(),
-        Some(GbaSerialMode::Normal32)
-    );
-    assert_eq!(
-        step_outcome
-            .normal_link_step_outcome()
-            .completed_transfer_post_event_cycle_count(),
-        Some(3)
-    );
-    for machine_index in 0..4 {
-        assert_eq!(
-            step_outcome
-                .machine_step_outcome(machine_index)
-                .unwrap()
-                .serial_step_outcome()
-                .transfer_ready_post_event_cycle_count(),
-            Some(3)
         );
     }
 }

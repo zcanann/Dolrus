@@ -1,0 +1,46 @@
+Session: 2026-04-05 20:25:22 -07:00
+Base commit: 13aca17
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-20-21-08.txt.txt
+- session_logs/2026-04-05-20-16-53.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination cleanup pass in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit focused on the remaining inline post-completion cycle count reporting coverage in `gba_linked_session_normal_transfer_coordination_tests.rs`.
+
+Chosen task
+- Extract the linked normal transfer post-completion cycle count reporting tests from `gba_linked_session_normal_transfer_coordination_tests.rs` into a focused submodule.
+- Reason: after the recent guest-started and serial IRQ timing splits, these reporting tests were the smallest remaining independent seam in the parent coordination file and reducing that hotspot lowers friction for future linked-session cleanup without changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Added a module declaration for the new post-completion cycle count boundary.
+  - Removed the three inline reporting tests from the parent coordination file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/post_completion_cycle_count_tests.rs`.
+  - Moved the linked Normal32 two-machine reporting test and the four-machine Normal8 and Normal32 reporting tests here.
+  - Introduced a small helper that configures a linked session, steps through transfer completion plus post-event cycles, and asserts the surfaced per-machine and aggregate post-completion cycle counts.
+
+Behavior and structure learned
+- The post-completion cycle count coverage is a clean reporting seam separate from the remaining coordination and pre-tracked completion assertions in the parent file.
+- A single helper covers the existing reporting cases cleanly by parameterizing machine count, transfer mode, and port setup.
+- No production Rust behavior changed. This unit only reorganized linked-session test code in the current emulation-session cleanup pass.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within existing crate, layer, and test architecture boundaries.
+
+Next likely task
+- Continue the same linked-session cleanup pass by extracting the remaining inline normal transfer completion cases that start already active or already ready before tracking, likely into a dedicated pre-tracked completion submodule if that boundary stays clean.
