@@ -1,0 +1,63 @@
+Session: 2026-04-06 15:12:36 -07:00
+Base commit: ee73f23
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-23-47-40.txt.txt
+- session_logs/2026-04-05-23-41-42.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The recent sessions had stayed in `emulation-session` test splitting, but the latest log included an owner note calling out the lack of meaningful owner-facing progress.
+- Repo state already contained a substantial GBA core plus an owner-facing `app-headless` CLI, so the highest-leverage enabling task was to reduce friction for running that CLI against the repo-local `game_library` instead of continuing internal test-only cleanup.
+- This work stayed in the app layer, respected `docs/architecture/dependency-rules.md`, and did not invent new cross-layer architecture.
+
+Chosen task
+- Add repo-aware GBA media resolution to `app-headless` so owner-facing runs can target `game_library/gba_bios.bin` and `game_library/gba/*.gba` by console/query instead of hand-written relative paths.
+- Reason: this directly unblocks faster real-target runs from the existing headless client, which is a smaller and more valuable enabling step than more linked-session test-file cleanup.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added `HeadlessAppCommand::parse_with_working_directory(...)` so parser tests and resolver logic can operate against a mock repo layout without relying on the process-global current directory.
+  - Kept `parse(...)` as the owner-facing entry point and routed it through the current working directory.
+- Added `dolrus/source/app/app-headless/src/headless_game_library_gba_media.rs`.
+  - Implemented repo-root discovery by walking ancestors until both `AGENTS.md` and `game_library/` are present.
+  - Added resolver helpers for `--game-library-gba-bios` and `--game-library-gba-rom`.
+  - ROM resolution prefers a unique exact case-insensitive filename match and falls back to a unique substring match, with explicit ambiguous/no-match errors.
+  - Added focused resolver tests using temporary mock repo layouts.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`.
+  - Threaded working-directory context through the parser.
+  - Added `--game-library-gba-bios CONSOLE` and `--game-library-gba-rom CONSOLE=QUERY` support for normal runs, step-batch runs, and JoyBus host-work wait runs.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_help.rs`.
+  - Documented the new repo game-library flags in usage text and descriptions.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Added end-to-end parser tests for successful repo game-library media resolution and ambiguous ROM query rejection using a temporary mock repo layout.
+
+Behavior and structure learned
+- The main blocker for real-target headless usage was not missing GBA load behavior; it was CLI ergonomics around the repo-local media library.
+- Exact-match-first ROM selection is important in this library because several titles share large substrings, and a substring-only policy immediately produces ambiguous owner-facing flows.
+- Keeping repository discovery local to `app-headless` avoided unnecessary new abstractions in `common/*`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+- Owner-facing smoke run from `dolrus/`:
+  - `cargo run -q -p app-headless -- --completed-frame-publications 0 --detailed-report --game-library-gba-bios 0 --game-library-gba-rom 0="Everything or Nothing"`
+  - Rejected with the expected ambiguity error because the local library contains both `007 - Everything or Nothing (U) (M3).gba` and `James Bond 007 - Everything or Nothing (J).gba`.
+- Owner-facing exact-match smoke run from `dolrus/`:
+  - `cargo run -q -p app-headless -- --completed-frame-publications 0 --detailed-report --game-library-gba-bios 0 --game-library-gba-rom 0="007 - Everything or Nothing (U) (M3).gba"`
+  - Passed and produced a load report for `BOND EON(code=BJBE,maker=69,save=Eeprom,pristine_rom_bytes=8388608,visible_rom_bytes=8388608,header_check=valid)` with the official BIOS detected.
+
+Notes
+- `cargo run -q -p app-headless` still emits pre-existing dead-code warnings from owner-reporting helper methods in `app-headless`; this session did not change those warnings.
+- No ADR was needed. This was an owner-facing CLI improvement inside the existing app layer.
+
+Next likely task
+- Extend the same repo-aware game-library convenience to cartridge save/media round-tripping so owner-facing runs can load ROM+save pairs from the local library without manually spelling both paths.

@@ -4,8 +4,11 @@ mod headless_app_command_gba_linked_parsing;
 mod headless_app_command_help;
 #[path = "headless_app_command_parsing.rs"]
 mod headless_app_command_parsing;
+#[path = "headless_game_library_gba_media.rs"]
+mod headless_game_library_gba_media;
 
 use common_errors::DolrusError;
+use std::path::Path;
 
 use self::headless_app_command_gba_linked_parsing::{
     parse_gba_linked_run_arguments, parse_gba_linked_step_batch_arguments, parse_gba_linked_wait_joybus_host_work_arguments,
@@ -47,16 +50,26 @@ pub(crate) enum HeadlessAppCommand {
 
 impl HeadlessAppCommand {
     pub(crate) fn parse(arguments: &[String]) -> Result<Self, DolrusError> {
+        let working_directory =
+            std::env::current_dir().map_err(|error| DolrusError::new(format!("app-headless could not determine the current working directory: {error}")))?;
+
+        Self::parse_with_working_directory(arguments, &working_directory)
+    }
+
+    pub(crate) fn parse_with_working_directory(
+        arguments: &[String],
+        working_directory: &Path,
+    ) -> Result<Self, DolrusError> {
         let Some(first_argument) = arguments.first() else {
             return Ok(default_gba_linked_run_command());
         };
 
         match first_argument.as_str() {
             "-h" | "--help" | "help" => Ok(Self::HelpRequested),
-            "gba-linked-run" => parse_gba_linked_run_arguments(&arguments[1..]),
-            "gba-linked-step-batch" => parse_gba_linked_step_batch_arguments(&arguments[1..]),
-            "gba-linked-wait-joybus-host-work" => parse_gba_linked_wait_joybus_host_work_arguments(&arguments[1..]),
-            _ if first_argument.starts_with('-') => parse_gba_linked_run_arguments(arguments),
+            "gba-linked-run" => parse_gba_linked_run_arguments(&arguments[1..], working_directory),
+            "gba-linked-step-batch" => parse_gba_linked_step_batch_arguments(&arguments[1..], working_directory),
+            "gba-linked-wait-joybus-host-work" => parse_gba_linked_wait_joybus_host_work_arguments(&arguments[1..], working_directory),
+            _ if first_argument.starts_with('-') => parse_gba_linked_run_arguments(arguments, working_directory),
             _ => Err(DolrusError::new(format!("app-headless does not recognize command '{}'", first_argument))),
         }
     }

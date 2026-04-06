@@ -1,0 +1,251 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use common_errors::DolrusError;
+
+const GAME_LIBRARY_DIRECTORY_NAME: &str = "game_library";
+const GBA_GAME_LIBRARY_DIRECTORY_NAME: &str = "gba";
+const GBA_BIOS_FILE_NAME: &str = "gba_bios.bin";
+const MAX_AMBIGUOUS_MATCH_NAMES: usize = 5;
+
+pub(super) fn resolve_game_library_gba_bios_file_path(
+    working_directory: &Path,
+    console_index: usize,
+    flag: &str,
+) -> Result<String, DolrusError> {
+    let repository_root = discover_repository_root(working_directory, flag)?;
+    let bios_file_path = repository_root
+        .join(GAME_LIBRARY_DIRECTORY_NAME)
+        .join(GBA_BIOS_FILE_NAME);
+
+    if !bios_file_path.is_file() {
+        return Err(DolrusError::new(format!(
+            "app-headless could not find the repo game-library GBA BIOS for GBA console {console_index} at '{}'",
+            bios_file_path.display()
+        )));
+    }
+
+    Ok(bios_file_path.display().to_string())
+}
+
+pub(super) fn resolve_game_library_gba_rom_query(
+    working_directory: &Path,
+    console_index: usize,
+    rom_query: &str,
+    flag: &str,
+) -> Result<String, DolrusError> {
+    let repository_root = discover_repository_root(working_directory, flag)?;
+    let gba_game_library_directory = repository_root
+        .join(GAME_LIBRARY_DIRECTORY_NAME)
+        .join(GBA_GAME_LIBRARY_DIRECTORY_NAME);
+
+    if !gba_game_library_directory.is_dir() {
+        return Err(DolrusError::new(format!(
+            "app-headless could not find the repo game-library GBA directory for GBA console {console_index} at '{}'",
+            gba_game_library_directory.display()
+        )));
+    }
+
+    let rom_query = rom_query.trim();
+    if rom_query.is_empty() {
+        return Err(DolrusError::new(format!(
+            "app-headless expected a ROM query after {flag} for GBA console {console_index}"
+        )));
+    }
+
+    let available_rom_paths = list_game_library_gba_rom_paths(&gba_game_library_directory)?;
+    let exact_matches = collect_matching_rom_paths(&available_rom_paths, rom_query, |file_name, query| file_name.eq_ignore_ascii_case(query));
+    if exact_matches.len() == 1 {
+        return Ok(exact_matches[0].display().to_string());
+    }
+    if exact_matches.len() > 1 {
+        return Err(build_ambiguous_game_library_rom_error(console_index, rom_query, &exact_matches));
+    }
+
+    let lowercased_query = rom_query.to_ascii_lowercase();
+    let substring_matches = collect_matching_rom_paths(&available_rom_paths, &lowercased_query, |file_name, lowered_query| {
+        file_name.to_ascii_lowercase().contains(lowered_query)
+    });
+    if substring_matches.len() == 1 {
+        return Ok(substring_matches[0].display().to_string());
+    }
+    if substring_matches.is_empty() {
+        return Err(DolrusError::new(format!(
+            "app-headless could not resolve a repo game-library GBA cartridge ROM for GBA console {console_index} from query '{rom_query}' under '{}'",
+            gba_game_library_directory.display()
+        )));
+    }
+
+    Err(build_ambiguous_game_library_rom_error(console_index, rom_query, &substring_matches))
+}
+
+fn discover_repository_root(
+    working_directory: &Path,
+    flag: &str,
+) -> Result<PathBuf, DolrusError> {
+    for candidate_directory in working_directory.ancestors() {
+        let agents_file_path = candidate_directory.join("AGENTS.md");
+        let game_library_directory = candidate_directory.join(GAME_LIBRARY_DIRECTORY_NAME);
+        if agents_file_path.is_file() && game_library_directory.is_dir() {
+            return Ok(candidate_directory.to_path_buf());
+        }
+    }
+
+    Err(DolrusError::new(format!(
+        "app-headless could not find the repo root while resolving {flag} from '{}'",
+        working_directory.display()
+    )))
+}
+
+fn list_game_library_gba_rom_paths(gba_game_library_directory: &Path) -> Result<Vec<PathBuf>, DolrusError> {
+    let mut rom_paths = fs::read_dir(gba_game_library_directory)
+        .map_err(|error| {
+            DolrusError::new(format!(
+                "app-headless could not read the repo game-library GBA directory '{}': {error}",
+                gba_game_library_directory.display()
+            ))
+        })?
+        .filter_map(|directory_entry_result| directory_entry_result.ok())
+        .map(|directory_entry| directory_entry.path())
+        .filter(|entry_path| entry_path.is_file())
+        .collect::<Vec<_>>();
+
+    rom_paths.sort_by(|left_path, right_path| left_path.file_name().cmp(&right_path.file_name()));
+    Ok(rom_paths)
+}
+
+fn collect_matching_rom_paths<Matcher>(
+    available_rom_paths: &[PathBuf],
+    query: &str,
+    matcher: Matcher,
+) -> Vec<PathBuf>
+where
+    Matcher: Fn(&str, &str) -> bool,
+{
+    available_rom_paths
+        .iter()
+        .filter_map(|rom_path| {
+            let rom_file_name = rom_path.file_name()?.to_str()?;
+            matcher(rom_file_name, query).then_some(rom_path.clone())
+        })
+        .collect()
+}
+
+fn build_ambiguous_game_library_rom_error(
+    console_index: usize,
+    rom_query: &str,
+    matching_rom_paths: &[PathBuf],
+) -> DolrusError {
+    let matching_names = matching_rom_paths
+        .iter()
+        .take(MAX_AMBIGUOUS_MATCH_NAMES)
+        .filter_map(|rom_path| rom_path.file_name())
+        .map(|file_name| format!("'{}'", file_name.to_string_lossy()))
+        .collect::<Vec<_>>();
+    let remaining_match_count = matching_rom_paths
+        .len()
+        .saturating_sub(MAX_AMBIGUOUS_MATCH_NAMES);
+    let remaining_match_suffix = if remaining_match_count == 0 {
+        String::new()
+    } else {
+        format!(" and {remaining_match_count} more")
+    };
+
+    DolrusError::new(format!(
+        "app-headless found multiple repo game-library GBA cartridge ROM matches for GBA console {console_index} from query '{rom_query}': {}{}",
+        matching_names.join(", "),
+        remaining_match_suffix
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::{resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query};
+
+    #[test]
+    fn resolves_repo_game_library_gba_bios_from_a_nested_working_directory() {
+        let temporary_repository_root = create_temporary_repository_layout("bios-resolution");
+        let nested_working_directory = temporary_repository_root.join("dolrus").join("source");
+
+        let bios_file_path = resolve_game_library_gba_bios_file_path(&nested_working_directory, 0, "--game-library-gba-bios").unwrap();
+
+        assert_eq!(
+            bios_file_path,
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin")
+                .display()
+                .to_string()
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn resolves_unique_repo_game_library_gba_rom_queries_from_a_nested_working_directory() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-resolution");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let unique_rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+        let other_rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
+
+        fs::write(&unique_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&other_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let rom_file_path = resolve_game_library_gba_rom_query(&nested_working_directory, 0, "golden", "--game-library-gba-rom").unwrap();
+
+        assert_eq!(rom_file_path, unique_rom_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn rejects_ambiguous_repo_game_library_gba_rom_queries() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-ambiguous");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+
+        fs::write(
+            gba_game_library_directory.join("Boktai - The Sun is in Your Hand (U).gba"),
+            [0xEA, 0x00, 0x00, 0x00],
+        )
+        .unwrap();
+        fs::write(gba_game_library_directory.join("Boktai 2 - Solar Boy Django (U).gba"), [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let resolution_error = resolve_game_library_gba_rom_query(&nested_working_directory, 0, "boktai", "--game-library-gba-rom").unwrap_err();
+
+        assert_eq!(
+            resolution_error.message(),
+            "app-headless found multiple repo game-library GBA cartridge ROM matches for GBA console 0 from query 'boktai': 'Boktai - The Sun is in Your Hand (U).gba', 'Boktai 2 - Solar Boy Django (U).gba'"
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root =
+            std::env::temp_dir().join(format!("dolrus-app-headless-game-library-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+        fs::write(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin"),
+            [0u8; 16],
+        )
+        .unwrap();
+
+        temporary_repository_root
+    }
+}

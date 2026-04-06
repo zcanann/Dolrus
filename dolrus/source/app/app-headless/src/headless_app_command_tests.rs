@@ -1,3 +1,7 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 use emulation_session_types::SessionId;
 
@@ -245,6 +249,87 @@ fn parse_gba_linked_wait_joybus_host_work_command_accepts_media_and_bootstrap_co
             joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
         }
     );
+}
+
+#[test]
+fn parse_gba_linked_run_command_accepts_repo_game_library_media_flags() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-media-flags");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let bios_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba_bios.bin");
+    let cartridge_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.gba");
+
+    fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-run".to_owned(),
+            "--game-library-gba-bios".to_owned(),
+            "0".to_owned(),
+            "--game-library-gba-rom".to_owned(),
+            "0=golden".to_owned(),
+        ],
+        &working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_bios_file_path(0, bios_file_path.display().to_string())
+                .unwrap()
+                .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+                .unwrap(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn parse_repo_game_library_media_flags_reject_ambiguous_rom_queries() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-ambiguous-query");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+
+    fs::write(
+        gba_game_library_directory.join("Boktai - The Sun is in Your Hand (U).gba"),
+        [0xEA, 0x00, 0x00, 0x00],
+    )
+    .unwrap();
+    fs::write(gba_game_library_directory.join("Boktai 2 - Solar Boy Django (U).gba"), [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let parse_error = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-run".to_owned(),
+            "--game-library-gba-rom".to_owned(),
+            "0=boktai".to_owned(),
+        ],
+        &working_directory,
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        parse_error.message(),
+        "app-headless found multiple repo game-library GBA cartridge ROM matches for GBA console 0 from query 'boktai': 'Boktai - The Sun is in Your Hand (U).gba', 'Boktai 2 - Solar Boy Django (U).gba'"
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]
@@ -1275,4 +1360,30 @@ fn game_boy_player_bootstrap_target(
     console_index: usize
 ) -> crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrapTarget {
     HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget::new(console_index).into()
+}
+
+fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+    let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-headless-command-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+    if temporary_repository_root.exists() {
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    create_directory(temporary_repository_root.join("dolrus"));
+    create_directory(temporary_repository_root.join("game_library").join("gba"));
+    fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+    fs::write(
+        temporary_repository_root
+            .join("game_library")
+            .join("gba_bios.bin"),
+        [0u8; 16],
+    )
+    .unwrap();
+
+    temporary_repository_root
+}
+
+fn create_directory(directory_path: impl AsRef<Path>) {
+    fs::create_dir_all(directory_path).unwrap();
 }

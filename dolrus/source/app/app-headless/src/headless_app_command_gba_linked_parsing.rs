@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use common_errors::DolrusError;
 use emulation_session_types::SessionId;
 
@@ -8,6 +10,7 @@ use super::headless_app_command_parsing::{
     parse_console_indexed_step_u16_numeric_argument, parse_console_indexed_step_u16_pair_argument, parse_u32_argument, parse_u64_argument,
     parse_usize_argument,
 };
+use super::headless_game_library_gba_media::{resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query};
 use super::{HeadlessAppCommand, HeadlessAppOutputDetail, build_gba_linked_session_command};
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
@@ -24,23 +27,34 @@ use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSess
 use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
-pub(super) fn parse_gba_linked_run_arguments(arguments: &[String]) -> Result<HeadlessAppCommand, DolrusError> {
+pub(super) fn parse_gba_linked_run_arguments(
+    arguments: &[String],
+    working_directory: &Path,
+) -> Result<HeadlessAppCommand, DolrusError> {
     parse_gba_linked_command_arguments(
         arguments,
+        working_directory,
         HeadlessGbaLinkedSessionRunConfiguration::default(),
         TargetArgumentKind::CompletedFramePublications,
     )
 }
 
-pub(super) fn parse_gba_linked_step_batch_arguments(arguments: &[String]) -> Result<HeadlessAppCommand, DolrusError> {
+pub(super) fn parse_gba_linked_step_batch_arguments(
+    arguments: &[String],
+    working_directory: &Path,
+) -> Result<HeadlessAppCommand, DolrusError> {
     parse_gba_linked_command_arguments(
         arguments,
+        working_directory,
         HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1),
         TargetArgumentKind::SessionSteps,
     )
 }
 
-pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(arguments: &[String]) -> Result<HeadlessAppCommand, DolrusError> {
+pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
+    arguments: &[String],
+    working_directory: &Path,
+) -> Result<HeadlessAppCommand, DolrusError> {
     let mut argument_index = 0;
     let mut configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_pending_joybus_host_work_wait();
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
@@ -81,9 +95,22 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(arguments: &[Stri
                 program_load_files = program_load_files.with_bios_file_path(console_index, bios_file_path)?;
                 argument_index += 2;
             }
+            "--game-library-gba-bios" => {
+                let console_index = parse_usize_argument(arguments, value_index, "GBA console index", "--game-library-gba-bios")?;
+                let bios_file_path = resolve_game_library_gba_bios_file_path(working_directory, console_index, "--game-library-gba-bios")?;
+                program_load_files = program_load_files.with_bios_file_path(console_index, bios_file_path)?;
+                argument_index += 2;
+            }
             "--cartridge-rom-file" => {
                 let (console_index, cartridge_rom_file_path) =
                     parse_console_indexed_path_argument(arguments, value_index, "cartridge ROM file", "--cartridge-rom-file")?;
+                program_load_files = program_load_files.with_cartridge_rom_file_path(console_index, cartridge_rom_file_path)?;
+                argument_index += 2;
+            }
+            "--game-library-gba-rom" => {
+                let (console_index, rom_query) =
+                    parse_console_indexed_path_argument(arguments, value_index, "repo game-library GBA ROM query", "--game-library-gba-rom")?;
+                let cartridge_rom_file_path = resolve_game_library_gba_rom_query(working_directory, console_index, &rom_query, "--game-library-gba-rom")?;
                 program_load_files = program_load_files.with_cartridge_rom_file_path(console_index, cartridge_rom_file_path)?;
                 argument_index += 2;
             }
@@ -150,6 +177,7 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(arguments: &[Stri
 
 fn parse_gba_linked_command_arguments(
     arguments: &[String],
+    working_directory: &Path,
     mut configuration: HeadlessGbaLinkedSessionRunConfiguration,
     target_argument_kind: TargetArgumentKind,
 ) -> Result<HeadlessAppCommand, DolrusError> {
@@ -208,9 +236,22 @@ fn parse_gba_linked_command_arguments(
                 program_load_files = program_load_files.with_bios_file_path(console_index, bios_file_path)?;
                 argument_index += 2;
             }
+            "--game-library-gba-bios" => {
+                let console_index = parse_usize_argument(arguments, value_index, "GBA console index", "--game-library-gba-bios")?;
+                let bios_file_path = resolve_game_library_gba_bios_file_path(working_directory, console_index, "--game-library-gba-bios")?;
+                program_load_files = program_load_files.with_bios_file_path(console_index, bios_file_path)?;
+                argument_index += 2;
+            }
             "--cartridge-rom-file" => {
                 let (console_index, cartridge_rom_file_path) =
                     parse_console_indexed_path_argument(arguments, value_index, "cartridge ROM file", "--cartridge-rom-file")?;
+                program_load_files = program_load_files.with_cartridge_rom_file_path(console_index, cartridge_rom_file_path)?;
+                argument_index += 2;
+            }
+            "--game-library-gba-rom" => {
+                let (console_index, rom_query) =
+                    parse_console_indexed_path_argument(arguments, value_index, "repo game-library GBA ROM query", "--game-library-gba-rom")?;
+                let cartridge_rom_file_path = resolve_game_library_gba_rom_query(working_directory, console_index, &rom_query, "--game-library-gba-rom")?;
                 program_load_files = program_load_files.with_cartridge_rom_file_path(console_index, cartridge_rom_file_path)?;
                 argument_index += 2;
             }
