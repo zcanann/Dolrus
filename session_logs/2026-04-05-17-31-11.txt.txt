@@ -1,0 +1,52 @@
+Session: 2026-04-05 17:31:11 -07:00
+Base commit: f6fb461
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-26-08.txt.txt
+- session_logs/2026-04-05-17-20-24.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer inflight validation coverage inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The recent sessions had finished the remaining machine-1 larger-topology asymmetries in zero-cycle, mode-switch, and partial-clear inflight validation seams.
+- Repo state still lacked coverage for the normal-transfer branch where all linked transfers are already active before session-owned inflight tracking is refreshed.
+
+Chosen task
+- Add normal-transfer inflight validation coverage for remaining-cycle divergence when all linked normal transfers are already active before tracking refreshes.
+- Cover both Normal8 and Normal32 in:
+  - the base two-machine case; and
+  - second-machine three-machine and four-machine sessions.
+- Reason: this was the highest-leverage next concrete task because it closes an uncovered inflight validation branch in the current linked-session milestone and preserves the recent focus on machine-1 asymmetries in larger topologies.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Added helper runners for Normal8 and Normal32 remaining-cycle divergence when all linked transfers start active before tracking.
+  - Added six tests covering the two-machine branch plus second-machine three-machine and four-machine drift for Normal8 and Normal32.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Added `build_three_machine_active_normal_32_start_session`.
+  - Added `build_four_machine_active_normal_32_start_session`.
+  - These support builders were needed because the shared test support already had active-session helpers for Normal8 but not the matching Normal32 setup used by the new coverage.
+
+Behavior learned and locked down
+- When all linked normal transfers are already active before the orchestrator refreshes inflight tracking, the normal coordination path rejects per-machine remaining-cycle drift before continuing.
+- This refresh-path validation reports machine-specific Normal8 and Normal32 remaining-cycle mismatches directly, rather than treating the drift as a later in-flight request mutation.
+- Three-machine and four-machine linked sessions now explicitly cover machine 1 on this branch, closing the gap between the normal inflight validation seam and the equivalent multiplayer coverage.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer validation coverage and shared test setup inside the existing linked-session orchestration design.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue normal-transfer inflight validation coverage around the same refresh path for any remaining larger-topology asymmetries beyond machine 1, or move to the next uncovered normal linked-session validation branch that multiplayer already exercises but normal still does not.

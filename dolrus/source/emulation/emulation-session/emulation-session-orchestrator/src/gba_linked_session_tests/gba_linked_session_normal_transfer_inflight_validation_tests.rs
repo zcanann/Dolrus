@@ -337,6 +337,190 @@ fn run_second_machine_cleared_linked_normal_transfer_before_owner_completion_tes
     }
 }
 
+fn run_secondary_normal_8_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
+    session_id: SessionId,
+    attached_machine_count: usize,
+    diverged_machine_index: usize,
+    build_session: fn(SessionId) -> GbaLinkedSession,
+) {
+    let mut session = build_session(session_id);
+
+    let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8);
+
+    assert!(
+        !session
+            .advance_serial_transfer_cycles(diverged_machine_index, 1)
+            .unwrap()
+    );
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session expected machine {diverged_machine_index} to expose Normal8 remaining cycle count {expected_remaining_cycle_count}, but found {}",
+            expected_remaining_cycle_count - 1
+        )
+    );
+
+    for machine_index in 0..attached_machine_count {
+        let expected_machine_remaining_cycle_count = if machine_index == diverged_machine_index {
+            expected_remaining_cycle_count - 1
+        } else {
+            expected_remaining_cycle_count
+        };
+
+        assert_eq!(
+            active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
+            expected_machine_remaining_cycle_count
+        );
+    }
+}
+
+fn run_secondary_normal_32_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
+    session_id: SessionId,
+    attached_machine_count: usize,
+    diverged_machine_index: usize,
+    build_session: fn(SessionId) -> GbaLinkedSession,
+) {
+    let mut session = build_session(session_id);
+
+    let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32);
+
+    assert!(
+        !session
+            .advance_serial_transfer_cycles(diverged_machine_index, 1)
+            .unwrap()
+    );
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session expected machine {diverged_machine_index} to expose Normal32 remaining cycle count {expected_remaining_cycle_count}, but found {}",
+            expected_remaining_cycle_count - 1
+        )
+    );
+
+    for machine_index in 0..attached_machine_count {
+        let expected_machine_remaining_cycle_count = if machine_index == diverged_machine_index {
+            expected_remaining_cycle_count - 1
+        } else {
+            expected_remaining_cycle_count
+        };
+
+        assert_eq!(
+            active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32),
+            expected_machine_remaining_cycle_count
+        );
+    }
+}
+
+#[test]
+fn step_rejects_diverged_normal_8_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
+    let session_id = SessionId(493);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+    session.activate_secondary_normal_transfer(1, 64).unwrap();
+
+    let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8);
+
+    assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session expected machine 1 to expose Normal8 remaining cycle count {expected_remaining_cycle_count}, but found {}",
+            expected_remaining_cycle_count - 1
+        )
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count - 1
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_diverged_normal_8_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_three_machine_sessions() {
+    run_secondary_normal_8_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
+        SessionId(494),
+        3,
+        1,
+        build_three_machine_active_normal_8_start_session,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_diverged_normal_8_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
+    run_secondary_normal_8_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
+        SessionId(495),
+        4,
+        1,
+        build_four_machine_active_normal_8_start_session,
+    );
+}
+
+#[test]
+fn step_rejects_diverged_normal_32_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
+    let session_id = SessionId(496);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
+    session.activate_secondary_normal_transfer(1, 256).unwrap();
+
+    let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32);
+
+    assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session expected machine 1 to expose Normal32 remaining cycle count {expected_remaining_cycle_count}, but found {}",
+            expected_remaining_cycle_count - 1
+        )
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32),
+        expected_remaining_cycle_count - 1
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_diverged_normal_32_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_three_machine_sessions() {
+    run_secondary_normal_32_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
+        SessionId(497),
+        3,
+        1,
+        build_three_machine_active_normal_32_start_session,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_diverged_normal_32_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
+    run_secondary_normal_32_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
+        SessionId(498),
+        4,
+        1,
+        build_four_machine_active_normal_32_start_session,
+    );
+}
+
 #[test]
 fn step_rejects_mutated_normal_8_send_data_after_zero_cycle_propagation() {
     let session_id = SessionId(117);

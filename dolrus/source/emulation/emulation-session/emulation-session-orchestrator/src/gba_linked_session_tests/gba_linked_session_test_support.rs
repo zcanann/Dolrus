@@ -151,6 +151,15 @@ pub(super) fn build_three_machine_prepared_normal_32_start_session(session_id: S
     )
 }
 
+pub(super) fn build_three_machine_active_normal_32_start_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = build_three_machine_prepared_normal_32_start_session(session_id);
+
+    session.activate_secondary_normal_transfer(1, 256).unwrap();
+    session.activate_secondary_normal_transfer(2, 256).unwrap();
+
+    session
+}
+
 pub(super) fn build_four_machine_prepared_normal_32_start_session(session_id: SessionId) -> GbaLinkedSession {
     build_prepared_normal_32_start_session(
         session_id,
@@ -161,6 +170,16 @@ pub(super) fn build_four_machine_prepared_normal_32_start_session(session_id: Se
             (0xDDEE_FF00, 0x5000),
         ],
     )
+}
+
+pub(super) fn build_four_machine_active_normal_32_start_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = build_four_machine_prepared_normal_32_start_session(session_id);
+
+    session.activate_secondary_normal_transfer(1, 256).unwrap();
+    session.activate_secondary_normal_transfer(2, 256).unwrap();
+    session.activate_secondary_normal_transfer(3, 256).unwrap();
+
+    session
 }
 
 pub(super) fn build_three_machine_normal_8_inflight_session(session_id: SessionId) -> GbaLinkedSession {
