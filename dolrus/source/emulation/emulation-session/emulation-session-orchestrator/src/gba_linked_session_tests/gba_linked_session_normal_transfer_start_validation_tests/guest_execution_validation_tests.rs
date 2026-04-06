@@ -1,4 +1,11 @@
 use super::super::gba_linked_session_test_support::*;
+use super::guest_execution_validation_test_matrix::*;
+
+const THREE_MACHINE_NORMAL_8_SEND_DATA: [u8; 3] = [0x11, 0x22, 0x33];
+const FOUR_MACHINE_NORMAL_8_SEND_DATA: [u8; 4] = [0x11, 0x22, 0x33, 0x44];
+
+const THREE_MACHINE_NORMAL_32_SEND_DATA: [u32; 3] = [0x1122_3344, 0x5566_7788, 0x99AA_BBCC];
+const FOUR_MACHINE_NORMAL_32_SEND_DATA: [u32; 4] = [0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00];
 
 fn run_guest_execution_validation_test(
     thread_name: String,
@@ -98,17 +105,22 @@ fn assert_prepared_normal_32_transfer_states(
     }
 }
 
-fn run_second_machine_prepared_normal_8_send_data_mutation_validation_test(
+fn run_prepared_normal_8_send_data_mutation_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u8],
+    mutated_machine_index: usize,
     mutated_send_data: u8,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
 
     run_guest_execution_validation_test(thread_name, move || {
-        let bios_images = build_bios_images_with_target_bios(send_data_by_machine.len(), 1, build_serial_normal_8_data_write_test_bios(mutated_send_data));
+        let bios_images = build_bios_images_with_target_bios(
+            send_data_by_machine.len(),
+            mutated_machine_index,
+            build_serial_normal_8_data_write_test_bios(mutated_send_data),
+        );
         let load_requests = bios_images
             .iter()
             .map(|bios_image| GbaProgramLoadRequest::new().with_bios_bytes(bios_image))
@@ -119,19 +131,19 @@ fn run_second_machine_prepared_normal_8_send_data_mutation_validation_test(
 
         let step_error = session.step(64).unwrap_err();
         let mut expected_send_data_by_machine = send_data_by_machine.clone();
-        expected_send_data_by_machine[1] = mutated_send_data;
+        expected_send_data_by_machine[mutated_machine_index] = mutated_send_data;
 
         assert_eq!(
             step_error.message(),
             format!(
-                "gba linked session observed machine 1 mutate its prepared Normal8 send data from {} to {mutated_send_data} before the session owner completed it",
-                send_data_by_machine[1]
+                "gba linked session observed machine {mutated_machine_index} mutate its prepared Normal8 send data from {} to {mutated_send_data} before the session owner completed it",
+                send_data_by_machine[mutated_machine_index]
             )
         );
         assert_prepared_normal_8_transfer_states(&session, &expected_send_data_by_machine, None);
         assert_eq!(
             session
-                .machine(1)
+                .machine(mutated_machine_index)
                 .unwrap()
                 .serial_port_state()
                 .unwrap()
@@ -141,16 +153,21 @@ fn run_second_machine_prepared_normal_8_send_data_mutation_validation_test(
     });
 }
 
-fn run_second_machine_prepared_normal_8_mode_switch_validation_test(
+fn run_prepared_normal_8_mode_switch_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u8],
+    switched_machine_index: usize,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
 
     run_guest_execution_validation_test(thread_name, move || {
-        let bios_images = build_bios_images_with_target_bios(send_data_by_machine.len(), 1, build_serial_mode_control_write_test_bios(0xC000));
+        let bios_images = build_bios_images_with_target_bios(
+            send_data_by_machine.len(),
+            switched_machine_index,
+            build_serial_mode_control_write_test_bios(0xC000),
+        );
         let load_requests = bios_images
             .iter()
             .map(|bios_image| GbaProgramLoadRequest::new().with_bios_bytes(bios_image))
@@ -163,17 +180,28 @@ fn run_second_machine_prepared_normal_8_mode_switch_validation_test(
 
         assert_eq!(
             step_error.message(),
-            "gba linked session observed machine 1 switch serial mode from Normal8 to JoyBus after Normal8 coordination was prepared but before the session owner completed it"
+            format!(
+                "gba linked session observed machine {switched_machine_index} switch serial mode from Normal8 to JoyBus after Normal8 coordination was prepared but before the session owner completed it"
+            )
         );
-        assert_prepared_normal_8_transfer_states(&session, &send_data_by_machine, Some(1));
-        assert_eq!(session.machine(1).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::JoyBus);
+        assert_prepared_normal_8_transfer_states(&session, &send_data_by_machine, Some(switched_machine_index));
+        assert_eq!(
+            session
+                .machine(switched_machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .mode(),
+            GbaSerialMode::JoyBus
+        );
     });
 }
 
-fn run_second_machine_prepared_normal_8_clear_validation_test(
+fn run_prepared_normal_8_clear_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u8],
+    cleared_machine_index: usize,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
@@ -181,7 +209,7 @@ fn run_second_machine_prepared_normal_8_clear_validation_test(
     run_guest_execution_validation_test(thread_name, move || {
         let bios_images = build_bios_images_with_target_bios(
             send_data_by_machine.len(),
-            1,
+            cleared_machine_index,
             build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000)]),
         );
         let load_requests = bios_images
@@ -196,17 +224,26 @@ fn run_second_machine_prepared_normal_8_clear_validation_test(
 
         assert_eq!(
             step_error.message(),
-            "gba linked session observed machine 1 clear its prepared Normal8 transfer before the session owner completed it"
+            format!("gba linked session observed machine {cleared_machine_index} clear its prepared Normal8 transfer before the session owner completed it")
         );
-        assert_prepared_normal_8_transfer_states(&session, &send_data_by_machine, Some(1));
-        assert_eq!(session.machine(1).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Normal8);
+        assert_prepared_normal_8_transfer_states(&session, &send_data_by_machine, Some(cleared_machine_index));
+        assert_eq!(
+            session
+                .machine(cleared_machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .mode(),
+            GbaSerialMode::Normal8
+        );
     });
 }
 
-fn run_second_machine_prepared_normal_8_local_restart_validation_test(
+fn run_prepared_normal_8_local_restart_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u8],
+    restarted_machine_index: usize,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
@@ -214,7 +251,7 @@ fn run_second_machine_prepared_normal_8_local_restart_validation_test(
     run_guest_execution_validation_test(thread_name, move || {
         let bios_images = build_bios_images_with_target_bios(
             send_data_by_machine.len(),
-            1,
+            restarted_machine_index,
             build_serial_register_write_sequence_test_bios(&[(0x28, 0x4000), (0x28, 0x4082)]),
         );
         let load_requests = bios_images
@@ -226,11 +263,17 @@ fn run_second_machine_prepared_normal_8_local_restart_validation_test(
         configure_prepared_normal_8_session_ports(&mut session, &send_data_by_machine);
 
         let step_error = session.step(64).unwrap_err();
-        let restarted_serial_port_state = session.machine(1).unwrap().serial_port_state().unwrap();
+        let restarted_serial_port_state = session
+            .machine(restarted_machine_index)
+            .unwrap()
+            .serial_port_state()
+            .unwrap();
 
         assert_eq!(
             step_error.message(),
-            "gba linked session observed machine 1 locally restart its prepared Normal8 transfer before the session owner completed it"
+            format!(
+                "gba linked session observed machine {restarted_machine_index} locally restart its prepared Normal8 transfer before the session owner completed it"
+            )
         );
         assert_prepared_normal_8_transfer_states(&session, &send_data_by_machine, None);
         assert!(
@@ -241,16 +284,21 @@ fn run_second_machine_prepared_normal_8_local_restart_validation_test(
     });
 }
 
-fn run_second_machine_prepared_normal_8_cycle_count_mutation_validation_test(
+fn run_prepared_normal_8_cycle_count_mutation_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u8],
+    reconfigured_machine_index: usize,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
 
     run_guest_execution_validation_test(thread_name, move || {
-        let bios_images = build_bios_images_with_target_bios(send_data_by_machine.len(), 1, build_serial_control_write_test_bios(0x4082));
+        let bios_images = build_bios_images_with_target_bios(
+            send_data_by_machine.len(),
+            reconfigured_machine_index,
+            build_serial_control_write_test_bios(0x4082),
+        );
         let load_requests = bios_images
             .iter()
             .map(|bios_image| GbaProgramLoadRequest::new().with_bios_bytes(bios_image))
@@ -260,7 +308,7 @@ fn run_second_machine_prepared_normal_8_cycle_count_mutation_validation_test(
         configure_prepared_normal_8_session_ports(&mut session, &send_data_by_machine);
 
         let expected_transfer_cycle_count = session
-            .machine(1)
+            .machine(reconfigured_machine_index)
             .unwrap()
             .serial_port_state()
             .unwrap()
@@ -269,7 +317,7 @@ fn run_second_machine_prepared_normal_8_cycle_count_mutation_validation_test(
 
         let step_error = session.step(64).unwrap_err();
         let mutated_transfer_cycle_count = session
-            .machine(1)
+            .machine(reconfigured_machine_index)
             .unwrap()
             .serial_port_state()
             .unwrap()
@@ -280,13 +328,13 @@ fn run_second_machine_prepared_normal_8_cycle_count_mutation_validation_test(
         assert_eq!(
             step_error.message(),
             format!(
-                "gba linked session observed machine 1 mutate its prepared Normal8 transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+                "gba linked session observed machine {reconfigured_machine_index} mutate its prepared Normal8 transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
             )
         );
         assert_prepared_normal_8_transfer_states(&session, &send_data_by_machine, None);
         assert_eq!(
             session
-                .machine(1)
+                .machine(reconfigured_machine_index)
                 .unwrap()
                 .serial_port_state()
                 .unwrap()
@@ -296,17 +344,22 @@ fn run_second_machine_prepared_normal_8_cycle_count_mutation_validation_test(
     });
 }
 
-fn run_second_machine_prepared_normal_32_send_data_mutation_validation_test(
+fn run_prepared_normal_32_send_data_mutation_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u32],
+    mutated_machine_index: usize,
     mutated_send_data: u32,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
 
     run_guest_execution_validation_test(thread_name, move || {
-        let bios_images = build_bios_images_with_target_bios(send_data_by_machine.len(), 1, build_serial_normal_32_data_write_test_bios(mutated_send_data));
+        let bios_images = build_bios_images_with_target_bios(
+            send_data_by_machine.len(),
+            mutated_machine_index,
+            build_serial_normal_32_data_write_test_bios(mutated_send_data),
+        );
         let load_requests = bios_images
             .iter()
             .map(|bios_image| GbaProgramLoadRequest::new().with_bios_bytes(bios_image))
@@ -317,19 +370,19 @@ fn run_second_machine_prepared_normal_32_send_data_mutation_validation_test(
 
         let step_error = session.step(64).unwrap_err();
         let mut expected_send_data_by_machine = send_data_by_machine.clone();
-        expected_send_data_by_machine[1] = mutated_send_data;
+        expected_send_data_by_machine[mutated_machine_index] = mutated_send_data;
 
         assert_eq!(
             step_error.message(),
             format!(
-                "gba linked session observed machine 1 mutate its prepared Normal32 send data from {} to {mutated_send_data} before the session owner completed it",
-                send_data_by_machine[1]
+                "gba linked session observed machine {mutated_machine_index} mutate its prepared Normal32 send data from {} to {mutated_send_data} before the session owner completed it",
+                send_data_by_machine[mutated_machine_index]
             )
         );
         assert_prepared_normal_32_transfer_states(&session, &expected_send_data_by_machine, None);
         assert_eq!(
             session
-                .machine(1)
+                .machine(mutated_machine_index)
                 .unwrap()
                 .serial_port_state()
                 .unwrap()
@@ -339,16 +392,21 @@ fn run_second_machine_prepared_normal_32_send_data_mutation_validation_test(
     });
 }
 
-fn run_second_machine_prepared_normal_32_mode_switch_validation_test(
+fn run_prepared_normal_32_mode_switch_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u32],
+    switched_machine_index: usize,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
 
     run_guest_execution_validation_test(thread_name, move || {
-        let bios_images = build_bios_images_with_target_bios(send_data_by_machine.len(), 1, build_serial_mode_control_write_test_bios(0xC000));
+        let bios_images = build_bios_images_with_target_bios(
+            send_data_by_machine.len(),
+            switched_machine_index,
+            build_serial_mode_control_write_test_bios(0xC000),
+        );
         let load_requests = bios_images
             .iter()
             .map(|bios_image| GbaProgramLoadRequest::new().with_bios_bytes(bios_image))
@@ -361,17 +419,28 @@ fn run_second_machine_prepared_normal_32_mode_switch_validation_test(
 
         assert_eq!(
             step_error.message(),
-            "gba linked session observed machine 1 switch serial mode from Normal32 to JoyBus after Normal32 coordination was prepared but before the session owner completed it"
+            format!(
+                "gba linked session observed machine {switched_machine_index} switch serial mode from Normal32 to JoyBus after Normal32 coordination was prepared but before the session owner completed it"
+            )
         );
-        assert_prepared_normal_32_transfer_states(&session, &send_data_by_machine, Some(1));
-        assert_eq!(session.machine(1).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::JoyBus);
+        assert_prepared_normal_32_transfer_states(&session, &send_data_by_machine, Some(switched_machine_index));
+        assert_eq!(
+            session
+                .machine(switched_machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .mode(),
+            GbaSerialMode::JoyBus
+        );
     });
 }
 
-fn run_second_machine_prepared_normal_32_clear_validation_test(
+fn run_prepared_normal_32_clear_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u32],
+    cleared_machine_index: usize,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
@@ -379,7 +448,7 @@ fn run_second_machine_prepared_normal_32_clear_validation_test(
     run_guest_execution_validation_test(thread_name, move || {
         let bios_images = build_bios_images_with_target_bios(
             send_data_by_machine.len(),
-            1,
+            cleared_machine_index,
             build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000)]),
         );
         let load_requests = bios_images
@@ -394,17 +463,26 @@ fn run_second_machine_prepared_normal_32_clear_validation_test(
 
         assert_eq!(
             step_error.message(),
-            "gba linked session observed machine 1 clear its prepared Normal32 transfer before the session owner completed it"
+            format!("gba linked session observed machine {cleared_machine_index} clear its prepared Normal32 transfer before the session owner completed it")
         );
-        assert_prepared_normal_32_transfer_states(&session, &send_data_by_machine, Some(1));
-        assert_eq!(session.machine(1).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Normal32);
+        assert_prepared_normal_32_transfer_states(&session, &send_data_by_machine, Some(cleared_machine_index));
+        assert_eq!(
+            session
+                .machine(cleared_machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .mode(),
+            GbaSerialMode::Normal32
+        );
     });
 }
 
-fn run_second_machine_prepared_normal_32_local_restart_validation_test(
+fn run_prepared_normal_32_local_restart_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u32],
+    restarted_machine_index: usize,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
@@ -412,7 +490,7 @@ fn run_second_machine_prepared_normal_32_local_restart_validation_test(
     run_guest_execution_validation_test(thread_name, move || {
         let bios_images = build_bios_images_with_target_bios(
             send_data_by_machine.len(),
-            1,
+            restarted_machine_index,
             build_serial_register_write_sequence_test_bios(&[(0x28, 0x5000), (0x28, 0x5082)]),
         );
         let load_requests = bios_images
@@ -424,11 +502,17 @@ fn run_second_machine_prepared_normal_32_local_restart_validation_test(
         configure_prepared_normal_32_session_ports(&mut session, &send_data_by_machine);
 
         let step_error = session.step(64).unwrap_err();
-        let restarted_serial_port_state = session.machine(1).unwrap().serial_port_state().unwrap();
+        let restarted_serial_port_state = session
+            .machine(restarted_machine_index)
+            .unwrap()
+            .serial_port_state()
+            .unwrap();
 
         assert_eq!(
             step_error.message(),
-            "gba linked session observed machine 1 locally restart its prepared Normal32 transfer before the session owner completed it"
+            format!(
+                "gba linked session observed machine {restarted_machine_index} locally restart its prepared Normal32 transfer before the session owner completed it"
+            )
         );
         assert_prepared_normal_32_transfer_states(&session, &send_data_by_machine, None);
         assert!(
@@ -439,16 +523,21 @@ fn run_second_machine_prepared_normal_32_local_restart_validation_test(
     });
 }
 
-fn run_second_machine_prepared_normal_32_cycle_count_mutation_validation_test(
+fn run_prepared_normal_32_cycle_count_mutation_validation_test(
     thread_name: &str,
     session_id: SessionId,
     send_data_by_machine: &[u32],
+    reconfigured_machine_index: usize,
 ) {
     let thread_name = thread_name.to_owned();
     let send_data_by_machine = send_data_by_machine.to_vec();
 
     run_guest_execution_validation_test(thread_name, move || {
-        let bios_images = build_bios_images_with_target_bios(send_data_by_machine.len(), 1, build_serial_control_write_test_bios(0x5082));
+        let bios_images = build_bios_images_with_target_bios(
+            send_data_by_machine.len(),
+            reconfigured_machine_index,
+            build_serial_control_write_test_bios(0x5082),
+        );
         let load_requests = bios_images
             .iter()
             .map(|bios_image| GbaProgramLoadRequest::new().with_bios_bytes(bios_image))
@@ -458,7 +547,7 @@ fn run_second_machine_prepared_normal_32_cycle_count_mutation_validation_test(
         configure_prepared_normal_32_session_ports(&mut session, &send_data_by_machine);
 
         let expected_transfer_cycle_count = session
-            .machine(1)
+            .machine(reconfigured_machine_index)
             .unwrap()
             .serial_port_state()
             .unwrap()
@@ -467,7 +556,7 @@ fn run_second_machine_prepared_normal_32_cycle_count_mutation_validation_test(
 
         let step_error = session.step(64).unwrap_err();
         let mutated_transfer_cycle_count = session
-            .machine(1)
+            .machine(reconfigured_machine_index)
             .unwrap()
             .serial_port_state()
             .unwrap()
@@ -478,13 +567,13 @@ fn run_second_machine_prepared_normal_32_cycle_count_mutation_validation_test(
         assert_eq!(
             step_error.message(),
             format!(
-                "gba linked session observed machine 1 mutate its prepared Normal32 transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+                "gba linked session observed machine {reconfigured_machine_index} mutate its prepared Normal32 transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
             )
         );
         assert_prepared_normal_32_transfer_states(&session, &send_data_by_machine, None);
         assert_eq!(
             session
-                .machine(1)
+                .machine(reconfigured_machine_index)
                 .unwrap()
                 .serial_port_state()
                 .unwrap()
@@ -2724,186 +2813,149 @@ fn step_rejects_fourth_machine_locally_restarted_prepared_normal_32_transfer_bef
         .unwrap();
 }
 
-#[test]
-fn step_rejects_second_machine_prepared_normal_8_send_data_mutated_by_guest_execution_before_completion_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_8_send_data_mutation_validation_test(
-        "emulation-session-normal-8-second-machine-three-machine-send-data-mutation-test",
-        SessionId(453),
-        &[0x11, 0x22, 0x33],
-        0x44,
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_8_send_data_mutated_by_guest_execution_before_completion_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_8_send_data_mutation_validation_test(
-        "emulation-session-normal-8-second-machine-four-machine-send-data-mutation-test",
-        SessionId(454),
-        &[0x11, 0x22, 0x33, 0x44],
-        0x55,
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_mode_switches_after_normal_8_coordination_was_prepared_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_8_mode_switch_validation_test(
-        "emulation-session-normal-8-second-machine-three-machine-mode-mutation-test",
-        SessionId(455),
-        &[0x11, 0x22, 0x33],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_mode_switches_after_normal_8_coordination_was_prepared_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_8_mode_switch_validation_test(
-        "emulation-session-normal-8-second-machine-four-machine-mode-mutation-test",
-        SessionId(456),
-        &[0x11, 0x22, 0x33, 0x44],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_8_transfer_cleared_by_guest_execution_before_completion_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_8_clear_validation_test(
-        "emulation-session-normal-8-second-machine-three-machine-clear-test",
-        SessionId(457),
-        &[0x11, 0x22, 0x33],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_8_transfer_cleared_by_guest_execution_before_completion_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_8_clear_validation_test(
-        "emulation-session-normal-8-second-machine-four-machine-clear-test",
-        SessionId(458),
-        &[0x11, 0x22, 0x33, 0x44],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_locally_restarted_prepared_normal_8_transfer_before_completion_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_8_local_restart_validation_test(
-        "emulation-session-normal-8-second-machine-three-machine-restart-test",
-        SessionId(459),
-        &[0x11, 0x22, 0x33],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_locally_restarted_prepared_normal_8_transfer_before_completion_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_8_local_restart_validation_test(
-        "emulation-session-normal-8-second-machine-four-machine-restart-test",
-        SessionId(460),
-        &[0x11, 0x22, 0x33, 0x44],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_8_transfer_timing_reconfigured_by_guest_execution_before_completion_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_8_cycle_count_mutation_validation_test(
-        "emulation-session-normal-8-second-machine-three-machine-cycle-mutation-test",
-        SessionId(461),
-        &[0x11, 0x22, 0x33],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_8_transfer_timing_reconfigured_by_guest_execution_before_completion_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_8_cycle_count_mutation_validation_test(
-        "emulation-session-normal-8-second-machine-four-machine-cycle-mutation-test",
-        SessionId(462),
-        &[0x11, 0x22, 0x33, 0x44],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_32_send_data_mutated_by_guest_execution_before_completion_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_32_send_data_mutation_validation_test(
-        "emulation-session-normal-32-second-machine-three-machine-send-data-mutation-test",
-        SessionId(463),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC],
-        0x1234_5678,
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_32_send_data_mutated_by_guest_execution_before_completion_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_32_send_data_mutation_validation_test(
-        "emulation-session-normal-32-second-machine-four-machine-send-data-mutation-test",
-        SessionId(464),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
-        0x1234_5678,
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_mode_switches_after_normal_32_coordination_was_prepared_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_32_mode_switch_validation_test(
-        "emulation-session-normal-32-second-machine-three-machine-mode-mutation-test",
-        SessionId(465),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_mode_switches_after_normal_32_coordination_was_prepared_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_32_mode_switch_validation_test(
-        "emulation-session-normal-32-second-machine-four-machine-mode-mutation-test",
-        SessionId(466),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_32_transfer_cleared_by_guest_execution_before_completion_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_32_clear_validation_test(
-        "emulation-session-normal-32-second-machine-three-machine-clear-test",
-        SessionId(467),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_32_transfer_cleared_by_guest_execution_before_completion_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_32_clear_validation_test(
-        "emulation-session-normal-32-second-machine-four-machine-clear-test",
-        SessionId(468),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_locally_restarted_prepared_normal_32_transfer_before_completion_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_32_local_restart_validation_test(
-        "emulation-session-normal-32-second-machine-three-machine-restart-test",
-        SessionId(469),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_locally_restarted_prepared_normal_32_transfer_before_completion_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_32_local_restart_validation_test(
-        "emulation-session-normal-32-second-machine-four-machine-restart-test",
-        SessionId(470),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_32_transfer_timing_reconfigured_by_guest_execution_before_completion_in_three_machine_sessions() {
-    run_second_machine_prepared_normal_32_cycle_count_mutation_validation_test(
-        "emulation-session-normal-32-second-machine-three-machine-cycle-mutation-test",
-        SessionId(471),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC],
-    );
-}
-
-#[test]
-fn step_rejects_second_machine_prepared_normal_32_transfer_timing_reconfigured_by_guest_execution_before_completion_in_four_machine_sessions() {
-    run_second_machine_prepared_normal_32_cycle_count_mutation_validation_test(
-        "emulation-session-normal-32-second-machine-four-machine-cycle-mutation-test",
-        SessionId(472),
-        &[0x1122_3344, 0x5566_7788, 0x99AA_BBCC, 0xDDEE_FF00],
-    );
+generate_prepared_normal_guest_execution_validation_tests! {
+    step_rejects_second_machine_prepared_normal_8_send_data_mutated_by_guest_execution_before_completion_in_three_machine_sessions => {
+        runner: run_prepared_normal_8_send_data_mutation_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-three-machine-send-data-mutation-test",
+        session_id: SessionId(453),
+        send_data_values: &THREE_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+        extra_args: (0x44),
+    },
+    step_rejects_second_machine_prepared_normal_8_send_data_mutated_by_guest_execution_before_completion_in_four_machine_sessions => {
+        runner: run_prepared_normal_8_send_data_mutation_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-four-machine-send-data-mutation-test",
+        session_id: SessionId(454),
+        send_data_values: &FOUR_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+        extra_args: (0x55),
+    },
+    step_rejects_second_machine_mode_switches_after_normal_8_coordination_was_prepared_in_three_machine_sessions => {
+        runner: run_prepared_normal_8_mode_switch_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-three-machine-mode-mutation-test",
+        session_id: SessionId(455),
+        send_data_values: &THREE_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_mode_switches_after_normal_8_coordination_was_prepared_in_four_machine_sessions => {
+        runner: run_prepared_normal_8_mode_switch_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-four-machine-mode-mutation-test",
+        session_id: SessionId(456),
+        send_data_values: &FOUR_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_8_transfer_cleared_by_guest_execution_before_completion_in_three_machine_sessions => {
+        runner: run_prepared_normal_8_clear_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-three-machine-clear-test",
+        session_id: SessionId(457),
+        send_data_values: &THREE_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_8_transfer_cleared_by_guest_execution_before_completion_in_four_machine_sessions => {
+        runner: run_prepared_normal_8_clear_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-four-machine-clear-test",
+        session_id: SessionId(458),
+        send_data_values: &FOUR_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_locally_restarted_prepared_normal_8_transfer_before_completion_in_three_machine_sessions => {
+        runner: run_prepared_normal_8_local_restart_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-three-machine-restart-test",
+        session_id: SessionId(459),
+        send_data_values: &THREE_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_locally_restarted_prepared_normal_8_transfer_before_completion_in_four_machine_sessions => {
+        runner: run_prepared_normal_8_local_restart_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-four-machine-restart-test",
+        session_id: SessionId(460),
+        send_data_values: &FOUR_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_8_transfer_timing_reconfigured_by_guest_execution_before_completion_in_three_machine_sessions => {
+        runner: run_prepared_normal_8_cycle_count_mutation_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-three-machine-cycle-mutation-test",
+        session_id: SessionId(461),
+        send_data_values: &THREE_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_8_transfer_timing_reconfigured_by_guest_execution_before_completion_in_four_machine_sessions => {
+        runner: run_prepared_normal_8_cycle_count_mutation_validation_test,
+        thread_name: "emulation-session-normal-8-second-machine-four-machine-cycle-mutation-test",
+        session_id: SessionId(462),
+        send_data_values: &FOUR_MACHINE_NORMAL_8_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_32_send_data_mutated_by_guest_execution_before_completion_in_three_machine_sessions => {
+        runner: run_prepared_normal_32_send_data_mutation_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-three-machine-send-data-mutation-test",
+        session_id: SessionId(463),
+        send_data_values: &THREE_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+        extra_args: (0x1234_5678),
+    },
+    step_rejects_second_machine_prepared_normal_32_send_data_mutated_by_guest_execution_before_completion_in_four_machine_sessions => {
+        runner: run_prepared_normal_32_send_data_mutation_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-four-machine-send-data-mutation-test",
+        session_id: SessionId(464),
+        send_data_values: &FOUR_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+        extra_args: (0x1234_5678),
+    },
+    step_rejects_second_machine_mode_switches_after_normal_32_coordination_was_prepared_in_three_machine_sessions => {
+        runner: run_prepared_normal_32_mode_switch_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-three-machine-mode-mutation-test",
+        session_id: SessionId(465),
+        send_data_values: &THREE_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_mode_switches_after_normal_32_coordination_was_prepared_in_four_machine_sessions => {
+        runner: run_prepared_normal_32_mode_switch_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-four-machine-mode-mutation-test",
+        session_id: SessionId(466),
+        send_data_values: &FOUR_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_32_transfer_cleared_by_guest_execution_before_completion_in_three_machine_sessions => {
+        runner: run_prepared_normal_32_clear_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-three-machine-clear-test",
+        session_id: SessionId(467),
+        send_data_values: &THREE_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_32_transfer_cleared_by_guest_execution_before_completion_in_four_machine_sessions => {
+        runner: run_prepared_normal_32_clear_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-four-machine-clear-test",
+        session_id: SessionId(468),
+        send_data_values: &FOUR_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_locally_restarted_prepared_normal_32_transfer_before_completion_in_three_machine_sessions => {
+        runner: run_prepared_normal_32_local_restart_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-three-machine-restart-test",
+        session_id: SessionId(469),
+        send_data_values: &THREE_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_locally_restarted_prepared_normal_32_transfer_before_completion_in_four_machine_sessions => {
+        runner: run_prepared_normal_32_local_restart_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-four-machine-restart-test",
+        session_id: SessionId(470),
+        send_data_values: &FOUR_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_32_transfer_timing_reconfigured_by_guest_execution_before_completion_in_three_machine_sessions => {
+        runner: run_prepared_normal_32_cycle_count_mutation_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-three-machine-cycle-mutation-test",
+        session_id: SessionId(471),
+        send_data_values: &THREE_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+    },
+    step_rejects_second_machine_prepared_normal_32_transfer_timing_reconfigured_by_guest_execution_before_completion_in_four_machine_sessions => {
+        runner: run_prepared_normal_32_cycle_count_mutation_validation_test,
+        thread_name: "emulation-session-normal-32-second-machine-four-machine-cycle-mutation-test",
+        session_id: SessionId(472),
+        send_data_values: &FOUR_MACHINE_NORMAL_32_SEND_DATA,
+        machine_index: 1,
+    },
 }

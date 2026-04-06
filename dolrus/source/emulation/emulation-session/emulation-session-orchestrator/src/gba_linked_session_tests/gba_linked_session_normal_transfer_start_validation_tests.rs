@@ -1,3 +1,4 @@
 mod already_active_tracking_validation_tests;
+mod guest_execution_validation_test_matrix;
 mod guest_execution_validation_tests;
 mod start_propagation_validation_tests;
