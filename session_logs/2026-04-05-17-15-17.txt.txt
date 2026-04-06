@@ -1,0 +1,48 @@
+Session: 2026-04-05 17:15:17 -07:00
+Base commit: d8afdaa
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-10-47.txt.txt
+- session_logs/2026-04-05-17-06-33.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer start-validation coverage inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The two most recent sessions had already closed machine-1 larger-topology asymmetries in adjacent normal-transfer guest-execution and already-active start-validation seams.
+- Repo state still had the next adjacent machine-1 asymmetry in `start_propagation_validation_tests`, where larger-topology early-start and partial-start coverage still exercised only the last guest.
+
+Chosen task
+- Add missing second-machine larger-topology start-propagation validation coverage for Normal8:
+  - early-start before machine 0; and
+  - partial-start before propagation.
+- Reason: this was the highest-leverage next concrete task because it closes the remaining machine-1 asymmetry in the next adjacent normal-transfer start-validation seam without inventing new architecture or changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+  - Added helper runners for second-machine larger-topology early-start and partial-start start-propagation validation setup.
+  - Added three-machine and four-machine second-machine rejection coverage for starting Normal8 before machine 0.
+  - Added three-machine and four-machine second-machine rejection coverage for partial Normal8 activation before propagation.
+
+Behavior learned and locked down
+- In larger-topology Normal8 start propagation, machine 1 can become active before machine 0 in the same way already covered for the last guest, and the linked session must reject it before state advances.
+- Larger-topology partial-start validation now explicitly rejects second-machine pre-propagation activation in both three-machine and four-machine sessions.
+- The helper runners keep the machine-1 assertions aligned across the two adjacent start-propagation seams without altering production logic.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer validation coverage inside existing linked-session orchestration behavior.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue auditing adjacent normal-transfer validation seams for remaining machine-1 vs. later-guest asymmetries, especially `gba_linked_session_normal_transfer_inflight_validation_tests` where larger-topology coverage still appears to focus on the last guest in several rejection paths.
