@@ -1,63 +1,12 @@
 use super::gba_linked_session_test_support::*;
 
+const TWO_MACHINE_SEND_DATA: [u16; 2] = [0x1111, 0x2222];
+const THREE_MACHINE_SEND_DATA: [u16; 3] = [0x1111, 0x2222, 0x3333];
+const FOUR_MACHINE_SEND_DATA: [u16; 4] = [0x1111, 0x2222, 0x3333, 0x4444];
+
 #[test]
 fn step_rejects_mutated_multiplayer_send_data_after_zero_cycle_propagation() {
-    let session_id = SessionId(111);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-    let propagation_step_outcome = session.step(0).unwrap();
-
-    assert!(
-        propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .propagated_master_transfer_start()
-    );
-    assert!(
-        !propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .completed_transfer()
-    );
-
-    let expected_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
-    let expected_request = GbaSerialTransferRequest::Multiplayer {
-        connected_device_count: 1,
-        device_id: 1,
-        send_data: 0x2222,
-        remaining_cycle_count: expected_cycle_count,
-        total_cycle_count: expected_cycle_count,
-    };
-    let mutated_request = GbaSerialTransferRequest::Multiplayer {
-        connected_device_count: 1,
-        device_id: 1,
-        send_data: 0x9999,
-        remaining_cycle_count: expected_cycle_count,
-        total_cycle_count: expected_cycle_count,
-    };
-
-    session.write_serial_multiplayer_send_data(1, 0x9999).unwrap();
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        format!(
-            "gba linked session observed machine 1 mutate its in-flight Multiplayer transfer from {:?} to {:?} before the session owner completed it",
-            expected_request, mutated_request
-        )
-    );
-    assert_eq!(active_multiplayer_cycle_count(session.machine(1).unwrap()), expected_cycle_count);
-    assert_eq!(
-        session
-            .machine(1)
-            .unwrap()
-            .serial_port_state()
-            .unwrap()
-            .multiplayer_send_data(),
-        0x9999
-    );
+    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(111), &TWO_MACHINE_SEND_DATA, 1, 0x9999);
 }
 
 #[test]
@@ -122,162 +71,72 @@ fn step_rejects_primary_mutated_multiplayer_send_data_after_zero_cycle_propagati
 
 #[test]
 fn step_rejects_third_machine_mutated_multiplayer_send_data_after_zero_cycle_propagation() {
-    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(161), &[0x1111, 0x2222, 0x3333], 2, 0x4444);
+    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(161), &THREE_MACHINE_SEND_DATA, 2, 0x4444);
 }
 
 #[test]
 fn step_rejects_second_machine_mutated_multiplayer_send_data_after_zero_cycle_propagation_in_three_machine_sessions() {
-    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(231), &[0x1111, 0x2222, 0x3333], 1, 0x4444);
+    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(231), &THREE_MACHINE_SEND_DATA, 1, 0x4444);
 }
 
 #[test]
 fn step_rejects_second_machine_mutated_multiplayer_send_data_after_zero_cycle_propagation_in_four_machine_sessions() {
-    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(232), &[0x1111, 0x2222, 0x3333, 0x4444], 1, 0x5555);
+    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(232), &FOUR_MACHINE_SEND_DATA, 1, 0x5555);
 }
 
 #[test]
 fn step_rejects_fourth_machine_mutated_multiplayer_send_data_after_zero_cycle_propagation() {
-    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(170), &[0x1111, 0x2222, 0x3333, 0x4444], 3, 0x5555);
+    run_secondary_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(170), &FOUR_MACHINE_SEND_DATA, 3, 0x5555);
 }
 
 #[test]
 fn step_rejects_diverged_multiplayer_remaining_cycle_counts_after_propagation() {
-    let session_id = SessionId(113);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-    let propagation_step_outcome = session.step(1).unwrap();
-
-    assert!(
-        propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .propagated_master_transfer_start()
-    );
-    assert!(
-        !propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .completed_transfer()
-    );
-
-    let expected_total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
-    let expected_remaining_cycle_count = active_multiplayer_remaining_cycle_count(session.machine(0).unwrap());
-    let expected_request = GbaSerialTransferRequest::Multiplayer {
-        connected_device_count: 1,
-        device_id: 1,
-        send_data: 0x2222,
-        remaining_cycle_count: expected_remaining_cycle_count,
-        total_cycle_count: expected_total_cycle_count,
-    };
-    let mutated_request = GbaSerialTransferRequest::Multiplayer {
-        connected_device_count: 1,
-        device_id: 1,
-        send_data: 0x2222,
-        remaining_cycle_count: expected_remaining_cycle_count - 1,
-        total_cycle_count: expected_total_cycle_count,
-    };
-
-    assert_eq!(expected_remaining_cycle_count, expected_total_cycle_count - 1);
-    assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        format!(
-            "gba linked session observed machine 1 mutate its in-flight Multiplayer transfer from {:?} to {:?} before the session owner completed it",
-            expected_request, mutated_request
-        )
-    );
-    assert_eq!(
-        active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
-        expected_remaining_cycle_count
-    );
-    assert_eq!(
-        active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
-        expected_remaining_cycle_count - 1
-    );
+    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(113), &TWO_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_diverged_multiplayer_remaining_cycle_counts_after_propagation_in_three_machine_sessions() {
-    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(233), &[0x1111, 0x2222, 0x3333], 1);
+    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(233), &THREE_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_diverged_multiplayer_remaining_cycle_counts_after_propagation_in_four_machine_sessions() {
-    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(234), &[0x1111, 0x2222, 0x3333, 0x4444], 1);
+    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(234), &FOUR_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_after_propagation() {
-    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(165), &[0x1111, 0x2222, 0x3333], 2);
+    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(165), &THREE_MACHINE_SEND_DATA, 2);
 }
 
 #[test]
 fn step_rejects_fourth_machine_diverged_multiplayer_remaining_cycle_counts_after_propagation() {
-    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(171), &[0x1111, 0x2222, 0x3333, 0x4444], 3);
+    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(171), &FOUR_MACHINE_SEND_DATA, 3);
 }
 
 #[test]
 fn step_rejects_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
-    let session_id = SessionId(128);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session.activate_secondary_multiplayer_transfer(1).unwrap();
-
-    let expected_remaining_cycle_count = active_multiplayer_remaining_cycle_count(session.machine(0).unwrap());
-
-    assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        format!(
-            "gba linked session expected machine 1 to expose multiplayer remaining cycle count {expected_remaining_cycle_count}, but found {}",
-            expected_remaining_cycle_count - 1
-        )
-    );
-    assert_eq!(
-        active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
-        expected_remaining_cycle_count
-    );
-    assert_eq!(
-        active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
-        expected_remaining_cycle_count - 1
-    );
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(128), &TWO_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_three_machine_sessions() {
-    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(235), &[0x1111, 0x2222, 0x3333], 1);
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(235), &THREE_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
-    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
-        SessionId(236),
-        &[0x1111, 0x2222, 0x3333, 0x4444],
-        1,
-    );
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(236), &FOUR_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
-    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(166), &[0x1111, 0x2222, 0x3333], 2);
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(166), &THREE_MACHINE_SEND_DATA, 2);
 }
 
 #[test]
 fn step_rejects_fourth_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
-    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
-        SessionId(172),
-        &[0x1111, 0x2222, 0x3333, 0x4444],
-        3,
-    );
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(172), &FOUR_MACHINE_SEND_DATA, 3);
 }
 
 #[test]
@@ -351,319 +210,127 @@ fn step_rejects_out_of_range_multiplayer_device_ids_when_all_transfers_start_act
 
 #[test]
 fn step_rejects_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation() {
-    let session_id = SessionId(114);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-    let propagation_step_outcome = session.step(0).unwrap();
-
-    assert!(
-        propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .propagated_master_transfer_start()
-    );
-    assert!(
-        !propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .completed_transfer()
-    );
-
-    let initial_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
-    let expected_transfer_cycle_count = initial_machine_1_state
-        .configured_transfer_cycle_count()
-        .unwrap();
-    let expected_transfer_generation = initial_machine_1_state.active_transfer_generation().unwrap();
-
-    session.write_serial_control(1, 0x2003).unwrap();
-
-    let reconfigured_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
-    let mutated_transfer_cycle_count = reconfigured_machine_1_state
-        .configured_transfer_cycle_count()
-        .unwrap();
-
-    assert_eq!(reconfigured_machine_1_state.active_transfer_generation(), Some(expected_transfer_generation));
-    assert_eq!(active_multiplayer_cycle_count(session.machine(1).unwrap()), expected_transfer_cycle_count);
-    assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        format!(
-            "gba linked session observed machine 1 mutate its in-flight Multiplayer transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
-        )
-    );
-    assert_eq!(active_multiplayer_cycle_count(session.machine(1).unwrap()), expected_transfer_cycle_count);
-    assert_eq!(
-        session
-            .machine(1)
-            .unwrap()
-            .serial_port_state()
-            .unwrap()
-            .configured_transfer_cycle_count(),
-        Some(mutated_transfer_cycle_count)
-    );
+    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(114), &TWO_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation_in_three_machine_sessions() {
-    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(237), &[0x1111, 0x2222, 0x3333], 1);
+    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(237), &THREE_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation_in_four_machine_sessions() {
-    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(238), &[0x1111, 0x2222, 0x3333, 0x4444], 1);
+    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(238), &FOUR_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_third_machine_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation() {
-    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(162), &[0x1111, 0x2222, 0x3333], 2);
+    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(162), &THREE_MACHINE_SEND_DATA, 2);
 }
 
 #[test]
 fn step_rejects_fourth_machine_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation() {
-    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(173), &[0x1111, 0x2222, 0x3333, 0x4444], 3);
+    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(173), &FOUR_MACHINE_SEND_DATA, 3);
 }
 
 #[test]
 fn step_rejects_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation() {
-    let session_id = SessionId(112);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-    let propagation_step_outcome = session.step(0).unwrap();
-
-    assert!(
-        propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .propagated_master_transfer_start()
-    );
-    assert!(
-        !propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .completed_transfer()
-    );
-
-    session.write_serial_mode_control(1, 0xC000).unwrap();
-    session.write_serial_mode_control(1, 0x0000).unwrap();
-    session.write_serial_control(1, 0x2082).unwrap();
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        "gba linked session observed machine 1 locally restart its in-flight Multiplayer transfer before the session owner completed it"
-    );
-    assert_eq!(
-        active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
-        active_multiplayer_cycle_count(session.machine(0).unwrap())
-    );
-    assert_eq!(
-        active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
-        active_multiplayer_cycle_count(session.machine(1).unwrap())
-    );
+    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(112), &TWO_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation_in_three_machine_sessions() {
-    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(239), &[0x1111, 0x2222, 0x3333], 1);
+    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(239), &THREE_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation_in_four_machine_sessions() {
-    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(240), &[0x1111, 0x2222, 0x3333, 0x4444], 1);
+    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(240), &FOUR_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_third_machine_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation() {
-    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(163), &[0x1111, 0x2222, 0x3333], 2);
+    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(163), &THREE_MACHINE_SEND_DATA, 2);
 }
 
 #[test]
 fn step_rejects_fourth_machine_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation() {
-    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(174), &[0x1111, 0x2222, 0x3333, 0x4444], 3);
+    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(174), &FOUR_MACHINE_SEND_DATA, 3);
 }
 
 #[test]
 fn step_rejects_mutated_multiplayer_ready_state_after_zero_cycle_propagation() {
-    let session_id = SessionId(135);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-    let propagation_step_outcome = session.step(0).unwrap();
-
-    assert!(
-        propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .propagated_master_transfer_start()
-    );
-    assert!(
-        !propagation_step_outcome
-            .multiplayer_link_step_outcome()
-            .completed_transfer()
-    );
-    assert!(
-        session
-            .machine(0)
-            .unwrap()
-            .serial_port_state()
-            .unwrap()
-            .multiplayer_ready()
-    );
-    assert!(
-        session
-            .machine(1)
-            .unwrap()
-            .serial_port_state()
-            .unwrap()
-            .multiplayer_ready()
-    );
-
-    session.set_serial_multiplayer_ready(1, false).unwrap();
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        "gba linked session observed machine 1 mutate its in-flight Multiplayer ready state from true to false before the session owner completed it"
-    );
-    assert!(
-        session
-            .machine(0)
-            .unwrap()
-            .serial_port_state()
-            .unwrap()
-            .multiplayer_ready()
-    );
-    assert!(
-        !session
-            .machine(1)
-            .unwrap()
-            .serial_port_state()
-            .unwrap()
-            .multiplayer_ready()
-    );
+    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(135), &TWO_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_mutated_multiplayer_ready_state_after_zero_cycle_propagation_in_three_machine_sessions() {
-    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(241), &[0x1111, 0x2222, 0x3333], 1);
+    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(241), &THREE_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_mutated_multiplayer_ready_state_after_zero_cycle_propagation_in_four_machine_sessions() {
-    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(242), &[0x1111, 0x2222, 0x3333, 0x4444], 1);
+    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(242), &FOUR_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_third_machine_mutated_multiplayer_ready_state_after_zero_cycle_propagation() {
-    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(164), &[0x1111, 0x2222, 0x3333], 2);
+    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(164), &THREE_MACHINE_SEND_DATA, 2);
 }
 
 #[test]
 fn step_rejects_fourth_machine_mutated_multiplayer_ready_state_after_zero_cycle_propagation() {
-    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(175), &[0x1111, 0x2222, 0x3333, 0x4444], 3);
+    run_secondary_multiplayer_ready_state_mutation_after_zero_cycle_propagation_test(SessionId(175), &FOUR_MACHINE_SEND_DATA, 3);
 }
 
 #[test]
 fn step_rejects_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress() {
-    let session_id = SessionId(33);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session.step(1).unwrap();
-
-    session.write_serial_mode_control(1, 0xC000).unwrap();
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        "gba linked session observed machine 1 switch serial mode from Multiplayer to JoyBus while a linked Multiplayer transfer was in progress"
-    );
+    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(33), &TWO_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress_in_three_machine_sessions() {
-    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(243), &[0x1111, 0x2222, 0x3333], 1);
+    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(243), &THREE_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress_in_four_machine_sessions() {
-    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(244), &[0x1111, 0x2222, 0x3333, 0x4444], 1);
+    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(244), &FOUR_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_third_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress() {
-    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(152), &[0x1111, 0x2222, 0x3333], 2);
+    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(152), &THREE_MACHINE_SEND_DATA, 2);
 }
 
 #[test]
 fn step_rejects_fourth_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress() {
-    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(155), &[0x1111, 0x2222, 0x3333, 0x4444], 3);
+    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(155), &FOUR_MACHINE_SEND_DATA, 3);
 }
 
 #[test]
 fn step_rejects_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them() {
-    let session_id = SessionId(122);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
-
-    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session.step(1).unwrap();
-
-    session
-        .finish_serial_transfer(
-            1,
-            emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
-                received_data: [0x1111, 0x2222, 0xFFFF, 0xFFFF],
-            },
-            None,
-        )
-        .unwrap();
-
-    let step_error = session.step(0).unwrap_err();
-
-    assert_eq!(
-        step_error.message(),
-        "gba linked session observed only 1 of 2 attached machines still reporting an in-flight Multiplayer transfer before the session owner completed it"
-    );
-    assert!(
-        session
-            .machine(0)
-            .unwrap()
-            .active_serial_transfer()
-            .unwrap()
-            .is_some()
-    );
-    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(122), &TWO_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them_in_three_machine_sessions() {
-    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(245), &[0x1111, 0x2222, 0x3333], 1);
+    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(245), &THREE_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_second_machine_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them_in_four_machine_sessions() {
-    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(246), &[0x1111, 0x2222, 0x3333, 0x4444], 1);
+    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(246), &FOUR_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
 fn step_rejects_third_machine_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them() {
-    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(153), &[0x1111, 0x2222, 0x3333], 2);
+    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(153), &THREE_MACHINE_SEND_DATA, 2);
 }
 
 #[test]
 fn step_rejects_fourth_machine_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them() {
-    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(159), &[0x1111, 0x2222, 0x3333, 0x4444], 3);
+    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(159), &FOUR_MACHINE_SEND_DATA, 3);
 }
 
 #[test]

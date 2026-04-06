@@ -5,6 +5,7 @@ const TWO_MACHINE_SEND_DATA: [u16; 2] = [0x1111, 0x2222];
 const THREE_MACHINE_SEND_DATA: [u16; 3] = [0x1111, 0x2222, 0x3333];
 const FOUR_MACHINE_SEND_DATA: [u16; 4] = [0x1111, 0x2222, 0x3333, 0x4444];
 
+const TWO_MACHINE_MUTATED_SEND_DATA: u16 = 0x4444;
 const THREE_MACHINE_MUTATED_SEND_DATA: u16 = 0x4444;
 const FOUR_MACHINE_MUTATED_SEND_DATA: u16 = 0x5555;
 
@@ -21,227 +22,80 @@ fn run_guest_execution_validation_test(
         .unwrap();
 }
 
-#[test]
-fn step_rejects_session_owner_prepared_multiplayer_mode_switches_after_coordination_was_prepared() {
-    run_guest_execution_validation_test("emulation-session-multiplayer-mode-mutation-test".to_owned(), || {
-        let session_id = SessionId(133);
-        let bios_bytes = build_serial_mode_control_write_test_bios(0xC000);
-        let mut session = GbaLinkedSession::from_program_load_requests(
-            session_id,
-            &[
-                GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes),
-                GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes),
-            ],
-        )
-        .unwrap();
+fn build_multiplayer_validation_session(
+    session_id: SessionId,
+    send_data_values: &[u16],
+    target_machine_index: usize,
+    target_machine_bios: &[u8],
+) -> GbaLinkedSession {
+    let branch_to_self_bios = build_branch_to_self_test_bios();
+    let program_load_requests = send_data_values
+        .iter()
+        .enumerate()
+        .map(|(machine_index, _)| {
+            let bios_bytes = if machine_index == target_machine_index {
+                target_machine_bios
+            } else {
+                &branch_to_self_bios
+            };
 
-        configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-        configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+            GbaProgramLoadRequest::new().with_bios_bytes(bios_bytes)
+        })
+        .collect::<Vec<_>>();
+    let mut session = GbaLinkedSession::from_program_load_requests(session_id, &program_load_requests).unwrap();
 
-        let step_error = session.step(64).unwrap_err();
+    configure_multiplayer_session_ports(&mut session, send_data_values);
 
-        assert_eq!(
-            step_error.message(),
-            "gba linked session observed machine 0 switch serial mode from Multiplayer to JoyBus after multiplayer coordination was prepared but before the session owner advanced it"
-        );
-        assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
-        assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
-    });
+    session
 }
 
-#[test]
-fn step_rejects_session_owner_prepared_multiplayer_send_data_mutated_by_guest_execution_before_coordination() {
-    run_guest_execution_validation_test("emulation-session-multiplayer-owner-send-data-mutation-test".to_owned(), || {
-        let session_id = SessionId(223);
-        let mutated_send_data_bios = build_serial_multiplayer_send_data_write_test_bios(0x4444);
-        let branch_to_self_bios = build_branch_to_self_test_bios();
-        let mut session = GbaLinkedSession::from_program_load_requests(
-            session_id,
-            &[
-                GbaProgramLoadRequest::new().with_bios_bytes(&mutated_send_data_bios),
-                GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
-            ],
-        )
-        .unwrap();
-
-        configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-        configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-        let expected_request = session
-            .machine(0)
-            .unwrap()
-            .active_serial_transfer()
-            .unwrap()
-            .unwrap();
-        let mutated_request = match expected_request {
-            GbaSerialTransferRequest::Multiplayer {
-                connected_device_count,
-                device_id,
-                remaining_cycle_count,
-                total_cycle_count,
-                ..
-            } => GbaSerialTransferRequest::Multiplayer {
-                connected_device_count,
-                device_id,
-                send_data: 0x4444,
-                remaining_cycle_count,
-                total_cycle_count,
-            },
-            unexpected_request => panic!("expected a prepared multiplayer transfer, found {unexpected_request:?}"),
-        };
-
-        let step_error = session.step(64).unwrap_err();
-
-        assert_eq!(
-            step_error.message(),
-            format!(
-                "gba linked session observed machine 0 mutate its prepared Multiplayer transfer from {:?} to {:?} before the session owner coordinated it",
-                expected_request, mutated_request
-            )
-        );
-        assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), Some(mutated_request));
-        assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
-        assert_eq!(
-            session
-                .machine(0)
-                .unwrap()
-                .serial_port_state()
-                .unwrap()
-                .multiplayer_send_data(),
-            0x4444
-        );
-    });
-}
-
-#[test]
-fn step_rejects_session_owner_prepared_multiplayer_transfer_timing_reconfigured_by_guest_execution_before_coordination() {
-    run_guest_execution_validation_test("emulation-session-multiplayer-owner-cycle-mutation-test".to_owned(), || {
-        let session_id = SessionId(224);
-        let reconfigured_timing_bios = build_serial_control_write_test_bios(0x2003);
-        let branch_to_self_bios = build_branch_to_self_test_bios();
-        let mut session = GbaLinkedSession::from_program_load_requests(
-            session_id,
-            &[
-                GbaProgramLoadRequest::new().with_bios_bytes(&reconfigured_timing_bios),
-                GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
-            ],
-        )
-        .unwrap();
-
-        configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-        configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-        let expected_transfer_cycle_count = session
-            .machine(0)
-            .unwrap()
-            .serial_port_state()
-            .unwrap()
-            .configured_transfer_cycle_count()
-            .unwrap();
-
-        let step_error = session.step(64).unwrap_err();
-        let mutated_transfer_cycle_count = session
-            .machine(0)
-            .unwrap()
-            .serial_port_state()
-            .unwrap()
-            .configured_transfer_cycle_count()
-            .unwrap();
-
-        assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
-        assert_eq!(
-            step_error.message(),
-            format!(
-                "gba linked session observed machine 0 mutate its prepared Multiplayer transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner coordinated it"
-            )
-        );
-        assert_eq!(active_multiplayer_cycle_count(session.machine(0).unwrap()), expected_transfer_cycle_count);
-        assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
-        assert_eq!(
-            session
-                .machine(0)
-                .unwrap()
-                .serial_port_state()
-                .unwrap()
-                .configured_transfer_cycle_count(),
-            Some(mutated_transfer_cycle_count)
-        );
-    });
-}
-
-#[test]
-fn step_rejects_session_owner_prepared_multiplayer_transfer_cleared_by_guest_execution_before_coordination() {
-    run_guest_execution_validation_test("emulation-session-multiplayer-owner-clear-test".to_owned(), || {
-        let session_id = SessionId(225);
-        let cleared_transfer_bios = build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000)]);
-        let branch_to_self_bios = build_branch_to_self_test_bios();
-        let mut session = GbaLinkedSession::from_program_load_requests(
-            session_id,
-            &[
-                GbaProgramLoadRequest::new().with_bios_bytes(&cleared_transfer_bios),
-                GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
-            ],
-        )
-        .unwrap();
-
-        configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-        configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-        let step_error = session.step(64).unwrap_err();
-
-        assert_eq!(
-            step_error.message(),
-            "gba linked session observed machine 0 clear its prepared Multiplayer transfer before the session owner coordinated it"
-        );
-        assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
-        assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
-        assert_eq!(session.machine(0).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Multiplayer);
-    });
-}
-
-#[test]
-fn step_rejects_session_owner_locally_restarted_prepared_multiplayer_transfer_before_coordination() {
-    run_guest_execution_validation_test("emulation-session-multiplayer-owner-restart-test".to_owned(), || {
-        let session_id = SessionId(226);
-        let restarted_transfer_bios = build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000), (0x28, 0x2082)]);
-        let branch_to_self_bios = build_branch_to_self_test_bios();
-        let mut session = GbaLinkedSession::from_program_load_requests(
-            session_id,
-            &[
-                GbaProgramLoadRequest::new().with_bios_bytes(&restarted_transfer_bios),
-                GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
-            ],
-        )
-        .unwrap();
-
-        configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
-        configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-
-        let step_error = session.step(64).unwrap_err();
-        let restarted_serial_port_state = session.machine(0).unwrap().serial_port_state().unwrap();
-
-        assert_eq!(
-            step_error.message(),
-            "gba linked session observed machine 0 locally restart its prepared Multiplayer transfer before the session owner coordinated it"
-        );
-        assert!(
-            session
-                .machine(0)
-                .unwrap()
-                .active_serial_transfer()
-                .unwrap()
-                .is_some()
-        );
-        assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
-        assert!(
-            restarted_serial_port_state
-                .active_transfer_generation()
-                .is_some()
-        );
-    });
+fn configure_multiplayer_session_ports(
+    session: &mut GbaLinkedSession,
+    send_data_values: &[u16],
+) {
+    for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+        let serial_control_value = if machine_index == 0 { 0x2082 } else { 0x2002 };
+        configure_multiplayer_port(session, machine_index, *send_data_value, serial_control_value);
+    }
 }
 
 generate_multiplayer_guest_execution_validation_tests! {
+    step_rejects_session_owner_prepared_multiplayer_mode_switches_after_coordination_was_prepared => {
+        runner: run_prepared_owner_multiplayer_mode_switch_validation_test,
+        thread_name: "emulation-session-multiplayer-mode-mutation-test",
+        session_id: SessionId(133),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        machine_index: 0,
+    },
+    step_rejects_session_owner_prepared_multiplayer_send_data_mutated_by_guest_execution_before_coordination => {
+        runner: run_prepared_owner_multiplayer_send_data_mutation_validation_test,
+        thread_name: "emulation-session-multiplayer-owner-send-data-mutation-test",
+        session_id: SessionId(223),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        machine_index: 0,
+        extra_args: (TWO_MACHINE_MUTATED_SEND_DATA),
+    },
+    step_rejects_session_owner_prepared_multiplayer_transfer_timing_reconfigured_by_guest_execution_before_coordination => {
+        runner: run_prepared_owner_multiplayer_transfer_timing_reconfigured_validation_test,
+        thread_name: "emulation-session-multiplayer-owner-cycle-mutation-test",
+        session_id: SessionId(224),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        machine_index: 0,
+    },
+    step_rejects_session_owner_prepared_multiplayer_transfer_cleared_by_guest_execution_before_coordination => {
+        runner: run_prepared_owner_multiplayer_transfer_cleared_validation_test,
+        thread_name: "emulation-session-multiplayer-owner-clear-test",
+        session_id: SessionId(225),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        machine_index: 0,
+    },
+    step_rejects_session_owner_locally_restarted_prepared_multiplayer_transfer_before_coordination => {
+        runner: run_prepared_owner_multiplayer_local_restart_validation_test,
+        thread_name: "emulation-session-multiplayer-owner-restart-test",
+        session_id: SessionId(226),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        machine_index: 0,
+    },
     step_rejects_second_machine_mode_switches_after_multiplayer_coordination_was_prepared => {
         runner: run_prepared_secondary_multiplayer_mode_switch_validation_test,
         thread_name: "emulation-session-multiplayer-second-machine-mode-mutation-test",
@@ -434,26 +288,7 @@ fn run_guest_started_secondary_multiplayer_transfer_before_session_propagation_t
 
     run_guest_execution_validation_test(thread_name, move || {
         let guest_start_bios = build_serial_control_write_test_bios(0x2082);
-        let branch_to_self_bios = build_branch_to_self_test_bios();
-        let program_load_requests = send_data_values
-            .iter()
-            .enumerate()
-            .map(|(machine_index, _)| {
-                let bios_bytes = if machine_index == guest_started_machine_index {
-                    &guest_start_bios
-                } else {
-                    &branch_to_self_bios
-                };
-
-                GbaProgramLoadRequest::new().with_bios_bytes(bios_bytes)
-            })
-            .collect::<Vec<_>>();
-        let mut session = GbaLinkedSession::from_program_load_requests(session_id, &program_load_requests).unwrap();
-
-        for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
-            let serial_control_value = if machine_index == 0 { 0x2082 } else { 0x2002 };
-            configure_multiplayer_port(&mut session, machine_index, *send_data_value, serial_control_value);
-        }
+        let mut session = build_multiplayer_validation_session(session_id, &send_data_values, guest_started_machine_index, &guest_start_bios);
 
         let step_error = session.step(64).unwrap_err();
         let expected_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
@@ -501,26 +336,7 @@ fn run_prepared_secondary_multiplayer_mode_switch_validation_test(
 
     run_guest_execution_validation_test(thread_name, move || {
         let joybus_mode_bios = build_serial_mode_control_write_test_bios(0xC000);
-        let branch_to_self_bios = build_branch_to_self_test_bios();
-        let program_load_requests = send_data_values
-            .iter()
-            .enumerate()
-            .map(|(machine_index, _)| {
-                let bios_bytes = if machine_index == switched_machine_index {
-                    &joybus_mode_bios
-                } else {
-                    &branch_to_self_bios
-                };
-
-                GbaProgramLoadRequest::new().with_bios_bytes(bios_bytes)
-            })
-            .collect::<Vec<_>>();
-        let mut session = GbaLinkedSession::from_program_load_requests(session_id, &program_load_requests).unwrap();
-
-        for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
-            let serial_control_value = if machine_index == 0 { 0x2082 } else { 0x2002 };
-            configure_multiplayer_port(&mut session, machine_index, *send_data_value, serial_control_value);
-        }
+        let mut session = build_multiplayer_validation_session(session_id, &send_data_values, switched_machine_index, &joybus_mode_bios);
 
         let step_error = session.step(64).unwrap_err();
         let expected_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
@@ -576,26 +392,7 @@ fn build_prepared_secondary_multiplayer_validation_session(
     guest_machine_index: usize,
     guest_machine_bios: &[u8],
 ) -> GbaLinkedSession {
-    let branch_to_self_bios = build_branch_to_self_test_bios();
-    let program_load_requests = send_data_values
-        .iter()
-        .enumerate()
-        .map(|(machine_index, _)| {
-            let bios_bytes = if machine_index == guest_machine_index {
-                guest_machine_bios
-            } else {
-                &branch_to_self_bios
-            };
-
-            GbaProgramLoadRequest::new().with_bios_bytes(bios_bytes)
-        })
-        .collect::<Vec<_>>();
-    let mut session = GbaLinkedSession::from_program_load_requests(session_id, &program_load_requests).unwrap();
-
-    for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
-        let serial_control_value = if machine_index == 0 { 0x2082 } else { 0x2002 };
-        configure_multiplayer_port(&mut session, machine_index, *send_data_value, serial_control_value);
-    }
+    let mut session = build_multiplayer_validation_session(session_id, send_data_values, guest_machine_index, guest_machine_bios);
 
     for secondary_machine_index in 1..send_data_values.len() {
         session
@@ -604,6 +401,289 @@ fn build_prepared_secondary_multiplayer_validation_session(
     }
 
     session
+}
+
+fn run_prepared_owner_multiplayer_mode_switch_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    switched_machine_index: usize,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    run_guest_execution_validation_test(thread_name, move || {
+        let joybus_mode_bios = build_serial_mode_control_write_test_bios(0xC000);
+        let mut session = build_multiplayer_validation_session(session_id, &send_data_values, switched_machine_index, &joybus_mode_bios);
+
+        let step_error = session.step(64).unwrap_err();
+
+        assert_eq!(
+            step_error.message(),
+            format!(
+                "gba linked session observed machine {switched_machine_index} switch serial mode from Multiplayer to JoyBus after multiplayer coordination was prepared but before the session owner advanced it"
+            )
+        );
+
+        for machine_index in 0..send_data_values.len() {
+            assert_eq!(
+                session
+                    .machine(machine_index)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap(),
+                None
+            );
+        }
+    });
+}
+
+fn run_prepared_owner_multiplayer_send_data_mutation_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    mutated_machine_index: usize,
+    mutated_send_data: u16,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    run_guest_execution_validation_test(thread_name, move || {
+        let mutated_send_data_bios = build_serial_multiplayer_send_data_write_test_bios(mutated_send_data);
+        let mut session = build_multiplayer_validation_session(session_id, &send_data_values, mutated_machine_index, &mutated_send_data_bios);
+
+        let expected_request = session
+            .machine(mutated_machine_index)
+            .unwrap()
+            .active_serial_transfer()
+            .unwrap()
+            .unwrap();
+        let mutated_request = match expected_request {
+            GbaSerialTransferRequest::Multiplayer {
+                connected_device_count,
+                device_id,
+                remaining_cycle_count,
+                total_cycle_count,
+                ..
+            } => GbaSerialTransferRequest::Multiplayer {
+                connected_device_count,
+                device_id,
+                send_data: mutated_send_data,
+                remaining_cycle_count,
+                total_cycle_count,
+            },
+            unexpected_request => panic!("expected a prepared multiplayer transfer, found {unexpected_request:?}"),
+        };
+
+        let step_error = session.step(64).unwrap_err();
+
+        assert_eq!(
+            step_error.message(),
+            format!(
+                "gba linked session observed machine {mutated_machine_index} mutate its prepared Multiplayer transfer from {:?} to {:?} before the session owner coordinated it",
+                expected_request, mutated_request
+            )
+        );
+
+        for machine_index in 0..send_data_values.len() {
+            let expected_transfer = if machine_index == mutated_machine_index {
+                Some(mutated_request)
+            } else {
+                None
+            };
+
+            assert_eq!(
+                session
+                    .machine(machine_index)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap(),
+                expected_transfer
+            );
+        }
+
+        assert_eq!(
+            session
+                .machine(mutated_machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .multiplayer_send_data(),
+            mutated_send_data
+        );
+    });
+}
+
+fn run_prepared_owner_multiplayer_transfer_timing_reconfigured_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    reconfigured_machine_index: usize,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    run_guest_execution_validation_test(thread_name, move || {
+        let reconfigured_timing_bios = build_serial_control_write_test_bios(0x2003);
+        let mut session = build_multiplayer_validation_session(session_id, &send_data_values, reconfigured_machine_index, &reconfigured_timing_bios);
+
+        let expected_transfer_cycle_count = session
+            .machine(reconfigured_machine_index)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .configured_transfer_cycle_count()
+            .unwrap();
+
+        let step_error = session.step(64).unwrap_err();
+        let mutated_transfer_cycle_count = session
+            .machine(reconfigured_machine_index)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .configured_transfer_cycle_count()
+            .unwrap();
+
+        assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
+        assert_eq!(
+            step_error.message(),
+            format!(
+                "gba linked session observed machine {reconfigured_machine_index} mutate its prepared Multiplayer transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner coordinated it"
+            )
+        );
+        assert_eq!(
+            active_multiplayer_cycle_count(session.machine(reconfigured_machine_index).unwrap()),
+            expected_transfer_cycle_count
+        );
+
+        for machine_index in 0..send_data_values.len() {
+            if machine_index == reconfigured_machine_index {
+                continue;
+            }
+
+            assert_eq!(
+                session
+                    .machine(machine_index)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap(),
+                None
+            );
+        }
+
+        assert_eq!(
+            session
+                .machine(reconfigured_machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count(),
+            Some(mutated_transfer_cycle_count)
+        );
+    });
+}
+
+fn run_prepared_owner_multiplayer_transfer_cleared_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    cleared_machine_index: usize,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    run_guest_execution_validation_test(thread_name, move || {
+        let cleared_transfer_bios = build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000)]);
+        let mut session = build_multiplayer_validation_session(session_id, &send_data_values, cleared_machine_index, &cleared_transfer_bios);
+
+        let step_error = session.step(64).unwrap_err();
+
+        assert_eq!(
+            step_error.message(),
+            format!(
+                "gba linked session observed machine {cleared_machine_index} clear its prepared Multiplayer transfer before the session owner coordinated it"
+            )
+        );
+
+        for machine_index in 0..send_data_values.len() {
+            assert_eq!(
+                session
+                    .machine(machine_index)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap(),
+                None
+            );
+        }
+
+        assert_eq!(
+            session
+                .machine(cleared_machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .mode(),
+            GbaSerialMode::Multiplayer
+        );
+    });
+}
+
+fn run_prepared_owner_multiplayer_local_restart_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    restarted_machine_index: usize,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    run_guest_execution_validation_test(thread_name, move || {
+        let restarted_transfer_bios = build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000), (0x28, 0x2082)]);
+        let mut session = build_multiplayer_validation_session(session_id, &send_data_values, restarted_machine_index, &restarted_transfer_bios);
+
+        let step_error = session.step(64).unwrap_err();
+        let restarted_serial_port_state = session
+            .machine(restarted_machine_index)
+            .unwrap()
+            .serial_port_state()
+            .unwrap();
+
+        assert_eq!(
+            step_error.message(),
+            format!(
+                "gba linked session observed machine {restarted_machine_index} locally restart its prepared Multiplayer transfer before the session owner coordinated it"
+            )
+        );
+        assert!(
+            session
+                .machine(restarted_machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .is_some()
+        );
+
+        for machine_index in 0..send_data_values.len() {
+            if machine_index == restarted_machine_index {
+                continue;
+            }
+
+            assert_eq!(
+                session
+                    .machine(machine_index)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap(),
+                None
+            );
+        }
+
+        assert!(
+            restarted_serial_port_state
+                .active_transfer_generation()
+                .is_some()
+        );
+    });
 }
 
 fn run_prepared_secondary_multiplayer_send_data_mutation_validation_test(
