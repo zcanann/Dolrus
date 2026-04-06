@@ -1,0 +1,48 @@
+Session: 2026-04-05 23:47:40 -07:00
+Base commit: cf07677
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-23-41-42.txt.txt
+- session_logs/2026-04-05-23-35-30.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The recent session logs had already split the adjacent multiplayer inflight propagation/inflight-progress hotspots and the normal inflight-progress hotspot, leaving the normal inflight propagation file as the next obvious oversized seam in the same validation surface.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests.rs` into focused local validation modules.
+- Reason: this was the highest-leverage next concrete cleanup unit in the active linked-session test hotspot, and it reduces future porting friction without inventing new architecture or changing runtime behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests.rs`.
+  - Reduced it to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests/send_data_validation_tests.rs`.
+  - Moved the Normal8/Normal32 send-data mutation validation tests and helpers into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests/cycle_count_validation_tests.rs`.
+  - Moved the Normal8/Normal32 transfer-cycle reconfiguration validation tests and helpers into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests/restart_validation_tests.rs`.
+  - Moved the local restart validation tests and helpers into a focused module, including the divergent-cycle-count restart case.
+
+Behavior and structure learned
+- The normal-transfer inflight propagation surface decomposes cleanly into the same thin-shell-plus-focused-submodules pattern already used by the multiplayer inflight propagation tree.
+- No production behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+- The normal inflight validation area is now easier to navigate because propagation-time send-data mutation, cycle-count drift, and local restart failures live in distinct local files.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass in the remaining large linked-session hotspots, most likely the oversized normal transfer start validation files under `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests/`.
