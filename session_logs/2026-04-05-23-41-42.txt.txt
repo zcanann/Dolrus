@@ -1,0 +1,50 @@
+Session: 2026-04-05 23:41:42 -07:00
+Base commit: d52f860
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-23-35-30.txt.txt
+- session_logs/2026-04-05-23-29-24.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The most recent session logs had already finished the analogous multiplayer inflight validation split, leaving the adjacent normal-transfer inflight progress validation file as the next obvious oversized hotspot.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs` into focused local validation modules.
+- Reason: this was the highest-leverage next cleanup unit in the active linked-session validation surface, and it reduces future porting friction without inventing new architecture or changing runtime behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs`.
+  - Reduced it to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/remaining_cycle_validation_tests.rs`.
+  - Moved the Normal8 and Normal32 remaining-cycle divergence validation tests and helpers into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/mode_switch_validation_tests.rs`.
+  - Moved the in-flight normal-transfer mode-switch rejection tests and helper into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/partial_clear_validation_tests.rs`.
+  - Moved the partial-clear-before-owner-completion validation tests and helper into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/full_clear_validation_tests.rs`.
+  - Moved the full-clear-before-owner-completion validation tests and helper into a focused module.
+
+Behavior and structure learned
+- The normal-transfer inflight progress validation surface decomposes cleanly into the same thin-shell-plus-focused-submodules pattern already established in the multiplayer inflight tree.
+- No production behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+- The linked normal-transfer inflight hotspot is now materially easier to navigate because each failure mode lives in its own local file.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass in the adjacent normal-transfer inflight validation tree, most likely `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests.rs`.
