@@ -1,0 +1,58 @@
+Session: 2026-04-05 23:19:57 -07:00
+Base commit: e1f4b4b
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-23-14-34.txt.txt
+- session_logs/2026-04-05-23-08-58.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted carry-forward changes were present from the immediately previous session:
+  - `guest_execution_validation_tests/owner_prepared_validation_tests.rs`
+  - `guest_execution_validation_tests/owner_prepared_validation_tests/`
+  - `session_logs/2026-04-05-23-14-34.txt.txt`
+- I kept those changes because they matched the most recent session log, stayed within the active emulation-session cleanup pass, and verified cleanly alongside this session's work.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- Recent sessions had already split the multiplayer transfer-start start-propagation surface and the prepared-owner guest-execution surface. The next remaining oversized file in the same hotspot was `already_active_tracking_validation_tests.rs`.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs` into focused local validation modules.
+- Reason: this was the highest-leverage adjacent cleanup unit in the same active multiplayer transfer-start hotspot, and it separated naturally into shared setup, device-id validation, and connected-count drift validation. Shrinking it keeps the linked-session validation tree navigable for follow-on behavior work without changing production code.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Reduced it to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests/shared.rs`.
+  - Moved the active-session builder plus reusable duplicate-device-id, out-of-range-device-id, and connected-count-drift validation runners into a shared helper module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests/device_id_validation_tests.rs`.
+  - Moved the already-active multiplayer duplicate and out-of-range device-id validation tests into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests/connected_count_validation_tests.rs`.
+  - Moved the already-active multiplayer connected-device-count drift validation tests into a focused module.
+
+Behavior and structure learned
+- The already-active multiplayer transfer tracking validation surface breaks cleanly into three concerns: shared active-session setup, device-id validation, and connected-count drift validation.
+- The transfer-start validation tree now follows the same thin-shell-plus-focused-submodules pattern across:
+  - `start_propagation_validation_tests`
+  - `guest_execution_validation_tests/secondary_prepared_validation_tests`
+  - `guest_execution_validation_tests/owner_prepared_validation_tests`
+  - `already_active_tracking_validation_tests`
+- No production behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+- This session intentionally carried forward and retained the uncommitted but already-logged `owner_prepared_validation_tests` split from the previous session rather than discarding it.
+
+Next likely task
+- Continue the same cleanup pass on the next remaining oversized multiplayer transfer-start validation surface adjacent to this area, if one remains after this batch is committed.
