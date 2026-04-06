@@ -2,6 +2,7 @@ mod guest_started_later_completion_normal_32_tests;
 mod guest_started_later_completion_normal_8_tests;
 mod guest_started_later_completion_test_matrix;
 mod guest_started_later_completion_tests;
+mod guest_started_propagation_tests;
 
 use super::gba_linked_session_test_support::*;
 
@@ -1207,104 +1208,6 @@ fn run_linked_normal_serial_irq_timing_test(
                     0x77
                 );
             }
-        })
-        .unwrap()
-        .join()
-        .unwrap();
-}
-
-#[test]
-fn step_propagates_guest_started_normal_8_transfers_once_the_primary_machine_exposes_a_fresh_linked_transfer() {
-    std::thread::Builder::new()
-        .name("emulation-session-guest-start-normal-8-propagation-test".to_owned())
-        .stack_size(8 * 1024 * 1024)
-        .spawn(|| {
-            let session_id = SessionId(234);
-            let guest_start_bios = build_serial_control_write_test_bios(0x4082);
-            let branch_to_self_bios = build_branch_to_self_test_bios();
-            let mut session = GbaLinkedSession::from_program_load_requests(
-                session_id,
-                &[
-                    GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
-                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
-                ],
-            )
-            .unwrap();
-
-            configure_normal_8_port(&mut session, 0, 0x11, 0x4000);
-            configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
-
-            for _step_index in 0..128 {
-                let step_outcome = session.step(1).unwrap();
-                if !step_outcome
-                    .normal_link_step_outcome()
-                    .propagated_primary_transfer_start()
-                {
-                    continue;
-                }
-
-                assert!(!step_outcome.normal_link_step_outcome().completed_transfer());
-                let machine_0_cycle_count = active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8);
-                let machine_1_cycle_count = active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8);
-
-                assert_eq!(machine_0_cycle_count, machine_1_cycle_count);
-                assert_eq!(
-                    active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8),
-                    active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8)
-                );
-                return;
-            }
-
-            panic!("expected guest execution to expose a fresh Normal8 transfer that the linked session could propagate");
-        })
-        .unwrap()
-        .join()
-        .unwrap();
-}
-
-#[test]
-fn step_propagates_guest_started_normal_32_transfers_once_the_primary_machine_exposes_a_fresh_linked_transfer() {
-    std::thread::Builder::new()
-        .name("emulation-session-guest-start-normal-32-propagation-test".to_owned())
-        .stack_size(8 * 1024 * 1024)
-        .spawn(|| {
-            let session_id = SessionId(236);
-            let guest_start_bios = build_serial_control_write_test_bios(0x5082);
-            let branch_to_self_bios = build_branch_to_self_test_bios();
-            let mut session = GbaLinkedSession::from_program_load_requests(
-                session_id,
-                &[
-                    GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
-                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
-                ],
-            )
-            .unwrap();
-
-            configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5000);
-            configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
-
-            for _step_index in 0..128 {
-                let step_outcome = session.step(1).unwrap();
-                if !step_outcome
-                    .normal_link_step_outcome()
-                    .propagated_primary_transfer_start()
-                {
-                    continue;
-                }
-
-                assert!(!step_outcome.normal_link_step_outcome().completed_transfer());
-                let machine_0_cycle_count = active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32);
-                let machine_1_cycle_count = active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32);
-
-                assert_eq!(machine_0_cycle_count, machine_1_cycle_count);
-                assert_eq!(
-                    active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32),
-                    active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32)
-                );
-                return;
-            }
-
-            panic!("expected guest execution to expose a fresh Normal32 transfer that the linked session could propagate");
         })
         .unwrap()
         .join()
