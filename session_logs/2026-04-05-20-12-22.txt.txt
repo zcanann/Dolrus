@@ -1,0 +1,56 @@
+Session: 2026-04-05 20:12:22 -07:00
+Base commit: 0a63ada
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-19-56-54.txt.txt
+- session_logs/2026-04-05-19-44-21.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination cleanup pass in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit focused on the guest-started normal later-completion hotspot called out by the prior session as the next leverage point in the current linked-session test cleanup.
+
+Chosen task
+- Split the large guest-started normal later-completion test matrices into focused progression and validation submodules for both Normal8 and Normal32 coordination.
+- Reason: the surrounding linked-session suites had already been split into tighter responsibility boundaries, while the normal later-completion mode-specific files were still large single files mixing happy-path completion coverage with many validation matrices. Cleaning that seam reduces friction for future linked-session serial work without inventing new architecture or changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests.rs`.
+  - Replaced the inline generated test matrix with module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests/shared.rs`.
+  - Centralized the Normal8 two-, three-, and four-machine send-data fixtures used across the split modules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests/progression_tests.rs`.
+  - Moved the successful later-completion and serial-IRQ timing coverage here.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests/validation_tests.rs`.
+  - Moved the disappearance, send-data mutation, remaining-cycle drift, cycle-count reconfiguration, local-restart, and mode-switch validation matrices here.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests.rs`.
+  - Replaced the inline generated test matrix with module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests/shared.rs`.
+  - Centralized the Normal32 two-, three-, and four-machine send-data fixtures used across the split modules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests/progression_tests.rs`.
+  - Moved the successful later-completion and serial-IRQ timing coverage here.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests/validation_tests.rs`.
+  - Moved the disappearance, send-data mutation, remaining-cycle drift, cycle-count reconfiguration, local-restart, and mode-switch validation matrices here.
+
+Behavior and structure learned
+- The guest-started normal later-completion coverage splits cleanly by responsibility for both transfer modes: progression/steady completion versus failure validation against mid-flight mutation.
+- The two mode-specific files were acting mostly as generated test indexes already, so replacing them with module declarations makes the boundary explicit without changing assertions or helper contracts.
+- No production Rust behavior changed. This unit only reorganized test code in the current emulation-session cleanup pass.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within existing crate, layer, and test architecture boundaries.
+
+Next likely task
+- Continue the same coordination cleanup by pulling the remaining inline guest-started propagation tests out of `gba_linked_session_normal_transfer_coordination_tests.rs` into the guest-started later-completion boundary, or move to the next still-large normal coordination hotspot if that split proves cleaner.
