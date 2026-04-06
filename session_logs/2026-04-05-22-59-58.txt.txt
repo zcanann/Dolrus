@@ -1,0 +1,48 @@
+Session: 2026-04-05 22:59:58 -07:00
+Base commit: 5c04526
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-22-49-43.txt.txt
+- session_logs/2026-04-05-22-44-06.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The recent sessions had already split the multiplayer guest-started later-completion support and validation surfaces. The next large adjacent hotspot was the multiplayer transfer-start guest-execution validation surface for prepared secondary machines.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests.rs` into focused local validation modules.
+- Reason: this was the next coherent cleanup unit in the active linked-session area, and reducing this matrix makes future multiplayer transfer-start validation and follow-on porting work easier to maintain.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests.rs`.
+  - Reduced it to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests/mode_switch_validation_tests.rs`.
+  - Moved the prepared-secondary multiplayer mode-switch validation matrix and runner into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests/mutation_validation_tests.rs`.
+  - Moved the prepared-secondary send-data mutation and transfer-timing mutation validation matrices and runners into a mutation-focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests/clear_and_restart_validation_tests.rs`.
+  - Moved the prepared-secondary transfer-clear and local-restart validation matrices and runners into a dedicated module.
+
+Behavior and structure learned
+- The prepared secondary multiplayer transfer-start validation surface breaks cleanly into three concerns: mode switching, request/timing mutation, and clear-or-restart drift.
+- No production behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+- The multiplayer transfer-start area now matches the recent cleanup direction used in the later-completion validation surface: thin module shells plus focused local submodules.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass on the next large linked-session hotspot, most likely `start_propagation_validation_tests.rs` or another oversized guest-execution validation/support file in the multiplayer transfer-start or inflight validation areas.
