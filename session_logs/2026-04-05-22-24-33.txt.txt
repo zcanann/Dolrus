@@ -1,0 +1,53 @@
+Session: 2026-04-05 22:24:33 -07:00
+Base commit: b170c79
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-22-10-03.txt.txt
+- session_logs/2026-04-05-21-58-08.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The recent sessions had already split several large linked-session test files; `gba_linked_session_test_support.rs` was the next remaining mixed-responsibility seam that future linked-session serial, media, and JoyBus work would keep reopening.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs` into focused local support modules.
+- Reason: this was the largest remaining linked-session shared helper surface and it still mixed session construction helpers, transfer-state introspection helpers, BIOS/program synthesis helpers, cartridge ROM builders, and JoyBus request/payload helpers in one file. That was the next smallest structural unit that reduces churn for future linked-session implementation work.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Replaced the monolithic implementation with submodule declarations, shared imports, constants, and re-exports only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support/session_builder_test_support.rs`.
+  - Moved linked-session serial configuration helpers, prepared/active/inflight session builders, zero-cycle propagation builders, and active-transfer cycle inspection helpers into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support/bios_test_support.rs`.
+  - Moved BIOS/program bytecode builders for serial timing, serial MMIO writes, branch-to-self bootstraps, and checksum-tagged BIOS fixtures into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support/cartridge_test_support.rs`.
+  - Moved the synthetic cartridge ROM/header checksum builder into its own module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support/joybus_test_support.rs`.
+  - Moved JoyBus multiboot payload builders and request/serviced-command expectation helpers into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support/arm_opcode_test_support.rs`.
+  - Centralized the small ARM test opcode encoders shared by the BIOS and JoyBus fixture builders.
+
+Behavior and structure learned
+- The shared helper surface had four clean seams: linked-session serial/session builders, BIOS and serial fixture synthesis, cartridge ROM fixture synthesis, and JoyBus-specific payload/assertion helpers.
+- Keeping the ARM opcode encoders in a tiny sibling helper avoids duplicating instruction-encoding glue across the BIOS and multiboot payload builders.
+- No production behavior changed. This session only reorganized linked-session test support code inside `emulation-session-orchestrator`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- The first `cargo test --workspace` run after the split exposed helper visibility mistakes in the new submodules. Those visibilities were widened to crate-internal helper scope and the second test run passed.
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass on the next remaining oversized linked-session test hotspot, or return to linked-session implementation work now that the shared helper surface is split into smaller local seams.
