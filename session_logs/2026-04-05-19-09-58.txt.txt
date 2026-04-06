@@ -1,0 +1,56 @@
+Session: 2026-04-05 19:09:58 -07:00
+Base commit: bd50b8d
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-19-02-46.txt.txt
+- session_logs/2026-04-05-18-55-57.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer guest-execution validation tests inside `emulation-session-orchestrator`.
+- The previous two sessions had already collapsed the non-owner wrappers into the shared matrix, leaving the two-machine session-owner wrappers as the next clear duplication seam in the same file.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination/start-validation milestone in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit continued reducing maintenance overhead in an existing linked-session validation hotspot without inventing new production architecture.
+
+Chosen task
+- Collapse the remaining two-machine session-owner normal-transfer guest-execution validation wrappers into the shared matrix flow.
+- Reason: this was the highest-leverage next unit from repo state because the remaining duplication in `guest_execution_validation_tests.rs` was concentrated in the owner wrappers, adjacent helper runners already covered most of the same behavior, and finishing that collapse left the file much closer to one declarative test shape.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Removed the remaining inline two-machine session-owner wrapper tests for:
+    - normal 8 send-data mutation,
+    - normal 8 mode switching,
+    - normal 8 transfer clearing,
+    - normal 8 local restart,
+    - normal 8 cycle-count reconfiguration,
+    - normal 32 send-data mutation,
+    - normal 32 mode switching,
+    - normal 32 transfer clearing,
+    - normal 32 local restart, and
+    - normal 32 cycle-count reconfiguration.
+  - Added matching `generate_prepared_normal_guest_execution_validation_tests!` entries so those owner cases now use the same declarative matrix path as the non-owner cases.
+  - Added dedicated owner-only cycle-count mutation runners for normal 8 and normal 32 because the owner BIOS mutation path writes `0x4080` / `0x5080`, while the existing guest helpers intentionally cover the `0x4082` / `0x5082` reconfiguration path used by non-owner cases.
+
+Behavior and structure learned
+- The existing send-data, mode-switch, clear, and local-restart helper runners already handled session-owner cases correctly once they were expressed as `machine_index: 0` matrix entries.
+- The session-owner cycle-count mutation cases were not identical to the guest cases even though their assertions matched closely. They drive a different serial-control write sequence, so they needed small owner-specific runners instead of reusing the guest helpers directly.
+- No production Rust behavior changed. This unit only reduced duplicated test structure in the current emulation-layer milestone.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This change stayed within existing test architecture and crate boundaries.
+
+Next likely task
+- Continue reducing the linked-session validation hotspot by checking adjacent start-validation files for the same owner-vs-guest wrapper duplication pattern, or by parameterizing the remaining owner-only cycle-count helper seam if this file is touched again.
