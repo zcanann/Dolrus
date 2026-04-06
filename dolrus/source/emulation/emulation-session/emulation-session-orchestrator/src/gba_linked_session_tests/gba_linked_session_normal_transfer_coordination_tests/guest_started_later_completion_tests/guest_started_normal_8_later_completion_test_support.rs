@@ -254,6 +254,73 @@ pub(crate) fn run_guest_started_normal_8_later_completion_request_mutation_test(
     );
 }
 
+pub(crate) fn run_guest_started_normal_8_later_completion_remaining_cycle_divergence_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u8],
+    diverged_machine_index: usize,
+) {
+    run_guest_started_normal_later_completion_session_test(
+        normal_8_guest_started_transfer_session_test_config(),
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
+            let expected_request = session
+                .machine(diverged_machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .unwrap();
+
+            assert!(
+                !session
+                    .advance_serial_transfer_cycles(diverged_machine_index, 1)
+                    .unwrap()
+            );
+
+            let current_request = session
+                .machine(diverged_machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .unwrap();
+
+            let completion_error = session
+                .step(coordinated_transfer_remaining_cycle_count + 3)
+                .unwrap_err();
+
+            assert_eq!(
+                completion_error.message(),
+                format!(
+                    "gba linked session observed machine {diverged_machine_index} mutate its in-flight Normal8 transfer from {:?} to {:?} before the session owner completed it",
+                    expected_request, current_request
+                )
+            );
+            for machine_index in 0..machine_count {
+                let expected_remaining_cycle_count = if machine_index == diverged_machine_index {
+                    coordinated_transfer_remaining_cycle_count - 1
+                } else {
+                    coordinated_transfer_remaining_cycle_count
+                };
+
+                assert_eq!(
+                    active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
+                    expected_remaining_cycle_count
+                );
+                assert!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap()
+                        .is_some()
+                );
+            }
+        },
+    );
+}
+
 pub(crate) fn run_guest_started_normal_8_later_completion_cycle_count_mutation_test(
     thread_name: &str,
     session_id: SessionId,

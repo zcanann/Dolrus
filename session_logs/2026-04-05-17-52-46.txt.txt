@@ -1,0 +1,56 @@
+Session: 2026-04-05 17:52:46 -07:00
+Base commit: cabdfa3
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-46-03.txt.txt
+- session_logs/2026-04-05-17-39-41.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer inflight validation coverage, especially countdown-drift parity across larger topologies.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The recent sessions had already closed standard inflight countdown-drift gaps for normal transfers.
+- Repo state still lacked explicit guest-started later-completion countdown-drift coverage for linked normal transfers, leaving a coordination seam uncovered after propagation but before the later session-owned completion step.
+
+Chosen task
+- Add guest-started later-completion remaining-cycle drift validation coverage for linked `Normal8` and `Normal32` transfers.
+- Reason: this was the highest-leverage next concrete task because it extends the recently tightened inflight countdown-drift validation into the guest-started later-completion path without inventing new architecture, and it locks down a real coordination seam that future porting will rely on.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_normal_8_later_completion_test_support.rs`.
+  - Added `run_guest_started_normal_8_later_completion_remaining_cycle_divergence_test`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_normal_32_later_completion_test_support.rs`.
+  - Added `run_guest_started_normal_32_later_completion_remaining_cycle_divergence_test`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_8_tests.rs`.
+  - Added six countdown-drift tests covering:
+    - primary machine drift in two-machine sessions;
+    - second-machine drift in two-machine sessions;
+    - second-machine drift in three-machine sessions;
+    - second-machine drift in four-machine sessions;
+    - third-machine drift in three-machine sessions; and
+    - fourth-machine drift in four-machine sessions.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_normal_32_tests.rs`.
+  - Added the same six countdown-drift cases for `Normal32`.
+
+Behavior learned and locked down
+- After a guest-started linked normal transfer has been propagated, the later session-owned completion step must reject any machine whose remaining cycle count drifted before completion, including the primary machine.
+- That rejection surfaces through the same in-flight transfer mutation error used by the standard inflight validation seam, even when the session is stepping with enough budget to otherwise complete the transfer.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace remaining_cycle_drift_before_later_completion`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only expanded emulation-layer test coverage around an existing coordination rule.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue guest-started later-completion validation parity by checking whether the same countdown-drift seam needs equivalent explicit coverage in the multiplayer guest-started coordination tests, or whether another remaining normal-transfer coordination asymmetry still exists around session-owned completion validation.

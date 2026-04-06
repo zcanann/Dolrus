@@ -181,6 +181,66 @@ fn step_rejects_fourth_machine_guest_started_normal_8_send_data_mutation_before_
 }
 
 #[test]
+fn step_rejects_primary_guest_started_normal_8_remaining_cycle_drift_before_later_completion() {
+    run_guest_started_normal_8_later_completion_remaining_cycle_divergence_test(
+        "emulation-session-primary-guest-start-normal-8-remaining-cycle-drift-test",
+        SessionId(453),
+        &[0x11, 0x22],
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_remaining_cycle_drift_before_later_completion() {
+    run_guest_started_normal_8_later_completion_remaining_cycle_divergence_test(
+        "emulation-session-second-machine-guest-start-normal-8-remaining-cycle-drift-test",
+        SessionId(454),
+        &[0x11, 0x22],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_remaining_cycle_drift_before_later_completion_in_three_machine_sessions() {
+    run_guest_started_normal_8_later_completion_remaining_cycle_divergence_test(
+        "emulation-session-second-machine-three-machine-guest-start-normal-8-remaining-cycle-drift-test",
+        SessionId(455),
+        &[0x11, 0x22, 0x33],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_remaining_cycle_drift_before_later_completion_in_four_machine_sessions() {
+    run_guest_started_normal_8_later_completion_remaining_cycle_divergence_test(
+        "emulation-session-second-machine-four-machine-guest-start-normal-8-remaining-cycle-drift-test",
+        SessionId(456),
+        &[0x11, 0x22, 0x33, 0x44],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_guest_started_normal_8_remaining_cycle_drift_before_later_completion() {
+    run_guest_started_normal_8_later_completion_remaining_cycle_divergence_test(
+        "emulation-session-three-machine-guest-start-normal-8-remaining-cycle-drift-test",
+        SessionId(457),
+        &[0x11, 0x22, 0x33],
+        2,
+    );
+}
+
+#[test]
+fn step_rejects_fourth_machine_guest_started_normal_8_remaining_cycle_drift_before_later_completion() {
+    run_guest_started_normal_8_later_completion_remaining_cycle_divergence_test(
+        "emulation-session-four-machine-guest-start-normal-8-remaining-cycle-drift-test",
+        SessionId(458),
+        &[0x11, 0x22, 0x33, 0x44],
+        3,
+    );
+}
+
+#[test]
 fn step_rejects_primary_guest_started_normal_8_transfer_cycle_count_reconfiguration_before_later_completion() {
     run_guest_started_normal_8_later_completion_cycle_count_mutation_test(
         "emulation-session-primary-guest-start-normal-8-cycle-count-reconfiguration-test",
