@@ -46,6 +46,8 @@ pub(crate) fn collect_machine_cartridge_hardware_snapshot(
     let e_reader_active_scan_card_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.active_scan_card_scanline_block_count());
     let e_reader_remaining_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.remaining_scanline_block_count());
     let rumble_active = machine.cartridge_rumble_active()?;
+    let rtc_control = machine.cartridge_rtc_control()?;
+    let rtc_time_bytes = machine.cartridge_rtc_time_bytes()?;
     let light_sensor_luminance_level = machine.cartridge_light_sensor_luminance_level()?;
     let gyro_sensor_sample = machine.cartridge_gyro_sensor_sample()?;
     let tilt_sensor_sample_levels = machine.cartridge_tilt_sensor_sample_levels()?;
@@ -66,6 +68,8 @@ pub(crate) fn collect_machine_cartridge_hardware_snapshot(
         && e_reader_active_scan_card_scanline_block_count == 0
         && e_reader_remaining_scanline_block_count == 0
         && !rumble_active
+        && rtc_control.is_none()
+        && rtc_time_bytes.is_none()
         && light_sensor_luminance_level.is_none()
         && gyro_sensor_sample.is_none()
         && tilt_sensor_sample_levels.is_none()
@@ -92,6 +96,7 @@ pub(crate) fn collect_machine_cartridge_hardware_snapshot(
             e_reader_remaining_scanline_block_count,
             rumble_active,
         )
+        .with_rtc_state(rtc_control, rtc_time_bytes)
         .with_light_sensor_luminance_level(light_sensor_luminance_level)
         .with_gyro_sensor_sample(gyro_sensor_sample)
         .with_tilt_sensor_sample_levels(tilt_sensor_sample_levels),

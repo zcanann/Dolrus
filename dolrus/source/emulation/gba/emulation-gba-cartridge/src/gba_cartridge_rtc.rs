@@ -96,6 +96,14 @@ impl GbaCartridgeRtc {
         u8::from(self.sio_output_high) << 1
     }
 
+    pub(crate) const fn control(&self) -> u8 {
+        self.control
+    }
+
+    pub(crate) const fn time_bytes(&self) -> [u8; 7] {
+        self.time
+    }
+
     fn reset_transfer_state(&mut self) {
         self.bytes_remaining = 0;
         self.bits_read = 0;

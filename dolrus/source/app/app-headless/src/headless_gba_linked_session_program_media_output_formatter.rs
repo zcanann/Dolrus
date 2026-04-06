@@ -359,6 +359,21 @@ fn format_machine_cartridge_hardware_fragment_with_prefix(
             }
         ));
     }
+    if let Some(rtc_control) = machine_cartridge_hardware_snapshot.rtc_control() {
+        fragment.push_str(&format!(" {prefix}rtc-control=0x{rtc_control:02X}"));
+    }
+    if let Some(rtc_time_bytes) = machine_cartridge_hardware_snapshot.rtc_time_bytes() {
+        fragment.push_str(&format!(
+            " {prefix}rtc-date=20{:02}-{:02}-{:02} {prefix}rtc-weekday={} {prefix}rtc-time={:02}:{:02}:{:02}",
+            decode_bcd_byte(rtc_time_bytes[0]),
+            decode_bcd_byte(rtc_time_bytes[1]),
+            decode_bcd_byte(rtc_time_bytes[2]),
+            decode_bcd_byte(rtc_time_bytes[3]),
+            decode_bcd_byte(rtc_time_bytes[4]),
+            decode_bcd_byte(rtc_time_bytes[5]),
+            decode_bcd_byte(rtc_time_bytes[6]),
+        ));
+    }
     if let Some(light_sensor_luminance_level) = machine_cartridge_hardware_snapshot.light_sensor_luminance_level() {
         fragment.push_str(&format!(" {prefix}light-sensor-luminance={light_sensor_luminance_level}"));
     }
@@ -372,6 +387,10 @@ fn format_machine_cartridge_hardware_fragment_with_prefix(
     }
 
     fragment
+}
+
+fn decode_bcd_byte(value: u8) -> u8 {
+    ((value >> 4) * 10) + (value & 0x0F)
 }
 
 fn format_firmware_metadata(firmware_metadata: Option<&GbaFirmwareLoadMetadata>) -> String {
@@ -678,6 +697,28 @@ mod tests {
         assert!(formatted_line.contains("rumble=active"));
         assert!(formatted_line.contains("gyro-sensor-sample=0x0ABC"));
         assert!(formatted_line.ends_with("provisioned_hardware=GyroSensor|Rumble rumble=active gyro-sensor-sample=0x0ABC"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_live_rtc_state() {
+        let machine_load_report = load_report_for_rtc_override_cartridge();
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(machine_load_report),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\ruby.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(
+            HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(true, false, false, false, false, false, false, 0, 0, 0, false, 0, 0, 0, 0, false)
+                .with_rtc_state(Some(0x40), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00])),
+        ));
+
+        let formatted_line = format_final_machine_media_line(SessionId(217), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("provisioned_hardware=RtcBackedGpio"));
+        assert!(formatted_line.contains("rtc-control=0x40"));
+        assert!(formatted_line.contains("rtc-date=2000-01-01"));
+        assert!(formatted_line.contains("rtc-weekday=6"));
+        assert!(formatted_line.ends_with("provisioned_hardware=RtcBackedGpio rtc-control=0x40 rtc-date=2000-01-01 rtc-weekday=6 rtc-time=00:00:00"));
     }
 
     #[test]

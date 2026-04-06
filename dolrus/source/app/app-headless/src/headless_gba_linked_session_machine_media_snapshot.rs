@@ -20,6 +20,8 @@ pub struct HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
     e_reader_active_scan_card_scanline_block_count: usize,
     e_reader_remaining_scanline_block_count: usize,
     rumble_active: bool,
+    rtc_control: Option<u8>,
+    rtc_time_bytes: Option<[u8; 7]>,
     light_sensor_luminance_level: Option<u8>,
     gyro_sensor_sample: Option<u16>,
     tilt_sensor_sample_levels: Option<(u16, u16)>,
@@ -61,10 +63,22 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
             e_reader_active_scan_card_scanline_block_count,
             e_reader_remaining_scanline_block_count,
             rumble_active,
+            rtc_control: None,
+            rtc_time_bytes: None,
             light_sensor_luminance_level: None,
             gyro_sensor_sample: None,
             tilt_sensor_sample_levels: None,
         }
+    }
+
+    pub(crate) const fn with_rtc_state(
+        mut self,
+        rtc_control: Option<u8>,
+        rtc_time_bytes: Option<[u8; 7]>,
+    ) -> Self {
+        self.rtc_control = rtc_control;
+        self.rtc_time_bytes = rtc_time_bytes;
+        self
     }
 
     pub(crate) const fn with_light_sensor_luminance_level(
@@ -153,6 +167,14 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
 
     pub const fn rumble_active(&self) -> bool {
         self.rumble_active
+    }
+
+    pub const fn rtc_control(&self) -> Option<u8> {
+        self.rtc_control
+    }
+
+    pub const fn rtc_time_bytes(&self) -> Option<[u8; 7]> {
+        self.rtc_time_bytes
     }
 
     pub const fn light_sensor_luminance_level(&self) -> Option<u8> {

@@ -425,6 +425,14 @@ impl GbaMemoryMap {
         Ok(self.cartridge()?.gyro_sensor_sample())
     }
 
+    pub fn cartridge_rtc_control(&self) -> Result<Option<u8>, DolrusError> {
+        Ok(self.cartridge()?.rtc_control())
+    }
+
+    pub fn cartridge_rtc_time_bytes(&self) -> Result<Option<[u8; 7]>, DolrusError> {
+        Ok(self.cartridge()?.rtc_time_bytes())
+    }
+
     pub fn cartridge_tilt_sensor_sample_levels(&self) -> Result<Option<(u16, u16)>, DolrusError> {
         Ok(self.cartridge()?.tilt_sensor_sample_levels())
     }

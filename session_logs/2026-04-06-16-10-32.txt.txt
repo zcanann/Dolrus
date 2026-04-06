@@ -1,0 +1,73 @@
+Session: 2026-04-06 16:10:32 -07:00
+Base commit: faa760f
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-16-02-29.txt.txt
+- session_logs/2026-04-06-15-44-10.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions pushed the owner-facing `app-headless` GBA media reporting toward real `game_library/` runs and had already surfaced live light/gyro/tilt/e-reader state.
+- Real RTC-backed runs, especially Pokemon Ruby, still ended with `final-media` reporting only `provisioned_hardware=RtcBackedGpio`, which left the live RTC register state opaque even though the cartridge seam already owned it.
+- Using the README objectives as the high-level target and `dependency-rules.md` as the placement guardrail, the next highest-leverage unit was to expose live RTC state through the existing cartridge -> machine -> app-headless reporting seam instead of inventing host-clock architecture or a new persistence format.
+
+Chosen task
+- Surface live RTC register state in the owner-facing `final-media` cartridge hardware snapshot/reporting path.
+- Reason: this stays inside existing GBA emulation and app reporting seams, improves real-target inspectability for RTC-backed cartridges, and unblocks future RTC bring-up work without introducing host-time dependencies into the deterministic core.
+
+Implementation
+- Extended the cartridge RTC seam with read-only state accessors.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_rtc.rs`.
+    - Added getters for the current RTC control byte and the currently latched seven RTC time bytes.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`.
+    - Threaded optional RTC control/time-byte access through the GPIO device container.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+    - Added cartridge-level accessors for live RTC control and time bytes.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+    - Threaded the new RTC accessors through the memory-map seam.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+    - Exposed the new RTC accessors through `GbaMachine`.
+- Extended the owner-facing headless cartridge hardware snapshot/reporting seam.
+  - Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`.
+    - Added optional RTC control and RTC time-byte fields plus a builder-style setter/getter pair.
+  - Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`.
+    - Collected live RTC control/time-byte state from `GbaMachine` into the snapshot.
+  - Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+    - Added RTC formatting to the cartridge hardware fragment as:
+      - `rtc-control=0x..`
+      - `rtc-date=YYYY-MM-DD`
+      - `rtc-weekday=...`
+      - `rtc-time=HH:MM:SS`
+    - Kept this in the same fragment path used by `program-update`, `cartridge-save-writeback`, and `final-media`.
+- Added focused regressions.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+    - Added coverage that cartridge-level RTC getters reflect the default RTC state and control-register writes driven through the existing GPIO serial path.
+  - Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+    - Added a formatter regression that pins the live RTC fragment in `final-media`.
+
+Behavior and structure learned
+- The existing RTC implementation already had enough state to report meaningfully; the main gap was that the owner-facing snapshot path did not carry it.
+- Reporting RTC state through the cartridge hardware snapshot fits the same pattern already used for rumble, sensor, and e-reader state, so no new architecture seam or ADR was necessary.
+- For real RTC-backed carts like Pokemon Ruby, the current deterministic RTC still starts at the fixed baseline (`2000-01-01`, weekday `6`, `00:00:00`, control `0x40`), and that fact is now directly visible in `final-media`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+- Real-target owner-facing check after the change:
+  - `cargo run -q -p app-headless -- gba-linked-step-batch --session-steps 1 --cycles-per-step 64 --game-library-gba-bios 0 --game-library-gba-rom "0=Pokemon - Edicion Rubi (S) (V1.0).gba" --detailed-report`
+  - Passed.
+  - `final-media` now included `provisioned_hardware=RtcBackedGpio rtc-control=0x40 rtc-date=2000-01-01 rtc-weekday=6 rtc-time=00:00:00`.
+
+Notes
+- I did not add host-clock sampling, RTC persistence trailers, or new owner-facing RTC mutation flags in this unit. Those would be separate architecture or workflow choices beyond the smallest current reporting unblocker.
+- No ADR was needed. This stayed within the existing GBA emulation and app-layer reporting seams.
+
+Next likely task
+- Use the improved RTC visibility on a deeper real `game_library/` RTC-backed run to find the next concrete behavioral gap, likely around longer-running RTC interactions or save-backed RTC persistence expectations rather than hardware discovery/reporting.

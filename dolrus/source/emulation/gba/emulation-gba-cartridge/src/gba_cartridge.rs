@@ -116,6 +116,14 @@ impl GbaCartridge {
             .and_then(GbaCartridgeGpio::gyro_sensor_sample)
     }
 
+    pub fn rtc_control(&self) -> Option<u8> {
+        self.gpio.as_ref().and_then(GbaCartridgeGpio::rtc_control)
+    }
+
+    pub fn rtc_time_bytes(&self) -> Option<[u8; 7]> {
+        self.gpio.as_ref().and_then(GbaCartridgeGpio::rtc_time_bytes)
+    }
+
     pub fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
         self.tilt_sensor
             .as_ref()

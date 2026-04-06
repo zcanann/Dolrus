@@ -562,6 +562,7 @@ fn supports_rtc_control_register_command_reads_and_writes_through_gpio() {
     let rom_bytes = build_test_rtc_rom(0x0020_0000);
 
     cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    assert_eq!(cartridge.rtc_control(), Some(0x40));
 
     let gpio = cartridge.gpio_mut_for_testing().unwrap();
     write_gpio_command_byte(gpio, build_rtc_command_byte(4, false));
@@ -573,6 +574,7 @@ fn supports_rtc_control_register_command_reads_and_writes_through_gpio() {
 
     write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x0001);
     assert_eq!(read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS), 0x01);
+    assert_eq!(cartridge.rtc_control(), Some(0x00));
 }
 
 #[test]
@@ -581,6 +583,7 @@ fn supports_rtc_datetime_reads_through_gpio() {
     let rom_bytes = build_test_rtc_rom(0x0020_0000);
 
     cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    assert_eq!(cartridge.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]));
 
     let gpio = cartridge.gpio_mut_for_testing().unwrap();
     write_gpio_command_byte(gpio, build_rtc_command_byte(2, true));
@@ -592,6 +595,7 @@ fn supports_rtc_datetime_reads_through_gpio() {
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
+    assert_eq!(cartridge.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]));
 }
 
 #[test]

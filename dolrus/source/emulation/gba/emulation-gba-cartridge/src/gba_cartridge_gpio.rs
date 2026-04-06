@@ -82,6 +82,14 @@ impl GbaCartridgeGpio {
             .map(GbaCartridgeGyroSensor::configured_sample)
     }
 
+    pub(crate) fn rtc_control(&self) -> Option<u8> {
+        self.rtc.as_ref().map(GbaCartridgeRtc::control)
+    }
+
+    pub(crate) fn rtc_time_bytes(&self) -> Option<[u8; 7]> {
+        self.rtc.as_ref().map(GbaCartridgeRtc::time_bytes)
+    }
+
     pub(crate) fn set_light_sensor_luminance_level(
         &mut self,
         luminance_level: u8,
