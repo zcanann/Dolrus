@@ -204,6 +204,14 @@ impl GbaMemoryMap {
         cartridge.load_save_bytes(save_bytes)
     }
 
+    pub fn advance_cartridge_rtc_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        self.cartridge_mut()?.advance_rtc_cycles(elapsed_cycles);
+        Ok(())
+    }
+
     pub fn provision_cartridge_save_type(
         &mut self,
         provisioned_save_type: Option<GbaCartridgeSaveType>,

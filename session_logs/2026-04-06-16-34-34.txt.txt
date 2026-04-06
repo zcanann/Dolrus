@@ -1,0 +1,68 @@
+Session: 2026-04-06 16:34:34 -07:00
+Base commit: cfcaa4f
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-16-10-32.txt.txt
+- session_logs/2026-04-06-16-02-29.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions had already pushed owner-facing `app-headless` media reporting for real `game_library/` GBA cartridges, including live sensor and RTC state exposure.
+- The next likely task recorded in the latest session log was to use that improved visibility on a deeper RTC-backed real target to find the next concrete behavioral gap.
+- Using the README objectives as the high-level target and `dependency-rules.md` as the placement guardrail, the highest-leverage gap was that RTC-backed cartridges still reported a fixed baseline clock even after real machine execution.
+
+Chosen task
+- Make the GBA cartridge RTC advance deterministically from emulated cycles.
+- Reason: this stays inside the existing GBA emulation seams, fixes a real RTC-backed behavior gap for commercial cartridges like Pokemon Ruby, and unblocks later RTC persistence work without introducing host-clock dependencies into deterministic core emulation.
+
+Implementation
+- Added deterministic RTC cycle accumulation in the cartridge RTC seam.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_rtc.rs`.
+    - Added a subsecond cycle accumulator at the GBA master-clock rate (`16_777_216` cycles per second).
+    - Added deterministic second/date advancement logic with leap-year-aware calendar rollover and weekday progression.
+    - Changed RTC datetime/time command handling to refresh the current latched time instead of rebuilding a fixed baseline on every read command.
+    - Kept hour formatting aligned with the existing control-register representation.
+- Threaded RTC advancement through the existing cartridge ownership seam.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`.
+    - Added GPIO-level RTC cycle advancement.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+    - Added cartridge-level RTC cycle advancement.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+    - Added a memory-map seam to advance cartridge RTC cycles.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+    - Advanced cartridge RTC state once per machine step using the step's elapsed cycle budget, before the rest of machine execution proceeds.
+- Added focused regressions.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+    - Added coverage that a provisioned RTC-backed cartridge advances from `00:00:00` to `00:00:01` after one emulated second.
+  - Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+    - Added a machine-level regression that pins RTC advancement through `GbaMachine::step`.
+
+Behavior and structure learned
+- The RTC ownership seam was already in the right place: the missing behavior was advancement, not reporting.
+- Using elapsed machine-step cycles instead of host clock time preserves deterministic emulation and stays within the GBA emulation layer.
+- This is still an in-session RTC model, not save-backed or power-off persistent RTC state. That remains a separate follow-up seam.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+- Real-target verification:
+  - `target\debug\app-headless.exe gba-linked-step-batch --session-steps 1 --cycles-per-step 16777216 --game-library-gba-bios 0 --game-library-gba-rom "0=Pokemon - Edicion Rubi (S) (V1.0).gba" --detailed-report`
+  - Passed.
+  - `final-media` changed from a fixed RTC baseline to:
+    - `rtc-date=2000-01-01`
+    - `rtc-weekday=6`
+    - `rtc-time=00:00:01`
+
+Notes
+- A `cargo run -q -p app-headless ...` attempt timed out for the long real-media step, so I reran the already-built `target\debug\app-headless.exe` directly to complete the verification.
+- No ADR was needed. This stayed within existing GBA cartridge, memory, and machine seams.
+
+Next likely task
+- Persist RTC-backed cartridge clock state across save/writeback workflows so RTC-backed real-media runs do not reset to the baseline on the next session, or tighten RTC control/reset semantics if real ROM testing exposes a command-level mismatch first.

@@ -14,6 +14,8 @@ use crate::{
     GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType,
 };
 
+const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
+
 #[test]
 fn loads_header_fields_from_rom_bytes() {
     let mut cartridge = GbaCartridge::new();
@@ -596,6 +598,17 @@ fn supports_rtc_datetime_reads_through_gpio() {
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
     assert_eq!(cartridge.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]));
+}
+
+#[test]
+fn advances_rtc_time_bytes_after_a_second_of_emulated_cycles() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.advance_rtc_cycles(GBA_RTC_SECOND_CYCLE_COUNT);
+
+    assert_eq!(cartridge.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01]));
 }
 
 #[test]

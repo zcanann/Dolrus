@@ -90,6 +90,15 @@ impl GbaCartridgeGpio {
         self.rtc.as_ref().map(GbaCartridgeRtc::time_bytes)
     }
 
+    pub(crate) fn advance_rtc_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) {
+        if let Some(rtc) = self.rtc.as_mut() {
+            rtc.advance_cycles(elapsed_cycles);
+        }
+    }
+
     pub(crate) fn set_light_sensor_luminance_level(
         &mut self,
         luminance_level: u8,

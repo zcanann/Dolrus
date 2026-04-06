@@ -124,6 +124,15 @@ impl GbaCartridge {
         self.gpio.as_ref().and_then(GbaCartridgeGpio::rtc_time_bytes)
     }
 
+    pub fn advance_rtc_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) {
+        if let Some(gpio) = self.gpio.as_mut() {
+            gpio.advance_rtc_cycles(elapsed_cycles);
+        }
+    }
+
     pub fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
         self.tilt_sensor
             .as_ref()

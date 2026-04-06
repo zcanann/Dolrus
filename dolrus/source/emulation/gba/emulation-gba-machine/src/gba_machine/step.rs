@@ -24,6 +24,7 @@ impl GbaMachine {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaMachineStepOutcome, DolrusError> {
+        self.memory_map.advance_cartridge_rtc_cycles(elapsed_cycles)?;
         let arm7tdmi_step_outcome = execute_arm7tdmi_instruction_budget(self, elapsed_cycles)?;
         let GbaMachineArm7tdmiStepOutcome {
             audio_step_outcome,
@@ -773,6 +774,7 @@ mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
     use emulation_gba_audio::GbaAudioStereoSample;
+    use emulation_gba_cartridge::GbaCartridgeHeader;
     use emulation_gba_dma::GbaDmaChannelId;
     use emulation_gba_io::{
         GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
@@ -784,6 +786,7 @@ mod tests {
 
     const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
     const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
+    const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
 
     #[test]
     fn replay_gate_allows_replay_safe_post_instruction_dma_work() {
@@ -866,6 +869,17 @@ mod tests {
             .unwrap();
     }
 
+    #[test]
+    fn machine_step_advances_cartridge_rtc_from_elapsed_cycles() {
+        let mut machine = GbaMachine::new().unwrap();
+        let rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        machine.step(GBA_RTC_SECOND_CYCLE_COUNT).unwrap();
+
+        assert_eq!(machine.cartridge_rtc_time_bytes().unwrap(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01]));
+    }
+
     fn build_sound1_restart_halfword_store_test_machine() -> GbaMachine {
         let mut machine = GbaMachine::new().unwrap();
         let instruction_address = 0x0200_1C00;
@@ -928,5 +942,23 @@ mod tests {
         machine.memory_map.write_u8(address + 1, byte_1).unwrap();
         machine.memory_map.write_u8(address + 2, byte_2).unwrap();
         machine.memory_map.write_u8(address + 3, byte_3).unwrap();
+    }
+
+    fn build_test_rtc_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; rom_byte_count];
+
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00B3] = 0x00;
+        rom_bytes[0x00B4] = 0x00;
+        rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+        rom_bytes[0x00BC] = 3;
+        rom_bytes[0x00BD] = GbaCartridgeHeader::compute_checksum_from_rom_bytes(&rom_bytes).unwrap();
+        rom_bytes[0x0100..0x0108].copy_from_slice(b"SIIRTC_V");
+
+        rom_bytes
     }
 }
