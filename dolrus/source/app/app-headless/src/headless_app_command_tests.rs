@@ -545,6 +545,155 @@ fn parse_repo_game_library_save_output_flags_can_derive_from_step_loaded_final_r
 }
 
 #[test]
+fn parse_repo_game_library_save_output_step_flags_can_derive_from_an_initial_cartridge_rom() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-output-step-initial-rom");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let cartridge_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.gba");
+    let cartridge_save_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.sav");
+
+    fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-step-batch".to_owned(),
+            "--session-steps".to_owned(),
+            "1".to_owned(),
+            "--game-library-gba-rom".to_owned(),
+            "0=Golden Sun".to_owned(),
+            "--game-library-gba-save-output-step".to_owned(),
+            "0=0".to_owned(),
+        ],
+        &working_directory,
+    )
+    .unwrap();
+
+    match command {
+        HeadlessAppCommand::RunGbaLinkedSession {
+            cartridge_save_writeback_script,
+            ..
+        } => {
+            assert_eq!(
+                cartridge_save_writeback_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default()
+                    .with_writeback_step(HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(
+                        0,
+                        0,
+                        cartridge_save_file_path.display().to_string(),
+                    ))
+                    .unwrap()
+            );
+        }
+        other_command => panic!("expected a linked-session run command, received {other_command:?}"),
+    }
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn parse_repo_game_library_save_output_step_flags_ignore_same_step_rom_replacements() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-output-step-same-step-replacement");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let initial_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Initial Game.gba");
+    let initial_save_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Initial Game.sav");
+    let replacement_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Replacement Game.gba");
+
+    fs::write(&initial_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&replacement_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-step-batch".to_owned(),
+            "--session-steps".to_owned(),
+            "1".to_owned(),
+            "--game-library-gba-rom".to_owned(),
+            "0=Initial Game".to_owned(),
+            "--cartridge-rom-file-step".to_owned(),
+            format!("0=0={}", replacement_rom_file_path.display()),
+            "--game-library-gba-save-output-step".to_owned(),
+            "0=0".to_owned(),
+        ],
+        &working_directory,
+    )
+    .unwrap();
+
+    match command {
+        HeadlessAppCommand::RunGbaLinkedSession {
+            program_update_files,
+            cartridge_save_writeback_script,
+            ..
+        } => {
+            assert_eq!(
+                program_update_files,
+                HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+                    .with_cartridge_rom_file_path_step(0, 0, replacement_rom_file_path.display().to_string())
+                    .unwrap()
+            );
+            assert_eq!(
+                cartridge_save_writeback_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default()
+                    .with_writeback_step(HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(
+                        0,
+                        0,
+                        initial_save_file_path.display().to_string(),
+                    ))
+                    .unwrap()
+            );
+        }
+        other_command => panic!("expected a linked-session run command, received {other_command:?}"),
+    }
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn parse_repo_game_library_save_output_step_flags_require_a_rom_before_that_step() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-output-step-without-rom");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let cartridge_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.gba");
+
+    fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let parse_error = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-step-batch".to_owned(),
+            "--session-steps".to_owned(),
+            "1".to_owned(),
+            "--cartridge-rom-file-step".to_owned(),
+            format!("0=0={}", cartridge_rom_file_path.display()),
+            "--game-library-gba-save-output-step".to_owned(),
+            "0=0".to_owned(),
+        ],
+        &working_directory,
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        parse_error.message(),
+        "app-headless expected a cartridge ROM file for GBA console 0 before session step 0 before --game-library-gba-save-output-step could derive the repo game-library cartridge save output path"
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn parse_repo_game_library_media_flags_reject_ambiguous_rom_queries() {
     let temporary_repository_root = create_temporary_repository_layout("repo-game-library-ambiguous-query");
     let working_directory = temporary_repository_root.join("dolrus");

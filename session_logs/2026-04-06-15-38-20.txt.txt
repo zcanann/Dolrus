@@ -1,0 +1,57 @@
+Session: 2026-04-06 15:38:20 -07:00
+Base commit: d7e5dd6
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-15-31-12.txt.txt
+- session_logs/2026-04-06-15-24-13.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent owner-facing work in `app-headless` already added repo-aware GBA ROM, save load, final save writeback, and step-scoped save load derivation for linked-session scripts.
+- The remaining small but useful gap was step-scoped save writeback derivation from `game_library/`, so cart replacement or clear steps could preserve outgoing repo-local saves without manually spelling `--cartridge-save-output-file-step` paths.
+- This stayed entirely inside `app/app-headless`, respected `docs/architecture/dependency-rules.md`, and did not require new cross-layer abstractions.
+
+Chosen task
+- Add repo-aware step-scoped cartridge save writeback derivation to `app-headless`.
+- Reason: this was the next smallest owner-facing enablement task from recent session history, and it unblocks cleaner linked-session save-preservation scripts against `game_library/` without inventing architecture outside the app layer.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`.
+  - Added `--game-library-gba-save-output-step CONSOLE=STEP`.
+  - Deferred repo-local step writeback derivation until after argument parsing so flag order remains flexible.
+  - Resolved the output path from the cartridge ROM active before the targeted step, not from same-step ROM replacements.
+  - Added a focused parser error when no cartridge ROM exists before the targeted step.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`.
+  - Added `cartridge_rom_file_path_for_console_before_session_step(...)` to compute the effective outgoing ROM path using only earlier updates.
+  - Added tests confirming same-step replacements are ignored and earlier clears are respected.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_help.rs`.
+  - Documented `--game-library-gba-save-output-step` in the frame-target and step-batch usage strings.
+  - Clarified that step-scoped repo writeback derives from the cartridge ROM active before the step and ignores same-step ROM replacements.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Added parser coverage for deriving a repo-local step writeback from an initial ROM.
+  - Added parser coverage for ignoring same-step ROM replacements when preserving the outgoing save.
+  - Added rejection coverage when no ROM exists before the targeted step.
+
+Behavior and structure learned
+- Step-scoped save writeback semantics are intentionally different from step-scoped save load semantics: writeback must preserve the outgoing cartridge state before the step runs, so same-step ROM replacements must be ignored during derivation.
+- The existing program-update file model remains the right seam for ROM-path timeline questions; the only missing capability was a before-step path helper parallel to the existing at-step and final-path helpers.
+- This keeps repo-aware media convenience local to `app-headless` while preserving the current dependency guardrails.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- `cargo test -p app-headless` and `cargo test --workspace` both briefly blocked on the cargo package cache lock before continuing; this resolved without intervention.
+- No ADR was needed. This was a local owner-facing CLI improvement inside an existing app-layer seam.
+
+Next likely task
+- Add an owner-facing smoke test for `--game-library-gba-save-output-step` through `main.rs` output formatting, or continue filling remaining repo-aware linked-session convenience gaps if another manual path seam still remains in `app-headless`.
