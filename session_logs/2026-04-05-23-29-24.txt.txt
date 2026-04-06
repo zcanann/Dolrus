@@ -1,0 +1,48 @@
+Session: 2026-04-05 23:29:24 -07:00
+Base commit: 9867676
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-23-24-53.txt.txt
+- session_logs/2026-04-05-23-19-57.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo remained in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This stayed inside the emulation layer and respected `docs/architecture/dependency-rules.md`.
+- The most recent session logs had already split the multiplayer transfer-start and already-active multiplayer inflight validation hotspots. The next remaining oversized file in the same inflight validation tree was `gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests.rs`.
+
+Chosen task
+- Split `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests.rs` into focused local validation modules.
+- Reason: this was the largest adjacent validation surface left in the active multiplayer inflight hotspot, and it broke cleanly into send-data mutation, transfer-cycle reconfiguration, and local restart validation without changing production behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests.rs`.
+  - Reduced it to module declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests/send_data_validation_tests.rs`.
+  - Moved the zero-cycle propagation send-data mutation validation tests and helper into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests/cycle_count_validation_tests.rs`.
+  - Moved the zero-cycle propagation transfer-cycle reconfiguration validation tests and helper into a focused module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests/restart_validation_tests.rs`.
+  - Moved the zero-cycle propagation local restart validation tests and helper into a focused module.
+
+Behavior and structure learned
+- The multiplayer inflight propagation validation surface breaks cleanly into the same thin-shell-plus-focused-submodules pattern already used in nearby transfer-start validation files.
+- No production behavior changed. This session only reorganized tests inside `emulation-session-orchestrator`.
+- The remaining oversized multiplayer inflight validation surface is now more obvious: `inflight_progress_validation_tests.rs`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This was a test-only structural cleanup inside an existing crate and layer.
+
+Next likely task
+- Continue the same cleanup pass on `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests.rs`.
