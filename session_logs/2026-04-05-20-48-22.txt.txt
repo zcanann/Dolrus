@@ -1,0 +1,53 @@
+Session: 2026-04-05 20:48:22 -07:00
+Base commit: 699050d
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-20-43-59.txt.txt
+- session_logs/2026-04-05-20-37-22.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted changes from the immediately prior session were present in `emulation-session-orchestrator`:
+  - `gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`
+  - `gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests/completion_rejection_tests.rs`
+  - `session_logs/2026-04-05-20-43-59.txt.txt`
+- I kept those changes because they matched the documented active cleanup pass and formed the current repo state to continue from.
+
+Current milestone context
+- This remained inside the active GBA linked-session serial coordination cleanup pass in the emulation layer.
+- The work stayed in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit focused on another independent seam in the multiplayer coordination hotspot so future cleanup can proceed without reopening the same monolithic file.
+
+Chosen task
+- Extract the multiplayer post-completion cycle-count and serial-IRQ timing coverage from `gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs` into a focused submodule.
+- Reason: after the ready-completion rejection split already present in the worktree, the post-completion timing and IRQ cases were the next clean standalone seam. They shared a single helper and covered one responsibility boundary distinct from baseline coordination and pre-tracked completion behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Added a submodule declaration for the extracted post-completion timing seam.
+  - Kept the baseline coordination, readiness restoration, and pre-tracked completion cases in the parent module.
+  - Removed the inline post-completion cycle-count tests and linked serial IRQ timing helper from the parent file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests/post_completion_timing_tests.rs`.
+  - Moved the two-machine, three-machine, and four-machine post-completion cycle-count coverage into the new module.
+  - Moved the two-machine, three-machine, and four-machine linked serial IRQ timing coverage into the new module.
+  - Moved the shared threaded IRQ timing helper into the new module.
+
+Behavior and structure learned
+- The multiplayer post-completion cycle-count and IRQ timing checks are a self-contained responsibility seam and do not need to stay co-located with baseline coordination or ready-completion coverage.
+- The parent multiplayer coordination file is now smaller and more clearly scoped around baseline coordination and pre-tracked completion paths, while the already-present rejection split and the new timing split each own one validation surface.
+- No production Rust behavior changed. This unit only reorganized linked-session test code in the current emulation-session cleanup pass.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within existing crate, layer, and test architecture boundaries.
+
+Next likely task
+- Continue the same multiplayer coordination cleanup by extracting the remaining pre-tracked completion seam from `coordinated_transfer_tests.rs`, unless the larger validation hotspots in `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` or `gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs` become the better next smallest cut.

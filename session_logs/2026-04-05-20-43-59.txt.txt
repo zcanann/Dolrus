@@ -1,0 +1,48 @@
+Session: 2026-04-05 20:43:59 -07:00
+Base commit: 699050d
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-20-37-22.txt.txt
+- session_logs/2026-04-05-20-32-16.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination cleanup pass in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit focused on removing another large validation seam from the multiplayer transfer coordination hotspot so future linked-session cleanup can proceed without editing one monolithic file.
+
+Chosen task
+- Extract the ready-multiplayer completion rejection matrix from `gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs` into a focused submodule.
+- Reason: after the normal-transfer coordination cleanup, the multiplayer coordination file was the next large linked-session hotspot. The ready-completion rejection cases were a clean standalone seam because they shared their own setup helpers and were validating error handling rather than baseline coordination behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Added a submodule declaration for the extracted rejection coverage.
+  - Removed the ready-completion rejection tests and their helper/session-builder scaffolding from the parent module.
+  - Kept the one four-machine ready-completion coordination test in the parent module and routed its setup through the extracted submodule helper.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests/completion_rejection_tests.rs`.
+  - Moved the two-machine, three-machine, and four-machine ready-completion rejection tests into the new module.
+  - Moved the shared duplicate-device-id, out-of-range-device-id, and connected-count-drift rejection helpers into the new module.
+  - Moved the ready-completion session builders and active-transfer assertion helper into the new module, exposing only the one four-machine builder still needed by the parent coordination case.
+
+Behavior and structure learned
+- The ready-completion rejection matrix is an independent responsibility seam inside multiplayer coordination and does not need to stay co-located with the baseline happy-path coordination and IRQ timing tests.
+- One four-machine ready-completion builder is legitimately shared between the rejection seam and a parent coordination case, so exposing that single helper is a smaller dependency surface than keeping the entire validation matrix inline.
+- No production Rust behavior changed. This unit only reorganized linked-session test code in the current emulation-session cleanup pass.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within existing crate, layer, and test architecture boundaries.
+
+Next likely task
+- Continue the same controlled-burn cleanup in `gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs` by extracting the remaining pre-tracked completion or post-completion IRQ timing seam, unless a larger linked-session validation hotspot such as `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` becomes the better next cut.
