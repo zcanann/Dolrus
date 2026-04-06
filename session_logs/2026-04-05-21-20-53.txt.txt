@@ -1,0 +1,48 @@
+Session: 2026-04-05 21:20:53 -07:00
+Base commit: c73c76a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-21-07-11.txt.txt
+- session_logs/2026-04-05-20-54-53.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- This stayed inside the active GBA linked-session cleanup pass in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The README still serves as high-level direction only here. The current concrete leverage remains reducing churn in the linked-session validation surface so future GBA serial bring-up changes do not keep reopening monolithic test files.
+
+Chosen task
+- Split `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` into protocol-focused submodules with shared local support.
+- Reason: after the recent multiplayer cleanup sessions, this was the largest remaining linked-session validation hotspot at 1,126 lines. The clearest seam was Normal8 versus Normal32 behavior, which preserves protocol-local runner logic while removing mixed responsibilities from one file.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Replaced the monolithic implementation with submodule declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests/guest_execution_validation_test_support.rs`.
+  - Moved shared thread runner, BIOS-image builder, prepared-port configuration helpers, and shared transfer-state assertions into a local support module beside the extracted protocol modules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests/normal_8_validation_tests.rs`.
+  - Moved all Normal8 guest-execution validation runners and the full Normal8 generated test matrix into a focused protocol module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests/normal_32_validation_tests.rs`.
+  - Moved all Normal32 guest-execution validation runners and the full Normal32 generated test matrix into a focused protocol module, including the completion-edge cycle-count mutation coverage.
+
+Behavior and structure learned
+- The parent normal-transfer guest-execution file was not a single responsibility. It actually held three layers of concern: reusable scaffolding, Normal8 validation behavior, and Normal32 validation behavior.
+- The protocol seam is stronger than the owner-versus-secondary seam in this hotspot because the Normal8 and Normal32 runner implementations each share internal setup and assertion patterns that would otherwise need to be duplicated across more files.
+- No production Rust behavior changed. This unit only reorganized linked-session test code inside the current emulation-session cleanup pass.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within existing crate, layer, and test architecture boundaries.
+
+Next likely task
+- Continue the same cleanup pass by targeting another oversized linked-session validation hotspot, likely whichever remaining normal or multiplayer test file still mixes a local support surface with multiple behavior seams, or by extracting any duplicated protocol-specific builders from `gba_linked_session_test_support.rs` if they now serve multiple submodules.

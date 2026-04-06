@@ -1,0 +1,51 @@
+Session: 2026-04-05 21:32:26 -07:00
+Base commit: c73c76a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-21-20-53.txt.txt
+- session_logs/2026-04-05-21-07-11.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted changes already matched the latest session log: the normal-transfer guest-execution validation split in `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` plus its new submodule directory, and `session_logs/2026-04-05-21-20-53.txt.txt`.
+- I kept those carried-over changes because they were coherent with the active cleanup pass and verified cleanly once this session's work was finished.
+
+Current milestone context
+- The repo state is still in the active GBA linked-session cleanup pass inside `emulation/emulation-session/*`.
+- This remained within the emulation layer and followed `docs/architecture/dependency-rules.md`.
+- Given the recent session trajectory, the highest-leverage next unit was another oversized normal-transfer validation/common hotspot rather than inventing new architecture or jumping to unrelated surfaces.
+
+Chosen task
+- Split `gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs` into a thin parent module with focused nested support/config files.
+- Reason: this file still mixed the generic later-completion harness with Normal8 and Normal32 protocol adapters. That was the same responsibility tangle already being removed from the other linked-session validation hotspots, and reducing it now lowers reopen churn for future normal-link bring-up changes.
+
+Implementation
+- Retained the existing carried-over split of `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` into protocol-focused Normal8/Normal32 submodules plus shared local support.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs`.
+  - Replaced the monolithic implementation with submodule declarations and re-exports only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common/guest_started_later_completion_session_test_support.rs`.
+  - Moved the generic later-completion session harness, serial IRQ timing runner, validation runners, and shared helper assertions/message builders into a dedicated local support module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common/normal_8_transfer_session_test_config.rs`.
+  - Moved the Normal8-specific test config and read/write/completion helpers into a protocol-local adapter file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common/normal_32_transfer_session_test_config.rs`.
+  - Moved the Normal32-specific test config and read/write/completion helpers into a protocol-local adapter file.
+
+Behavior and structure learned
+- The normal guest-started later-completion surface had the same three-way split as the earlier guest-execution hotspots: reusable harness logic, Normal8 adapter behavior, and Normal32 adapter behavior.
+- Keeping the generic runners in a local support file beside protocol-local config files preserves stable call sites for the existing wrapper modules while making future normal-link validation additions more local.
+- No production Rust behavior changed. This session only reorganized linked-session test support inside `emulation-session-orchestrator`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within the existing crate and layer boundaries.
+
+Next likely task
+- Continue the same cleanup pass on the remaining linked-session hotspots, likely either the large multiplayer later-completion common file or `gba_linked_session_program_loading_tests.rs` if the goal is to remove the next monolithic test surface with clear seams.
