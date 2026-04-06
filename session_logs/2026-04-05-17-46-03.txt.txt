@@ -1,0 +1,52 @@
+Session: 2026-04-05 17:46:03 -07:00
+Base commit: 7c4ea96
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-17-39-41.txt.txt
+- session_logs/2026-04-05-17-35-46.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session normal-transfer inflight validation coverage inside `emulation-session-orchestrator`.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination milestone in the emulation layer.
+- The recent sessions had been tightening larger-topology normal-transfer validation coverage and reducing overlap between the dedicated start-validation modules and the inflight-validation module.
+- Repo state still had a countdown-drift coverage gap: normal post-propagation remaining-cycle divergence was only covered by a single misplaced `Normal8` test under `already_active_tracking_validation_tests`, and `Normal32` had no equivalent post-propagation coverage.
+
+Chosen task
+- Move post-propagation normal remaining-cycle divergence validation into the inflight-validation module and expand it across `Normal8`/`Normal32` larger-topology cases.
+- Reason: this was the highest-leverage next concrete task because it closes an inflight validation gap without inventing new architecture, and it restores the intended seam boundary between already-active start tracking and in-flight transfer validation.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Added local two-machine inflight builders for `Normal8` and `Normal32` so the new assertions could stay scoped to the inflight validation module.
+  - Added shared helpers for post-propagation remaining-cycle divergence in `Normal8` and `Normal32`.
+  - Added explicit post-propagation countdown-drift tests for:
+    - two-machine sessions;
+    - second-machine drift in three-machine sessions;
+    - second-machine drift in four-machine sessions;
+    - third-machine drift in three-machine sessions; and
+    - fourth-machine drift in four-machine sessions.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Removed the misplaced `step_rejects_diverged_normal_remaining_cycle_counts_after_propagation` test from the already-active tracking module.
+
+Behavior learned and locked down
+- Once normal transfer coordination has already propagated and the session owns inflight tracking, any guest machine countdown drift must be rejected as an in-flight transfer mutation, not as an already-active start-tracking error.
+- That rejection now has explicit coverage for both `Normal8` and `Normal32`, including larger-topology non-owner machines.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit only clarified validation boundaries and expanded emulation-layer test coverage.
+- No production Rust behavior changed.
+
+Next likely task
+- Continue normal-transfer inflight validation parity work by checking whether any remaining inflight-vs-start-validation overlap still exists, especially around topology-specific helper coverage that may still live in the wrong module.
