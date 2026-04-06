@@ -1,0 +1,28 @@
+use super::super::{FOUR_MACHINE_SEND_DATA, THREE_MACHINE_SEND_DATA, TWO_MACHINE_SEND_DATA};
+use super::shared::run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test;
+use crate::gba_linked_session_tests::gba_linked_session_test_support::SessionId;
+
+#[test]
+fn step_rejects_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(128), &TWO_MACHINE_SEND_DATA, 1);
+}
+
+#[test]
+fn step_rejects_second_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_three_machine_sessions() {
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(235), &THREE_MACHINE_SEND_DATA, 1);
+}
+
+#[test]
+fn step_rejects_second_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(236), &FOUR_MACHINE_SEND_DATA, 1);
+}
+
+#[test]
+fn step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(166), &THREE_MACHINE_SEND_DATA, 2);
+}
+
+#[test]
+fn step_rejects_fourth_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(172), &FOUR_MACHINE_SEND_DATA, 3);
+}
