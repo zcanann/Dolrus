@@ -1,0 +1,52 @@
+Session: 2026-04-05 18:27:51 -07:00
+Base commit: 647714b
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-18-20-26.txt.txt
+- session_logs/2026-04-05-18-10-43.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent work was concentrated in GBA linked-session multiplayer and normal serial coordination/start-validation tests inside `emulation-session-orchestrator`.
+- The previous two sessions had already collapsed the guest-started later-completion matrices for normal and multiplayer coordination tests, leaving the adjacent multiplayer start-validation guest-execution matrix as the next high-maintenance hotspot.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination/start-validation milestone in the emulation layer.
+- The task remained consistent with `docs/architecture/dependency-rules.md`: test-only work inside `emulation/emulation-session/*`, with no architecture drift into higher layers.
+- Given the current repo state, the highest-leverage next unit was reducing duplicated topology-by-machine coverage in the multiplayer start-validation seam so future parity additions stay cheap.
+
+Chosen task
+- Collapse the repetitive multiplayer start-validation guest-execution case matrix into a shared table-driven generator.
+- Reason: this was the best next unit because it directly follows the recent multiplayer coordination reductions, keeps behavior coverage intact, removes repeated per-topology boilerplate, and avoids inventing new production architecture.
+
+Implementation
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_test_matrix.rs`.
+  - Introduced `generate_multiplayer_guest_execution_validation_tests!`, a shared test-only macro for the repeated guest-execution matrix cases.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+  - Registered the new shared test-matrix module.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Added shared send-data constants and a shared `run_guest_execution_validation_test` thread wrapper.
+  - Replaced the repeated prepared-secondary and guest-started top-level multiplayer validation tests with compact case declarations.
+  - Kept the existing semantic helper functions and assertions intact while routing them through the shared thread wrapper.
+
+Behavior and structure learned
+- The multiplayer start-validation guest-execution seam now mirrors the recent coordination refactors structurally:
+  - common helper behavior stays in `guest_execution_validation_tests.rs`; and
+  - repetitive case enumeration lives in `guest_execution_validation_test_matrix.rs`.
+- With that split, future coverage additions in this seam should usually be declarative: add another case entry rather than duplicating another per-topology test body.
+- No production Rust behavior changed. This unit only reduced test-maintenance overhead in the current emulation-layer milestone.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This unit stayed within the established test architecture and did not introduce new design decisions.
+
+Next likely task
+- Apply the same matrix-driven reduction pattern to `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`, which is still much larger and more repetitive than the surrounding linked-session seams.
