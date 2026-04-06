@@ -1,0 +1,45 @@
+Session: 2026-04-05 19:34:46 -07:00
+Base commit: b50c9f9
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-19-29-56.txt.txt
+- session_logs/2026-04-05-19-24-36.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- This remained inside the active GBA linked-session serial coordination and inflight-validation cleanup milestone in the emulation layer.
+- The work stayed in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit reduced duplicated validation scaffolding in the same inflight-validation hotspot touched by the two most recent sessions without introducing new production architecture.
+
+Chosen task
+- Collapse the remaining already-active multiplayer inflight drift wrappers into shared helper runners.
+- Reason: after the previous fully-cleared cleanup, the inflight validation file still had three bespoke three-machine tests for connected-device-count drift, duplicate device ids, and out-of-range device ids while coordinating already-active multiplayer transfers. They matched an existing generalized pattern in the nearby start-validation suite and were the highest-leverage remaining cleanup that did not require inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+  - Replaced the three hand-written already-active multiplayer drift tests with helper-backed callsites using the shared `THREE_MACHINE_SEND_DATA` fixture.
+  - Added `run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test`.
+  - Added `run_multiplayer_duplicate_device_id_when_all_transfers_start_active_before_tracking_test`.
+  - Added `run_multiplayer_out_of_range_device_id_when_all_transfers_start_active_before_tracking_test`.
+
+Behavior and structure learned
+- The already-active inflight drift checks were not special to the exact hand-written three-machine setup; they fit the same `send_data_values + mutated_machine_index` parameterization already used by the multiplayer start-validation tests.
+- Keeping the session builder local to the inflight module preserves the current file boundary while removing unnecessary dependence on the three-machine-specific support constructor for these cases.
+- No production Rust behavior changed. This unit only removed duplicated test structure in the current emulation-session cleanup milestone.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This change stayed within existing crate and test architecture boundaries.
+
+Next likely task
+- Continue the same inflight-validation cleanup pass by deciding whether the remaining owner-specific multiplayer inflight wrappers should stay bespoke or can be collapsed behind a targeted owner helper without obscuring the session-owner-specific assertions.
