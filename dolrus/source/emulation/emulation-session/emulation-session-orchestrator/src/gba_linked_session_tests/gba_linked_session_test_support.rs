@@ -8,6 +8,7 @@ pub(super) use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 pub(super) use crate::{
     GbaLinkedSession, GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
     GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
+    GbaLinkedSessionStepOutcome,
 };
 
 pub(super) const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
@@ -109,6 +110,55 @@ pub(super) fn build_four_machine_active_multiplayer_start_session(session_id: Se
     session.activate_secondary_multiplayer_transfer(1).unwrap();
     session.activate_secondary_multiplayer_transfer(2).unwrap();
     session.activate_secondary_multiplayer_transfer(3).unwrap();
+
+    session
+}
+
+pub(super) fn build_two_machine_ready_multiplayer_completion_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
+
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    for machine_index in 0..2 {
+        assert!(
+            session
+                .advance_serial_transfer_cycles(machine_index, total_cycle_count)
+                .unwrap()
+        );
+    }
+
+    session
+}
+
+pub(super) fn build_three_machine_ready_multiplayer_completion_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = build_three_machine_active_multiplayer_start_session(session_id);
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+    for machine_index in 0..3 {
+        assert!(
+            session
+                .advance_serial_transfer_cycles(machine_index, total_cycle_count)
+                .unwrap()
+        );
+    }
+
+    session
+}
+
+pub(super) fn build_four_machine_ready_multiplayer_completion_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = build_four_machine_active_multiplayer_start_session(session_id);
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+    for machine_index in 0..4 {
+        assert!(
+            session
+                .advance_serial_transfer_cycles(machine_index, total_cycle_count)
+                .unwrap()
+        );
+    }
 
     session
 }

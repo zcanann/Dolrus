@@ -1,0 +1,50 @@
+Session: 2026-04-05 20:54:53 -07:00
+Base commit: 148078d
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-20-48-22.txt.txt
+- session_logs/2026-04-05-20-43-59.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- This stayed inside the active GBA linked-session serial coordination cleanup pass in the emulation layer.
+- The work remained in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit focused on the remaining pre-tracking completion seam in the multiplayer coordination hotspot so future cleanup can continue without reopening the same mixed-responsibility file.
+
+Chosen task
+- Extract the multiplayer completion coverage for transfers that are already active or already ready before session tracking from `gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs` into a focused submodule.
+- Reason: the two earlier sessions already split rejection and post-completion timing coverage from the parent file. The pre-tracking completion cases were the next self-contained seam and still shared setup that could be promoted into the existing linked-session test support surface.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests.rs`.
+  - Added a submodule declaration for the extracted pre-tracking completion seam.
+  - Removed the three-machine and four-machine already-active/already-ready completion cases from the parent file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests/pre_tracking_completion_tests.rs`.
+  - Moved the already-active and already-ready multiplayer completion coverage into the new module.
+  - Added a local assertion helper that verifies the shared step-outcome and completed receive-data expectations for those cases.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Promoted the two-machine, three-machine, and four-machine ready multiplayer completion session builders into shared linked-session test support because both coordination submodules legitimately use them now.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests/completion_rejection_tests.rs`.
+  - Removed the now-duplicated ready-completion session builders and routed the module through the shared support helpers instead.
+
+Behavior and structure learned
+- The pre-tracking completion cases are an independent validation seam from baseline coordination, rejection handling, and post-completion timing behavior.
+- The ready-completion session builders are no longer private to the rejection module. They are shared test scaffolding and fit better in `gba_linked_session_test_support.rs`.
+- No production Rust behavior changed. This unit only reorganized linked-session test code and shared test setup inside the current emulation-session cleanup pass.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within existing crate, layer, and test architecture boundaries.
+
+Next likely task
+- Continue the same linked-session cleanup pass by targeting one of the larger guest-execution validation hotspots next, likely `gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs` or `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`, unless another remaining multiplayer coordination seam proves to be a smaller isolated cut.
