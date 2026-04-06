@@ -1,0 +1,50 @@
+Session: 2026-04-05 21:07:11 -07:00
+Base commit: 1cf995e
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-05-20-54-53.txt.txt
+- session_logs/2026-04-05-20-48-22.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The repo state is already deep into GBA linked-session validation work, so I treated the README as high-level direction only and used the active `emulation-session-orchestrator` surface plus the recent session trajectory to choose the next task.
+- The work stayed in `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+- The chosen unit continued the active linked-session cleanup pass by targeting the next large validation hotspot after the multiplayer coordination split sequence.
+
+Chosen task
+- Split `gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs` into focused owner-prepared, secondary-prepared, and guest-started validation submodules with a shared local support surface.
+- Reason: this file was the smaller of the two remaining guest-execution hotspots mentioned by the recent session logs, and it already had three clear responsibility seams. Extracting them now reduces future reopen churn and makes the next cleanup cut more local.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+  - Replaced the monolithic test body with submodule declarations only.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/guest_execution_validation_test_support.rs`.
+  - Moved the shared multiplayer guest-execution constants, thread runner, base session builder, and prepared-secondary session builder into a local support module reused by the new submodules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/owner_prepared_validation_tests.rs`.
+  - Moved the session-owner prepared multiplayer mutation, mode-switch, clear, restart, and transfer-timing rejection coverage into a focused submodule.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests.rs`.
+  - Moved the secondary-machine prepared multiplayer mutation, mode-switch, clear, restart, and transfer-timing rejection coverage into a focused submodule.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/guest_started_validation_tests.rs`.
+  - Moved the guest-started secondary-transfer rejection coverage into its own submodule.
+
+Behavior and structure learned
+- The multiplayer guest-execution validation hotspot already separated cleanly into three independent seams: owner-prepared mutation handling, secondary-prepared mutation handling, and guest-started propagation rejection.
+- The common session/thread setup used across those seams is shared scaffolding rather than belonging to any one validation case, so it fits best in a local support module beside the submodules.
+- No production Rust behavior changed. This unit only reorganized linked-session test code inside the current emulation-session cleanup pass.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Passed.
+
+Notes
+- No ADR was needed. This work stayed within existing crate, layer, and test architecture boundaries.
+
+Next likely task
+- Continue the same cleanup pass by taking the larger remaining guest-execution hotspot in `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`, ideally splitting it along the existing Normal8/Normal32 or owner/secondary validation seams.
