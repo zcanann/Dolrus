@@ -1,0 +1,47 @@
+Session: 2026-04-06 23:25:48 -07:00
+Base commit: 2c98c69
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-23-19-46.txt.txt
+- session_logs/2026-04-06-23-14-33.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- `master` was ahead of `origin/master` by one commit from the prior session.
+
+Current milestone context
+- Work remains in Phase 6 GBA/link bring-up, still focused on hardening linked-session coordination validation inside `emulation-session-orchestrator`.
+- The previous sessions closed the reachable four-machine third-position gaps across normal and multiplayer inflight remaining-cycle, propagation, and progress validation.
+- The remaining adjacent hole was narrower: multiplayer inflight already-active validation still under-covered device-id and connected-count drift compared with the same seam's remaining-cycle matrix and the already-active start-validation matrix.
+
+Chosen task
+- Expand already-active multiplayer inflight validation coverage for duplicate/out-of-range device ids and connected-device-count drift inside `emulation-session-orchestrator`.
+- Reason: this was the next highest-leverage reachable gap in the active validation seam, it stays inside existing architecture boundaries, and it hardens session-owned transfer-state validation before later GBA link behavior depends on it.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/already_active_tracking_validation_tests/device_id_validation_tests.rs`.
+  - Added missing duplicate-device-id regressions for two-machine, three-machine second-position, four-machine second-position, four-machine third-position, and four-machine fourth-position already-active inflight validation.
+  - Added missing out-of-range-device-id regressions for two-machine and three-machine second-position already-active inflight validation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/already_active_tracking_validation_tests/connected_count_validation_tests.rs`.
+  - Added missing connected-device-count drift regressions for two-machine, three-machine second-position, four-machine second-position, four-machine third-position, and four-machine fourth-position already-active inflight validation.
+
+Behavior and structure learned
+- The remaining gap was not in orchestrator implementation plumbing; it was matrix coverage asymmetry.
+- Four-machine out-of-range device-id coverage is still intentionally absent because multiplayer device ids are only representable in the valid four-machine range.
+- The already-active multiplayer inflight seam now matches the reachable matrix shape used by the adjacent remaining-cycle and start-validation seams.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator multiplayer_transfer_inflight_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` validation boundary.
+
+Next likely task
+- Audit whether any reachable matrix asymmetries remain in nearby multiplayer coordination or start-validation seams, but the obvious already-active inflight identity/count gap is now closed.

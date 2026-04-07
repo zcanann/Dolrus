@@ -1,8 +1,33 @@
-use super::super::THREE_MACHINE_SEND_DATA;
+use super::super::{FOUR_MACHINE_SEND_DATA, THREE_MACHINE_SEND_DATA, TWO_MACHINE_SEND_DATA};
 use super::shared::run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test;
 use crate::gba_linked_session_tests::gba_linked_session_test_support::SessionId;
 
 #[test]
 fn step_rejects_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking() {
+    run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(536), &TWO_MACHINE_SEND_DATA, 1);
+}
+
+#[test]
+fn step_rejects_second_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_in_three_machine_sessions() {
+    run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(537), &THREE_MACHINE_SEND_DATA, 1);
+}
+
+#[test]
+fn step_rejects_second_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
+    run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(538), &FOUR_MACHINE_SEND_DATA, 1);
+}
+
+#[test]
+fn step_rejects_third_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking() {
     run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(228), &THREE_MACHINE_SEND_DATA, 2);
+}
+
+#[test]
+fn step_rejects_third_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
+    run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(539), &FOUR_MACHINE_SEND_DATA, 2);
+}
+
+#[test]
+fn step_rejects_fourth_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking() {
+    run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(540), &FOUR_MACHINE_SEND_DATA, 3);
 }
