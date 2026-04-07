@@ -21,6 +21,11 @@ pub(crate) fn run_guest_started_normal_later_completion_full_disappearance_test<
         send_data_values,
         move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
             for machine_index in 0..machine_count {
+                assert!(
+                    session
+                        .advance_serial_transfer_cycles(machine_index, coordinated_transfer_remaining_cycle_count)
+                        .unwrap()
+                );
                 session
                     .finish_serial_transfer(machine_index, (config.complete_transfer)(expected_received_values[machine_index]), None)
                     .unwrap();
@@ -68,6 +73,11 @@ pub(crate) fn run_guest_started_normal_later_completion_partial_disappearance_te
         session_id,
         send_data_values,
         move |session, coordinated_transfer_remaining_cycle_count, machine_count| {
+            assert!(
+                session
+                    .advance_serial_transfer_cycles(disappearing_machine_index, coordinated_transfer_remaining_cycle_count)
+                    .unwrap()
+            );
             session
                 .finish_serial_transfer(
                     disappearing_machine_index,

@@ -73,6 +73,7 @@ fn normal_8_serial_completion_requests_rearm_a_pending_irq_delivery_delay_withou
     assert_eq!(machine.write_serial_normal_8_data(0x7A).unwrap(), 0x7A);
     machine.write_serial_control(0x4082).unwrap();
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+    assert!(machine.advance_serial_transfer_cycles(64));
 
     assert!(
         machine
@@ -105,6 +106,7 @@ fn serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting
     assert_eq!(machine.write_serial_normal_32_data(0x5566_7788).unwrap(), 0x5566_7788);
     assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+    assert!(machine.advance_serial_transfer_cycles(256));
 
     assert!(
         machine
@@ -137,6 +139,7 @@ fn multiplayer_serial_completion_requests_rearm_a_pending_irq_delivery_delay_wit
     machine.write_serial_multiplayer_send_data(0x5566).unwrap();
     machine.write_serial_control(0x6080).unwrap();
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+    assert!(machine.advance_serial_transfer_cycles(31_976));
 
     assert!(
         machine
@@ -295,6 +298,7 @@ fn multiplayer_serial_completion_irqs_can_consume_cycles_that_remain_after_link_
     machine.write_serial_mode_control(0x0000).unwrap();
     machine.write_serial_multiplayer_send_data(0x5566).unwrap();
     machine.write_serial_control(0x6080).unwrap();
+    assert!(machine.advance_serial_transfer_cycles(31_976));
 
     assert!(
         machine

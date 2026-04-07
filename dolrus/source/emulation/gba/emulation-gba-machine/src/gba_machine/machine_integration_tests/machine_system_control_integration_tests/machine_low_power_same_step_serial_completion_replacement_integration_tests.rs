@@ -162,6 +162,7 @@ fn finish_same_step_serial_completion_replacement(
         }
         SerialCompletionSurface::Multiplayer => {
             assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+            assert!(machine.advance_serial_transfer_cycles(31_976));
             assert!(
                 machine
                     .finish_serial_transfer(

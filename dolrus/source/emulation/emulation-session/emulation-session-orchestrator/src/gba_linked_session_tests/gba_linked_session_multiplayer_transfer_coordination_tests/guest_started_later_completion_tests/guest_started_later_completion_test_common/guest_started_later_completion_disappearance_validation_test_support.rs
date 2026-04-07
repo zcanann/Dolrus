@@ -13,6 +13,11 @@ pub(crate) fn run_guest_started_multiplayer_later_completion_partial_transfer_di
         session_id,
         send_data_values,
         move |session, coordinated_transfer_cycle_count, machine_count| {
+            assert!(
+                session
+                    .advance_serial_transfer_cycles(disappearing_machine_index, coordinated_transfer_cycle_count)
+                    .unwrap()
+            );
             session
                 .finish_serial_transfer(
                     disappearing_machine_index,
@@ -67,6 +72,11 @@ pub(crate) fn run_guest_started_multiplayer_later_completion_fully_cleared_trans
         send_data_values,
         move |session, coordinated_transfer_cycle_count, machine_count| {
             for machine_index in 0..machine_count {
+                assert!(
+                    session
+                        .advance_serial_transfer_cycles(machine_index, coordinated_transfer_cycle_count)
+                        .unwrap()
+                );
                 session
                     .finish_serial_transfer(
                         machine_index,

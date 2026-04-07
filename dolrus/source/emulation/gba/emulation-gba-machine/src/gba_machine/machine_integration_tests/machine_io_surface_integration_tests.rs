@@ -1080,6 +1080,7 @@ fn machine_starts_and_finishes_master_multiplayer_transfers_through_the_serial_s
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0xFFFF);
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0xFFFF);
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0xFFFF);
+    assert!(machine.advance_serial_transfer_cycles(31_976));
 
     assert!(
         machine
@@ -1242,6 +1243,7 @@ fn machine_finishes_normal_8_serial_transfers_and_requests_serial_interrupts() {
     machine.write_serial_mode_control(0x0000).unwrap();
     assert_eq!(machine.write_serial_normal_8_data(0x7A).unwrap(), 0x7A);
     machine.write_serial_control(0x4082).unwrap();
+    assert!(machine.advance_serial_transfer_cycles(64));
     assert!(
         machine
             .finish_serial_transfer(GbaSerialTransferCompletion::Normal8 { received_value: 0x12 }, None)
@@ -1271,6 +1273,7 @@ fn machine_finishes_normal_32_serial_transfers_and_requests_serial_interrupts() 
     machine.write_serial_mode_control(0x0000).unwrap();
     assert_eq!(machine.write_serial_normal_32_data(0x5566_7788).unwrap(), 0x5566_7788);
     assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
+    assert!(machine.advance_serial_transfer_cycles(256));
     assert!(
         machine
             .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 }, None,)
@@ -1362,6 +1365,7 @@ fn machine_finishes_normal_8_transfers_through_the_typed_completion_seam() {
             total_cycle_count: 64,
         })
     );
+    assert!(machine.advance_serial_transfer_cycles(64));
     assert!(
         machine
             .finish_serial_transfer(GbaSerialTransferCompletion::Normal8 { received_value: 0x12 }, None)
@@ -1398,6 +1402,7 @@ fn machine_finishes_serial_transfers_through_the_typed_completion_seam() {
             total_cycle_count: 256,
         })
     );
+    assert!(machine.advance_serial_transfer_cycles(256));
     assert!(
         machine
             .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 }, None,)
@@ -1417,6 +1422,24 @@ fn machine_finishes_serial_transfers_through_the_typed_completion_seam() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn machine_rejects_serial_completion_before_the_transfer_is_ready() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_8_data(0x7A).unwrap(), 0x7A);
+    machine.write_serial_control(0x4082).unwrap();
+
+    let completion_error = machine
+        .finish_serial_transfer(GbaSerialTransferCompletion::Normal8 { received_value: 0x12 }, None)
+        .unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "gba serial transfer completion for Normal8 was requested 64 cycles before the transfer became ready"
+    );
 }
 
 #[test]

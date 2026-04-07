@@ -33,6 +33,19 @@ fn run_secondary_multiplayer_partial_clear_before_completion_validation_test(
     cleared_machine_index: usize,
 ) {
     let mut session = build_multiplayer_inflight_validation_session(session_id, send_data_values);
+    let ready_cycle_count = session
+        .machine(cleared_machine_index)
+        .unwrap()
+        .active_serial_transfer()
+        .unwrap()
+        .unwrap()
+        .remaining_cycle_count();
+
+    assert!(
+        session
+            .advance_serial_transfer_cycles(cleared_machine_index, ready_cycle_count)
+            .unwrap()
+    );
 
     session
         .finish_serial_transfer(

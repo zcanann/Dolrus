@@ -478,6 +478,7 @@ fn finishes_multiplayer_transfers_and_requests_serial_interrupts() {
     serial_controller
         .write_serial_control(&mut register_bank, 0x6080)
         .unwrap();
+    assert!(serial_controller.advance_transfer_cycles(31_976));
 
     let interrupt_requested = serial_controller
         .finish_transfer(
@@ -526,6 +527,32 @@ fn generic_transfer_completion_rejects_mismatched_transfer_modes() {
 }
 
 #[test]
+fn rejects_transfer_completion_before_the_transfer_is_ready() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2080)
+        .unwrap();
+
+    let completion_error = serial_controller
+        .finish_transfer(
+            &mut register_bank,
+            GbaSerialTransferCompletion::Multiplayer {
+                received_data: [0x1111, 0x2222, 0x3333, 0x4444],
+            },
+        )
+        .unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "gba serial transfer completion for Multiplayer was requested 31976 cycles before the transfer became ready"
+    );
+}
+
+#[test]
 fn writes_normal_8_payloads_and_reports_them_in_port_state() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();
@@ -568,6 +595,7 @@ fn finishes_normal_32_transfers_and_requests_serial_interrupts() {
     serial_controller
         .write_serial_control(&mut register_bank, 0x5082)
         .unwrap();
+    assert!(serial_controller.advance_transfer_cycles(256));
 
     let interrupt_requested = serial_controller
         .finish_transfer(&mut register_bank, GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 })
@@ -612,6 +640,7 @@ fn generic_transfer_completion_finishes_normal_8_transfers() {
             total_cycle_count: 64,
         }
     );
+    assert!(serial_controller.advance_transfer_cycles(64));
     assert!(
         serial_controller
             .finish_transfer(&mut register_bank, GbaSerialTransferCompletion::Normal8 { received_value: 0xBC },)

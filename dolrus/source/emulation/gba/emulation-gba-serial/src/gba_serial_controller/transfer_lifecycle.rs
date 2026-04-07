@@ -148,6 +148,13 @@ impl GbaSerialController {
                 active_transfer.mode()
             )));
         }
+        if !active_transfer.ready_to_finish() {
+            return Err(DolrusError::new(format!(
+                "gba serial transfer completion for {:?} was requested {} cycles before the transfer became ready",
+                active_transfer.mode(),
+                active_transfer.remaining_cycle_count()
+            )));
+        }
 
         match completion {
             GbaSerialTransferCompletion::Multiplayer { received_data } => self.finish_multiplayer_transfer(register_bank, received_data),
