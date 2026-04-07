@@ -10,6 +10,7 @@ const RTC_COMMAND_FORCE_IRQ: u8 = 3;
 const RTC_COMMAND_CONTROL: u8 = 4;
 const RTC_COMMAND_TIME: u8 = 6;
 const RTC_CONTROL_HOUR24_BIT: u8 = 0x40;
+const RTC_HOUR_PM_BIT: u8 = 0x80;
 const GBA_RTC_SECOND_CYCLE_COUNT: u64 = 16_777_216;
 
 const RTC_COMMAND_BYTE_COUNTS: [u8; 8] = [0, 0, 7, 0, 1, 0, 3, 0];
@@ -166,7 +167,7 @@ impl GbaCartridgeRtc {
                     self.control = 0;
                 }
                 RTC_COMMAND_DATETIME | RTC_COMMAND_TIME => {
-                    self.refresh_time_bytes();
+                    self.refresh_time_bytes(self.control);
                 }
                 RTC_COMMAND_FORCE_IRQ | RTC_COMMAND_CONTROL => {}
                 _ => {}
@@ -180,8 +181,9 @@ impl GbaCartridgeRtc {
     fn process_byte(&mut self) {
         match rtc_command_kind(self.command) {
             RTC_COMMAND_CONTROL => {
+                let previous_control = self.control;
                 self.control = self.bits;
-                self.refresh_time_bytes();
+                self.refresh_time_bytes(previous_control);
             }
             RTC_COMMAND_FORCE_IRQ | RTC_COMMAND_RESET | RTC_COMMAND_DATETIME | RTC_COMMAND_TIME => {}
             _ => {}
@@ -242,8 +244,11 @@ impl GbaCartridgeRtc {
         self.time[6] = binary_coded_decimal(advanced_second);
     }
 
-    fn refresh_time_bytes(&mut self) {
-        let current_hour = unpack_hour(self.time[4], self.control);
+    fn refresh_time_bytes(
+        &mut self,
+        previous_control: u8,
+    ) {
+        let current_hour = unpack_hour(self.time[4], previous_control);
         self.time[4] = pack_hour(current_hour, self.control);
     }
 }
@@ -297,19 +302,25 @@ fn pack_hour(
         return binary_coded_decimal(hour);
     }
 
-    binary_coded_decimal(hour % 12)
+    let twelve_hour = hour % 12;
+    let pm_bit = if hour >= 12 { RTC_HOUR_PM_BIT } else { 0 };
+    binary_coded_decimal(twelve_hour) | pm_bit
 }
 
 fn unpack_hour(
     packed_hour: u8,
     control: u8,
 ) -> u8 {
-    let unpacked_hour = unpack_bcd(packed_hour);
     if (control & RTC_CONTROL_HOUR24_BIT) != 0 {
-        return unpacked_hour;
+        return unpack_bcd(packed_hour);
     }
 
-    unpacked_hour % 12
+    let unpacked_twelve_hour = unpack_bcd(packed_hour & !RTC_HOUR_PM_BIT) % 12;
+    if (packed_hour & RTC_HOUR_PM_BIT) != 0 {
+        unpacked_twelve_hour + 12
+    } else {
+        unpacked_twelve_hour
+    }
 }
 
 fn advance_calendar_date(

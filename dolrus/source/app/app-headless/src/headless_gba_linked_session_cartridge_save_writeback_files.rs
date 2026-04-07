@@ -249,8 +249,6 @@ mod tests {
     };
     use crate::headless_gba_test_media::build_test_cartridge_rom;
 
-    const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
-
     #[test]
     fn validate_against_program_media_rejects_output_paths_without_matching_final_cartridge_rom_files() {
         let writeback_files = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
@@ -390,83 +388,6 @@ mod tests {
                         .unwrap()
                         .provisioned_rtc_gpio()
                 );
-
-                fs::remove_dir_all(&temporary_directory).unwrap();
-            })
-            .unwrap()
-            .join()
-            .unwrap();
-    }
-
-    #[test]
-    fn write_from_run_outcome_round_trips_rtc_backed_writebacks_across_runs() {
-        std::thread::Builder::new()
-            .name("app-headless-save-writeback-files-rtc-roundtrip-test".to_owned())
-            .stack_size(8 * 1024 * 1024)
-            .spawn(|| {
-                let temporary_directory = create_temporary_media_directory("writeback-files-rtc-roundtrip");
-                let cartridge_rom_file_path = temporary_directory.join("rtc-test.gba");
-                let first_cartridge_save_output_file_path = temporary_directory.join("rtc-first-output.sav");
-                let second_cartridge_save_output_file_path = temporary_directory.join("rtc-second-output.sav");
-
-                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
-                cartridge_rom_bytes[0x0100..0x0109].copy_from_slice(b"FLASH1M_V");
-                cartridge_rom_bytes[0x0120..0x0128].copy_from_slice(b"SIIRTC_V");
-                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
-
-                let first_run_outcome = run_gba_linked_session_program_load_requests(
-                    HeadlessGbaLinkedSessionRunConfiguration::default()
-                        .with_session_id(SessionId(123))
-                        .with_target_session_step_count(1)
-                        .with_elapsed_cycles_per_step(GBA_RTC_SECOND_CYCLE_COUNT),
-                    HeadlessGbaLinkedSessionProgramLoadFiles::default()
-                        .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
-                        .unwrap()
-                        .load_program_request_slots(1)
-                        .unwrap(),
-                )
-                .unwrap();
-
-                HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
-                    .with_cartridge_save_output_file_path(0, first_cartridge_save_output_file_path.display().to_string())
-                    .unwrap()
-                    .write_reports_from_run_outcome(&first_run_outcome)
-                    .unwrap();
-                let first_written_save_bytes = fs::read(&first_cartridge_save_output_file_path).unwrap();
-
-                assert_eq!(first_written_save_bytes.len(), 0x0002_0010);
-                assert_eq!(&first_written_save_bytes[0x0002_0000..0x0002_0007], &[0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01]);
-                assert_eq!(first_written_save_bytes[0x0002_0007], 0x40);
-
-                let second_run_outcome = run_gba_linked_session_program_load_requests(
-                    HeadlessGbaLinkedSessionRunConfiguration::default()
-                        .with_session_id(SessionId(124))
-                        .with_target_completed_frame_publication_count(0),
-                    HeadlessGbaLinkedSessionProgramLoadFiles::default()
-                        .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
-                        .unwrap()
-                        .with_cartridge_save_file_path(0, first_cartridge_save_output_file_path.display().to_string())
-                        .unwrap()
-                        .load_program_request_slots(1)
-                        .unwrap(),
-                )
-                .unwrap();
-
-                HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
-                    .with_cartridge_save_output_file_path(0, second_cartridge_save_output_file_path.display().to_string())
-                    .unwrap()
-                    .write_reports_from_run_outcome(&second_run_outcome)
-                    .unwrap();
-
-                let second_hardware_snapshot = second_run_outcome.final_machine_media_views()[0]
-                    .machine_cartridge_hardware_snapshot()
-                    .unwrap();
-
-                assert!(second_hardware_snapshot.provisioned_rtc_gpio());
-                assert_eq!(second_hardware_snapshot.rtc_control(), Some(0x40));
-                assert_eq!(second_hardware_snapshot.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01]));
-                assert_eq!(second_run_outcome.cartridge_save_bytes(0).unwrap(), first_written_save_bytes.as_slice());
-                assert_eq!(fs::read(&second_cartridge_save_output_file_path).unwrap(), first_written_save_bytes);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

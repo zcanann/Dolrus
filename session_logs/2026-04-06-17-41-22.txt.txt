@@ -1,0 +1,47 @@
+Session: 2026-04-06 17:41:22 -07:00
+Base commit: 5aeddac
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-17-37-01.txt.txt
+- session_logs/2026-04-06-17-32-36.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions added owner-facing RTC save writeback coverage in `app-headless` for final and step-scoped output files.
+- The touched area now had overlapping RTC persistence coverage across file-writer, runner, and CLI seams.
+
+Chosen task
+- Remove a redundant `app-headless` RTC writeback round-trip test that no longer protects a unique seam.
+- Reason: this was the highest-leverage controlled-burn cut in the recent touch area. The deleted test re-verified behavior already covered by:
+  - `headless_gba_linked_session_cartridge_save_writeback_files.rs` RTC trailer writeback coverage,
+  - `headless_gba_linked_session_runner_tests/program_update_tests.rs` RTC-backed save reload coverage,
+  - and `main.rs` owner-facing CLI RTC writeback regressions.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Removed `write_from_run_outcome_round_trips_rtc_backed_writebacks_across_runs`.
+  - Removed the now-unused `GBA_RTC_SECOND_CYCLE_COUNT` test constant.
+
+Behavior and structure learned
+- The remaining coverage still preserves the important seams:
+  - file writer behavior for RTC-backed saves,
+  - runner/media reload behavior for RTC-backed persistent bytes,
+  - and end-to-end CLI writeback behavior after elapsed stepping.
+- The deleted test was effectively a compound restatement of those seams and did not add a unique failure surface.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This session removed redundant test coverage without changing production behavior or architecture.
+
+Next likely task
+- Continue controlled burn in `app-headless` by pruning any additional overlapping RTC writeback tests that do not protect a distinct seam, or stop if the remaining coverage is clearly seam-specific.

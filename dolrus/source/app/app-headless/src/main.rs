@@ -80,7 +80,17 @@ fn run_headless_app() -> Result<Option<String>, DolrusError> {
 }
 
 fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String>, DolrusError> {
-    match HeadlessAppCommand::parse(arguments)? {
+    let working_directory =
+        std::env::current_dir().map_err(|error| DolrusError::new(format!("app-headless could not determine the current working directory: {error}")))?;
+
+    run_headless_app_with_arguments_and_working_directory(arguments, &working_directory)
+}
+
+fn run_headless_app_with_arguments_and_working_directory(
+    arguments: &[String],
+    working_directory: &std::path::Path,
+) -> Result<Option<String>, DolrusError> {
+    match HeadlessAppCommand::parse_with_working_directory(arguments, working_directory)? {
         HeadlessAppCommand::HelpRequested => {
             println!("{}", HeadlessAppCommand::help_text());
             Ok(None)
@@ -203,12 +213,12 @@ fn run_gba_linked_session_command(
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 
-    use super::run_headless_app_with_arguments;
+    use super::{run_headless_app_with_arguments, run_headless_app_with_arguments_and_working_directory};
     use crate::headless_gba_test_media::{
         build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
         build_gyro_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_pending_joybus_host_transfer_sequence_multiboot_payload,
@@ -645,6 +655,84 @@ mod tests {
                 assert_eq!(&written_save_bytes[0x0002_0008..0x0002_0010], &0u64.to_le_bytes());
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_writes_advanced_rtc_backed_repo_game_library_step_save_output_files_after_elapsed_stepping() {
+        const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
+
+        std::thread::Builder::new()
+            .name("app-headless-main-rtc-game-library-step-save-writeback-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_repository_root = create_temporary_repository_layout("rtc-game-library-step-save-writeback");
+                let working_directory = temporary_repository_root.join("dolrus");
+                let cartridge_rom_file_path = temporary_repository_root
+                    .join("game_library")
+                    .join("gba")
+                    .join("Golden Sun.gba");
+                let cartridge_save_file_path = temporary_repository_root
+                    .join("game_library")
+                    .join("gba")
+                    .join("Golden Sun.sav");
+
+                let initial_rtc_time_bytes = [0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00];
+                let step_captured_rtc_time_bytes = [0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01];
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                cartridge_rom_bytes[0x0100..0x0109].copy_from_slice(b"FLASH1M_V");
+                cartridge_rom_bytes[0x0120..0x0128].copy_from_slice(b"SIIRTC_V");
+
+                let mut initial_cartridge_save_bytes = vec![0xFF; 0x0002_0000];
+                initial_cartridge_save_bytes.extend_from_slice(&initial_rtc_time_bytes);
+                initial_cartridge_save_bytes.push(0x40);
+                initial_cartridge_save_bytes.extend_from_slice(&0u64.to_le_bytes());
+
+                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+                fs::write(&cartridge_save_file_path, &initial_cartridge_save_bytes).unwrap();
+
+                let formatted_output = run_headless_app_with_arguments_and_working_directory(
+                    &[
+                        "gba-linked-step-batch".to_owned(),
+                        "--cycles-per-step".to_owned(),
+                        GBA_RTC_SECOND_CYCLE_COUNT.to_string(),
+                        "--session-steps".to_owned(),
+                        "2".to_owned(),
+                        "--detailed-report".to_owned(),
+                        "--game-library-gba-rom".to_owned(),
+                        "0=Golden Sun".to_owned(),
+                        "--game-library-gba-save".to_owned(),
+                        "0".to_owned(),
+                        "--game-library-gba-save-output-step".to_owned(),
+                        "0=1".to_owned(),
+                    ],
+                    &working_directory,
+                )
+                .unwrap()
+                .unwrap();
+
+                let written_save_bytes = fs::read(&cartridge_save_file_path).unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Session steps: 2."));
+                assert!(formatted_output.contains("Cartridge save write-backs: 1."));
+                assert!(formatted_output.contains("\ncartridge-save-writeback session=0 step=1 console=0 kind=GameBoyAdvance bytes=131088"));
+                assert!(formatted_output.contains("provisioned_hardware=RtcBackedGpio"));
+                assert!(formatted_output.contains("rtc-control=0x40"));
+                assert!(formatted_output.contains("rtc-date=2000-01-01"));
+                assert!(formatted_output.contains("rtc-weekday=6"));
+                assert!(formatted_output.contains("rtc-time=00:00:01"));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance"));
+                assert!(formatted_output.contains("rtc-time=00:00:02"));
+                assert_eq!(written_save_bytes.len(), 0x0002_0010);
+                assert_eq!(&written_save_bytes[0x0002_0000..0x0002_0007], &step_captured_rtc_time_bytes);
+                assert_eq!(written_save_bytes[0x0002_0007], 0x40);
+                assert_eq!(&written_save_bytes[0x0002_0008..0x0002_0010], &0u64.to_le_bytes());
+
+                fs::remove_dir_all(&temporary_repository_root).unwrap();
             })
             .unwrap()
             .join()
@@ -1187,6 +1275,32 @@ mod tests {
         fs::create_dir_all(&temporary_directory).unwrap();
 
         temporary_directory
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-headless-repo-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        create_directory(temporary_repository_root.join("dolrus"));
+        create_directory(temporary_repository_root.join("game_library").join("gba"));
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+        fs::write(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin"),
+            [0u8; 16],
+        )
+        .unwrap();
+
+        temporary_repository_root
+    }
+
+    fn create_directory(directory_path: impl AsRef<Path>) {
+        fs::create_dir_all(directory_path).unwrap();
     }
 
     fn format_joybus_packet_hex(command: GbaGameBoyPlayerJoybusCommand) -> String {

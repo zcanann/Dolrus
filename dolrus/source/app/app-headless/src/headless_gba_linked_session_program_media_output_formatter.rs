@@ -9,6 +9,9 @@ use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate, HeadlessGbaLinkedSessionFinalMachineMediaView,
 };
 
+const GBA_RTC_CONTROL_HOUR24_BIT: u8 = 0x40;
+const GBA_RTC_HOUR_PM_BIT: u8 = 0x80;
+
 pub(crate) fn format_applied_program_update_line(
     session_id: SessionId,
     applied_program_update: &HeadlessGbaLinkedSessionAppliedProgramUpdate,
@@ -363,13 +366,14 @@ fn format_machine_cartridge_hardware_fragment_with_prefix(
         fragment.push_str(&format!(" {prefix}rtc-control=0x{rtc_control:02X}"));
     }
     if let Some(rtc_time_bytes) = machine_cartridge_hardware_snapshot.rtc_time_bytes() {
+        let decoded_hour = decode_rtc_hour_byte(rtc_time_bytes[4], machine_cartridge_hardware_snapshot.rtc_control());
         fragment.push_str(&format!(
             " {prefix}rtc-date=20{:02}-{:02}-{:02} {prefix}rtc-weekday={} {prefix}rtc-time={:02}:{:02}:{:02}",
             decode_bcd_byte(rtc_time_bytes[0]),
             decode_bcd_byte(rtc_time_bytes[1]),
             decode_bcd_byte(rtc_time_bytes[2]),
             decode_bcd_byte(rtc_time_bytes[3]),
-            decode_bcd_byte(rtc_time_bytes[4]),
+            decoded_hour,
             decode_bcd_byte(rtc_time_bytes[5]),
             decode_bcd_byte(rtc_time_bytes[6]),
         ));
@@ -391,6 +395,22 @@ fn format_machine_cartridge_hardware_fragment_with_prefix(
 
 fn decode_bcd_byte(value: u8) -> u8 {
     ((value >> 4) * 10) + (value & 0x0F)
+}
+
+fn decode_rtc_hour_byte(
+    packed_hour: u8,
+    rtc_control: Option<u8>,
+) -> u8 {
+    if rtc_control.unwrap_or(GBA_RTC_CONTROL_HOUR24_BIT) & GBA_RTC_CONTROL_HOUR24_BIT != 0 {
+        return decode_bcd_byte(packed_hour);
+    }
+
+    let unpacked_twelve_hour = decode_bcd_byte(packed_hour & !GBA_RTC_HOUR_PM_BIT) % 12;
+    if (packed_hour & GBA_RTC_HOUR_PM_BIT) != 0 {
+        unpacked_twelve_hour + 12
+    } else {
+        unpacked_twelve_hour
+    }
 }
 
 fn format_firmware_metadata(firmware_metadata: Option<&GbaFirmwareLoadMetadata>) -> String {
@@ -719,6 +739,27 @@ mod tests {
         assert!(formatted_line.contains("rtc-date=2000-01-01"));
         assert!(formatted_line.contains("rtc-weekday=6"));
         assert!(formatted_line.ends_with("provisioned_hardware=RtcBackedGpio rtc-control=0x40 rtc-date=2000-01-01 rtc-weekday=6 rtc-time=00:00:00"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_normalizes_12_hour_rtc_state_to_24_hour_output() {
+        let machine_load_report = load_report_for_rtc_override_cartridge();
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(machine_load_report),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\ruby.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(
+            HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(true, false, false, false, false, false, false, 0, 0, 0, false, 0, 0, 0, 0, false)
+                .with_rtc_state(Some(0x00), Some([0x24, 0x12, 0x31, 0x02, 0x91, 0x59, 0x59])),
+        ));
+
+        let formatted_line = format_final_machine_media_line(SessionId(220), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("rtc-control=0x00"));
+        assert!(formatted_line.contains("rtc-date=2024-12-31"));
+        assert!(formatted_line.contains("rtc-weekday=2"));
+        assert!(formatted_line.ends_with("provisioned_hardware=RtcBackedGpio rtc-control=0x00 rtc-date=2024-12-31 rtc-weekday=2 rtc-time=23:59:59"));
     }
 
     #[test]

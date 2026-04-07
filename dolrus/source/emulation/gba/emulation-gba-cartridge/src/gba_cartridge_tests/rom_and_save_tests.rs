@@ -199,6 +199,26 @@ fn loads_rtc_backed_flash_save_bytes_with_an_appended_rtc_trailer() {
 }
 
 #[test]
+fn writes_back_12_hour_rtc_persistent_save_bytes_with_midnight_rollover() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+    let persistent_save_bytes = build_test_persistent_rtc_save_bytes(0x0002_0000, 0x00, [0x24, 0x12, 0x31, 0x02, 0x91, 0x59, 0x59], 0);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.load_save_bytes(&persistent_save_bytes).unwrap();
+    cartridge.advance_rtc_cycles(GBA_RTC_SECOND_CYCLE_COUNT);
+
+    let mut expected_persistent_save_bytes = vec![0xFF; 0x0002_0000];
+    expected_persistent_save_bytes.extend_from_slice(&[0x25, 0x01, 0x01, 0x03, 0x00, 0x00, 0x00]);
+    expected_persistent_save_bytes.push(0x00);
+    expected_persistent_save_bytes.extend_from_slice(&0u64.to_le_bytes());
+
+    assert_eq!(cartridge.rtc_control(), Some(0x00));
+    assert_eq!(cartridge.rtc_time_bytes(), Some([0x25, 0x01, 0x01, 0x03, 0x00, 0x00, 0x00]));
+    assert_eq!(cartridge.save_bytes(), Some(expected_persistent_save_bytes));
+}
+
+#[test]
 fn upgrades_legacy_rtc_backed_save_bytes_into_persistent_writeback_bytes() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rtc_rom(0x0020_0000);

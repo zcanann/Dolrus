@@ -1,0 +1,51 @@
+Session: 2026-04-06 17:45:42 -07:00
+Base commit: 5aeddac
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-17-41-22.txt.txt
+- session_logs/2026-04-06-17-37-01.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Pre-existing changes were present in `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+- `session_logs/2026-04-06-17-41-22.txt.txt` was untracked.
+
+Current milestone context
+- Recent sessions finished RTC-backed cartridge save writeback coverage for explicit output-file paths and step-scoped explicit output-file paths in `app-headless`.
+- Parsing coverage for `--game-library-gba-save-output-step` already existed, but there was still no owner-facing runtime regression proving that the derived repo game-library save path captures elapsed RTC advancement with the same pre-step semantics.
+
+Chosen task
+- Add an `app-headless` CLI integration regression for `--game-library-gba-save-output-step` on an RTC-backed cartridge, plus the smallest test seam needed to run repo-root-aware command parsing without mutating global process working-directory state.
+- Reason: this was the highest-leverage next task in the touched area because it closes the remaining owner-facing RTC coverage gap for derived game-library step writebacks without introducing new architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Refactored `run_headless_app_with_arguments` to resolve the current working directory once and delegate through a new `run_headless_app_with_arguments_and_working_directory` helper that uses `HeadlessAppCommand::parse_with_working_directory`.
+  - Added a new CLI integration regression that:
+    - creates a temporary repo layout with `AGENTS.md`, `game_library/gba/Golden Sun.gba`, and `game_library/gba/Golden Sun.sav`,
+    - seeds the save with an RTC trailer for an RTC-backed Flash1M cartridge,
+    - runs `gba-linked-step-batch` for two one-second steps via `--game-library-gba-rom`, `--game-library-gba-save`, and `--game-library-gba-save-output-step 0=1`,
+    - verifies the derived `Golden Sun.sav` file is rewritten with the pre-step `00:00:01` RTC trailer,
+    - and verifies the detailed report still advances live machine state to `00:00:02`, proving the writeback remains a pre-step capture instead of a final-state export.
+  - Added temporary repo-layout helpers inside the `main.rs` test module to support repo-root-aware CLI coverage.
+
+Behavior and structure learned
+- The derived `--game-library-gba-save-output-step` path behaves like the explicit `--cartridge-save-output-file-step` path: it resolves the ROM active before the targeted step and writes the captured save bytes before that step executes.
+- A working-directory-aware helper is enough to cover repo-root-dependent CLI behavior in `main.rs` tests without changing global process state for the full test suite.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This work stayed inside the existing `app-headless` owner-facing writeback seam.
+- I left the pre-existing modification in `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs` untouched.
+- I stopped after this one coherent unit of work as requested.
+
+Next likely task
+- Review whether the remaining RTC writeback coverage in `app-headless` is now fully seam-specific; if so, shift back down-stack to the next GBA bring-up seam that directly unblocks future runtime wiring rather than adding more CLI-only coverage.

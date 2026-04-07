@@ -1,0 +1,58 @@
+Session: 2026-04-06 17:54:26 -07:00
+Base commit: 5aeddac
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-17-45-42.txt.txt
+- session_logs/2026-04-06-17-41-22.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Pre-existing changes were present in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+- Pre-existing untracked session logs were present in:
+  - `session_logs/2026-04-06-17-41-22.txt.txt`
+  - `session_logs/2026-04-06-17-45-42.txt.txt`
+
+Current milestone context
+- The recent two sessions finished owner-facing RTC save writeback coverage in `app-headless`.
+- The most useful next move from repo state was back down into the GBA cartridge seam, because deterministic RTC behavior is core emulation and feeds future loader/session/runtime work.
+
+Chosen task
+- Fix GBA RTC 12-hour handling so deterministic stepping preserves the AM/PM bit and midnight date rollover, then update owner-facing formatting to decode that RTC state coherently.
+- Reason: this is a small but high-leverage core correctness seam in `emulation/gba` that directly affects future RTC-backed cartridge behavior, persistent save writeback bytes, and `app-headless` diagnostics.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_rtc.rs`.
+  - Added PM-bit-aware 12-hour packing and unpacking for the RTC hour register.
+  - Fixed control-register mode switches to repack the hour byte using the previous control mode instead of reinterpreting the old byte under the new mode.
+  - Kept deterministic cycle-based RTC advancement intact.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/gpio_tests.rs`.
+  - Added regressions proving GPIO datetime reads preserve the PM flag after switching from 24-hour to 12-hour mode.
+  - Added a regression proving 12-hour RTC advancement rolls from `2024-12-31 11:59:59 PM` to `2025-01-01 12:00:00 AM`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/rom_and_save_tests.rs`.
+  - Added persistent-save regression coverage so 12-hour RTC midnight rollover is preserved in exported writeback bytes, not just live hardware state.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Normalized RTC hour formatting so owner-facing output decodes 12-hour RTC bytes into stable 24-hour `rtc-time=HH:MM:SS` text instead of treating the raw hour byte as plain BCD.
+  - Added a formatter regression for a 12-hour PM RTC snapshot.
+
+Behavior and structure learned
+- The GBA RTC hour register needs control-mode-aware decoding. Reinterpreting a 24-hour packed byte as 12-hour data loses PM state and breaks deterministic date rollover at midnight.
+- Keeping `app-headless` output normalized to 24-hour text is the least ambiguous owner-facing representation because the snapshot already includes `rtc-control`.
+- The earlier uncommitted `app-headless` RTC CLI regression work and this lower-level RTC fix form one coherent verified change set, so I kept them together.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This stayed inside existing GBA cartridge and owner-facing reporting seams without changing placement boundaries.
+- I intentionally left the prior `app-headless` RTC CLI regression changes in place and verified them together with this session's lower-level RTC fix.
+
+Next likely task
+- Return to the next core GBA seam below `app-headless`, likely another cartridge or serial/link edge where current deterministic behavior exists but still needs a small correctness pass instead of more surface-only CLI coverage.
