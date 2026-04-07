@@ -1,0 +1,44 @@
+Session: 2026-04-06 22:33:40 -07:00
+Base commit: ff9a82c
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-22-28-11.txt.txt
+- session_logs/2026-04-06-22-23-12.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The current work remains on Phase 6 GBA/link bring-up, specifically tightening linked multiplayer coordination so later cross-device behavior can rely on session-owned invariants.
+- Recent sessions hardened guest-started later-completion topology validation, but the coordination matrix still lacked explicit regression coverage for per-machine countdown drift after propagation and before session-owner completion.
+
+Chosen task
+- Add guest-started multiplayer later-completion regression coverage for remaining-cycle divergence.
+- Reason: the session already rejects in-flight multiplayer request mutation, and remaining-cycle drift is one concrete mutation seam that later link work depends on. Locking it in here closes the gap without inventing new architecture or changing runtime behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests/mutation_validation_tests.rs`.
+  - Added six new regressions covering remaining-cycle divergence for primary and secondary two-machine sessions, secondary three-/four-machine sessions, and tertiary/quaternary positions where applicable.
+  - Added a dedicated runner that uses the lower-level guest-started later-completion session harness so the diverged machine can retain its decremented countdown while still asserting the expected session-owned validation error.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs`.
+  - Re-exported the guest-started later-completion session harness so the new specialized countdown-drift runner can stay inside the existing multiplayer test boundary.
+
+Behavior and structure learned
+- Guest-started multiplayer later-completion countdown drift is already rejected through the existing in-flight request mutation validation path; the missing piece was dedicated regression coverage.
+- The generic multiplayer later-completion validation helper intentionally assumes unchanged countdown alignment after failure, so countdown-drift tests need the lower-level session harness rather than that generic helper.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator remaining_cycle_divergence_before_guest_started_later_completion -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed within the existing `emulation-session-orchestrator` test architecture and reinforced already-implemented validation behavior.
+
+Next likely task
+- Continue filling the guest-started multiplayer later-completion coordination matrix where specialized runners are still needed, most likely another request-mutation seam that cannot use the generic unchanged-countdown helper.

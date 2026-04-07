@@ -4,6 +4,48 @@ use super::super::guest_started_later_completion_test_matrix::*;
 use super::shared::*;
 
 generate_guest_started_multiplayer_later_completion_tests! {
+    step_rejects_primary_machine_remaining_cycle_divergence_before_guest_started_later_completion => {
+        runner: run_guest_started_multiplayer_remaining_cycle_divergence_validation_test,
+        thread_name: "emulation-session-primary-guest-start-multiplayer-remaining-cycle-divergence-test",
+        session_id: SessionId(447),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        extra_args: (0),
+    },
+    step_rejects_second_machine_remaining_cycle_divergence_before_guest_started_later_completion => {
+        runner: run_guest_started_multiplayer_remaining_cycle_divergence_validation_test,
+        thread_name: "emulation-session-second-machine-guest-start-multiplayer-remaining-cycle-divergence-test",
+        session_id: SessionId(448),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        extra_args: (1),
+    },
+    step_rejects_second_machine_remaining_cycle_divergence_before_guest_started_later_completion_in_three_machine_sessions => {
+        runner: run_guest_started_multiplayer_remaining_cycle_divergence_validation_test,
+        thread_name: "emulation-session-second-machine-three-machine-guest-start-multiplayer-remaining-cycle-divergence-test",
+        session_id: SessionId(449),
+        send_data_values: &THREE_MACHINE_SEND_DATA,
+        extra_args: (1),
+    },
+    step_rejects_second_machine_remaining_cycle_divergence_before_guest_started_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_multiplayer_remaining_cycle_divergence_validation_test,
+        thread_name: "emulation-session-second-machine-four-machine-guest-start-multiplayer-remaining-cycle-divergence-test",
+        session_id: SessionId(450),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (1),
+    },
+    step_rejects_third_machine_remaining_cycle_divergence_before_guest_started_later_completion => {
+        runner: run_guest_started_multiplayer_remaining_cycle_divergence_validation_test,
+        thread_name: "emulation-session-third-machine-guest-start-multiplayer-remaining-cycle-divergence-test",
+        session_id: SessionId(451),
+        send_data_values: &THREE_MACHINE_SEND_DATA,
+        extra_args: (2),
+    },
+    step_rejects_fourth_machine_remaining_cycle_divergence_before_guest_started_later_completion => {
+        runner: run_guest_started_multiplayer_remaining_cycle_divergence_validation_test,
+        thread_name: "emulation-session-fourth-machine-guest-start-multiplayer-remaining-cycle-divergence-test",
+        session_id: SessionId(452),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (3),
+    },
     step_rejects_primary_machine_send_data_mutation_before_guest_started_later_completion => {
         runner: run_guest_started_multiplayer_send_data_mutation_validation_test,
         thread_name: "emulation-session-primary-guest-start-multiplayer-send-data-mutation-test",
@@ -272,6 +314,54 @@ fn run_guest_started_multiplayer_send_data_mutation_validation_test(
                     .multiplayer_send_data(),
                 mutated_send_data
             );
+        },
+    );
+}
+
+fn run_guest_started_multiplayer_remaining_cycle_divergence_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    diverged_machine_index: usize,
+) {
+    let machine_count = send_data_values.len();
+
+    run_guest_started_multiplayer_later_completion_session_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session, coordinated_transfer_cycle_count, _| {
+            let expected_error_message = build_guest_started_multiplayer_request_mutation_error_message(session, diverged_machine_index, |session| {
+                assert!(
+                    !session
+                        .advance_serial_transfer_cycles(diverged_machine_index, 1)
+                        .unwrap()
+                );
+            });
+
+            let completion_error = session.step(coordinated_transfer_cycle_count + 3).unwrap_err();
+
+            assert_eq!(completion_error.message(), expected_error_message);
+            for machine_index in 0..machine_count {
+                let expected_machine_remaining_cycle_count = if machine_index == diverged_machine_index {
+                    coordinated_transfer_cycle_count - 1
+                } else {
+                    coordinated_transfer_cycle_count
+                };
+
+                assert_eq!(
+                    active_multiplayer_remaining_cycle_count(session.machine(machine_index).unwrap()),
+                    expected_machine_remaining_cycle_count
+                );
+                assert!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap()
+                        .is_some()
+                );
+            }
         },
     );
 }
