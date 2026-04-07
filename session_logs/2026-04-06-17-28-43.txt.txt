@@ -1,0 +1,45 @@
+Session: 2026-04-06 17:28:43 -07:00
+Base commit: 98dec63
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-17-21-29.txt.txt
+- session_logs/2026-04-06-17-17-16.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions added RTC-backed cartridge persistence coverage at app-headless and then at the orchestrator seam for `update_machine_cartridge_state`.
+- The remaining useful lower-level gap in the same RTC persistence seam was proving that a linked session step advances and re-exports RTC-backed persistent save bytes, not just static reload/update paths.
+
+Chosen task
+- Add an `emulation-session-orchestrator` regression that steps a session with a loaded RTC-backed cartridge and verifies the live exported persistent save bytes advance with RTC time.
+- Reason: this is the next smallest RTC persistence regression beneath the recent reload/update work, stays inside the existing GBA cartridge/session seam, and directly supports later owner-facing save writeback and cross-run RTC validation.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/cartridge_state_update_tests.rs`.
+  - Added a regression that:
+    - builds a preloaded GBA machine with an RTC-backed Flash1M cartridge and persistent RTC save bytes,
+    - wraps it in `GbaLinkedSession::from_machines` so the session keeps the existing owner-facing load report without requiring CPU execution setup,
+    - steps the session for one RTC second worth of cycles,
+    - and verifies the live machine now reports the advanced RTC time and exports the advanced persistent save trailer bytes while the cached load report still stays on the same boot path with RTC-backed GPIO provisioning.
+
+Behavior and structure learned
+- For lower-level RTC stepping coverage, `GbaLinkedSession::from_machines` is the correct seam when the intent is to exercise media state progression without also depending on boot-initialized ARM execution.
+- The orchestrator already preserves RTC-backed save export semantics across session stepping; the missing piece was an explicit regression at the linked-session layer proving that the persistent save bytes advance after time passes.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This work stayed inside the existing orchestrator program-loading regression seam.
+- No production Rust behavior changed in this session; the work was targeted regression coverage.
+
+Next likely task
+- Add a driver-level or runner-level regression that combines RTC-backed session stepping with a captured step-scoped save writeback, so the lower-level stepped RTC export path and the owner-facing writeback capture path are explicitly connected in one test.

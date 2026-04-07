@@ -357,3 +357,55 @@ fn update_machine_cartridge_state_reloads_rtc_backed_persistent_save_bytes_witho
         .join()
         .unwrap();
 }
+
+#[test]
+fn step_advances_rtc_backed_persistent_save_bytes_for_loaded_cartridges() {
+    const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
+
+    std::thread::Builder::new()
+        .name("emulation-session-program-step-rtc-save-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(126);
+            let initial_rtc_time_bytes = [0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00];
+            let advanced_rtc_time_bytes = [0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01];
+            let initial_cartridge_save_bytes = build_test_persistent_rtc_save_bytes(0x0002_0000, 0x40, initial_rtc_time_bytes, 0);
+            let expected_advanced_cartridge_save_bytes = build_test_persistent_rtc_save_bytes(0x0002_0000, 0x40, advanced_rtc_time_bytes, 0);
+
+            let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"RTC STEP\0\0\0\0", b"RTC2", Some((0x0100, b"FLASH1M_V")));
+            cartridge_rom_bytes[0x0120..0x0128].copy_from_slice(b"SIIRTC_V");
+
+            let mut machine = GbaMachine::new().unwrap();
+            machine.load_cartridge_rom_bytes(&cartridge_rom_bytes).unwrap();
+            machine
+                .load_cartridge_save_bytes(&initial_cartridge_save_bytes)
+                .unwrap();
+
+            let mut session = GbaLinkedSession::from_machines(session_id, vec![machine]).unwrap();
+
+            assert_eq!(session.machine(0).unwrap().cartridge_save_bytes().unwrap(), Some(initial_cartridge_save_bytes));
+            assert_eq!(session.machine(0).unwrap().cartridge_rtc_time_bytes().unwrap(), Some(initial_rtc_time_bytes));
+
+            session.step(GBA_RTC_SECOND_CYCLE_COUNT).unwrap();
+
+            assert_eq!(session.machine(0).unwrap().cartridge_rtc_control().unwrap(), Some(0x40));
+            assert_eq!(session.machine(0).unwrap().cartridge_rtc_time_bytes().unwrap(), Some(advanced_rtc_time_bytes));
+            assert_eq!(
+                session.machine(0).unwrap().cartridge_save_bytes().unwrap(),
+                Some(expected_advanced_cartridge_save_bytes)
+            );
+            assert_eq!(session.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::SkipBios);
+            assert!(
+                session
+                    .machine_load_report(0)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .provisioned_rtc_backed_gpio()
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
