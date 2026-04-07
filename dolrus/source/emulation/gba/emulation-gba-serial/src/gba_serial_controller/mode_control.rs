@@ -120,7 +120,7 @@ impl GbaSerialController {
             && GbaSerialControl::new(next_serial_control).multiplayer_busy()
             && !previous_serial_control.multiplayer_busy()
         {
-            self.begin_multiplayer_transfer(register_bank)?;
+            self.apply_multiplayer_transfer_start_side_effects(register_bank)?;
         }
 
         self.refresh_transfer_progress(
@@ -141,13 +141,6 @@ impl GbaSerialController {
         if self.current_mode != GbaSerialMode::Gpio {
             self.gpio_activity_pending = false;
         }
-    }
-
-    fn begin_multiplayer_transfer(
-        &self,
-        register_bank: &mut GbaIoRegisterBank,
-    ) -> Result<(), DolrusError> {
-        self.apply_multiplayer_transfer_start_side_effects(register_bank)
     }
 
     pub(super) fn apply_multiplayer_transfer_start_side_effects(

@@ -1,0 +1,43 @@
+Session: 2026-04-06 22:23:12 -07:00
+Base commit: 4254e66
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-22-18-00.txt.txt
+- session_logs/2026-04-06-22-09-59.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions were still tightening GBA linked-session multiplayer coordination so future link behavior can rely on the session and machine seams instead of compensating for helper drift.
+- The highest-leverage controlled-burn task from repo state was removing unnecessary hot-path work and stale indirection in the transfer-validation path rather than adding another validation branch.
+
+Chosen task
+- Remove the avoidable per-step clone of tracked in-flight transfer state from linked-session validation, and delete the redundant multiplayer-start wrapper in the serial controller.
+- Reason: both pieces were unnecessary code in active multiplayer coordination paths; the clone adds avoidable allocation/copy churn in `GbaLinkedSession::step`, and the wrapper preserved an older seam that now only duplicated the shared multiplayer start side effects.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`.
+  - Reworked `validate_tracked_inflight_transfer_state` to borrow `tracked_inflight_transfers` with `as_ref()` and stage the full validation result in a closure.
+  - Preserved the existing behavior of clearing tracked transfer state on validation failure, but now do it once after the staged result returns instead of cloning the vector up front and clearing it from many branches.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/mode_control.rs`.
+  - Removed the private `begin_multiplayer_transfer` wrapper and called `apply_multiplayer_transfer_start_side_effects` directly from the busy-write path.
+
+Behavior and structure learned
+- `validate_tracked_inflight_transfer_state` sits directly in the linked-session step loop, so even small avoidable copies there are the wrong direction while multiplayer/session coordination is still being hardened.
+- The multiplayer start-side-effect seam is now explicit enough that the extra `begin_multiplayer_transfer` name no longer carried distinct behavior or architecture value.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. The cleanup stayed inside the existing `emulation-session-orchestrator` and `emulation-gba-serial` boundaries and did not change placement or ownership.
+
+Next likely task
+- Continue controlled burn in the same linked-session area by removing another redundant coordination seam or stale helper around guest-started multiplayer propagation, especially if it duplicates invariants that already live in shared topology or transfer-stability validation.

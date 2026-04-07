@@ -13,135 +13,129 @@ impl GbaLinkedSession {
         &mut self,
         serial_port_states: &[GbaSerialPortState],
     ) -> Result<(), DolrusError> {
-        let Some(tracked_inflight_transfers) = self.tracked_inflight_transfers.clone() else {
+        let validation_result = (|| -> Result<(), DolrusError> {
+            let Some(tracked_inflight_transfers) = self.tracked_inflight_transfers.as_ref() else {
+                let active_transfer_count = serial_port_states
+                    .iter()
+                    .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
+                    .count();
+                let all_multiplayer_transfers_active = active_transfer_count == serial_port_states.len()
+                    && serial_port_states
+                        .iter()
+                        .all(|serial_port_state| matches!(serial_port_state.active_transfer(), Some(GbaSerialTransferRequest::Multiplayer { .. })));
+                if all_multiplayer_transfers_active {
+                    self.validate_multiplayer_topology(
+                        serial_port_states,
+                        "while coordinating already-active multiplayer transfers",
+                        "while coordinating already-active multiplayer transfers",
+                    )?;
+                }
+
+                return Ok(());
+            };
+            let tracked_inflight_transfer_mode = tracked_inflight_transfers[0].request.mode();
+            let transfer_stability_context = GbaSerialTransferStabilityContext {
+                generation_validation_phase: None,
+                owner_completion_verb: "completed it",
+                timing_validation_phase: Some("validating session-owned transfer state".to_owned()),
+                transfer_label: format!("in-flight {tracked_inflight_transfer_mode:?}"),
+                transfer_timing_label: format!("{tracked_inflight_transfer_mode:?}"),
+            };
+            let request_stability_context = GbaSerialTransferRequestStabilityContext {
+                owner_completion_verb: "completed it",
+                transfer_label: format!("in-flight {tracked_inflight_transfer_mode:?}"),
+            };
+            let multiplayer_ready_stability_context = GbaSerialMultiplayerReadyStabilityContext {
+                owner_completion_verb: "completed it",
+                ready_state_label: "in-flight Multiplayer".to_owned(),
+            };
+
+            for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+                if serial_port_state.mode() != tracked_inflight_transfer_mode {
+                    return Err(DolrusError::new(format!(
+                        "gba linked session observed machine {machine_index} switch serial mode from {:?} to {:?} while a linked {:?} transfer was in progress",
+                        tracked_inflight_transfer_mode,
+                        serial_port_state.mode(),
+                        tracked_inflight_transfer_mode
+                    )));
+                }
+            }
+
             let active_transfer_count = serial_port_states
                 .iter()
                 .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
                 .count();
-            let all_multiplayer_transfers_active = active_transfer_count == serial_port_states.len()
-                && serial_port_states
-                    .iter()
-                    .all(|serial_port_state| matches!(serial_port_state.active_transfer(), Some(GbaSerialTransferRequest::Multiplayer { .. })));
-            if all_multiplayer_transfers_active {
-                self.validate_multiplayer_topology(
-                    serial_port_states,
-                    "while coordinating already-active multiplayer transfers",
-                    "while coordinating already-active multiplayer transfers",
-                )?;
+            if active_transfer_count == serial_port_states.len() {
+                if tracked_inflight_transfer_mode == emulation_gba_serial::GbaSerialMode::Multiplayer {
+                    self.validate_multiplayer_topology(
+                        serial_port_states,
+                        "while validating session-owned multiplayer transfer state",
+                        "while validating session-owned multiplayer transfer state",
+                    )?;
+                }
+
+                for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+                    let tracked_inflight_transfer = tracked_inflight_transfers[machine_index];
+                    let current_active_transfer = serial_port_state.active_transfer().ok_or_else(|| {
+                        DolrusError::new(format!(
+                            "gba linked session expected machine {machine_index} to report an active {:?} transfer while validating session-owned transfer state",
+                            tracked_inflight_transfer_mode
+                        ))
+                    })?;
+
+                    validate_transfer_generation_stability(
+                        machine_index,
+                        tracked_inflight_transfer.generation,
+                        serial_port_state.active_transfer_generation(),
+                        &transfer_stability_context,
+                    )?;
+
+                    validate_transfer_request_stability(
+                        machine_index,
+                        tracked_inflight_transfer.request,
+                        current_active_transfer,
+                        &request_stability_context,
+                    )?;
+
+                    validate_transfer_timing_stability(
+                        machine_index,
+                        tracked_inflight_transfer.configured_transfer_cycle_count,
+                        serial_port_state.configured_transfer_cycle_count(),
+                        &transfer_stability_context,
+                    )?;
+
+                    if let Some(expected_multiplayer_ready) = tracked_inflight_transfer.multiplayer_ready {
+                        validate_multiplayer_ready_stability(
+                            machine_index,
+                            expected_multiplayer_ready,
+                            serial_port_state.multiplayer_ready(),
+                            &multiplayer_ready_stability_context,
+                        )?;
+                    }
+                }
+
+                return Ok(());
             }
 
-            return Ok(());
-        };
-        let tracked_inflight_transfer_mode = tracked_inflight_transfers[0].request.mode();
-        let transfer_stability_context = GbaSerialTransferStabilityContext {
-            generation_validation_phase: None,
-            owner_completion_verb: "completed it",
-            timing_validation_phase: Some("validating session-owned transfer state".to_owned()),
-            transfer_label: format!("in-flight {tracked_inflight_transfer_mode:?}"),
-            transfer_timing_label: format!("{tracked_inflight_transfer_mode:?}"),
-        };
-        let request_stability_context = GbaSerialTransferRequestStabilityContext {
-            owner_completion_verb: "completed it",
-            transfer_label: format!("in-flight {tracked_inflight_transfer_mode:?}"),
-        };
-        let multiplayer_ready_stability_context = GbaSerialMultiplayerReadyStabilityContext {
-            owner_completion_verb: "completed it",
-            ready_state_label: "in-flight Multiplayer".to_owned(),
-        };
-
-        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
-            if serial_port_state.mode() != tracked_inflight_transfer_mode {
-                self.tracked_inflight_transfers = None;
+            if active_transfer_count == 0 {
                 return Err(DolrusError::new(format!(
-                    "gba linked session observed machine {machine_index} switch serial mode from {:?} to {:?} while a linked {:?} transfer was in progress",
-                    tracked_inflight_transfer_mode,
-                    serial_port_state.mode(),
+                    "gba linked session observed an in-flight {:?} transfer disappear before the session owner completed it",
                     tracked_inflight_transfer_mode
                 )));
             }
-        }
 
-        let active_transfer_count = serial_port_states
-            .iter()
-            .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
-            .count();
-        if active_transfer_count == serial_port_states.len() {
-            if tracked_inflight_transfer_mode == emulation_gba_serial::GbaSerialMode::Multiplayer {
-                self.validate_multiplayer_topology(
-                    serial_port_states,
-                    "while validating session-owned multiplayer transfer state",
-                    "while validating session-owned multiplayer transfer state",
-                )?;
-            }
-
-            for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
-                let tracked_inflight_transfer = tracked_inflight_transfers[machine_index];
-                let current_active_transfer = serial_port_state.active_transfer().ok_or_else(|| {
-                    DolrusError::new(format!(
-                        "gba linked session expected machine {machine_index} to report an active {:?} transfer while validating session-owned transfer state",
-                        tracked_inflight_transfer_mode
-                    ))
-                })?;
-
-                if let Err(validation_error) = validate_transfer_generation_stability(
-                    machine_index,
-                    tracked_inflight_transfer.generation,
-                    serial_port_state.active_transfer_generation(),
-                    &transfer_stability_context,
-                ) {
-                    self.tracked_inflight_transfers = None;
-                    return Err(validation_error);
-                }
-
-                if let Err(validation_error) = validate_transfer_request_stability(
-                    machine_index,
-                    tracked_inflight_transfer.request,
-                    current_active_transfer,
-                    &request_stability_context,
-                ) {
-                    self.tracked_inflight_transfers = None;
-                    return Err(validation_error);
-                }
-
-                if let Err(validation_error) = validate_transfer_timing_stability(
-                    machine_index,
-                    tracked_inflight_transfer.configured_transfer_cycle_count,
-                    serial_port_state.configured_transfer_cycle_count(),
-                    &transfer_stability_context,
-                ) {
-                    self.tracked_inflight_transfers = None;
-                    return Err(validation_error);
-                }
-
-                if let Some(expected_multiplayer_ready) = tracked_inflight_transfer.multiplayer_ready {
-                    if let Err(validation_error) = validate_multiplayer_ready_stability(
-                        machine_index,
-                        expected_multiplayer_ready,
-                        serial_port_state.multiplayer_ready(),
-                        &multiplayer_ready_stability_context,
-                    ) {
-                        self.tracked_inflight_transfers = None;
-                        return Err(validation_error);
-                    }
-                }
-            }
-
-            return Ok(());
-        }
-
-        self.tracked_inflight_transfers = None;
-        if active_transfer_count == 0 {
-            return Err(DolrusError::new(format!(
-                "gba linked session observed an in-flight {:?} transfer disappear before the session owner completed it",
+            Err(DolrusError::new(format!(
+                "gba linked session observed only {active_transfer_count} of {} attached machines still reporting an in-flight {:?} transfer before the session owner completed it",
+                serial_port_states.len(),
                 tracked_inflight_transfer_mode
-            )));
+            )))
+        })();
+
+        if validation_result.is_err() {
+            self.tracked_inflight_transfers = None;
         }
 
-        Err(DolrusError::new(format!(
-            "gba linked session observed only {active_transfer_count} of {} attached machines still reporting an in-flight {:?} transfer before the session owner completed it",
-            serial_port_states.len(),
-            tracked_inflight_transfer_mode
-        )))
+        validation_result
     }
 
     pub(super) fn refresh_tracked_inflight_transfer_mode(&mut self) -> Result<(), DolrusError> {

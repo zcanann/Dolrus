@@ -1,0 +1,49 @@
+Session: 2026-04-06 22:28:11 -07:00
+Base commit: 4254e66
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-22-23-12.txt.txt
+- session_logs/2026-04-06-22-18-00.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted changes already existed in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/mode_control.rs`
+  - `session_logs/2026-04-06-22-23-12.txt.txt`
+- Those changes matched the latest session log exactly, so I kept them and treated this session as the next coherent unit on the same linked-session multiplayer seam.
+
+Current milestone context
+- The current GBA work remains in Phase 6 bring-up, and recent sessions were still hardening linked multiplayer coordination so later link and cross-device behavior can rely on session-owned validation instead of ad hoc recovery.
+- The highest-leverage gap from repo state was missing regression coverage for guest-started multiplayer `device_id` drift after propagation but before session-owner completion.
+
+Chosen task
+- Add guest-started later-completion regression coverage for multiplayer `device_id` drift, including duplicate and out-of-range device ids where hardware width permits them.
+- Reason: the shared topology validation already rejects this drift in the session layer, but this guest-started later-completion path did not lock that behavior in with tests, leaving a gap in the coordination matrix that future link work would depend on.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests/mutation_validation_tests.rs`.
+  - Added duplicate-device-id regressions for primary/secondary two-machine sessions, secondary three-/four-machine sessions, and tertiary/quaternary positions where applicable.
+  - Added out-of-range-device-id regressions for two-machine and three-machine guest-started later-completion flows.
+  - Added focused runner helpers that mutate `multiplayer_device_id` through the existing test mutation seam and assert the session-owned validation error messages and preserved transfer state.
+
+Behavior and structure learned
+- Session-owned in-flight multiplayer validation already rejects `device_id` drift through `validate_multiplayer_topology`; the gap was test coverage, not behavior implementation.
+- Four-machine sessions cannot express an out-of-range multiplayer device id through the exposed hardware-width test seam because valid ids already occupy the full `0..=3` range, so duplicate-id coverage is the meaningful topology regression there.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator duplicate_multiplayer_device_id_before_guest_started_later_completion -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator out_of_range_multiplayer_device_id_before_guest_started_later_completion -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` test boundary and relied on existing topology validation behavior.
+
+Next likely task
+- Continue hardening guest-started multiplayer later-completion validation with another missing in-flight drift seam, most likely explicit remaining-cycle divergence coverage before owner completion.
