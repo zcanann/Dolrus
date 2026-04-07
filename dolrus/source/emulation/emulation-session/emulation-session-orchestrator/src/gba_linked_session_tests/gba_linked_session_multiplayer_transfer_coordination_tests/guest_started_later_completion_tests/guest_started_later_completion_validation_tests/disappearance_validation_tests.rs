@@ -32,6 +32,13 @@ generate_guest_started_multiplayer_later_completion_tests! {
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1, FOUR_MACHINE_RECEIVE_DATA),
     },
+    step_rejects_third_machine_partial_transfer_disappearance_before_guest_started_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-multiplayer-partial-disappearance-test",
+        session_id: SessionId(433),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2, FOUR_MACHINE_RECEIVE_DATA),
+    },
     step_rejects_third_machine_partial_transfer_disappearance_before_guest_started_later_completion => {
         runner: run_guest_started_multiplayer_later_completion_partial_transfer_disappearance_test,
         thread_name: "emulation-session-three-machine-guest-start-multiplayer-partial-disappearance-test",

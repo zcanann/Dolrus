@@ -32,6 +32,13 @@ generate_guest_started_multiplayer_later_completion_tests! {
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1),
     },
+    step_rejects_third_machine_locally_restarted_transfer_before_guest_started_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_multiplayer_local_restart_validation_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-multiplayer-restart-test",
+        session_id: SessionId(433),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2),
+    },
     step_rejects_third_machine_locally_restarted_transfer_before_guest_started_later_completion => {
         runner: run_guest_started_multiplayer_local_restart_validation_test,
         thread_name: "emulation-session-three-machine-guest-start-multiplayer-restart-test",
@@ -73,6 +80,13 @@ generate_guest_started_multiplayer_later_completion_tests! {
         session_id: SessionId(430),
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1),
+    },
+    step_rejects_third_machine_mode_switch_before_guest_started_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_multiplayer_later_completion_mode_switch_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-multiplayer-mode-switch-test",
+        session_id: SessionId(434),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2),
     },
     step_rejects_third_machine_mode_switch_before_guest_started_later_completion => {
         runner: run_guest_started_multiplayer_later_completion_mode_switch_test,
