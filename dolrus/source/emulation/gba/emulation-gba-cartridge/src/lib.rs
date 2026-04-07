@@ -8,6 +8,7 @@ mod gba_cartridge_gpio;
 mod gba_cartridge_gyro_sensor;
 mod gba_cartridge_header;
 mod gba_cartridge_light_sensor;
+mod gba_cartridge_persistent_save;
 mod gba_cartridge_rtc;
 mod gba_cartridge_rumble;
 mod gba_cartridge_save_device;

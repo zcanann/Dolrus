@@ -1,3 +1,5 @@
+use crate::gba_cartridge_persistent_save::GbaCartridgeRtcPersistentState;
+
 const GPIO_PIN_SCK: u8 = 0x1;
 const GPIO_PIN_SIO: u8 = 0x2;
 const GPIO_PIN_CS: u8 = 0x4;
@@ -118,6 +120,21 @@ impl GbaCartridgeRtc {
 
     pub(crate) const fn time_bytes(&self) -> [u8; 7] {
         self.time
+    }
+
+    pub(crate) const fn persistent_state(&self) -> GbaCartridgeRtcPersistentState {
+        GbaCartridgeRtcPersistentState::new(Some(self.control), self.time, self.subsecond_cycle_remainder)
+    }
+
+    pub(crate) fn load_persistent_state(
+        &mut self,
+        persistent_state: GbaCartridgeRtcPersistentState,
+    ) {
+        if let Some(restored_control) = persistent_state.restored_control() {
+            self.control = restored_control;
+        }
+        self.time = persistent_state.time_bytes();
+        self.subsecond_cycle_remainder = persistent_state.subsecond_cycle_remainder();
     }
 
     fn reset_transfer_state(&mut self) {

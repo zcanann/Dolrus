@@ -1,0 +1,57 @@
+Session: 2026-04-06 16:56:05 -07:00
+Base commit: e24ce3a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-16-34-34.txt.txt
+- session_logs/2026-04-06-16-10-32.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions had just extended the GBA cartridge RTC path and owner-facing RTC reporting.
+- The CODE CLEANUP runbook pointed at recent touched areas first, with emphasis on splitting monolithic modules and improving responsibility boundaries without inventing new architecture.
+- In the recently touched GBA cartridge area, the biggest structural drag was `emulation-gba-cartridge/src/gba_cartridge_tests.rs`, which had grown into a single file covering ROM loading, save devices, provisioning, GPIO/RTC, e-reader behavior, and flash behavior.
+
+Chosen task
+- Split the monolithic GBA cartridge test module into seam-focused test files with shared support helpers.
+- Reason: this is the highest-leverage cleanup in the actively changing GBA cartridge path, keeps work inside the current milestone, and reduces the cost of the next RTC/e-reader/save edits without changing runtime behavior.
+
+Implementation
+- Replaced `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs` with a module root that only declares focused submodules.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/test_support.rs`.
+  - Moved the shared cartridge test builders and protocol helpers here.
+  - Centralized EEPROM, flash, e-reader, and GPIO helper routines used across multiple test seams.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/rom_and_save_tests.rs`.
+  - Moved ROM/header, save detection, save-device, and short-ROM regressions here.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/provisioning_tests.rs`.
+  - Moved explicit hardware/save provisioning and provisioning error-path regressions here.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/gpio_tests.rs`.
+  - Moved RTC/GPIO, light sensor, gyro, rumble, and tilt regressions here.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/e_reader_serial_tests.rs`.
+  - Moved e-reader provisioning and serial-session/reset-staleness regressions here.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/e_reader_scan_tests.rs`.
+  - Moved e-reader scan-queue, scan-progress, restart, and scan-status regressions here.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/flash_tests.rs`.
+  - Moved flash command/bank/erase regressions here.
+
+Behavior and structure learned
+- The cleanup target was purely structural: no production GBA cartridge behavior changes were needed.
+- The cartridge tests divide cleanly along the same seams the implementation already exposes: ROM/save, provisioning, GPIO/RTC/sensors, e-reader serial, e-reader scan state, and flash save behavior.
+- Keeping helpers in a dedicated support file avoids reintroducing a monolithic root test file while still keeping cross-test protocol setup discoverable.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This stayed within the existing GBA cartridge crate and followed the dependency and file-placement rules.
+- After the split, the former single cartridge test file became a small module root plus seven descriptive files under `gba_cartridge_tests/`.
+
+Next likely task
+- Split `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs` along its current responsibility seams, most likely separating ROM/save-device operations from provisioning/e-reader coordination, so future cartridge behavior work does not keep accreting in one implementation file.

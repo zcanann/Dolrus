@@ -343,6 +343,60 @@ mod tests {
     }
 
     #[test]
+    fn write_from_run_outcome_appends_rtc_trailer_for_rtc_backed_cartridges() {
+        std::thread::Builder::new()
+            .name("app-headless-save-writeback-files-rtc-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("writeback-files-rtc");
+                let cartridge_rom_file_path = temporary_directory.join("rtc-test.gba");
+                let cartridge_save_output_file_path = temporary_directory.join("rtc-test-output.sav");
+
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                cartridge_rom_bytes[0x0100..0x0109].copy_from_slice(b"FLASH1M_V");
+                cartridge_rom_bytes[0x0120..0x0128].copy_from_slice(b"SIIRTC_V");
+                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+
+                let run_outcome = run_gba_linked_session_program_load_requests(
+                    HeadlessGbaLinkedSessionRunConfiguration::default()
+                        .with_session_id(SessionId(122))
+                        .with_target_completed_frame_publication_count(0),
+                    HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                        .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+                        .unwrap()
+                        .load_program_request_slots(1)
+                        .unwrap(),
+                )
+                .unwrap();
+
+                let writeback_reports = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+                    .with_cartridge_save_output_file_path(0, cartridge_save_output_file_path.display().to_string())
+                    .unwrap()
+                    .write_reports_from_run_outcome(&run_outcome)
+                    .unwrap();
+                let written_save_bytes = fs::read(&cartridge_save_output_file_path).unwrap();
+
+                assert_eq!(writeback_reports.len(), 1);
+                assert_eq!(writeback_reports[0].written_byte_count(), 0x0002_0010);
+                assert_eq!(written_save_bytes.len(), 0x0002_0010);
+                assert_eq!(&written_save_bytes[0x0002_0000..0x0002_0007], &[0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]);
+                assert_eq!(written_save_bytes[0x0002_0007], 0x40);
+                assert_eq!(&written_save_bytes[0x0002_0008..0x0002_0010], &0u64.to_le_bytes());
+                assert!(
+                    writeback_reports[0]
+                        .machine_cartridge_hardware_snapshot()
+                        .unwrap()
+                        .provisioned_rtc_gpio()
+                );
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn write_from_run_outcome_marks_direct_driver_media_as_driver_provided() {
         std::thread::Builder::new()
             .name("app-headless-save-writeback-driver-provenance-test".to_owned())

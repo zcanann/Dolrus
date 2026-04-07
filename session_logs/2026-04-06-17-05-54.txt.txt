@@ -1,0 +1,76 @@
+Session: 2026-04-06 17:05:54 -07:00
+Base commit: e24ce3a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-16-56-05.txt.txt
+- session_logs/2026-04-06-16-34-34.txt.txt
+- docs/architecture/mgba-to-dolrus-map.md
+- mgba/src/gba/cart/gpio.c
+- mgba/src/gba/savedata.c
+
+Workspace state at session start
+- The worktree was not clean.
+- It already contained the prior cartridge test split from the previous session:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/`
+  - `session_logs/2026-04-06-16-56-05.txt.txt`
+- I kept those changes and worked forward from them.
+
+Current milestone context
+- Recent sessions had already made the GBA cartridge RTC advance deterministically from emulated cycles and had improved owner-facing RTC reporting.
+- The most obvious follow-up from the previous log was RTC persistence across save/writeback workflows.
+- A broader persistence design would have required inventing new media architecture, but local mGBA reference code showed a narrower savedata seam that appends RTC metadata after normal cartridge save storage.
+
+Chosen task
+- Add RTC-backed cartridge save-media persistence through the existing GBA cartridge save/load and headless writeback seams.
+- Reason: this directly unblocks RTC-backed commercial media workflows without crossing architecture boundaries, stays inside the GBA cartridge/loader/app-headless seams already in use, and avoids inventing a larger snapshot/file-format system mid-milestone.
+
+Implementation
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_persistent_save.rs`.
+  - Introduced a cartridge persistent-save helper that:
+    - Detects an appended 16-byte RTC trailer only for RTC-backed cartridges.
+    - Accepts legacy raw save files unchanged when no trailer is present.
+    - Builds persistent save bytes by appending RTC metadata after normal save storage.
+  - Kept the trailer shape aligned with mGBA's 16-byte suffix layout, but stored Dolrus's deterministic subsecond cycle remainder in the trailing `u64` instead of a wall-clock latch timestamp.
+  - Treated the legacy FlashGBX-invalid RTC control value `0x01` as "do not restore control", matching the practical compatibility guard mGBA uses.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_rtc.rs`.
+  - Added explicit RTC persistent-state export/load helpers for control, time bytes, and deterministic subsecond remainder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`.
+  - Threaded RTC persistent-state export/load through the GPIO ownership seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Changed `load_save_bytes` to split persistent cartridge media bytes into raw save storage plus optional RTC trailer.
+  - Changed `save_bytes` to export persistent cartridge media bytes, appending the RTC trailer only when RTC-backed GPIO is provisioned.
+  - Non-RTC cartridges still export raw save bytes exactly as before.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Added a loader regression that RTC-backed cartridges loaded from raw save bytes now export writeback-ready persistent bytes with the RTC trailer.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Added a headless writeback regression that RTC-backed cartridges now write `save + 16-byte RTC trailer` and report the larger writeback size.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/rom_and_save_tests.rs`.
+  - Added cartridge-level regressions for:
+    - Loading RTC-backed save bytes with an appended trailer.
+    - Advancing from a restored subsecond remainder.
+    - Upgrading legacy raw RTC-backed save bytes into persistent writeback bytes.
+
+Behavior and structure learned
+- The missing persistence seam fit cleanly inside cartridge media load/writeback and did not require a new runtime or save-state layer.
+- Appending RTC metadata only for RTC-backed cartridges preserves current behavior for SRAM/Flash/EEPROM-only carts while still making RTC-backed writebacks survive reloads.
+- Reading old raw save files remains compatible.
+- Reading external RTC trailers is partially tolerant:
+  - saved time/control data can be restored from mGBA-like suffixes,
+  - oversized trailing `u64` values are clamped to zero remainder, which keeps Dolrus deterministic rather than treating them as wall-clock timestamps.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- This work intentionally stayed out of savestate/schema architecture. It only touched cartridge media persistence for current save/writeback workflows.
+- I did not add an ADR because the work followed the existing cartridge/media seams and the mGBA reference behavior was specific enough to avoid a broader architectural choice.
+
+Next likely task
+- Add an end-to-end RTC writeback reload regression in the headless owner workflow so a writeback-produced RTC-backed save file is fed into a later run and its persisted RTC time is observed to survive across runs.

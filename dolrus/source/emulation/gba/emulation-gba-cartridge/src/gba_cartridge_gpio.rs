@@ -1,5 +1,6 @@
 use crate::gba_cartridge_gyro_sensor::GbaCartridgeGyroSensor;
 use crate::gba_cartridge_light_sensor::GbaCartridgeLightSensor;
+use crate::gba_cartridge_persistent_save::GbaCartridgeRtcPersistentState;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
 use crate::gba_cartridge_rumble::GbaCartridgeRumble;
 
@@ -90,6 +91,10 @@ impl GbaCartridgeGpio {
         self.rtc.as_ref().map(GbaCartridgeRtc::time_bytes)
     }
 
+    pub(crate) fn rtc_persistent_state(&self) -> Option<GbaCartridgeRtcPersistentState> {
+        self.rtc.as_ref().map(GbaCartridgeRtc::persistent_state)
+    }
+
     pub(crate) fn advance_rtc_cycles(
         &mut self,
         elapsed_cycles: u32,
@@ -97,6 +102,18 @@ impl GbaCartridgeGpio {
         if let Some(rtc) = self.rtc.as_mut() {
             rtc.advance_cycles(elapsed_cycles);
         }
+    }
+
+    pub(crate) fn load_rtc_persistent_state(
+        &mut self,
+        persistent_state: GbaCartridgeRtcPersistentState,
+    ) -> bool {
+        let Some(rtc) = self.rtc.as_mut() else {
+            return false;
+        };
+
+        rtc.load_persistent_state(persistent_state);
+        true
     }
 
     pub(crate) fn set_light_sensor_luminance_level(

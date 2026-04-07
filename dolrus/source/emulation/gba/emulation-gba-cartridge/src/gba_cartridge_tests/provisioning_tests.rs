@@ -1,0 +1,246 @@
+use emulation_common_bus::BusDevice;
+
+use super::test_support::{build_test_rom, build_test_rtc_rom};
+use crate::gba_cartridge_gpio::GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS;
+use crate::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeSaveType};
+
+#[test]
+fn can_provision_a_save_type_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Eeprom))
+        .unwrap();
+
+    assert_eq!(cartridge.detected_save_type(), None);
+    assert_eq!(cartridge.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+}
+
+#[test]
+fn can_force_no_save_device_even_when_the_rom_signature_detects_one() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_save_type(None).unwrap();
+
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
+    assert_eq!(cartridge.provisioned_save_type(), None);
+    assert_eq!(cartridge.save_bytes(), None);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234)
+            .unwrap(),
+        0xFF
+    );
+}
+
+#[test]
+fn can_provision_rtc_backed_gpio_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_rtc_backed_gpio(true).unwrap();
+
+    assert!(!cartridge.detected_rtc_gpio());
+    assert!(cartridge.provisioned_rtc_gpio());
+}
+
+#[test]
+fn can_provision_light_sensor_gpio_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_light_sensor(true).unwrap();
+
+    assert!(!cartridge.detected_rtc_gpio());
+    assert!(!cartridge.provisioned_rtc_gpio());
+    assert!(cartridge.provisioned_light_sensor());
+}
+
+#[test]
+fn can_provision_gyro_sensor_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_gyro_sensor(true).unwrap();
+
+    assert!(cartridge.provisioned_gyro_sensor());
+}
+
+#[test]
+fn can_add_light_sensor_support_without_removing_provisioned_rtc_gpio() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_light_sensor(true).unwrap();
+
+    assert!(cartridge.provisioned_rtc_gpio());
+    assert!(cartridge.provisioned_light_sensor());
+}
+
+#[test]
+fn can_provision_rumble_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_rumble(true).unwrap();
+
+    assert!(cartridge.provisioned_rumble());
+    assert!(!cartridge.rumble_active());
+}
+
+#[test]
+fn can_provision_tilt_sensor_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_tilt_sensor(true).unwrap();
+
+    assert!(cartridge.provisioned_tilt_sensor());
+}
+
+#[test]
+fn can_force_rtc_backed_gpio_off_even_when_the_rom_signature_detects_one() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_rtc_backed_gpio(false).unwrap();
+
+    assert!(cartridge.detected_rtc_gpio());
+    assert!(!cartridge.provisioned_rtc_gpio());
+
+    let write_error = cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
+        .unwrap_err();
+
+    assert_eq!(write_error.message(), "gba cartridge ROM is read-only at local address 0x000000C8");
+}
+
+#[test]
+fn rejects_save_type_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Sram))
+        .unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge save-type provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_rtc_backed_gpio_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_rtc_backed_gpio(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge RTC-backed GPIO provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_light_sensor_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_light_sensor(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge light-sensor provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_gyro_sensor_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_gyro_sensor(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge gyro-sensor provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_rumble_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_rumble(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge rumble provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_tilt_sensor_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_tilt_sensor(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge tilt-sensor provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_light_sensor_luminance_without_a_provisioned_light_sensor() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let provision_error = cartridge.set_light_sensor_luminance_level(3).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge light-sensor luminance requires a provisioned light sensor"
+    );
+}
+
+#[test]
+fn rejects_gyro_sensor_sample_without_a_provisioned_gyro_sensor() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let provision_error = cartridge.set_gyro_sensor_sample(0x0ABC).unwrap_err();
+
+    assert_eq!(provision_error.message(), "gba cartridge gyro-sensor sample requires a provisioned gyro sensor");
+}
+
+#[test]
+fn rejects_tilt_sensor_sample_levels_without_a_provisioned_tilt_sensor() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let provision_error = cartridge
+        .set_tilt_sensor_sample_levels(0x0321, 0x0456)
+        .unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge tilt-sensor sample levels require a provisioned tilt sensor"
+    );
+}

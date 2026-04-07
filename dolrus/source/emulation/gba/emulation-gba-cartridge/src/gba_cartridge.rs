@@ -8,6 +8,7 @@ use crate::gba_cartridge_e_reader::{
 use crate::gba_cartridge_e_reader_scan_status::GbaCartridgeEReaderScanStatus;
 use crate::gba_cartridge_game_pak_interrupt_request::GbaCartridgeGamePakInterruptRequest;
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
+use crate::gba_cartridge_persistent_save::{build_persistent_save_bytes, split_persistent_save_bytes};
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::gba_cartridge_tilt_sensor::GbaCartridgeTiltSensor;
 use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
@@ -159,7 +160,13 @@ impl GbaCartridge {
             return Err(DolrusError::new("gba cartridge save bytes require cartridge ROM bytes to be loaded first"));
         }
 
-        self.save_device.load_bytes(save_bytes)?;
+        let (persistent_save_device_bytes, rtc_persistent_state) = split_persistent_save_bytes(save_bytes, self.provisioned_rtc_gpio())?;
+        self.save_device.load_bytes(persistent_save_device_bytes)?;
+        if let Some(rtc_persistent_state) = rtc_persistent_state {
+            if let Some(gpio) = self.gpio.as_mut() {
+                gpio.load_rtc_persistent_state(rtc_persistent_state);
+            }
+        }
         if self.provisioned_e_reader() {
             self.initialize_e_reader_calibration_regions()?;
         }
@@ -447,9 +454,14 @@ impl GbaCartridge {
     }
 
     pub fn save_bytes(&self) -> Option<Vec<u8>> {
-        self.save_device
-            .save_bytes()
-            .map(|save_bytes| save_bytes.to_vec())
+        self.save_device.save_bytes().map(|save_bytes| {
+            build_persistent_save_bytes(
+                save_bytes,
+                self.gpio
+                    .as_ref()
+                    .and_then(GbaCartridgeGpio::rtc_persistent_state),
+            )
+        })
     }
 
     fn ensure_e_reader_is_provisioned(&self) -> Result<(), DolrusError> {

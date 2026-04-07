@@ -121,6 +121,37 @@ fn loads_existing_cartridge_save_bytes_into_the_machine_before_boot() {
 }
 
 #[test]
+fn loads_rtc_backed_cartridge_save_bytes_and_exports_a_persistent_rtc_trailer() {
+    let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, Some((0x0100, b"FLASH1M_V")));
+    let mut cartridge_save_bytes = vec![0xFF; 0x0002_0000];
+    cartridge_rom_bytes[0x0120..0x0128].copy_from_slice(b"SIIRTC_V");
+    cartridge_save_bytes[0x1234] = 0x5A;
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(
+        GbaProgramLoadRequest::new()
+            .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+            .with_cartridge_save_bytes(&cartridge_save_bytes),
+    )
+    .unwrap();
+
+    let mut expected_persistent_save_bytes = cartridge_save_bytes.clone();
+    expected_persistent_save_bytes.extend_from_slice(&[0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]);
+    expected_persistent_save_bytes.push(0x40);
+    expected_persistent_save_bytes.extend_from_slice(&0u64.to_le_bytes());
+
+    assert_eq!(load_report.boot_path(), GbaMachineBootPath::SkipBios);
+    assert!(
+        load_report
+            .cartridge_metadata()
+            .unwrap()
+            .provisioned_rtc_backed_gpio()
+    );
+    assert_eq!(machine.cartridge_rtc_control().unwrap(), Some(0x40));
+    assert_eq!(machine.cartridge_rtc_time_bytes().unwrap(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]));
+    assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(expected_persistent_save_bytes));
+}
+
+#[test]
 fn prefers_skip_bios_cartridge_boot_when_cartridge_and_multiboot_media_are_present_without_bios() {
     let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, None);
     let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
