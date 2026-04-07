@@ -22,6 +22,11 @@ fn step_rejects_third_machine_cleared_linked_normal_transfers_before_the_session
 }
 
 #[test]
+fn step_rejects_third_machine_cleared_linked_normal_transfers_before_the_session_owner_completes_them_in_four_machine_sessions() {
+    run_normal_8_partial_clear_before_completion_validation_test(SessionId(514), 4, 2, build_four_machine_normal_8_inflight_session);
+}
+
+#[test]
 fn step_rejects_fourth_machine_cleared_linked_normal_transfers_before_the_session_owner_completes_them() {
     run_normal_8_partial_clear_before_completion_validation_test(SessionId(157), 4, 3, build_four_machine_normal_8_inflight_session);
 }

@@ -1,0 +1,59 @@
+Session: 2026-04-06 23:14:33 -07:00
+Base commit: b90b885
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-23-09-06.txt.txt
+- session_logs/2026-04-06-23-03-07.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Work remains in Phase 6 GBA/link bring-up, still focused on hardening linked-session coordination and validation inside `emulation-session-orchestrator`.
+- The recent sessions closed reachable four-machine third-position gaps in multiplayer completion rejection and guest-started normal later-completion coverage.
+- The adjacent normal transfer inflight validation seam still had the same reachable four-machine third-position hole across multiple progress, propagation, and pre-tracking checks.
+
+Chosen task
+- Close the missing third-machine-in-four-machine normal transfer inflight validation coverage inside `emulation-session-orchestrator`.
+- Reason: this stays on the active linked-session validation seam, strengthens session-owned transfer consistency checks before later link behavior depends on them, and avoids inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Added the missing four-machine third-position already-active remaining-cycle divergence regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/remaining_cycle_validation_tests.rs`.
+  - Added the missing four-machine third-position remaining-cycle divergence regression for Normal8.
+  - Added the missing four-machine third-position remaining-cycle divergence regression for Normal32.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/partial_clear_validation_tests.rs`.
+  - Added the missing four-machine third-position partial-clear regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/mode_switch_validation_tests.rs`.
+  - Added the missing four-machine third-position mode-switch regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests/cycle_count_validation_tests.rs`.
+  - Added the missing four-machine third-position transfer-cycle-count reconfiguration regression for Normal8.
+  - Added the missing four-machine third-position transfer-cycle-count reconfiguration regression for Normal32.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests/restart_validation_tests.rs`.
+  - Added the missing four-machine third-position local-restart regression for Normal8.
+  - Added the missing four-machine third-position local-restart regression for Normal32.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests/send_data_validation_tests.rs`.
+  - Added the missing four-machine third-position send-data mutation regression for Normal8.
+  - Added the missing four-machine third-position send-data mutation regression for Normal32.
+
+Behavior and structure learned
+- The hole was systematic across the normal inflight seam: three-machine third-position coverage existed, and four-machine second and fourth positions existed, but four-machine third-position coverage was still missing in multiple files.
+- The existing inflight validation helpers and session builders already support the four-machine third-position cases cleanly; the missing work was matrix coverage only, not implementation plumbing.
+- The same pattern still appears in adjacent multiplayer inflight validation files, which now looks like the next likely audit target.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_inflight_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` validation boundary.
+
+Next likely task
+- Continue auditing `gba_linked_session_multiplayer_transfer_inflight_validation_tests` for the same reachable four-machine third-position matrix gaps, especially the already-active, propagation, and inflight-progress validation files.

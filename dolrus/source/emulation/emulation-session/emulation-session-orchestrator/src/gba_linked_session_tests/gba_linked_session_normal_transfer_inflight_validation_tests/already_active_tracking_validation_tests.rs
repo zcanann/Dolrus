@@ -42,6 +42,16 @@ fn step_rejects_third_machine_diverged_normal_32_remaining_cycle_counts_when_all
 }
 
 #[test]
+fn step_rejects_third_machine_diverged_normal_32_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
+    run_secondary_normal_32_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
+        SessionId(511),
+        4,
+        2,
+        build_four_machine_active_normal_32_start_session,
+    );
+}
+
+#[test]
 fn step_rejects_fourth_machine_diverged_normal_32_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
     run_secondary_normal_32_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
         SessionId(500),

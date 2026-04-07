@@ -22,6 +22,11 @@ fn step_rejects_third_machine_diverged_normal_8_remaining_cycle_counts_after_pro
 }
 
 #[test]
+fn step_rejects_third_machine_diverged_normal_8_remaining_cycle_counts_after_propagation_in_four_machine_sessions() {
+    run_normal_8_remaining_cycle_divergence_after_propagation_test(SessionId(512), 4, 2, build_four_machine_normal_8_inflight_session);
+}
+
+#[test]
 fn step_rejects_fourth_machine_diverged_normal_8_remaining_cycle_counts_after_propagation() {
     run_normal_8_remaining_cycle_divergence_after_propagation_test(SessionId(505), 4, 3, build_four_machine_normal_8_inflight_session);
 }
@@ -44,6 +49,11 @@ fn step_rejects_second_machine_diverged_normal_32_remaining_cycle_counts_after_p
 #[test]
 fn step_rejects_third_machine_diverged_normal_32_remaining_cycle_counts_after_propagation() {
     run_normal_32_remaining_cycle_divergence_after_propagation_test(SessionId(509), 3, 2, build_three_machine_normal_32_inflight_session);
+}
+
+#[test]
+fn step_rejects_third_machine_diverged_normal_32_remaining_cycle_counts_after_propagation_in_four_machine_sessions() {
+    run_normal_32_remaining_cycle_divergence_after_propagation_test(SessionId(513), 4, 2, build_four_machine_normal_32_inflight_session);
 }
 
 #[test]

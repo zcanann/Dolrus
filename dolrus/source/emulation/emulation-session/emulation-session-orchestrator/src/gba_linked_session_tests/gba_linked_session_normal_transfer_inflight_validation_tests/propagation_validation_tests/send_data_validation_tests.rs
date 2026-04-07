@@ -57,6 +57,17 @@ fn step_rejects_third_machine_mutated_normal_8_send_data_after_zero_cycle_propag
 }
 
 #[test]
+fn step_rejects_third_machine_mutated_normal_8_send_data_after_zero_cycle_propagation_in_four_machine_sessions() {
+    run_normal_8_send_data_mutation_after_zero_cycle_propagation_test(
+        SessionId(520),
+        4,
+        2,
+        0x44,
+        build_four_machine_normal_8_session_after_zero_cycle_propagation,
+    );
+}
+
+#[test]
 fn step_rejects_fourth_machine_mutated_normal_8_send_data_after_zero_cycle_propagation() {
     run_normal_8_send_data_mutation_after_zero_cycle_propagation_test(
         SessionId(191),
@@ -108,6 +119,17 @@ fn step_rejects_third_machine_mutated_normal_32_send_data_after_zero_cycle_propa
         2,
         0x1234_5678,
         build_three_machine_normal_32_session_after_zero_cycle_propagation,
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_mutated_normal_32_send_data_after_zero_cycle_propagation_in_four_machine_sessions() {
+    run_normal_32_send_data_mutation_after_zero_cycle_propagation_test(
+        SessionId(521),
+        4,
+        2,
+        0x1234_5678,
+        build_four_machine_normal_32_session_after_zero_cycle_propagation,
     );
 }
 
