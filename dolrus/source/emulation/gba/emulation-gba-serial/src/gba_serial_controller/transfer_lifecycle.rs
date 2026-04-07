@@ -97,8 +97,7 @@ impl GbaSerialController {
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
         self.synchronize_multiplayer_state(register_bank);
-        self.reset_multiplayer_receive_registers(register_bank)?;
-        self.set_mode_control_signal(register_bank, GBA_SERIAL_CLOCK_SIGNAL_MASK, false);
+        self.apply_multiplayer_transfer_start_side_effects(register_bank)?;
         self.begin_transfer(transfer_cycle_count);
 
         Ok(())

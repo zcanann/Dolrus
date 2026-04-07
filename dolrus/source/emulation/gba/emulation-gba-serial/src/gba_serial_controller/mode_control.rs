@@ -147,6 +147,13 @@ impl GbaSerialController {
         &self,
         register_bank: &mut GbaIoRegisterBank,
     ) -> Result<(), DolrusError> {
+        self.apply_multiplayer_transfer_start_side_effects(register_bank)
+    }
+
+    pub(super) fn apply_multiplayer_transfer_start_side_effects(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+    ) -> Result<(), DolrusError> {
         self.reset_multiplayer_receive_registers(register_bank)?;
         self.set_mode_control_signal(register_bank, GBA_SERIAL_CLOCK_SIGNAL_MASK, false);
         Ok(())

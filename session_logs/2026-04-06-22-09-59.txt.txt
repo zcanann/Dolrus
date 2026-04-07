@@ -1,0 +1,48 @@
+Session: 2026-04-06 22:09:59 -07:00
+Base commit: cc4fc06
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-22-00-27.txt.txt
+- session_logs/2026-04-06-21-50-35.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions were still tightening GBA serial lifecycle alignment so linked-session propagation can rely on the controller and machine seams instead of compensating for helper-specific quirks.
+- The next highest-leverage gap from repo state was the explicit secondary multiplayer activation seam, because `emulation-session-orchestrator` already uses the cycle-count override path when propagating guest-started multiplayer transfers after machine stepping.
+
+Chosen task
+- Unify secondary multiplayer activation start side effects with the raw busy-write path, then add regressions that prove the helper is self-sufficient against dirty visible serial state and preserves explicit session-owned cycle-count overrides.
+- Reason: future linked multiplayer work depends on the explicit activation seam being behaviorally identical to the raw hardware start path while still honoring the session layer's total-cycle authority.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/mode_control.rs`.
+  - Extracted shared multiplayer transfer start side effects into `apply_multiplayer_transfer_start_side_effects`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`.
+  - Secondary multiplayer activation now reuses the shared multiplayer start-side-effect helper instead of duplicating receive-register reset and clock-line handling.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Added a regression proving secondary multiplayer activation repairs a dirty raw `SIOCNT`/`RCNT` surface and stale receive registers without depending on an earlier normalized guest write.
+  - Added a regression proving explicit cycle-count activation keeps the session-owned override as the active transfer timing while still exposing the local configured multiplayer timing separately.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added the same explicit cycle-count regression at the machine seam so linked-session callers keep the corrected visible register state and timing split through the machine API.
+
+Behavior and structure learned
+- The explicit secondary multiplayer activation path was already functionally close to raw busy writes, but the duplicated start-side-effect logic was an avoidable drift risk while the linked-session layer is now calling the cycle-count override seam directly.
+- The controller/machine port state split between configured transfer timing and active transfer timing is the critical contract that lets the session layer propagate owner-derived cycle counts while still detecting local timing mutations later.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- Verification initially exposed a bad machine-test setup expectation (`write_serial_control(0x2000)` normalizes to `0x202C`, not `0x202E`); the code change itself was correct.
+- No ADR was needed. The work stayed inside the existing GBA serial controller boundary and the GBA machine integration seam.
+
+Next likely task
+- Continue the multiplayer/link alignment pass, likely by tightening another linked-session validation or propagation edge around session-owned multiplayer timing drift before deeper link-cable behavior is ported.
