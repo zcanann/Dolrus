@@ -1,0 +1,44 @@
+Session: 2026-04-06 21:50:35 -07:00
+Base commit: c7800b3
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-18-08-15.txt.txt
+- session_logs/2026-04-06-17-54-26.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions hardened GBA serial transfer completion timing and RTC correctness.
+- The next highest-leverage seam from repo state was still GBA serial lifecycle correctness, specifically keeping raw hardware-side effects aligned between guest-driven register writes and the linked-session helper seams that future link bring-up relies on.
+
+Chosen task
+- Make raw secondary multiplayer transfer starts apply the same receive-register reset and clock-line transition as the explicit secondary activation seam, then lock that behavior down with controller and machine regressions.
+- Reason: linked-session validation already depends on secondary machines entering consistent multiplayer transfer state, and leaving raw `SIOCNT` busy writes with weaker side effects would create avoidable divergence between guest-driven and session-driven paths.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/mode_control.rs`.
+  - Removed the multiplayer-device-0 guard around `begin_multiplayer_transfer` so any fresh multiplayer busy transition now clears the receive registers and pulls the clock line low before the transfer countdown becomes active.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Added a regression proving a raw secondary `SIOCNT` busy write now resets `SIOMULTI0..3`, pulls `SC` low through `RCNT`, and starts the expected multiplayer transfer countdown.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added the same regression at the machine seam so the typed machine API preserves the new controller behavior.
+
+Behavior and structure learned
+- The explicit secondary activation seam already encoded the correct deterministic multiplayer start side effects for linked work: clear stale receive words and reflect an active low clock line.
+- Raw guest-driven multiplayer starts were already beginning countdown state, but they were not applying those same side effects for non-owner devices. Unifying those paths keeps the controller seam internally coherent without widening the architecture surface.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This stayed within the existing `emulation-gba-serial` controller boundary and the `emulation-gba-machine` integration seam described by the architecture docs.
+
+Next likely task
+- Continue the GBA serial/session correctness pass, likely another small lifecycle-alignment edge where raw guest register writes and linked-session helper seams still need to converge before deeper link behavior is ported.

@@ -406,6 +406,59 @@ fn reports_typed_active_transfer_requests_for_master_multiplayer_transfers() {
 }
 
 #[test]
+fn starts_secondary_multiplayer_transfers_for_raw_busy_writes() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller.set_multiplayer_device_id(&mut register_bank, 2);
+    serial_controller
+        .set_connected_device_count(&mut register_bank, 2)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0x1111)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0x2222)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0x3333)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0x4444)
+        .unwrap();
+    serial_controller
+        .write_multiplayer_send_data(&mut register_bank, 0xCAFE)
+        .unwrap();
+
+    let stored_serial_control = serial_controller
+        .write_serial_control(&mut register_bank, 0x2082)
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(stored_serial_control, 0x20AE);
+    assert_eq!(register_bank.mode_control(), 0x0004);
+    assert_eq!(serial_port_state.multiplayer_receive_data(), [0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF]);
+    assert!(serial_port_state.transfer_in_progress());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), Some(16_241));
+    assert_eq!(
+        serial_controller.active_transfer(&register_bank).unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 2,
+            send_data: 0xCAFE,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        })
+    );
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0xFFFF);
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0xFFFF);
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0xFFFF);
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0xFFFF);
+}
+
+#[test]
 fn activates_secondary_multiplayer_transfers_without_rewriting_raw_serial_control_bits() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();

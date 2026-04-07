@@ -119,7 +119,6 @@ impl GbaSerialController {
         if self.current_mode == GbaSerialMode::Multiplayer
             && GbaSerialControl::new(next_serial_control).multiplayer_busy()
             && !previous_serial_control.multiplayer_busy()
-            && self.multiplayer_device_id == 0
         {
             self.begin_multiplayer_transfer(register_bank)?;
         }
