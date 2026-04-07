@@ -88,6 +88,48 @@ generate_guest_started_multiplayer_later_completion_tests! {
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (3),
     },
+    step_rejects_primary_machine_connected_device_count_drift_before_guest_started_later_completion => {
+        runner: run_guest_started_multiplayer_connected_device_count_drift_validation_test,
+        thread_name: "emulation-session-primary-guest-start-multiplayer-connected-count-drift-test",
+        session_id: SessionId(431),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        extra_args: (0),
+    },
+    step_rejects_second_machine_connected_device_count_drift_before_guest_started_later_completion => {
+        runner: run_guest_started_multiplayer_connected_device_count_drift_validation_test,
+        thread_name: "emulation-session-second-machine-guest-start-multiplayer-connected-count-drift-test",
+        session_id: SessionId(432),
+        send_data_values: &TWO_MACHINE_SEND_DATA,
+        extra_args: (1),
+    },
+    step_rejects_second_machine_connected_device_count_drift_before_guest_started_later_completion_in_three_machine_sessions => {
+        runner: run_guest_started_multiplayer_connected_device_count_drift_validation_test,
+        thread_name: "emulation-session-second-machine-three-machine-guest-start-multiplayer-connected-count-drift-test",
+        session_id: SessionId(433),
+        send_data_values: &THREE_MACHINE_SEND_DATA,
+        extra_args: (1),
+    },
+    step_rejects_second_machine_connected_device_count_drift_before_guest_started_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_multiplayer_connected_device_count_drift_validation_test,
+        thread_name: "emulation-session-second-machine-four-machine-guest-start-multiplayer-connected-count-drift-test",
+        session_id: SessionId(434),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (1),
+    },
+    step_rejects_third_machine_connected_device_count_drift_before_guest_started_later_completion => {
+        runner: run_guest_started_multiplayer_connected_device_count_drift_validation_test,
+        thread_name: "emulation-session-three-machine-guest-start-multiplayer-connected-count-drift-test",
+        session_id: SessionId(435),
+        send_data_values: &THREE_MACHINE_SEND_DATA,
+        extra_args: (2),
+    },
+    step_rejects_fourth_machine_connected_device_count_drift_before_guest_started_later_completion => {
+        runner: run_guest_started_multiplayer_connected_device_count_drift_validation_test,
+        thread_name: "emulation-session-four-machine-guest-start-multiplayer-connected-count-drift-test",
+        session_id: SessionId(436),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (3),
+    },
     step_rejects_primary_machine_multiplayer_ready_state_drift_before_guest_started_later_completion => {
         runner: run_guest_started_multiplayer_ready_state_drift_validation_test,
         thread_name: "emulation-session-primary-guest-start-multiplayer-ready-state-drift-test",
@@ -190,6 +232,45 @@ fn run_guest_started_multiplayer_transfer_cycle_count_reconfiguration_validation
             assert_ne!(
                 configured_transfer_cycle_count,
                 active_multiplayer_cycle_count(session.machine(mutated_machine_index).unwrap())
+            );
+        },
+    );
+}
+
+fn run_guest_started_multiplayer_connected_device_count_drift_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    mutated_machine_index: usize,
+) {
+    let machine_count = send_data_values.len();
+    let expected_connected_device_count = (machine_count - 1) as u8;
+    let drifted_connected_device_count = expected_connected_device_count - 1;
+
+    run_guest_started_multiplayer_later_completion_validation_test(
+        thread_name,
+        session_id,
+        send_data_values,
+        move |session| {
+            session
+                .set_serial_connected_device_count(mutated_machine_index, drifted_connected_device_count)
+                .unwrap();
+
+            format!(
+                "gba linked session expected connected device count {expected_connected_device_count} for {machine_count} attached machines while validating session-owned multiplayer transfer state, but machine {mutated_machine_index} reported {drifted_connected_device_count}"
+            )
+        },
+        move |session| {
+            let mutated_machine_state = session
+                .machine(mutated_machine_index)
+                .unwrap()
+                .serial_port_state()
+                .unwrap();
+
+            assert_eq!(mutated_machine_state.connected_device_count(), drifted_connected_device_count);
+            assert_eq!(
+                active_multiplayer_cycle_count(session.machine(mutated_machine_index).unwrap()),
+                active_multiplayer_cycle_count(session.machine(0).unwrap())
             );
         },
     );

@@ -1,0 +1,43 @@
+Session: 2026-04-06 22:18:00 -07:00
+Base commit: b8ff7c8
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-22-09-59.txt.txt
+- session_logs/2026-04-06-22-00-27.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions were tightening GBA serial helper parity so linked-session multiplayer coordination can trust the controller and machine seams without compensating for raw-register drift.
+- The next highest-leverage gap from repo state was tracked in-flight multiplayer topology drift after guest-start propagation, because session-owned validation still caught connected-device-count mutations indirectly through generic transfer-request drift instead of the shared topology guardrail.
+
+Chosen task
+- Harden session-owned multiplayer in-flight validation so guest-started later-completion flows reject connected-device-count drift through the shared multiplayer topology seam, then add regressions across two-, three-, and four-machine sessions.
+- Reason: future linked multiplayer and cable work depends on the session layer rejecting topology/timing mutations with the same multiplayer-specific invariants it already uses at start and completion boundaries.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`.
+  - Session-owned in-flight multiplayer validation now reuses `validate_multiplayer_topology` before per-machine stability checks when every machine still reports an active multiplayer transfer.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_validation_tests/mutation_validation_tests.rs`.
+  - Added guest-started later-completion regressions for connected-device-count drift on primary and secondary machines in two-machine sessions, plus secondary/tertiary/quaternary coverage in three- and four-machine sessions.
+
+Behavior and structure learned
+- The tracked in-flight validation path already enforced request and timing stability, but it was missing the shared multiplayer-topology guardrail used by start and completion coordination paths.
+- Connected-device-count drift is especially important because it is both topology drift and a configured-timing mutation source for multiplayer transfers, so rejecting it at the topology layer keeps later link behavior simpler.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator connected_device_count_drift_before_guest_started_later_completion -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The change stayed inside the existing `emulation-session-orchestrator` linked-session validation boundary.
+
+Next likely task
+- Continue hardening guest-started multiplayer later-completion validation, likely another tracked in-flight drift seam such as multiplayer device-id mutation or remaining-cycle divergence before deeper link-cable coordination is ported.

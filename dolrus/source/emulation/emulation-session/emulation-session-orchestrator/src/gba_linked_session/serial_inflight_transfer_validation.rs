@@ -66,6 +66,14 @@ impl GbaLinkedSession {
             .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
             .count();
         if active_transfer_count == serial_port_states.len() {
+            if tracked_inflight_transfer_mode == emulation_gba_serial::GbaSerialMode::Multiplayer {
+                self.validate_multiplayer_topology(
+                    serial_port_states,
+                    "while validating session-owned multiplayer transfer state",
+                    "while validating session-owned multiplayer transfer state",
+                )?;
+            }
+
             for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
                 let tracked_inflight_transfer = tracked_inflight_transfers[machine_index];
                 let current_active_transfer = serial_port_state.active_transfer().ok_or_else(|| {
