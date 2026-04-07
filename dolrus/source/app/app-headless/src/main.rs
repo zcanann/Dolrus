@@ -523,6 +523,66 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_writes_advanced_rtc_backed_cartridge_save_output_files_after_stepping() {
+        const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
+
+        std::thread::Builder::new()
+            .name("app-headless-main-rtc-cartridge-save-writeback-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("rtc-save-writeback");
+                let cartridge_rom_file_path = temporary_directory.join("console-0-rtc.gba");
+                let cartridge_save_file_path = temporary_directory.join("console-0-rtc.sav");
+                let cartridge_save_output_file_path = temporary_directory.join("console-0-rtc-output.sav");
+
+                let initial_rtc_time_bytes = [0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00];
+                let advanced_rtc_time_bytes = [0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01];
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                cartridge_rom_bytes[0x0100..0x0109].copy_from_slice(b"FLASH1M_V");
+                cartridge_rom_bytes[0x0120..0x0128].copy_from_slice(b"SIIRTC_V");
+
+                let mut initial_cartridge_save_bytes = vec![0xFF; 0x0002_0000];
+                initial_cartridge_save_bytes.extend_from_slice(&initial_rtc_time_bytes);
+                initial_cartridge_save_bytes.push(0x40);
+                initial_cartridge_save_bytes.extend_from_slice(&0u64.to_le_bytes());
+
+                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+                fs::write(&cartridge_save_file_path, &initial_cartridge_save_bytes).unwrap();
+
+                let formatted_output = run_headless_app_with_arguments(&[
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    GBA_RTC_SECOND_CYCLE_COUNT.to_string(),
+                    "--session-steps".to_owned(),
+                    "1".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                    "--cartridge-save-file".to_owned(),
+                    format!("0={}", cartridge_save_file_path.display()),
+                    "--cartridge-save-output-file".to_owned(),
+                    format!("0={}", cartridge_save_output_file_path.display()),
+                ])
+                .unwrap()
+                .unwrap();
+
+                let written_save_bytes = fs::read(&cartridge_save_output_file_path).unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Session steps: 1."));
+                assert!(formatted_output.contains("Cartridge save write-backs: 1."));
+                assert_eq!(written_save_bytes.len(), 0x0002_0010);
+                assert_eq!(&written_save_bytes[0x0002_0000..0x0002_0007], &advanced_rtc_time_bytes);
+                assert_eq!(written_save_bytes[0x0002_0007], 0x40);
+                assert_eq!(&written_save_bytes[0x0002_0008..0x0002_0010], &0u64.to_le_bytes());
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_reports_provisioned_save_type_for_signatureless_seeded_carts() {
         std::thread::Builder::new()
             .name("app-headless-main-provisioned-save-type-test".to_owned())
