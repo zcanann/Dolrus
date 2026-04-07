@@ -297,3 +297,63 @@ fn update_machine_cartridge_state_refreshes_only_the_requested_console_load_repo
         .join()
         .unwrap();
 }
+
+#[test]
+fn update_machine_cartridge_state_reloads_rtc_backed_persistent_save_bytes_without_reloading_the_machine() {
+    std::thread::Builder::new()
+        .name("emulation-session-program-load-rtc-save-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(125);
+            let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"RTC SLOT\0\0\0\0", b"RTC1", Some((0x0100, b"FLASH1M_V")));
+            let initial_cartridge_save_bytes = vec![0xFF; 0x0002_0000];
+            let replacement_rtc_time_bytes = [0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01];
+            let replacement_cartridge_save_bytes = build_test_persistent_rtc_save_bytes(0x0002_0000, 0x40, replacement_rtc_time_bytes, 0x0000_1234);
+
+            let mut cartridge_rom_bytes = cartridge_rom_bytes;
+            cartridge_rom_bytes[0x0120..0x0128].copy_from_slice(b"SIIRTC_V");
+
+            session
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new()
+                        .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+                        .with_cartridge_save_bytes(&initial_cartridge_save_bytes),
+                )
+                .unwrap();
+
+            let refreshed_load_report = session
+                .update_machine_cartridge_state(1, Some(&replacement_cartridge_save_bytes), &[])
+                .unwrap();
+
+            assert!(session.machine_load_report(0).unwrap().is_none());
+            assert_eq!(refreshed_load_report.boot_path(), GbaMachineBootPath::SkipBios);
+            assert!(
+                refreshed_load_report
+                    .cartridge_metadata()
+                    .unwrap()
+                    .provisioned_rtc_backed_gpio()
+            );
+            assert_eq!(
+                session.machine(1).unwrap().cartridge_save_bytes().unwrap(),
+                Some(replacement_cartridge_save_bytes)
+            );
+            assert!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .cartridge_provisioned_rtc_gpio()
+                    .unwrap()
+            );
+            assert_eq!(session.machine(1).unwrap().cartridge_rtc_control().unwrap(), Some(0x40));
+            assert_eq!(
+                session.machine(1).unwrap().cartridge_rtc_time_bytes().unwrap(),
+                Some(replacement_rtc_time_bytes)
+            );
+            assert_eq!(session.machine_load_report(1).unwrap().unwrap(), &refreshed_load_report);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

@@ -23,6 +23,19 @@ pub(crate) fn build_test_cartridge_rom(
     rom_bytes
 }
 
+pub(crate) fn build_test_persistent_rtc_save_bytes(
+    save_byte_count: usize,
+    control: u8,
+    time_bytes: [u8; 7],
+    subsecond_cycle_remainder: u64,
+) -> Vec<u8> {
+    let mut persistent_save_bytes = vec![0xFF; save_byte_count];
+    persistent_save_bytes.extend_from_slice(&time_bytes);
+    persistent_save_bytes.push(control);
+    persistent_save_bytes.extend_from_slice(&subsecond_cycle_remainder.to_le_bytes());
+    persistent_save_bytes
+}
+
 fn compute_test_cartridge_header_checksum(rom_bytes: &[u8]) -> u8 {
     let header_sum = rom_bytes[0x00A0..=0x00BC]
         .iter()

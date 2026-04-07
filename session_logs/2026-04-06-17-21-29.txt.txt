@@ -1,0 +1,47 @@
+Session: 2026-04-06 17:21:29 -07:00
+Base commit: a68ce1b
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-17-17-16.txt.txt
+- session_logs/2026-04-06-17-12-10.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions closed the owner-facing RTC save reload coverage in app-headless, including the step-scoped cartridge save update path.
+- The remaining obvious gap from those logs was the lower-level `emulation-session-orchestrator` seam for `update_machine_cartridge_state`, which had generic save-byte coverage but no RTC-backed persistent save regression.
+
+Chosen task
+- Add an `emulation-session-orchestrator` regression that reloads RTC-backed persistent save bytes through `update_machine_cartridge_state`.
+- Reason: this is the smallest useful lower-level follow-up beneath the existing app-headless coverage, stays within the current GBA cartridge/program-loading seam, and proves the orchestrator updates live RTC-backed cartridge state without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/cartridge_state_update_tests.rs`.
+  - Added a regression that:
+    - loads an RTC-backed Flash1M cartridge into one console,
+    - applies a persistent RTC-backed save payload through `update_machine_cartridge_state`,
+    - verifies the refreshed load report stays on the existing boot path and still reports RTC-backed GPIO provisioning,
+    - and verifies the live machine now exposes the restored RTC control register, RTC time bytes, and persistent save bytes.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support/cartridge_test_support.rs`.
+  - Added a small test helper for constructing persistent RTC-backed save payloads with the appended RTC trailer so the new regression stays readable.
+
+Behavior and structure learned
+- The orchestrator already restored RTC-backed persistent save bytes correctly through `update_machine_cartridge_state`; the missing piece was an explicit lower-level regression proving that behavior independently of app-headless owner-step orchestration.
+- The existing program-loading test seam was the right placement because it already owns cartridge-state update coverage and can directly assert both refreshed load-report metadata and live machine cartridge hardware state.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This work stayed within the existing orchestrator program-loading seam and test support.
+- No production Rust behavior changed in this session; the work was targeted regression coverage.
+
+Next likely task
+- Add a lower-level regression around RTC-backed save state changes that happen after load-report caching, so orchestrator-level media refresh behavior is covered for RTC-backed cartridge drift as explicitly as it is for e-Reader queue drift.
