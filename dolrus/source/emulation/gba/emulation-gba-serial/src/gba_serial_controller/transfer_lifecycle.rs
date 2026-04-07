@@ -124,9 +124,13 @@ impl GbaSerialController {
         }
 
         let next_serial_control = previous_serial_control
+            .with_normal_serial_in_filled()
             .with_normal_start_filled()
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
+        if GbaSerialControl::new(next_serial_control).normal_serial_clock_high() {
+            self.set_mode_control_signal(register_bank, GBA_SERIAL_CLOCK_SIGNAL_MASK, true);
+        }
         self.begin_transfer(transfer_cycle_count);
 
         Ok(())

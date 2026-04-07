@@ -1,0 +1,45 @@
+Session: 2026-04-06 22:00:27 -07:00
+Base commit: a7e1d03
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-21-50-35.txt.txt
+- session_logs/2026-04-06-18-08-15.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions were tightening GBA serial lifecycle correctness so linked-session behavior can rely on the controller seam instead of compensating for raw register path differences.
+- The next highest-leverage gap from repo state was the secondary normal-transfer helper seam, which still depended on prior register writes having already normalized visible `SIOCNT`/`RCNT` bits.
+
+Chosen task
+- Make explicit secondary normal-transfer activation apply the same raw start-side normalization as a guest `SIOCNT` start write, then lock that behavior down with controller and machine regressions.
+- Reason: linked normal-transfer propagation should not depend on hidden assumptions about earlier register writes before it can safely coordinate future link behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`.
+  - Secondary normal activation now fills the normal serial input bit before asserting start.
+  - Secondary normal activation now reasserts the visible serial clock line when the current control register says the clock owner is holding it high.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Added a regression proving secondary normal-8 activation repairs a raw `SIOCNT` surface with the serial-input bit cleared and preserves the high clock line in `RCNT`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added the same regression at the machine seam so the typed activation API exposes the corrected `SIOCNT` and `RCNT` state.
+
+Behavior and structure learned
+- The linked-session-owned secondary normal activation seam was already starting countdown state correctly, but it was weaker than the raw guest write seam because it did not fully normalize the visible register surface on its own.
+- Keeping the helper self-sufficient reduces the chance that future linked normal-transfer work picks up stale serial bits from prior guest activity.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This stayed inside the existing `emulation-gba-serial` controller boundary and the `emulation-gba-machine` integration seam.
+
+Next likely task
+- Continue the serial seam alignment pass, likely another small helper-versus-raw register lifecycle edge in linked normal or multiplayer coordination before deeper link behavior is ported.

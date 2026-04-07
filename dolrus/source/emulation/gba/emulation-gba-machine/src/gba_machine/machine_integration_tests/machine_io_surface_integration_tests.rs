@@ -1565,6 +1565,39 @@ fn machine_activates_secondary_normal_8_transfers_through_the_serial_seam() {
 }
 
 #[test]
+fn machine_secondary_normal_8_activation_applies_raw_start_side_effects() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_8_data(0x7A).unwrap(), 0x7A);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.set_serial_control_register_value(0x4001);
+            Ok(())
+        })
+        .unwrap();
+
+    machine.activate_secondary_normal_transfer(64).unwrap();
+    let started_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(
+        machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x7A,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOCNT_OFFSET), 0x4085);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_RCNT_OFFSET), 0x0001);
+    assert_eq!(started_port_state.mode(), GbaSerialMode::Normal8);
+    assert!(started_port_state.transfer_in_progress());
+    assert_eq!(started_port_state.remaining_transfer_cycle_count(), Some(64));
+    assert_eq!(started_port_state.normal_8_data(), 0x7A);
+}
+
+#[test]
 fn machine_activates_secondary_normal_32_transfers_through_the_serial_seam() {
     let mut machine = GbaMachine::new().unwrap();
 
