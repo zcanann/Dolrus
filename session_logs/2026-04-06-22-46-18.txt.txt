@@ -1,0 +1,45 @@
+Session: 2026-04-06 22:46:18 -07:00
+Base commit: d52eec0
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-22-40-38.txt.txt
+- session_logs/2026-04-06-22-33-40.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The active work remains in Phase 6 GBA/link bring-up, specifically the linked-session multiplayer start-propagation seam inside `emulation-session-orchestrator`.
+- Recent sessions had already filled topology, device-id, and cycle-count validation gaps, and the most recent log explicitly identified transfer-state coverage as the next likely missing matrix.
+
+Chosen task
+- Complete the multiplayer start-propagation transfer-state regression matrix and keep the test structure aligned with the surrounding start-validation helpers.
+- Reason: this stays inside the current milestone, hardens an existing validation contract that later link behavior depends on, and avoids inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/shared.rs`.
+  - Added a shared runner for the "guest transfer started before machine 0" validation path.
+  - Added a shared runner for the "partially started before start propagation" validation path.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/transfer_state_validation_tests.rs`.
+  - Refactored the existing baseline cases to use the new shared runners.
+  - Added missing matrix coverage for second-, third-, and fourth-machine activation positions across three- and four-machine sessions where applicable.
+
+Behavior and structure learned
+- The transfer-state seam was the remaining obvious coverage gap in the multiplayer start-propagation matrix after the previous cycle-count work.
+- Moving the repeated assertions into the local `shared.rs` kept the test file declarative and matched the structure already used by adjacent validation seams.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator transfer_state_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed within the existing `emulation-session-orchestrator` test boundary and reinforced current validation behavior.
+
+Next likely task
+- Inspect the remaining multiplayer start-propagation coverage against the guest-execution and already-active matrices, most likely looking for any machine-count-specific gap still left in the already-active tracking path rather than in start propagation.

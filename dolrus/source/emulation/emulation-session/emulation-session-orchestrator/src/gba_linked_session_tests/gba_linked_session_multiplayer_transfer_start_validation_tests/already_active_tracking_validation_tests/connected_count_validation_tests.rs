@@ -47,3 +47,8 @@ fn step_rejects_multiplayer_connected_count_drift_when_all_transfers_are_already
 fn step_rejects_fourth_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking() {
     run_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_test(SessionId(180), &[0x1111, 0x2222, 0x3333, 0x4444], 3);
 }
+
+#[test]
+fn step_rejects_third_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_in_four_machine_sessions() {
+    run_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_test(SessionId(263), &[0x1111, 0x2222, 0x3333, 0x4444], 2);
+}

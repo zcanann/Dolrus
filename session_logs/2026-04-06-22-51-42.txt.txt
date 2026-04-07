@@ -1,0 +1,46 @@
+Session: 2026-04-06 22:51:42 -07:00
+Base commit: d52eec0
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-22-46-18.txt.txt
+- session_logs/2026-04-06-22-40-38.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Kept the prior session's modified `start_propagation_validation_tests/shared.rs` and `start_propagation_validation_tests/transfer_state_validation_tests.rs`.
+- Kept the untracked prior session log `session_logs/2026-04-06-22-46-18.txt.txt`.
+
+Current milestone context
+- Work remains in Phase 6 GBA/link bring-up, still focused on hardening linked-session multiplayer validation inside `emulation-session-orchestrator`.
+- Recent sessions closed the start-propagation cycle-count and transfer-state matrices, which left the adjacent already-active tracking matrix as the next smallest reachable gap.
+
+Chosen task
+- Close the remaining reachable four-machine already-active tracking regression gap in multiplayer start validation.
+- Reason: this stays on the same validation seam, strengthens session-owned multiplayer coordination before later link behavior depends on it, and avoids inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests/device_id_validation_tests.rs`.
+  - Added the missing four-machine third-position duplicate-device-id regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests/connected_count_validation_tests.rs`.
+  - Added the missing four-machine third-position connected-count-drift regression.
+
+Behavior and structure learned
+- The remaining reachable matrix hole was the third secondary machine in four-machine already-active tracking.
+- Four-machine out-of-range multiplayer device-id cases are not reachable through the existing mutation surface because the underlying serial controller masks device ids to two bits (`value & 0x03`), which collapses `4` back to `0`.
+- That masking behavior is already covered lower in the machine integration tests, so the orchestrator-layer work here stayed focused on reachable validation contracts.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator already_active_tracking_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` test boundary.
+
+Next likely task
+- Continue auditing the multiplayer start-validation and coordination rejection matrices for any other reachable machine-count-specific gaps, explicitly excluding unreachable four-machine out-of-range device-id cases because of the hardware-level two-bit masking rule.

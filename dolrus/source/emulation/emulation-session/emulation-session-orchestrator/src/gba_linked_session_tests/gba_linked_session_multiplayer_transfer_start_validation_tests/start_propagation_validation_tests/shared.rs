@@ -162,3 +162,100 @@ pub(super) fn run_diverged_multiplayer_transfer_cycle_count_before_start_propaga
         None
     );
 }
+
+pub(super) fn run_secondary_started_multiplayer_transfer_before_machine_0_test(
+    session_id: SessionId,
+    send_data_values: &[u16],
+    started_machine_index: usize,
+) {
+    let mut session = GbaLinkedSession::new(session_id, send_data_values.len()).unwrap();
+
+    for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+        configure_multiplayer_port(&mut session, machine_index, *send_data_value, 0x2002);
+    }
+
+    session
+        .activate_secondary_multiplayer_transfer(started_machine_index)
+        .unwrap();
+
+    let expected_cycle_count = active_multiplayer_cycle_count(session.machine(started_machine_index).unwrap());
+    let expected_connected_device_count = (send_data_values.len() - 1) as u8;
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session cannot propagate a multiplayer transfer start because no active machine 0 transfer was found"
+    );
+
+    for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+        let expected_transfer = if machine_index == started_machine_index {
+            Some(GbaSerialTransferRequest::Multiplayer {
+                connected_device_count: expected_connected_device_count,
+                device_id: machine_index as u8,
+                send_data: *send_data_value,
+                remaining_cycle_count: expected_cycle_count,
+                total_cycle_count: expected_cycle_count,
+            })
+        } else {
+            None
+        };
+
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            expected_transfer
+        );
+    }
+}
+
+pub(super) fn run_partially_started_multiplayer_transfer_before_start_propagation_test(
+    session_id: SessionId,
+    send_data_values: &[u16],
+    started_machine_index: usize,
+) {
+    let mut session = build_prepared_multiplayer_start_validation_session(session_id, send_data_values);
+    let expected_connected_device_count = (send_data_values.len() - 1) as u8;
+
+    session
+        .activate_secondary_multiplayer_transfer(started_machine_index)
+        .unwrap();
+
+    let expected_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session observed 2 active multiplayer transfers across {} attached machines before start propagation; expected only machine 0 to be active",
+            send_data_values.len()
+        )
+    );
+
+    for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+        let expected_transfer = if machine_index == 0 || machine_index == started_machine_index {
+            Some(GbaSerialTransferRequest::Multiplayer {
+                connected_device_count: expected_connected_device_count,
+                device_id: machine_index as u8,
+                send_data: *send_data_value,
+                remaining_cycle_count: expected_cycle_count,
+                total_cycle_count: expected_cycle_count,
+            })
+        } else {
+            None
+        };
+
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            expected_transfer
+        );
+    }
+}

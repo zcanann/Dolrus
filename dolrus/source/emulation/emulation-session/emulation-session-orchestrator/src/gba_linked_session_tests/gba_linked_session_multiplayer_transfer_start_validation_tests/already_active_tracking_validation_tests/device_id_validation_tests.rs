@@ -60,6 +60,11 @@ fn step_rejects_fourth_machine_duplicate_multiplayer_device_ids_when_all_transfe
 }
 
 #[test]
+fn step_rejects_third_machine_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking_in_four_machine_sessions() {
+    run_multiplayer_duplicate_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(259), &[0x1111, 0x2222, 0x3333, 0x4444], 2, 1);
+}
+
+#[test]
 fn step_rejects_out_of_range_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking() {
     let session_id = SessionId(167);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
