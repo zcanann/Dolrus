@@ -18,6 +18,11 @@ fn step_rejects_third_machine_mutated_multiplayer_send_data_after_zero_cycle_pro
 }
 
 #[test]
+fn step_rejects_third_machine_mutated_multiplayer_send_data_after_zero_cycle_propagation_in_four_machine_sessions() {
+    run_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(525), &FOUR_MACHINE_SEND_DATA, 2, 0x6666);
+}
+
+#[test]
 fn step_rejects_second_machine_mutated_multiplayer_send_data_after_zero_cycle_propagation_in_three_machine_sessions() {
     run_multiplayer_send_data_mutation_after_zero_cycle_propagation_test(SessionId(231), &THREE_MACHINE_SEND_DATA, 1, 0x4444);
 }

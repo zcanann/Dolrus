@@ -1,0 +1,54 @@
+Session: 2026-04-06 23:19:46 -07:00
+Base commit: a5bfc18
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-23-14-33.txt.txt
+- session_logs/2026-04-06-23-09-06.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Work remains in Phase 6 GBA/link bring-up, still focused on hardening linked-session coordination validation inside `emulation-session-orchestrator`.
+- The recent sessions closed the same four-machine third-position hole for normal inflight validation, leaving the analogous multiplayer inflight seam as the next highest-leverage validation gap.
+
+Chosen task
+- Close the missing third-machine-in-four-machine multiplayer transfer inflight validation coverage inside `emulation-session-orchestrator`.
+- Reason: this stays on the active linked-session validation seam, strengthens session-owned transfer consistency checks before later link behavior depends on them, and avoids inventing new architecture outside the documented placement rules.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/already_active_tracking_validation_tests/remaining_cycle_validation_tests.rs`.
+  - Added the missing four-machine third-position already-active remaining-cycle divergence regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests/cycle_count_validation_tests.rs`.
+  - Added the missing four-machine third-position transfer-cycle-count reconfiguration regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests/restart_validation_tests.rs`.
+  - Added the missing four-machine third-position local-restart regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests/send_data_validation_tests.rs`.
+  - Added the missing four-machine third-position send-data mutation regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/remaining_cycle_validation_tests.rs`.
+  - Added the missing four-machine third-position remaining-cycle divergence regression after propagation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/partial_clear_validation_tests.rs`.
+  - Added the missing four-machine third-position partial-clear regression.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/mode_switch_validation_tests.rs`.
+  - Added the missing four-machine third-position mode-switch regression.
+
+Behavior and structure learned
+- The gap was systematic across the multiplayer inflight seam: three-machine third-position coverage existed, and four-machine second and fourth positions existed, but four-machine third-position coverage was absent across multiple already-active, propagation, and inflight-progress validation files.
+- The existing multiplayer inflight validation helpers and session builders already supported these cases cleanly; the missing work was matrix coverage only, not implementation plumbing.
+- The remaining adjacent gaps now look more likely to be in the narrower already-active device-id and connected-count validation files, or outside inflight validation entirely in nearby orchestrator seams.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator multiplayer_transfer_inflight_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` validation boundary.
+
+Next likely task
+- Audit the remaining multiplayer already-active validation edge cases, especially whether four-machine-specific device-id and connected-count drift coverage is still intentionally narrower than the rest of the inflight matrix.

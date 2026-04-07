@@ -23,6 +23,11 @@ fn step_rejects_third_machine_reconfigured_multiplayer_transfer_cycle_counts_aft
 }
 
 #[test]
+fn step_rejects_third_machine_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation_in_four_machine_sessions() {
+    run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(523), &FOUR_MACHINE_SEND_DATA, 2);
+}
+
+#[test]
 fn step_rejects_fourth_machine_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation() {
     run_secondary_multiplayer_reconfigured_transfer_cycle_count_validation_test(SessionId(173), &FOUR_MACHINE_SEND_DATA, 3);
 }

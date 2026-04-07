@@ -23,6 +23,11 @@ fn step_rejects_third_machine_mode_switches_while_a_linked_multiplayer_transfer_
 }
 
 #[test]
+fn step_rejects_third_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress_in_four_machine_sessions() {
+    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(528), &FOUR_MACHINE_SEND_DATA, 2);
+}
+
+#[test]
 fn step_rejects_fourth_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress() {
     run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(155), &FOUR_MACHINE_SEND_DATA, 3);
 }

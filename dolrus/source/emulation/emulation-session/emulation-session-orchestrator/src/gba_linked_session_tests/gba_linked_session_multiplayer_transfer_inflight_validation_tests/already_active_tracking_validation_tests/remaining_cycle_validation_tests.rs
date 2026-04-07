@@ -23,6 +23,11 @@ fn step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_when_a
 }
 
 #[test]
+fn step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
+    run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(522), &FOUR_MACHINE_SEND_DATA, 2);
+}
+
+#[test]
 fn step_rejects_fourth_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
     run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(SessionId(172), &FOUR_MACHINE_SEND_DATA, 3);
 }

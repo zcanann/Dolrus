@@ -23,6 +23,11 @@ fn step_rejects_third_machine_partially_cleared_linked_multiplayer_transfers_bef
 }
 
 #[test]
+fn step_rejects_third_machine_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them_in_four_machine_sessions() {
+    run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(527), &FOUR_MACHINE_SEND_DATA, 2);
+}
+
+#[test]
 fn step_rejects_fourth_machine_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them() {
     run_secondary_multiplayer_partial_clear_before_completion_validation_test(SessionId(159), &FOUR_MACHINE_SEND_DATA, 3);
 }
