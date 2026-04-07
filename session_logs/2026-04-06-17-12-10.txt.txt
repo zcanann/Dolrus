@@ -1,0 +1,47 @@
+Session: 2026-04-06 17:12:10 -07:00
+Base commit: 8b82fc1
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-17-05-54.txt.txt
+- session_logs/2026-04-06-16-56-05.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Recent sessions added RTC trailer persistence for RTC-backed cartridge save media and added writeback coverage for the immediate cartridge/loader/headless seams.
+- The highest-leverage next task from the most recent session log was to prove that a writeback-produced RTC-backed save file survives a later owner-driven reload, without inventing new architecture outside the existing app-headless and cartridge media seams.
+
+Chosen task
+- Add an end-to-end headless owner workflow regression that round-trips an RTC-backed cartridge save writeback across two runs.
+- Reason: this directly validates the new persistence seam where it matters operationally, stays inside the current GBA cartridge bring-up milestone, and closes the most obvious coverage gap left by the prior RTC writeback work.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Added a regression that:
+    - runs an RTC-backed Flash1M cartridge for one emulated RTC second,
+    - writes the resulting persistent save file through the existing final writeback path,
+    - feeds that produced save file into a second owner-driven run,
+    - verifies the second run restores the RTC hardware snapshot to `2000-01-01 00:00:01`,
+    - and verifies the second run re-exports identical persistent save bytes.
+  - Added a local `GBA_RTC_SECOND_CYCLE_COUNT` test constant for the one-second advancement target used by the regression.
+
+Behavior and structure learned
+- The existing app-headless owner file workflow already carried persistent RTC save bytes correctly; the missing piece was regression coverage across a real writeback-then-reload boundary.
+- A single app-headless writeback-file regression was enough to exercise both the owner-facing file seam and the lower cartridge persistence path without adding new production code.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Both passed.
+
+Notes
+- No ADR was needed. This work stayed within existing owner-facing file handling and the established cartridge persistence seam.
+- No production Rust behavior changed in this session; the work was focused on closing the missing RTC reload regression.
+
+Next likely task
+- Add a lower-level linked-session regression for `update_machine_cartridge_state` with RTC-backed persistent save bytes so the step-scoped `--cartridge-save-file-step` path is covered as explicitly as the final writeback file path.
