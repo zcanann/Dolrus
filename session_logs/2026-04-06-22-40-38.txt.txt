@@ -1,0 +1,43 @@
+Session: 2026-04-06 22:40:38 -07:00
+Base commit: 1f21381
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-22-33-40.txt.txt
+- session_logs/2026-04-06-22-28-11.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- The current work remains on Phase 6 GBA/link bring-up, specifically hardening linked multiplayer coordination so later cross-device behavior can rely on session-owned validation.
+- The guest-started later-completion multiplayer matrix is now heavily covered, so the highest-leverage next gap from repo state shifted to multiplayer start-propagation validation where cycle-count coverage was still uneven across machine counts and positions.
+
+Chosen task
+- Fill the missing multiplayer start-propagation cycle-count regression matrix.
+- Reason: this stays on the same linked-session seam, reinforces an earlier coordination stage that future link work depends on, and closes clear coverage holes without inventing new architecture or changing runtime behavior.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/cycle_count_validation_tests.rs`.
+  - Added a two-machine regression for secondary-machine transfer cycle-count divergence before start propagation.
+  - Added a three-machine regression for third-machine transfer cycle-count divergence before start propagation.
+  - Added a four-machine regression for third-machine transfer cycle-count divergence before start propagation.
+
+Behavior and structure learned
+- The existing shared runner already encoded the correct start-propagation failure contract; the gap was matrix completeness rather than behavior implementation.
+- Start-propagation validation coverage had drifted from the broader topology/device-id matrix, so cycle-count validation was the next smallest enabling gap to close.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator diverged_multiplayer_transfer_cycle_counts_before_start_propagation -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` test boundary and reinforced current validation behavior.
+
+Next likely task
+- Continue filling the remaining multiplayer start-propagation validation matrix, most likely the transfer-state path if any machine-count-specific coverage is still missing there after the cycle-count seam is now aligned.
