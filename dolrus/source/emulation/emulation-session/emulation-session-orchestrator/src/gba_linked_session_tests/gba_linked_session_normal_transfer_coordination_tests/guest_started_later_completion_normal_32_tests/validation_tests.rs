@@ -36,6 +36,13 @@ generate_guest_started_normal_later_completion_tests! {
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1),
     },
+    step_rejects_third_machine_partial_guest_started_normal_32_transfer_disappearance_before_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_normal_32_later_completion_partial_disappearance_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-normal-32-partial-disappearance-test",
+        session_id: SessionId(496),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2),
+    },
     step_rejects_third_machine_partial_guest_started_normal_32_transfer_disappearance_before_later_completion => {
         runner: run_guest_started_normal_32_later_completion_partial_disappearance_test,
         thread_name: "emulation-session-three-machine-guest-start-normal-32-partial-disappearance-test",
@@ -77,6 +84,13 @@ generate_guest_started_normal_later_completion_tests! {
         session_id: SessionId(446),
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1, 0x1234_5678),
+    },
+    step_rejects_third_machine_guest_started_normal_32_send_data_mutation_before_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_normal_32_later_completion_request_mutation_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-normal-32-send-data-mutation-test",
+        session_id: SessionId(497),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2, 0x1234_5678),
     },
     step_rejects_third_machine_guest_started_normal_32_send_data_mutation_before_later_completion => {
         runner: run_guest_started_normal_32_later_completion_request_mutation_test,
@@ -120,6 +134,13 @@ generate_guest_started_normal_later_completion_tests! {
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1),
     },
+    step_rejects_third_machine_guest_started_normal_32_remaining_cycle_drift_before_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_normal_32_later_completion_remaining_cycle_divergence_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-normal-32-remaining-cycle-drift-test",
+        session_id: SessionId(498),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2),
+    },
     step_rejects_third_machine_guest_started_normal_32_remaining_cycle_drift_before_later_completion => {
         runner: run_guest_started_normal_32_later_completion_remaining_cycle_divergence_test,
         thread_name: "emulation-session-three-machine-guest-start-normal-32-remaining-cycle-drift-test",
@@ -161,6 +182,13 @@ generate_guest_started_normal_later_completion_tests! {
         session_id: SessionId(448),
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1),
+    },
+    step_rejects_third_machine_guest_started_normal_32_transfer_cycle_count_reconfiguration_before_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_normal_32_later_completion_cycle_count_mutation_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-normal-32-cycle-count-reconfiguration-test",
+        session_id: SessionId(499),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2),
     },
     step_rejects_third_machine_guest_started_normal_32_transfer_cycle_count_reconfiguration_before_later_completion => {
         runner: run_guest_started_normal_32_later_completion_cycle_count_mutation_test,
@@ -204,6 +232,13 @@ generate_guest_started_normal_later_completion_tests! {
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1),
     },
+    step_rejects_third_machine_guest_started_normal_32_local_restart_before_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_normal_32_later_completion_local_restart_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-normal-32-restart-test",
+        session_id: SessionId(500),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2),
+    },
     step_rejects_third_machine_guest_started_normal_32_local_restart_before_later_completion => {
         runner: run_guest_started_normal_32_later_completion_local_restart_test,
         thread_name: "emulation-session-three-machine-guest-start-normal-32-restart-test",
@@ -245,6 +280,13 @@ generate_guest_started_normal_later_completion_tests! {
         session_id: SessionId(452),
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         extra_args: (1),
+    },
+    step_rejects_third_machine_guest_started_normal_32_mode_switch_before_later_completion_in_four_machine_sessions => {
+        runner: run_guest_started_normal_32_later_completion_mode_switch_test,
+        thread_name: "emulation-session-third-machine-four-machine-guest-start-normal-32-mode-switch-test",
+        session_id: SessionId(501),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        extra_args: (2),
     },
     step_rejects_third_machine_guest_started_normal_32_mode_switch_before_later_completion => {
         runner: run_guest_started_normal_32_later_completion_mode_switch_test,
