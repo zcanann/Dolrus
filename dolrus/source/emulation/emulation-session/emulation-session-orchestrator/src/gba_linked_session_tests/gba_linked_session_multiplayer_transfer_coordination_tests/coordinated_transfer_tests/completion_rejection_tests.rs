@@ -197,8 +197,18 @@ fn completion_rejects_fourth_machine_duplicate_multiplayer_device_id_when_ready_
 }
 
 #[test]
+fn completion_rejects_third_machine_duplicate_multiplayer_device_id_when_ready_transfers_are_completed() {
+    run_multiplayer_duplicate_device_id_completion_rejection_test(SessionId(444), 4, 2, 1);
+}
+
+#[test]
 fn completion_rejects_fourth_machine_multiplayer_connected_count_drift_when_ready_transfers_are_completed() {
     run_multiplayer_connected_count_drift_completion_rejection_test(SessionId(332), 4, 3, 2);
+}
+
+#[test]
+fn completion_rejects_third_machine_multiplayer_connected_count_drift_when_ready_transfers_are_completed() {
+    run_multiplayer_connected_count_drift_completion_rejection_test(SessionId(445), 4, 2, 2);
 }
 
 #[test]
