@@ -12,6 +12,16 @@ fn step_rejects_reconfigured_normal_8_transfer_cycle_counts_after_zero_cycle_pro
 }
 
 #[test]
+fn step_rejects_primary_machine_reconfigured_normal_8_transfer_cycle_counts_after_zero_cycle_propagation() {
+    run_normal_8_transfer_cycle_count_reconfiguration_after_zero_cycle_propagation_test(
+        SessionId(550),
+        2,
+        0,
+        build_two_machine_normal_8_zero_cycle_propagated_validation_session,
+    );
+}
+
+#[test]
 fn step_rejects_second_machine_reconfigured_normal_8_transfer_cycle_counts_after_zero_cycle_propagation_in_three_machine_sessions() {
     run_normal_8_transfer_cycle_count_reconfiguration_after_zero_cycle_propagation_test(
         SessionId(479),
@@ -67,6 +77,16 @@ fn step_rejects_reconfigured_normal_32_transfer_cycle_counts_after_zero_cycle_pr
         SessionId(116),
         2,
         1,
+        build_two_machine_normal_32_zero_cycle_propagated_validation_session,
+    );
+}
+
+#[test]
+fn step_rejects_primary_machine_reconfigured_normal_32_transfer_cycle_counts_after_zero_cycle_propagation() {
+    run_normal_32_transfer_cycle_count_reconfiguration_after_zero_cycle_propagation_test(
+        SessionId(551),
+        2,
+        0,
         build_two_machine_normal_32_zero_cycle_propagated_validation_session,
     );
 }
@@ -137,9 +157,10 @@ fn run_normal_8_transfer_cycle_count_reconfiguration_after_zero_cycle_propagatio
     let expected_configured_transfer_cycle_count = initial_machine_state.configured_transfer_cycle_count().unwrap();
     let expected_transfer_generation = initial_machine_state.active_transfer_generation().unwrap();
     let expected_active_transfer_cycle_count = active_normal_cycle_count(session.machine(reconfigured_machine_index).unwrap(), GbaSerialMode::Normal8);
+    let reconfigured_control_value = if reconfigured_machine_index == 0 { 0x4080 } else { 0x4082 };
 
     session
-        .write_serial_control(reconfigured_machine_index, 0x4082)
+        .write_serial_control(reconfigured_machine_index, reconfigured_control_value)
         .unwrap();
 
     let reconfigured_machine_state = session
@@ -151,7 +172,6 @@ fn run_normal_8_transfer_cycle_count_reconfiguration_after_zero_cycle_propagatio
         .configured_transfer_cycle_count()
         .unwrap();
 
-    assert_eq!(expected_configured_transfer_cycle_count, 512);
     assert_eq!(reconfigured_machine_state.active_transfer_generation(), Some(expected_transfer_generation));
     assert_eq!(
         active_normal_cycle_count(session.machine(reconfigured_machine_index).unwrap(), GbaSerialMode::Normal8,),
@@ -209,9 +229,10 @@ fn run_normal_32_transfer_cycle_count_reconfiguration_after_zero_cycle_propagati
     let expected_configured_transfer_cycle_count = initial_machine_state.configured_transfer_cycle_count().unwrap();
     let expected_transfer_generation = initial_machine_state.active_transfer_generation().unwrap();
     let expected_active_transfer_cycle_count = active_normal_cycle_count(session.machine(reconfigured_machine_index).unwrap(), GbaSerialMode::Normal32);
+    let reconfigured_control_value = if reconfigured_machine_index == 0 { 0x5080 } else { 0x5082 };
 
     session
-        .write_serial_control(reconfigured_machine_index, 0x5082)
+        .write_serial_control(reconfigured_machine_index, reconfigured_control_value)
         .unwrap();
 
     let reconfigured_machine_state = session
@@ -223,7 +244,6 @@ fn run_normal_32_transfer_cycle_count_reconfiguration_after_zero_cycle_propagati
         .configured_transfer_cycle_count()
         .unwrap();
 
-    assert_eq!(expected_configured_transfer_cycle_count, 2_048);
     assert_eq!(reconfigured_machine_state.active_transfer_generation(), Some(expected_transfer_generation));
     assert_eq!(
         active_normal_cycle_count(session.machine(reconfigured_machine_index).unwrap(), GbaSerialMode::Normal32,),

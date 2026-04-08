@@ -24,6 +24,11 @@ fn step_rejects_locally_restarted_normal_8_transfer_after_zero_cycle_propagation
 }
 
 #[test]
+fn step_rejects_primary_machine_locally_restarted_normal_8_transfer_after_zero_cycle_propagation() {
+    run_normal_8_local_restart_after_zero_cycle_propagation_test(SessionId(552), 2, 0, build_two_machine_normal_8_zero_cycle_propagated_validation_session);
+}
+
+#[test]
 fn step_rejects_second_machine_locally_restarted_normal_8_transfer_after_zero_cycle_propagation_in_three_machine_sessions() {
     run_normal_8_local_restart_after_zero_cycle_propagation_test(SessionId(485), 3, 1, build_three_machine_normal_8_session_after_zero_cycle_propagation);
 }
@@ -51,6 +56,11 @@ fn step_rejects_fourth_machine_locally_restarted_normal_8_transfer_after_zero_cy
 #[test]
 fn step_rejects_locally_restarted_normal_32_transfer_after_zero_cycle_propagation() {
     run_normal_32_local_restart_after_zero_cycle_propagation_test(SessionId(110), 2, 1, build_two_machine_normal_32_zero_cycle_propagated_validation_session);
+}
+
+#[test]
+fn step_rejects_primary_machine_locally_restarted_normal_32_transfer_after_zero_cycle_propagation() {
+    run_normal_32_local_restart_after_zero_cycle_propagation_test(SessionId(553), 2, 0, build_two_machine_normal_32_zero_cycle_propagated_validation_session);
 }
 
 #[test]

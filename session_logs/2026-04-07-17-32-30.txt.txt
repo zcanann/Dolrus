@@ -1,0 +1,53 @@
+Session: 2026-04-07 17:32:30 -07:00
+Base commit: 34576b8
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-17-25-06.txt.txt
+- session_logs/2026-04-06-23-25-48.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Work remains in Phase 6 GBA/link bring-up, still focused on hardening linked-session validation inside `emulation-session-orchestrator`.
+- The recent sessions closed owner-side multiplayer inflight validation gaps across remaining-cycle, mode-switch, partial-clear, restart, and cycle-count seams.
+- The obvious adjacent gap was the analogous owner-side coverage asymmetry in `gba_linked_session_normal_transfer_inflight_validation_tests`, where send-data already covered the owner path but the neighboring normal inflight seams still only exercised guest machines.
+
+Chosen task
+- Add owner-side normal-transfer inflight validation regressions for the nearby remaining-cycle, mode-switch, partial-clear, restart, and cycle-count seams.
+- Reason: this was the next highest-leverage adjacent gap after the multiplayer passes, it stays inside the active Phase 6 orchestrator boundary, and it hardens the same session-owned pre-step validation path before later GBA link behavior depends on it.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/remaining_cycle_validation_tests.rs`.
+  - Added primary-machine remaining-cycle divergence regressions for both `Normal8` and `Normal32`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/mode_switch_validation_tests.rs`.
+  - Added a primary-machine mode-switch regression while a linked `Normal32` transfer is in progress.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/inflight_progress_validation_tests/partial_clear_validation_tests.rs`.
+  - Added a primary-machine partial-clear regression before owner completion.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests/cycle_count_validation_tests.rs`.
+  - Added primary-machine cycle-count reconfiguration regressions for both `Normal8` and `Normal32`.
+  - Corrected the owner-side control stimulus to use the owner reconfiguration values (`0x4080`/`0x5080`) instead of the guest values (`0x4082`/`0x5082`).
+  - Removed guest-only assumptions that hard-coded initial configured cycle counts, because the owner-side tracked timing after zero-cycle propagation differs from secondary machines.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/propagation_validation_tests/restart_validation_tests.rs`.
+  - Added primary-machine local-restart regressions after zero-cycle propagation for both `Normal8` and `Normal32`.
+
+Behavior and structure learned
+- The normal inflight owner path had the same reachable coverage hole as the multiplayer inflight owner path, but the cycle-count mutation stimulus is not identical between owner and guest machines.
+- In the zero-cycle propagated normal-transfer fixtures, the owner must be reconfigured with `0x4080`/`0x5080` to mutate its configured transfer timing while preserving the in-flight transfer generation; guest machines use `0x4082`/`0x5082`.
+- The owner-side normal fixtures also do not share the same initial configured cycle-count values as guest machines after zero-cycle propagation, so tests in this seam should assert stability against tracked values instead of hard-coding guest-specific numbers.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_inflight_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` validation boundary.
+
+Next likely task
+- Continue auditing nearby normal-transfer coordination or already-active tracking seams for any remaining owner-side asymmetries, especially where helper logic may still encode guest-specific assumptions about owner timing or control writes.

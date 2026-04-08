@@ -7,6 +7,11 @@ fn step_rejects_mode_switches_while_a_linked_normal_transfer_is_in_progress() {
 }
 
 #[test]
+fn step_rejects_primary_machine_mode_switches_while_a_linked_normal_transfer_is_in_progress() {
+    run_normal_32_mode_switch_inflight_validation_test(SessionId(548), 2, 0, build_two_machine_normal_32_inflight_validation_session);
+}
+
+#[test]
 fn step_rejects_second_machine_mode_switches_while_a_linked_normal_transfer_is_in_progress_in_three_machine_sessions() {
     run_normal_32_mode_switch_inflight_validation_test(SessionId(489), 3, 1, build_three_machine_normal_32_inflight_session);
 }

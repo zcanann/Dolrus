@@ -7,6 +7,11 @@ fn step_rejects_cleared_linked_transfers_before_the_session_owner_completes_them
 }
 
 #[test]
+fn step_rejects_primary_machine_cleared_linked_normal_transfers_before_the_session_owner_completes_them() {
+    run_normal_8_partial_clear_before_completion_validation_test(SessionId(549), 2, 0, build_two_machine_normal_8_inflight_validation_session);
+}
+
+#[test]
 fn step_rejects_second_machine_cleared_linked_normal_transfers_before_the_session_owner_completes_them_in_three_machine_sessions() {
     run_normal_8_partial_clear_before_completion_validation_test(SessionId(491), 3, 1, build_three_machine_normal_8_inflight_session);
 }
