@@ -9,7 +9,7 @@ use app_desktop::{
 use app_gba_game_library::resolve_game_library_gba_rom_query;
 use common_errors::DolrusError;
 use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
-use platform_file_dialog::pick_gba_rom_file_path;
+use platform_file_dialog::{pick_gba_rom_file_path, pick_gba_rom_file_paths};
 
 fn main() {
     let arguments = std::env::args().skip(1).collect::<Vec<_>>();
@@ -38,39 +38,65 @@ where
         arguments,
         &working_directory,
         output_writer,
+        io::stdin().is_terminal(),
         read_gba_browse_selection_from_stdin,
+        pick_gba_rom_file_paths,
         pick_gba_rom_file_path,
         execute_gba_launch_plan_through_headless_bridge,
         open_html_viewer_file_path_in_default_browser,
     )
 }
 
-fn run_app_desktop_with_arguments_and_working_directory_and_io<OutputWriter, BrowseSelectionReader, RomFilePicker, HeadlessBridgeExecutor, HtmlViewerOpener>(
+fn run_app_desktop_with_arguments_and_working_directory_and_io<
+    OutputWriter,
+    BrowseSelectionReader,
+    NoArgumentRomFilesPicker,
+    BrowseRomFilePicker,
+    HeadlessBridgeExecutor,
+    HtmlViewerOpener,
+>(
     arguments: &[String],
     working_directory: &Path,
     output_writer: &mut OutputWriter,
+    standard_input_is_terminal: bool,
     browse_selection_reader: BrowseSelectionReader,
-    rom_file_picker: RomFilePicker,
+    no_argument_rom_files_picker: NoArgumentRomFilesPicker,
+    browse_rom_file_picker: BrowseRomFilePicker,
     headless_bridge_executor: HeadlessBridgeExecutor,
     html_viewer_opener: HtmlViewerOpener,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     BrowseSelectionReader: FnOnce() -> Result<String, DolrusError>,
-    RomFilePicker: FnOnce(&Path) -> Result<Option<PathBuf>, DolrusError>,
+    NoArgumentRomFilesPicker: FnOnce(&Path) -> Result<Option<Vec<PathBuf>>, DolrusError>,
+    BrowseRomFilePicker: FnOnce(&Path) -> Result<Option<PathBuf>, DolrusError>,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
     HtmlViewerOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
     match AppDesktopCommand::parse(arguments)? {
         AppDesktopCommand::HelpRequested => write_output(output_writer, &format_app_desktop_help_text()),
         AppDesktopCommand::BrowseGbaGameLibrary => {
+            if let Some(selected_rom_file_paths) = no_argument_rom_files_picker(working_directory)? {
+                return execute_selected_rom_file_paths_and_write_output(
+                    working_directory,
+                    output_writer,
+                    &selected_rom_file_paths,
+                    None,
+                    headless_bridge_executor,
+                    html_viewer_opener,
+                );
+            }
+            if !standard_input_is_terminal {
+                return write_output(output_writer, "No GBA launch requested.");
+            }
+
             let browse_catalog = load_gba_game_library_browse_catalog(working_directory)?;
             run_interactive_gba_browse_open_session(
                 working_directory,
                 output_writer,
                 &browse_catalog,
                 browse_selection_reader,
-                rom_file_picker,
+                browse_rom_file_picker,
                 headless_bridge_executor,
                 html_viewer_opener,
             )
@@ -84,13 +110,35 @@ where
                 .enumerate()
                 .map(|(console_index, open_target)| resolve_gba_open_target_to_rom_file_path(working_directory, console_index, open_target))
                 .collect::<Result<Vec<_>, DolrusError>>()?;
-            let launch_plan = build_gba_open_launch_plan(working_directory, &selected_rom_file_paths, html_viewer_output_file_path.as_deref())?;
-            let formatted_launch_output =
-                execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor, html_viewer_opener)?;
-
-            write_output(output_writer, &formatted_launch_output)
+            execute_selected_rom_file_paths_and_write_output(
+                working_directory,
+                output_writer,
+                &selected_rom_file_paths,
+                html_viewer_output_file_path.as_deref(),
+                headless_bridge_executor,
+                html_viewer_opener,
+            )
         }
     }
+}
+
+fn execute_selected_rom_file_paths_and_write_output<OutputWriter, HeadlessBridgeExecutor, HtmlViewerOpener>(
+    working_directory: &Path,
+    output_writer: &mut OutputWriter,
+    selected_rom_file_paths: &[PathBuf],
+    html_viewer_output_file_path: Option<&Path>,
+    headless_bridge_executor: HeadlessBridgeExecutor,
+    html_viewer_opener: HtmlViewerOpener,
+) -> Result<(), DolrusError>
+where
+    OutputWriter: Write,
+    HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+    HtmlViewerOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+{
+    let launch_plan = build_gba_open_launch_plan(working_directory, selected_rom_file_paths, html_viewer_output_file_path)?;
+    let formatted_launch_output = execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor, html_viewer_opener)?;
+
+    write_output(output_writer, &formatted_launch_output)
 }
 
 fn resolve_gba_open_target_to_rom_file_path(
@@ -156,7 +204,9 @@ mod tests {
             &[],
             &nested_working_directory,
             &mut output_buffer,
+            true,
             || Ok("q".to_owned()),
+            |_working_directory| Ok(None),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
             |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
@@ -194,7 +244,9 @@ mod tests {
             ],
             &nested_working_directory,
             &mut output_buffer,
+            true,
             || Ok(String::new()),
+            |_working_directory| Ok(None),
             |_working_directory| Ok(None),
             |working_directory, launch_plan: &AppDesktopGbaLaunchPlan| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
@@ -244,7 +296,9 @@ mod tests {
             &["--open-gba-rom-file".to_owned(), "missing.gba".to_owned()],
             &nested_working_directory,
             &mut output_buffer,
+            true,
             || Ok(String::new()),
+            |_working_directory| Ok(None),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
             |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
@@ -278,7 +332,9 @@ mod tests {
             &[],
             &nested_working_directory,
             &mut output_buffer,
+            true,
             || Ok("0 1".to_owned()),
+            |_working_directory| Ok(None),
             |_working_directory| Ok(None),
             |working_directory, launch_plan: &AppDesktopGbaLaunchPlan| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
@@ -328,7 +384,12 @@ mod tests {
             &[],
             &nested_working_directory,
             &mut output_buffer,
+            true,
             || Ok("pick".to_owned()),
+            |working_directory| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                Ok(Some(vec![direct_rom_file_path.clone()]))
+            },
             |working_directory| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
                 Ok(Some(direct_rom_file_path.clone()))
@@ -359,6 +420,88 @@ mod tests {
         assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
         assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
         assert!(formatted_output.contains("headless-output\nPublished frames: 1."));
+        assert!(!formatted_output.contains("Dolrus desktop GBA browse catalog."));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn run_app_desktop_with_no_arguments_can_launch_a_native_multi_picker_selection_without_terminal_browse() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-multi-picker-main");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let direct_rom_directory = temporary_repository_root.join("external-roms");
+        let first_rom_file_path = direct_rom_directory.join("Golden Sun.gba");
+        let second_rom_file_path = direct_rom_directory.join("Metroid Fusion.gba");
+
+        fs::create_dir_all(&direct_rom_directory).unwrap();
+        fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let mut output_buffer = Vec::new();
+        run_app_desktop_with_arguments_and_working_directory_and_io(
+            &[],
+            &nested_working_directory,
+            &mut output_buffer,
+            false,
+            || panic!("terminal browse input should not be requested"),
+            |working_directory| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                Ok(Some(vec![first_rom_file_path.clone(), second_rom_file_path.clone()]))
+            },
+            |_working_directory| panic!("browse picker fallback should not be requested"),
+            |working_directory, launch_plan: &AppDesktopGbaLaunchPlan| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(launch_plan.console_launch_plans().len(), 2);
+                assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), first_rom_file_path.as_path());
+                assert_eq!(launch_plan.console_launch_plans()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
+                Ok("Published frames: 2.".to_owned())
+            },
+            |working_directory, html_viewer_file_path| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(
+                    html_viewer_file_path,
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gba-session.html")
+                        .as_path()
+                );
+                Ok(temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-session.html"))
+            },
+        )
+        .unwrap();
+        let formatted_output = String::from_utf8(output_buffer).unwrap();
+
+        assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
+        assert!(formatted_output.contains("\nlaunch-console console=0"));
+        assert!(formatted_output.contains("\nlaunch-console console=1"));
+        assert!(!formatted_output.contains("Dolrus desktop GBA browse catalog."));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn run_app_desktop_with_no_arguments_reports_no_launch_when_picker_is_canceled_without_a_terminal() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-no-terminal-cancel");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+
+        let mut output_buffer = Vec::new();
+        run_app_desktop_with_arguments_and_working_directory_and_io(
+            &[],
+            &nested_working_directory,
+            &mut output_buffer,
+            false,
+            || panic!("terminal browse input should not be requested"),
+            |_working_directory| Ok(None),
+            |_working_directory| panic!("browse picker fallback should not be requested"),
+            |_working_directory, _launch_plan| Ok(String::new()),
+            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
+        )
+        .unwrap();
+        let formatted_output = String::from_utf8(output_buffer).unwrap();
+
+        assert_eq!(formatted_output, "No GBA launch requested.");
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

@@ -1,0 +1,59 @@
+Session: 2026-04-07 22:55:18 -07:00
+Base commit: dc9ccce
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-22-47-29.txt.txt
+- session_logs/2026-04-07-22-36-43.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- The active product seam remained the Gate D desktop no-argument browse/open path in `app-desktop` and `platform/*`.
+
+Current milestone context
+- README.md still keeps the near-term focus on the client-first GBA path.
+- Gate D remains the highest-leverage milestone seam in repo state: `app-desktop` could already launch the HTML-backed GBA client path, but no-argument startup still depended on a terminal prompt rather than entering a lightweight browse/open surface first.
+- The dependency rules place native picker work in `platform/*` and keep launch orchestration in `app/*`, so the next step needed to stay inside those seams.
+
+Chosen task
+- Make no-argument `app-desktop` start with a native multi-file GBA picker rooted at the repo game library when available, then fall back to the existing terminal browse catalog only when the picker is canceled in a terminal session.
+- Reason: this is the smallest architecture-safe Gate D step that moves no-argument startup toward a real lightweight browse/open surface without inventing a thicker desktop UI.
+
+Implementation
+- Updated `dolrus/source/platform/platform-file-dialog/src/platform_gba_rom_file_dialog.rs`:
+  - added `pick_gba_rom_file_paths`,
+  - added shared validation for selected ROM paths,
+  - preserved the existing initial-directory logic rooted at `game_library/gba`.
+- Updated `dolrus/source/platform/platform-file-dialog/src/lib.rs` to export the new multi-file picker.
+- Updated `dolrus/source/app/app-desktop/src/main.rs`:
+  - no-argument startup now tries the native multi-file picker first,
+  - selected ROMs launch directly into the existing HTML-backed GBA client path,
+  - picker cancelation falls back to the current terminal browse catalog only when stdin is a terminal,
+  - non-terminal cancelation now exits cleanly with `No GBA launch requested.` instead of trying to prompt.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_command.rs` help text so the owner-facing behavior matches the new startup flow.
+
+Behavior and structure learned
+- The native file dialog path was already the thinnest architecture-correct UI seam available for Gate D work, and extending it to multi-file selection let the no-argument desktop flow stay aligned with the project's N-device client direction.
+- Keeping the terminal browse catalog as a fallback preserved the existing repo-index browse path without forcing all no-argument sessions through stdout/stdin.
+- No ADR was needed. The change stayed within existing app/platform layer boundaries and did not invent new cross-layer architecture.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the updated `platform-file-dialog` tests passed,
+  - the updated `app-desktop` library and binary tests passed,
+  - the full workspace remained green after the no-argument startup change.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+- No ADR was needed.
+
+Next likely task
+- Continue Gate D by reducing the remaining dependence on terminal-only browse text when the native picker is canceled, while still keeping UI responsibilities thin and the HTML-backed GBA launch path unchanged.
+- If that is still too large for one session, the next smallest step is to add a lightweight owner-facing status surface around the no-argument picker cancel/launch handoff rather than only terminal text.
