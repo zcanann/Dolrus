@@ -2,7 +2,7 @@ use std::io::{self, IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
 
 use app_desktop::{
-    AppDesktopCommand, AppDesktopGbaLaunchPlan, build_gba_game_library_open_launch_plan, execute_gba_launch_plan_through_headless_bridge,
+    AppDesktopCommand, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, build_gba_open_launch_plan, execute_gba_launch_plan_through_headless_bridge,
     format_app_desktop_help_text, format_gba_launch_execution, load_gba_game_library_browse_catalog, run_interactive_gba_browse_open_session,
 };
 use app_gba_game_library::resolve_game_library_gba_rom_query;
@@ -64,28 +64,57 @@ where
                 headless_bridge_executor,
             )
         }
-        AppDesktopCommand::OpenGbaGameLibraryRoms {
-            rom_queries,
+        AppDesktopCommand::OpenGbaRoms {
+            open_targets,
             html_viewer_output_file_path,
         } => {
-            let selected_rom_file_paths = rom_queries
+            let selected_rom_file_paths = open_targets
                 .iter()
                 .enumerate()
-                .map(|(console_index, rom_query)| {
-                    Ok(PathBuf::from(resolve_game_library_gba_rom_query(
-                        working_directory,
-                        console_index,
-                        rom_query,
-                        "--open-game-library-gba-rom",
-                    )?))
-                })
+                .map(|(console_index, open_target)| resolve_gba_open_target_to_rom_file_path(working_directory, console_index, open_target))
                 .collect::<Result<Vec<_>, DolrusError>>()?;
-            let launch_plan = build_gba_game_library_open_launch_plan(working_directory, &selected_rom_file_paths, html_viewer_output_file_path.as_deref())?;
+            let launch_plan = build_gba_open_launch_plan(working_directory, &selected_rom_file_paths, html_viewer_output_file_path.as_deref())?;
             let headless_output = headless_bridge_executor(working_directory, &launch_plan)?;
 
             write_output(output_writer, &format_gba_launch_execution(&launch_plan, &headless_output))
         }
     }
+}
+
+fn resolve_gba_open_target_to_rom_file_path(
+    working_directory: &Path,
+    console_index: usize,
+    open_target: &AppDesktopGbaOpenTarget,
+) -> Result<PathBuf, DolrusError> {
+    match open_target {
+        AppDesktopGbaOpenTarget::GameLibraryQuery(rom_query) => Ok(PathBuf::from(resolve_game_library_gba_rom_query(
+            working_directory,
+            console_index,
+            rom_query,
+            "--open-game-library-gba-rom",
+        )?)),
+        AppDesktopGbaOpenTarget::RomFilePath(rom_file_path) => resolve_direct_gba_rom_file_path(working_directory, rom_file_path),
+    }
+}
+
+fn resolve_direct_gba_rom_file_path(
+    working_directory: &Path,
+    rom_file_path: &Path,
+) -> Result<PathBuf, DolrusError> {
+    let resolved_rom_file_path = if rom_file_path.is_absolute() {
+        rom_file_path.to_path_buf()
+    } else {
+        working_directory.join(rom_file_path)
+    };
+
+    if !resolved_rom_file_path.is_file() {
+        return Err(DolrusError::new(format!(
+            "app-desktop could not open the direct GBA ROM file '{}' because it does not exist",
+            resolved_rom_file_path.display()
+        )));
+    }
+
+    Ok(resolved_rom_file_path)
 }
 
 fn read_gba_browse_selection_from_stdin() -> Result<String, DolrusError> {
@@ -149,14 +178,16 @@ mod tests {
     }
 
     #[test]
-    fn run_app_desktop_with_open_queries_executes_the_headless_bridge_launch_plan() {
+    fn run_app_desktop_with_mixed_open_targets_executes_the_headless_bridge_launch_plan() {
         let temporary_repository_root = create_temporary_repository_layout("open-main");
         let nested_working_directory = temporary_repository_root.join("dolrus");
         let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
         let first_rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
-        let second_rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
+        let direct_rom_directory = temporary_repository_root.join("external-roms");
+        let second_rom_file_path = direct_rom_directory.join("Metroid Fusion.gba");
 
         fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::create_dir_all(&direct_rom_directory).unwrap();
         fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
         let mut output_buffer = Vec::new();
@@ -164,8 +195,8 @@ mod tests {
             &[
                 "--open-game-library-gba-rom".to_owned(),
                 "Golden".to_owned(),
-                "--open-game-library-gba-rom".to_owned(),
-                "Metroid".to_owned(),
+                "--open-gba-rom-file".to_owned(),
+                second_rom_file_path.display().to_string(),
             ],
             &nested_working_directory,
             &mut output_buffer,
@@ -175,6 +206,10 @@ mod tests {
                 assert_eq!(launch_plan.console_launch_plans().len(), 2);
                 assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), first_rom_file_path.as_path());
                 assert_eq!(launch_plan.console_launch_plans()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
+                assert_eq!(
+                    launch_plan.console_launch_plans()[1].cartridge_save_output_file_path(),
+                    direct_rom_directory.join("Metroid Fusion.sav").as_path()
+                );
                 Ok("Published frames: 2.".to_owned())
             },
         )
@@ -186,6 +221,32 @@ mod tests {
         assert!(formatted_output.contains("\nlaunch-console console=1"));
         assert!(formatted_output.contains("\nheadless-launch cargo run -q -p app-headless -- gba-linked-run --gba-count 2"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 2."));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn run_app_desktop_with_missing_direct_rom_files_reports_the_resolved_path() {
+        let temporary_repository_root = create_temporary_repository_layout("open-missing-direct-rom");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let mut output_buffer = Vec::new();
+
+        let error = run_app_desktop_with_arguments_and_working_directory_and_io(
+            &["--open-gba-rom-file".to_owned(), "missing.gba".to_owned()],
+            &nested_working_directory,
+            &mut output_buffer,
+            || Ok(String::new()),
+            |_working_directory, _launch_plan| Ok(String::new()),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            format!(
+                "app-desktop could not open the direct GBA ROM file '{}' because it does not exist",
+                nested_working_directory.join("missing.gba").display()
+            )
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

@@ -1,0 +1,69 @@
+Session: 2026-04-07 22:16:03 -07:00
+Base commit: 12d14e4
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-22-06-38.txt.txt
+- session_logs/2026-04-07-21-59-06.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- The current `app-desktop` crate already had:
+  - explicit `--open-game-library-gba-rom` launch execution through `app-headless`,
+  - a no-argument browse catalog plus prompt-driven game-library selection,
+  - and no way to open a direct ROM file outside the repo game library.
+
+Current milestone context
+- README.md still keeps the immediate milestone on the client-first GBA path.
+- Gate D remains the active next target: launching the desktop client with no args should allow browse + open and then reach the same live GBA frame-output path.
+- The recent session logs had already established that:
+  - `app-desktop` should stay thin,
+  - the current HTML-backed `app-headless` bridge remains the real client output path,
+  - and the next smallest step after prompt-driven library selection was broader media selection rather than new renderer work.
+
+Chosen task
+- Add direct GBA ROM file open support to `app-desktop` while preserving the existing game-library browse/open flow and the same `app-headless` HTML bridge.
+- Reason: this was the highest-leverage small step that advanced Gate D's "game library or file picker" intent without inventing new GUI architecture or moving logic out of the app layer.
+
+Implementation
+- Updated:
+  - `dolrus/source/app/app-desktop/src/app_desktop_command.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_open_session.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_launch_plan.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`
+  - `dolrus/source/app/app-desktop/src/lib.rs`
+  - `dolrus/source/app/app-desktop/src/main.rs`
+- `app-desktop` now accepts mixed open targets:
+  - `--open-game-library-gba-rom QUERY`
+  - `--open-gba-rom-file PATH`
+  - optional `--render-html-file PATH`
+- The no-argument browse/open prompt now also accepts direct ROM entries with `file=PATH` or `path=PATH`.
+- Direct ROM file paths resolve relative to the current working directory when needed and are validated before launch.
+- Launch-plan construction was generalized from game-library-only ROMs to any resolved ROM path while still deriving BIOS from the repo game library and routing execution through the same `app-headless` bridge.
+- Save-output derivation for direct ROM files now places the `.sav` next to the selected ROM file instead of forcing a repo game-library path.
+- Help text, browse catalog text, and tests were updated to reflect the broader open surface.
+
+Behavior and structure learned
+- The missing Gate D seam was not a new desktop rendering substrate. It was a broader app-layer media selection path that still terminates in the current HTML-backed client bridge.
+- Keeping BIOS discovery repo-local while allowing direct ROM file selection gives the owner a practical browse/open path now without introducing new placement questions.
+- Supporting mixed open targets also keeps the multi-console session model intact instead of hard-coding a single-ROM shortcut.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-desktop`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `app-desktop` tests passed,
+  - `cargo test --workspace` passed.
+
+Notes
+- I stopped after this one coherent unit of work.
+- No ADR was needed. The work stayed in the app layer and did not cross the dependency guardrails.
+
+Next likely task
+- Improve the no-argument browse/open path further toward a lightweight desktop surface or repo/file-open affordance while preserving the same launch-plan and headless-bridge seams.
+- If that is still too large for one session, the next smallest step is richer no-argument direct-file ergonomics, such as clearer prompt guidance or a dedicated file-open command/report path.

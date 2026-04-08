@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use app_gba_game_library::{derive_game_library_gba_save_output_file_path_from_rom_path, resolve_game_library_gba_bios_file_path};
+use app_gba_game_library::resolve_game_library_gba_bios_file_path;
 use common_errors::DolrusError;
 
 const DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.html";
@@ -80,7 +80,7 @@ impl AppDesktopGbaConsoleLaunchPlan {
     }
 }
 
-pub fn build_gba_game_library_open_launch_plan(
+pub fn build_gba_open_launch_plan(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
     html_viewer_output_file_path: Option<&Path>,
@@ -98,14 +98,9 @@ pub fn build_gba_game_library_open_launch_plan(
             let bios_file_path = PathBuf::from(resolve_game_library_gba_bios_file_path(
                 working_directory,
                 console_index,
-                "--open-game-library-gba-rom",
+                "--open-gba-rom-file",
             )?);
-            let cartridge_save_output_file_path = PathBuf::from(derive_game_library_gba_save_output_file_path_from_rom_path(
-                working_directory,
-                console_index,
-                &cartridge_rom_file_path.display().to_string(),
-                "--open-game-library-gba-rom",
-            )?);
+            let cartridge_save_output_file_path = derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path)?;
 
             Ok(AppDesktopGbaConsoleLaunchPlan {
                 console_index,
@@ -124,6 +119,26 @@ pub fn build_gba_game_library_open_launch_plan(
         console_launch_plans,
         html_viewer_output_file_path,
     })
+}
+
+fn derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path: &Path) -> Result<PathBuf, DolrusError> {
+    let cartridge_rom_parent_directory = cartridge_rom_file_path.parent().ok_or_else(|| {
+        DolrusError::new(format!(
+            "app-desktop could not derive a GBA save output path from ROM path '{}' because it has no parent directory",
+            cartridge_rom_file_path.display()
+        ))
+    })?;
+    let cartridge_rom_file_stem = cartridge_rom_file_path
+        .file_stem()
+        .and_then(|file_stem| file_stem.to_str())
+        .ok_or_else(|| {
+            DolrusError::new(format!(
+                "app-desktop could not derive a GBA save output path from ROM path '{}' because it has no valid file stem",
+                cartridge_rom_file_path.display()
+            ))
+        })?;
+
+    Ok(cartridge_rom_parent_directory.join(format!("{cartridge_rom_file_stem}.sav")))
 }
 
 fn default_html_viewer_output_file_path(bios_file_path: &Path) -> PathBuf {
@@ -145,10 +160,10 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::build_gba_game_library_open_launch_plan;
+    use super::build_gba_open_launch_plan;
 
     #[test]
-    fn build_gba_game_library_open_launch_plan_builds_a_multi_console_headless_launch_plan() {
+    fn build_gba_open_launch_plan_builds_a_multi_console_headless_launch_plan() {
         let temporary_repository_root = create_temporary_repository_layout("launch-plan");
         let nested_working_directory = temporary_repository_root.join("dolrus");
         let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
@@ -158,8 +173,7 @@ mod tests {
         fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
         fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
-        let launch_plan =
-            build_gba_game_library_open_launch_plan(&nested_working_directory, &[first_rom_file_path.clone(), second_rom_file_path.clone()], None).unwrap();
+        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[first_rom_file_path.clone(), second_rom_file_path.clone()], None).unwrap();
 
         assert_eq!(launch_plan.console_launch_plans().len(), 2);
         assert_eq!(launch_plan.console_launch_plans()[0].console_index(), 0);
@@ -220,7 +234,7 @@ mod tests {
     }
 
     #[test]
-    fn build_gba_game_library_open_launch_plan_honors_custom_html_output_paths() {
+    fn build_gba_open_launch_plan_honors_custom_html_output_paths() {
         let temporary_repository_root = create_temporary_repository_layout("launch-plan-custom-output");
         let nested_working_directory = temporary_repository_root.join("dolrus");
         let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
@@ -229,8 +243,7 @@ mod tests {
 
         fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
-        let launch_plan =
-            build_gba_game_library_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], Some(custom_output_file_path.as_path())).unwrap();
+        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], Some(custom_output_file_path.as_path())).unwrap();
 
         assert_eq!(launch_plan.html_viewer_output_file_path(), custom_output_file_path.as_path());
 
@@ -238,8 +251,29 @@ mod tests {
     }
 
     #[test]
-    fn build_gba_game_library_open_launch_plan_rejects_empty_rom_selections() {
-        let error = build_gba_game_library_open_launch_plan(Path::new("C:/Projects/Dolrus/dolrus"), &[], None).unwrap_err();
+    fn build_gba_open_launch_plan_uses_direct_rom_parent_directory_for_save_output_paths() {
+        let temporary_repository_root = create_temporary_repository_layout("launch-plan-direct-rom");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let external_rom_directory = temporary_repository_root.join("external-roms");
+        let rom_file_path = external_rom_directory.join("Golden Sun.gba");
+
+        fs::create_dir_all(&external_rom_directory).unwrap();
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], None).unwrap();
+
+        assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), rom_file_path.as_path());
+        assert_eq!(
+            launch_plan.console_launch_plans()[0].cartridge_save_output_file_path(),
+            external_rom_directory.join("Golden Sun.sav").as_path()
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_gba_open_launch_plan_rejects_empty_rom_selections() {
+        let error = build_gba_open_launch_plan(Path::new("C:/Projects/Dolrus/dolrus"), &[], None).unwrap_err();
 
         assert_eq!(
             error.message(),
