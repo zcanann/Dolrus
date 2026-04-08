@@ -24,8 +24,9 @@ pub fn format_gba_browse_catalog(browse_catalog: &AppDesktopGbaBrowseCatalog) ->
     }
 
     if !browse_catalog.rom_entries().is_empty() {
-        formatted_output
-            .push_str("\nUse --open-game-library-gba-rom QUERY to turn one or more browse selections into the current HTML-backed GBA launch plan.");
+        formatted_output.push_str(
+            "\nEnter one or more browse indexes at the no-argument prompt, or use --open-game-library-gba-rom QUERY to turn selections into the current HTML-backed GBA launch plan.",
+        );
     }
 
     formatted_output

@@ -1,0 +1,70 @@
+Session: 2026-04-07 22:06:38 -07:00
+Base commit: 1664bf6
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-21-59-06.txt.txt
+- session_logs/2026-04-07-21-51-32.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- The current `app-desktop` crate already had:
+  - no-argument GBA browse catalog output,
+  - explicit `--open-game-library-gba-rom` execution through `app-headless`,
+  - and no no-argument path that could continue from browse into open.
+
+Current milestone context
+- README.md still keeps the immediate milestone on the client-first GBA path.
+- Gate D remains the active next target: launching the desktop client with no arguments should allow browse + open and then reach the same live GBA frame-output path.
+- The recent session logs had already established that:
+  - `app-desktop` should stay thin,
+  - the existing HTML-backed `app-headless` bridge is still the only real client output path,
+  - and the next leverage point after explicit open execution was the missing no-argument browse -> open transition.
+
+Chosen task
+- Turn `app-desktop`'s no-argument browse mode into a minimal interactive browse/open flow that can select one or more indexed GBA ROMs and execute the existing headless HTML bridge.
+- Reason: this was the smallest architecture-safe step that advanced Gate D directly. It avoided inventing a premature GUI stack while making the no-argument path capable of browse + open instead of stopping at catalog text.
+
+Implementation
+- Added:
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_open_session.rs`
+- Updated:
+  - `dolrus/source/app/app-desktop/src/lib.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_command.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`
+  - `dolrus/source/app/app-desktop/src/main.rs`
+- The new browse/open session module now:
+  - writes the current browse catalog to the desktop output stream,
+  - prompts for one or more comma-separated or whitespace-separated browse indexes,
+  - accepts `q`, `quit`, `exit`, or blank input as a clean no-launch exit,
+  - validates selection tokens and index bounds,
+  - builds the existing multi-console GBA launch plan from selected ROM paths,
+  - and executes the existing `app-headless` HTML bridge through the already-established launch seam.
+- `main.rs` was refactored so `app-desktop` now writes incremental output to stdout instead of waiting to print everything at the end. This lets the no-argument path show the catalog and prompt before reading input.
+- The default stdin reader now treats non-terminal stdin as an empty selection, so scripted or non-interactive runs do not block waiting for a prompt response.
+- Help text and browse catalog footer text now describe the real no-argument browse/open behavior instead of describing browse-only output.
+
+Behavior and structure learned
+- The missing seam was not another launch-plan abstraction. It was the transition from no-argument browse into the already-documented headless client bridge.
+- A thin interactive terminal flow is an acceptable milestone step because it keeps `app-desktop` in the app layer, reuses the existing bridge exactly as-is, and avoids locking in GUI architecture before the browse/open behavior itself is proven.
+- Preserving the existing explicit `--open-game-library-gba-rom` flow alongside the new prompt-based browse/open path keeps CI- and agent-friendly launch behavior intact.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-desktop`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `app-desktop` tests passed,
+  - `cargo test --workspace` passed.
+
+Notes
+- I stopped after this one coherent unit of work.
+- No ADR was needed. The work stayed within the current app-layer milestone and the documented dependency rules.
+
+Next likely task
+- Replace the text prompt with the first actual lightweight desktop browse surface while preserving the same launch-plan and headless-bridge seam.
+- If that is still too large for one session, the next smallest step is improving no-argument browse/open ergonomics further, such as richer selection feedback or direct file-open support that still routes into the same bridge.

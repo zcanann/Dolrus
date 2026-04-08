@@ -1,11 +1,13 @@
 mod app_desktop_command;
 mod app_desktop_gba_browse_catalog;
+mod app_desktop_gba_browse_open_session;
 mod app_desktop_gba_launch_plan;
 mod app_desktop_headless_bridge;
 mod app_desktop_output_formatter;
 
 pub use app_desktop_command::{AppDesktopCommand, format_app_desktop_help_text};
 pub use app_desktop_gba_browse_catalog::{AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, load_gba_game_library_browse_catalog};
+pub use app_desktop_gba_browse_open_session::run_interactive_gba_browse_open_session;
 pub use app_desktop_gba_launch_plan::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, build_gba_game_library_open_launch_plan};
 pub use app_desktop_headless_bridge::{
     build_gba_headless_bridge_command_arguments, build_gba_headless_bridge_command_line, execute_gba_launch_plan_through_headless_bridge,
