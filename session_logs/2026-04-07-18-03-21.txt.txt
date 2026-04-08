@@ -1,0 +1,46 @@
+Session: 2026-04-07 18:03:21 -07:00
+Base commit: 9929041
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-17-55-15.txt.txt
+- session_logs/2026-04-07-17-47-48.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Kept inherited changes in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs` and the untracked `session_logs/2026-04-07-17-55-15.txt.txt` because they matched the immediately preceding linked-session validation seam and did not conflict with this session's work.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- Recent sessions were closing owner/guest symmetry in `emulation-session-orchestrator` normal and multiplayer linked-transfer validation.
+- The highest-leverage adjacent gap from the recent logs was owner-side already-active normal start validation, especially the remaining-cycle seam that still only exercised secondary-machine drift.
+
+Chosen task
+- Add owner-side already-active normal start-validation coverage where the seam is representable.
+- Reason: this stayed inside the active Gate F orchestrator boundary, directly advanced the owner/guest symmetry matrix in the recently touched start-validation seam, and avoided inventing new architecture outside the existing linked-session validation surface.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Generalized the Normal8 remaining-cycle helper so owner-side drift is validated through the real error shape, where machine `0` is the reference and the first secondary machine becomes the reported mismatch.
+  - Added owner-side already-active Normal8 remaining-cycle regressions for two-, three-, and four-machine sessions.
+  - Preserved the earlier position-agnostic cleanup for secondary-side Normal8 and Normal32 cases and restored the `#[test]` annotations after formatting exposed three functions that had temporarily lost them during the edit cycle.
+
+Behavior and structure learned
+- Owner-side already-active Normal8 countdown drift is representable and rejects as expected, but the mismatch is reported on machine `1` because `prepare_serial_step` uses machine `0` as the authoritative active-transfer reference.
+- Attempted owner-side already-active Normal32 transfer-cycle divergence did not produce a validation error in this seam; `step(0)` completed successfully instead of surfacing a cycle-count mismatch. Based on the observed behavior, that owner-side Normal32 variant is not currently representable as an already-active start-validation mismatch, so the session kept the coherent gain on the Normal8 side and recorded the representability limit here rather than forcing a misleading test.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` test boundary.
+- The inherited `session_logs/2026-04-07-17-55-15.txt.txt` remains uncommitted alongside this session log and should be carried with the next commit for a complete handoff trail.
+
+Next likely task
+- Continue the owner/guest symmetry audit in adjacent linked-session seams, especially any remaining owner-side already-active or pre-tracking normal-transfer validations that are still secondary-machine selective and are actually representable in the current state model.

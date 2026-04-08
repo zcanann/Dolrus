@@ -1,0 +1,46 @@
+Session: 2026-04-07 17:55:15 -07:00
+Base commit: 9929041
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-17-47-48.txt.txt
+- session_logs/2026-04-07-17-40-51.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- Recent sessions were expanding owner/guest symmetry across linked-session validation seams in `emulation-session-orchestrator`.
+- The active adjacent debt in the same seam was `gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`, which still carried guest-position-specific helper code and repeated assertions from before the owner-side audit work.
+
+Chosen task
+- Remove redundant guest-position-specific test code from the already-active normal transfer start-validation seam.
+- Reason: this was the highest-leverage controlled-burn task in the recently touched area because the duplicated second/third/fourth-machine test bodies were making the active symmetry-focused validation seam harder to extend and review without adding architectural value.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Replaced the old `run_second_machine_*` helpers with generic `run_diverged_*` helpers parameterized by the diverged machine index.
+  - Collapsed repeated third- and fourth-machine assertion blocks into those generic helpers.
+  - Rewired the two-machine cases to use the same helpers so the whole file validates one position-agnostic seam instead of separate per-position code paths.
+
+Behavior and structure learned
+- The already-active normal start-validation seam did not need separate per-position test implementations for the current non-owner cases; the divergence expectations are uniform once the target machine index is parameterized.
+- This cleanup removed test-only debt without changing production linked-session behavior or crossing crate boundaries.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` test boundary.
+- Diff footprint for the controlled burn was confined to one file with a net reduction in test code.
+
+Next likely task
+- Continue the owner/guest symmetry audit in the same start-validation area, especially owner-side already-active normal transfer coverage now that the guest-position-specific test debt in this file is removed.
+- Create app (rendered) loosely based on Squalr egui project that can load gba games, with separate render targets for GC and GBAs.
