@@ -364,6 +364,187 @@ fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_remains_i
 }
 
 #[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_reports_connected_count_drift_after_machine_stepping() {
+    run_guest_started_multiplayer_connected_count_validation_test(
+        "emulation-session-guest-start-multiplayer-second-machine-connected-count-drift-after-machine-step-test",
+        SessionId(665),
+        &[0x1111, 0x2222],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_reports_connected_count_drift_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_multiplayer_connected_count_validation_test(
+        "emulation-session-guest-start-multiplayer-second-machine-three-machine-connected-count-drift-after-machine-step-test",
+        SessionId(666),
+        &[0x1111, 0x2222, 0x3333],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_primary_machine_reports_connected_count_drift_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_multiplayer_connected_count_validation_test(
+        "emulation-session-guest-start-multiplayer-primary-machine-three-machine-connected-count-drift-after-machine-step-test",
+        SessionId(667),
+        &[0x1111, 0x2222, 0x3333],
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_reports_connected_count_drift_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_multiplayer_connected_count_validation_test(
+        "emulation-session-guest-start-multiplayer-second-machine-four-machine-connected-count-drift-after-machine-step-test",
+        SessionId(668),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_primary_machine_reports_connected_count_drift_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_multiplayer_connected_count_validation_test(
+        "emulation-session-guest-start-multiplayer-primary-machine-four-machine-connected-count-drift-after-machine-step-test",
+        SessionId(669),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_third_machine_reports_connected_count_drift_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_multiplayer_connected_count_validation_test(
+        "emulation-session-guest-start-multiplayer-third-machine-four-machine-connected-count-drift-after-machine-step-test",
+        SessionId(670),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        2,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_reports_duplicate_device_id_after_machine_stepping() {
+    run_guest_started_multiplayer_duplicate_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-second-machine-duplicate-device-id-after-machine-step-test",
+        SessionId(671),
+        &[0x1111, 0x2222],
+        1,
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_reports_duplicate_device_id_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_multiplayer_duplicate_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-second-machine-three-machine-duplicate-device-id-after-machine-step-test",
+        SessionId(672),
+        &[0x1111, 0x2222, 0x3333],
+        1,
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_primary_machine_reports_duplicate_device_id_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_multiplayer_duplicate_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-primary-machine-three-machine-duplicate-device-id-after-machine-step-test",
+        SessionId(673),
+        &[0x1111, 0x2222, 0x3333],
+        0,
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_reports_duplicate_device_id_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_multiplayer_duplicate_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-second-machine-four-machine-duplicate-device-id-after-machine-step-test",
+        SessionId(674),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        1,
+        0,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_primary_machine_reports_duplicate_device_id_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_multiplayer_duplicate_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-primary-machine-four-machine-duplicate-device-id-after-machine-step-test",
+        SessionId(675),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        0,
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_third_machine_reports_duplicate_device_id_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_multiplayer_duplicate_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-third-machine-four-machine-duplicate-device-id-after-machine-step-test",
+        SessionId(676),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        2,
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_fourth_machine_reports_duplicate_device_id_after_machine_stepping() {
+    run_guest_started_multiplayer_duplicate_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-fourth-machine-duplicate-device-id-after-machine-step-test",
+        SessionId(677),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        3,
+        2,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_reports_out_of_range_device_id_after_machine_stepping() {
+    run_guest_started_multiplayer_out_of_range_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-second-machine-out-of-range-device-id-after-machine-step-test",
+        SessionId(678),
+        &[0x1111, 0x2222],
+        1,
+        2,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_reports_out_of_range_device_id_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_multiplayer_out_of_range_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-second-machine-three-machine-out-of-range-device-id-after-machine-step-test",
+        SessionId(679),
+        &[0x1111, 0x2222, 0x3333],
+        1,
+        3,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_primary_machine_reports_out_of_range_device_id_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_multiplayer_out_of_range_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-primary-machine-three-machine-out-of-range-device-id-after-machine-step-test",
+        SessionId(680),
+        &[0x1111, 0x2222, 0x3333],
+        0,
+        3,
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_third_machine_reports_out_of_range_device_id_after_machine_stepping() {
+    run_guest_started_multiplayer_out_of_range_device_id_validation_test(
+        "emulation-session-guest-start-multiplayer-third-machine-out-of-range-device-id-after-machine-step-test",
+        SessionId(681),
+        &[0x1111, 0x2222, 0x3333],
+        2,
+        3,
+    );
+}
+
+#[test]
 fn step_rejects_second_machine_guest_started_multiplayer_transfer_after_machine_stepping() {
     run_guest_started_multiplayer_owner_validation_test(
         "emulation-session-second-machine-guest-start-multiplayer-after-machine-step-test",
@@ -898,6 +1079,219 @@ fn run_guest_started_multiplayer_mode_mismatch_validation_test<ConfigureSession>
         .unwrap();
 }
 
+fn run_guest_started_multiplayer_connected_count_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    mutated_machine_index: usize,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = send_data_values
+                .iter()
+                .enumerate()
+                .map(|(machine_index, _)| {
+                    let bios_image = if machine_index == 0 {
+                        &guest_start_bios
+                    } else {
+                        &branch_to_self_bios
+                    };
+
+                    GbaProgramLoadRequest::new().with_bios_bytes(bios_image)
+                })
+                .collect::<Vec<_>>();
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+            let expected_connected_device_count = (send_data_values.len() - 1) as u8;
+            let drifted_connected_device_count = expected_connected_device_count - 1;
+
+            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+                configure_multiplayer_port(&mut session, machine_index, *send_data_value, 0x2000);
+            }
+
+            session
+                .set_serial_connected_device_count(mutated_machine_index, drifted_connected_device_count)
+                .unwrap();
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session expected connected device count {expected_connected_device_count} for {} attached machines after machine 0 started a multiplayer transfer during machine stepping, but machine {mutated_machine_index} reported {drifted_connected_device_count}",
+                    send_data_values.len()
+                )
+            );
+            assert_eq!(
+                session
+                    .machine(mutated_machine_index)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .connected_device_count(),
+                drifted_connected_device_count
+            );
+            assert_guest_started_multiplayer_transfer_remains_local_to_machine_0(
+                &session,
+                &send_data_values,
+                Some(mutated_machine_index),
+                None,
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_guest_started_multiplayer_duplicate_device_id_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    mutated_machine_index: usize,
+    duplicated_device_id: u8,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = send_data_values
+                .iter()
+                .enumerate()
+                .map(|(machine_index, _)| {
+                    let bios_image = if machine_index == 0 {
+                        &guest_start_bios
+                    } else {
+                        &branch_to_self_bios
+                    };
+
+                    GbaProgramLoadRequest::new().with_bios_bytes(bios_image)
+                })
+                .collect::<Vec<_>>();
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+                configure_multiplayer_port(&mut session, machine_index, *send_data_value, 0x2000);
+            }
+
+            assert_eq!(
+                session
+                    .set_serial_multiplayer_device_id(mutated_machine_index, duplicated_device_id)
+                    .unwrap(),
+                duplicated_device_id
+            );
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed duplicate multiplayer device id {duplicated_device_id} after machine 0 started a multiplayer transfer during machine stepping"
+                )
+            );
+            assert_eq!(
+                session
+                    .machine(mutated_machine_index)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_device_id(),
+                duplicated_device_id
+            );
+            assert_guest_started_multiplayer_transfer_remains_local_to_machine_0(
+                &session,
+                &send_data_values,
+                None,
+                Some(mutated_machine_index),
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_guest_started_multiplayer_out_of_range_device_id_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    mutated_machine_index: usize,
+    out_of_range_device_id: u8,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = send_data_values
+                .iter()
+                .enumerate()
+                .map(|(machine_index, _)| {
+                    let bios_image = if machine_index == 0 {
+                        &guest_start_bios
+                    } else {
+                        &branch_to_self_bios
+                    };
+
+                    GbaProgramLoadRequest::new().with_bios_bytes(bios_image)
+                })
+                .collect::<Vec<_>>();
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+                configure_multiplayer_port(&mut session, machine_index, *send_data_value, 0x2000);
+            }
+
+            assert_eq!(
+                session
+                    .set_serial_multiplayer_device_id(mutated_machine_index, out_of_range_device_id)
+                    .unwrap(),
+                out_of_range_device_id
+            );
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed multiplayer device id {out_of_range_device_id} outside the {} attached machines after machine 0 started a multiplayer transfer during machine stepping",
+                    send_data_values.len()
+                )
+            );
+            assert_eq!(
+                session
+                    .machine(mutated_machine_index)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_device_id(),
+                out_of_range_device_id
+            );
+            assert_guest_started_multiplayer_transfer_remains_local_to_machine_0(
+                &session,
+                &send_data_values,
+                None,
+                Some(mutated_machine_index),
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn run_guest_started_multiplayer_owner_validation_test(
     thread_name: &str,
     session_id: SessionId,
@@ -968,6 +1362,59 @@ fn run_guest_started_multiplayer_owner_validation_test(
         .unwrap()
         .join()
         .unwrap();
+}
+
+fn assert_guest_started_multiplayer_transfer_remains_local_to_machine_0(
+    session: &GbaLinkedSession,
+    send_data_values: &[u16],
+    connected_count_mutation_machine_index: Option<usize>,
+    device_id_mutation_machine_index: Option<usize>,
+) {
+    let expected_connected_device_count = (send_data_values.len() - 1) as u8;
+
+    for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+        let expected_transfer = if machine_index == 0 {
+            let connected_device_count = if connected_count_mutation_machine_index == Some(0) {
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .connected_device_count()
+            } else {
+                expected_connected_device_count
+            };
+            let device_id = if device_id_mutation_machine_index == Some(0) {
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_device_id()
+            } else {
+                0
+            };
+
+            Some(GbaSerialTransferRequest::Multiplayer {
+                connected_device_count,
+                device_id,
+                send_data: *send_data_value,
+                remaining_cycle_count: active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
+                total_cycle_count: active_multiplayer_cycle_count(session.machine(0).unwrap()),
+            })
+        } else {
+            None
+        };
+
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            expected_transfer
+        );
+    }
 }
 
 fn run_multiple_guest_started_multiplayer_transfer_validation_test(

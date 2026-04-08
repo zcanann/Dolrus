@@ -1,0 +1,49 @@
+Session: 2026-04-07 20:25:04 -07:00
+Base commit: 0245711
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-20-17-52.txt.txt
+- session_logs/2026-04-07-20-13-06.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session validation, specifically the post-step guest-start transfer propagation seam.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work in the emulation layer and specifically in `emulation-session-orchestrator`, because the seam being validated is cross-machine serial coordination after per-machine stepping rather than single-console serial implementation.
+- The previous two session logs had already covered mixed-mode, owner, multi-owner, and same-step completion validation for post-step guest-start transfers, which left the multiplayer topology checks inside `guest_started_transfer_propagation.rs` as the highest-leverage adjacent gap.
+
+Chosen task
+- Add missing post-step guest-start multiplayer topology validation coverage for connected-device-count drift and invalid multiplayer device IDs.
+- Reason: `propagate_guest_started_multiplayer_transfer` calls `validate_multiplayer_topology` with post-step-specific context, but this guest-start-after-machine-step seam did not yet pin the connected-count, duplicate-device-id, or out-of-range-device-id rejection branches directly.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`
+- Added post-step guest-start multiplayer validation tests for:
+  - connected-device-count drift after machine stepping in two-, three-, and four-machine sessions,
+  - duplicate multiplayer device ids after machine stepping across two-, three-, and four-machine session layouts,
+  - out-of-range multiplayer device ids after machine stepping in two- and three-machine layouts.
+- Added shared helper coverage that asserts the failure remains local to machine 0's guest-started transfer and that propagation does not partially activate secondary machines before the error returns.
+
+Behavior and structure learned
+- The post-step guest-start multiplayer seam reuses the shared topology validator, but with distinct error context that reflects machine 0 having already started the transfer during machine stepping.
+- When topology validation fails in this seam, only machine 0 retains its locally started multiplayer transfer; secondary machines remain inactive because propagation never begins.
+- This coverage belongs in `gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`, not the earlier start-propagation validation suite, because the failure depends on state collected after machine execution rather than pre-step prepared state.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator validation seam.
+
+Next likely task
+- Continue the same post-step guest-start propagation audit for any remaining direct rejection branches in `guest_started_transfer_propagation.rs` that still lack seam-specific regression coverage, especially alignment failures that only occur after propagation writes secondary active-transfer state.
