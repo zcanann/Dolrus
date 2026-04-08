@@ -1,0 +1,73 @@
+Session: 2026-04-07 21:30:24 -07:00
+Base commit: ba4e2ee
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-04-07-21-06-09.txt.txt
+- session_logs/2026-04-07-21-00-05.txt.txt
+
+Workspace state at session start
+- The worktree contained prior orchestrator edits briefly during investigation, but the final tracked workspace state was clean before this session's deliverable was finalized.
+- The active repo milestone language had drifted toward internal linked-session cleanup rather than visible end-to-end client progress.
+
+Current milestone context
+- The strongest near-term need was not another hidden refactor. It was a visible GBA client path that can render real published frames and scale beyond a single device.
+- Existing code already produced real GBA frame publications in `app-headless`, but there was no client-facing rendering artifact beyond textual frame digests.
+- README.md needed to be corrected so the roadmap prioritizes end-to-end GBA client work and describes the intended multi-device "emulation lab" scenarios explicitly.
+
+Chosen task
+- Add a real client bridge for GBA by exporting a standalone HTML viewer from the owner-facing app path.
+- Update README.md so the roadmap prioritizes GBA end-to-end rendering and describes multi-console lab scenarios such as multiple GameCubes, timed memory-card movement, and broader hot-plug timelines.
+
+Implementation
+- Updated:
+  - `dolrus/source/app/app-headless/src/headless_app_command.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_parsing.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+  - `README.md`
+- Added:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+- Added `--render-html-file PATH` to the existing owner-facing `app-headless` GBA run flows, including:
+  - frame-target runs,
+  - fixed step-batch runs,
+  - JoyBus wait runs.
+- Added a new `HeadlessAppCommand::RenderGbaLinkedSessionHtml` path so HTML export is explicit without disturbing the default non-export command behavior.
+- Implemented standalone HTML viewer generation from real `GbaLinkedSessionCompletedFramePublication` data:
+  - responsive auto-grid layout for N consoles,
+  - one canvas per console,
+  - RGBA conversion from real GBA visible-frame pixels,
+  - console metadata blocks for boot mode, media, source path, and captured scanline count,
+  - blank cards for consoles that have no completed frame yet.
+- Kept the client bridge in the existing app seam instead of inventing a parallel emulator path.
+- Updated README.md to:
+  - state that immediate priority is end-to-end GBA client bring-up,
+  - document the new HTML viewer command as the current real-client bridge,
+  - add an explicit "Emulation in a Lab" section,
+  - re-rank the rollout so client-visible GBA work stays ahead of deeper hidden cleanup,
+  - describe multi-GameCube and timed memory-card movement scenarios as first-class design targets.
+
+Behavior and structure learned
+- `app-headless` already had the right owner-facing orchestration seam for early client work; the missing piece was a renderer/export surface, not another emulation path.
+- Keeping the initial viewer standalone and browser-backed gives Dolrus a real client artifact now while leaving room for a later native desktop shell to reuse the same frame-publication contracts.
+- Multi-device rendering needs to be treated as a first-order requirement immediately, because the long-term product shape is a lab topology, not a single-device window.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run -p app-headless -- --render-html-file ..\\captures\\smoke-gba-viewer.html`
+- Confirmed generated viewer artifact:
+  - `C:\Projects\Dolrus\captures\smoke-gba-viewer.html`
+  - size: 389790 bytes
+
+Notes
+- The smoke viewer uses the default blank-frame probe path and proves that the app entrypoint can now emit a real client-renderable artifact without extra setup.
+- No ADR was needed. This session stayed inside existing app-layer and documentation seams.
+
+Next likely task
+- Keep pushing Gate B/C/D behavior forward from the same owner-facing path by adding a no-arg browse/open client shell that reuses this frame-publication seam rather than building another isolated rendering stack.
