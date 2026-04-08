@@ -1,0 +1,52 @@
+Session: 2026-04-07 19:26:48 -07:00
+Base commit: ec4087c
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-19-19-39.txt.txt
+- session_logs/2026-04-07-19-05-02.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- The uncommitted changes matched the immediately previous Gate F orchestrator cleanup session: removal of redundant guest-start matrix modules plus the untracked session log `session_logs/2026-04-07-19-19-39.txt.txt`.
+- I kept that in-flight work and treated it as the current session baseline rather than discarding or reworking it.
+
+Current milestone context
+- README.md still places the active seam in Gate F: GBA link and session correctness.
+- Recent logs showed the repo was still concentrating on linked-session orchestrator hardening rather than moving to a new subsystem.
+- The dependency rules keep this work inside `emulation-session-orchestrator`, which is the correct placement for multi-console session validation behavior and tests.
+
+Chosen task
+- Add targeted validation coverage for mixed guest-started serial modes after machine stepping.
+- Reason: `guest_started_transfer_propagation.rs` contains a generic guard that rejects mixed active serial modes after per-machine execution, and that branch was not pinned by existing orchestrator tests even though it protects both normal and multiplayer guest-start coordination paths.
+
+Implementation
+- Added a new top-level orchestrator test module:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`
+- Registered the module in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+- Added two focused regressions:
+  - Mixed guest-started `Multiplayer` and `Normal8` transfers after machine stepping now assert the generic mixed-mode validation error.
+  - Mixed guest-started `Normal8` and `Normal32` transfers after machine stepping now assert the same validation seam for the linked normal path.
+- The tests intentionally start with no tracked in-flight transfer, let BIOS stubs write conflicting serial control values during machine execution, and then assert the post-step propagation guard rejects the mixed active state before any session-owned coordination can proceed.
+
+Behavior and structure learned
+- The pre-step compatibility synchronization only toggles multiplayer readiness; it does not erase or prevent cross-mode guest-start scenarios from arising during machine execution.
+- The mixed-mode validation after machine stepping is a distinct seam from the already well-covered prepared/inflight validation surfaces.
+- This guard is a useful generic regression point because it protects future hardware and timing work from silently coordinating inconsistent serial states across machines.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator mixed_guest_started -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator seam and only added validation coverage.
+- The final commit for this session should include both the carried-forward matrix cleanup from the previous session and this new mixed guest-start propagation validation coverage, plus the two session logs.
+
+Next likely task
+- Continue the same Gate F audit by pinning other untested branches in `guest_started_transfer_propagation.rs`, especially multiplayer-specific validation paths that are only reachable after per-machine stepping rather than through the prepared/inflight start-validation surfaces.

@@ -1,5 +1,4 @@
 use super::super::super::gba_linked_session_test_support::*;
-use super::super::guest_execution_validation_test_matrix::*;
 use super::guest_execution_validation_test_support::*;
 
 fn run_prepared_normal_32_send_data_mutation_validation_test(

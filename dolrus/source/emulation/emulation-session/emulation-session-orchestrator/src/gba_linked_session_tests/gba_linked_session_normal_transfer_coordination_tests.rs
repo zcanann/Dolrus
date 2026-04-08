@@ -1,7 +1,6 @@
 mod coordinated_transfer_tests;
 mod guest_started_later_completion_normal_32_tests;
 mod guest_started_later_completion_normal_8_tests;
-mod guest_started_later_completion_test_matrix;
 mod guest_started_later_completion_tests;
 mod guest_started_propagation_tests;
 mod post_completion_cycle_count_tests;

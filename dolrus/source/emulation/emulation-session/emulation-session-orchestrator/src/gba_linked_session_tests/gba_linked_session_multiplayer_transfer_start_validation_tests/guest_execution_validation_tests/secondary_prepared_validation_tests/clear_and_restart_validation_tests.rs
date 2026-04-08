@@ -1,5 +1,4 @@
 use super::super::super::super::gba_linked_session_test_support::*;
-use super::super::super::guest_execution_validation_test_matrix::*;
 use super::super::guest_execution_validation_test_support::*;
 
 generate_multiplayer_guest_execution_validation_tests! {

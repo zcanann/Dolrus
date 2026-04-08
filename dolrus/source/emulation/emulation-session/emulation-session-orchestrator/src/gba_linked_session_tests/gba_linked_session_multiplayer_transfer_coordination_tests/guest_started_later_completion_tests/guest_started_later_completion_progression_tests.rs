@@ -1,6 +1,5 @@
 use super::super::super::gba_linked_session_test_support::*;
 use super::guest_started_later_completion_test_common::*;
-use super::guest_started_later_completion_test_matrix::*;
 
 const TWO_MACHINE_SEND_DATA: [u16; 2] = [0x1111, 0x2222];
 const THREE_MACHINE_SEND_DATA: [u16; 3] = [0x1111, 0x2222, 0x3333];

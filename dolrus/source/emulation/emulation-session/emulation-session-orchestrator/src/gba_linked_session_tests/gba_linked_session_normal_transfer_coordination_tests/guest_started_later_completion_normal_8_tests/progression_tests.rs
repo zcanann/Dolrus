@@ -1,5 +1,5 @@
 use super::super::super::gba_linked_session_test_support::*;
-use super::super::guest_started_later_completion_test_matrix::*;
+use super::super::guest_started_later_completion_tests::generate_guest_started_normal_later_completion_tests;
 use super::super::guest_started_later_completion_tests::*;
 use super::shared::*;
 

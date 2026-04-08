@@ -1,0 +1,54 @@
+Session: 2026-04-07 19:19:39 -07:00
+Base commit: ec4087c
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-19-05-02.txt.txt
+- session_logs/2026-04-07-18-57-49.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session coverage, especially normal-transfer and multiplayer guest-start validation/coordination tests.
+
+Current milestone context
+- README.md places current linked-session hardening work in Gate F: GBA link and session correctness.
+- The recent logs showed the active seam is still the GBA linked-session orchestrator test surface rather than a new hardware block.
+- The dependency rules still keep this work safely inside the emulation layer and specifically inside `emulation-session-orchestrator`.
+
+Chosen task
+- Remove redundant standalone test-matrix modules from the active Gate F orchestrator suites.
+- Reason: the recent sessions kept extending these exact test surfaces, but four separate files existed only to host `macro_rules!` wrappers for sibling tests. That indirection added file sprawl in the current working seam without adding coverage or behavior.
+
+Implementation
+- Updated the active Gate F test support modules so the shared macros now live alongside the support helpers that already own those suites:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests/guest_execution_validation_test_support.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/guest_execution_validation_test_support.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_common.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_tests.rs`
+- Removed the now-redundant standalone matrix files:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_test_matrix.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_test_matrix.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_later_completion_test_matrix.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/guest_started_later_completion_tests/guest_started_later_completion_test_matrix.rs`
+- Updated the affected module declarations and imports so the remaining tests pull their macros from the colocated shared-support modules instead of the deleted matrix files.
+
+Behavior and structure learned
+- The current Gate F orchestrator coverage is already broad enough that a lot of maintenance overhead now lives in test scaffolding rather than in missing core behavior.
+- These matrix files were not architecture-bearing seams; they were only lightweight expansion helpers. Keeping them separate made the active test surface noisier than necessary.
+- The normal guest-start later-completion suites needed their macro to live in the outward-facing shared helper module rather than being re-exported through an intermediate imported macro path.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This was a local controlled-burn cleanup inside the established Gate F orchestrator test seam and did not change architecture or runtime behavior.
+- Diff footprint was limited to the orchestrator test scaffolding plus this session log.
+
+Next likely task
+- Continue controlled-burn work in the same Gate F seam by looking for other now-redundant test-support layers or split helper modules that no longer pay for themselves after the recent expansion of explicit three- and four-machine linked-session coverage.
