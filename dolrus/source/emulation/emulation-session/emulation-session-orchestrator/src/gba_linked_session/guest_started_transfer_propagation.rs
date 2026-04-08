@@ -35,13 +35,6 @@ impl GbaLinkedSession {
                 )));
             }
         }
-        if !post_step_serial_port_states
-            .iter()
-            .all(|serial_port_state| serial_port_state.mode() == active_transfer_mode)
-        {
-            return Ok(());
-        }
-
         match active_transfer_mode {
             GbaSerialMode::Multiplayer => {
                 self.propagate_guest_started_multiplayer_transfer(&post_step_serial_port_states, &active_transfers)?;

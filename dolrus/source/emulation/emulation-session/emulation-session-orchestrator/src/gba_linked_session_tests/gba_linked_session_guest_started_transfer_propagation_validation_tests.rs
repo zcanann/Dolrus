@@ -31,6 +31,37 @@ fn step_rejects_mixed_guest_started_normal_8_and_normal_32_transfers_after_machi
 }
 
 #[test]
+fn step_rejects_guest_started_normal_8_transfer_when_second_machine_remains_in_normal_32_mode_after_machine_stepping() {
+    run_guest_started_normal_mode_mismatch_validation_test(
+        "emulation-session-guest-start-normal-8-normal-32-mode-mismatch-after-machine-step-test",
+        SessionId(644),
+        build_serial_control_write_test_bios(0x4082),
+        |session| {
+            configure_normal_8_port(session, 0, 0x11, 0x4000);
+            configure_normal_32_port(session, 1, 0x5566_7788, 0x5000);
+        },
+        GbaSerialMode::Normal8,
+        0x11,
+        "gba linked session cannot propagate a guest-started Normal8 transfer because machine 1 is configured for Normal32",
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_multiplayer_transfer_when_second_machine_remains_in_normal_8_mode_after_machine_stepping() {
+    run_guest_started_multiplayer_mode_mismatch_validation_test(
+        "emulation-session-guest-start-multiplayer-normal-8-mode-mismatch-after-machine-step-test",
+        SessionId(645),
+        build_serial_control_write_test_bios(0x2082),
+        |session| {
+            configure_multiplayer_port(session, 0, 0x1111, 0x2000);
+            configure_normal_8_port(session, 1, 0x22, 0x4000);
+        },
+        0x1111,
+        "gba linked session expected machine 1 to be configured for multiplayer mode after machine 0 started a multiplayer transfer, but found Normal8",
+    );
+}
+
+#[test]
 fn step_rejects_second_machine_guest_started_multiplayer_transfer_after_machine_stepping() {
     run_guest_started_multiplayer_owner_validation_test(
         "emulation-session-second-machine-guest-start-multiplayer-after-machine-step-test",
@@ -137,6 +168,95 @@ fn run_mixed_guest_started_serial_mode_validation_test<ConfigureSession>(
             let step_error = session.step(64).unwrap_err();
 
             assert_eq!(step_error.message(), expected_error_message);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_guest_started_normal_mode_mismatch_validation_test<ConfigureSession>(
+    thread_name: &str,
+    session_id: SessionId,
+    machine_0_bios: Vec<u8>,
+    configure_session: ConfigureSession,
+    expected_machine_0_mode: GbaSerialMode,
+    expected_machine_0_send_data: u8,
+    expected_error_message: &str,
+) where
+    ConfigureSession: FnOnce(&mut GbaLinkedSession) + Send + 'static,
+{
+    let thread_name = thread_name.to_owned();
+    let expected_error_message = expected_error_message.to_owned();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = vec![
+                GbaProgramLoadRequest::new().with_bios_bytes(&machine_0_bios),
+                GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+            ];
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+            configure_session(&mut session);
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(step_error.message(), expected_error_message);
+            assert_eq!(
+                session.machine(0).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Normal8 {
+                    send_data: expected_machine_0_send_data,
+                    remaining_cycle_count: active_normal_remaining_cycle_count(session.machine(0).unwrap(), expected_machine_0_mode),
+                    total_cycle_count: active_normal_cycle_count(session.machine(0).unwrap(), expected_machine_0_mode),
+                })
+            );
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_guest_started_multiplayer_mode_mismatch_validation_test<ConfigureSession>(
+    thread_name: &str,
+    session_id: SessionId,
+    machine_0_bios: Vec<u8>,
+    configure_session: ConfigureSession,
+    expected_machine_0_send_data: u16,
+    expected_error_message: &str,
+) where
+    ConfigureSession: FnOnce(&mut GbaLinkedSession) + Send + 'static,
+{
+    let thread_name = thread_name.to_owned();
+    let expected_error_message = expected_error_message.to_owned();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = vec![
+                GbaProgramLoadRequest::new().with_bios_bytes(&machine_0_bios),
+                GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+            ];
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+            configure_session(&mut session);
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(step_error.message(), expected_error_message);
+            assert_eq!(
+                session.machine(0).unwrap().active_serial_transfer().unwrap(),
+                Some(GbaSerialTransferRequest::Multiplayer {
+                    connected_device_count: 1,
+                    device_id: 0,
+                    send_data: expected_machine_0_send_data,
+                    remaining_cycle_count: active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
+                    total_cycle_count: active_multiplayer_cycle_count(session.machine(0).unwrap()),
+                })
+            );
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
         })
         .unwrap()
         .join()

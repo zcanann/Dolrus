@@ -562,7 +562,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_program_lo
 
             assert_eq!(
                 bootstrap_error.message(),
-                "gba linked session observed only 1 of 2 attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking"
+                "gba linked session cannot propagate a guest-started Normal8 transfer because machine 1 is configured for Gpio"
             );
 
             let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
@@ -621,7 +621,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_cartridge_
 
             assert_eq!(
                 bootstrap_error.message(),
-                "gba linked session observed only 1 of 2 attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking"
+                "gba linked session cannot propagate a guest-started Normal8 transfer because machine 1 is configured for Gpio"
             );
 
             let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
@@ -680,7 +680,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_e_reader_s
 
             assert_eq!(
                 bootstrap_error.message(),
-                "gba linked session observed only 1 of 2 attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking"
+                "gba linked session cannot propagate a guest-started Normal8 transfer because machine 1 is configured for Gpio"
             );
 
             let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
@@ -737,7 +737,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_clear_prog
 
             assert_eq!(
                 bootstrap_error.message(),
-                "gba linked session observed only 1 of 2 attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking"
+                "gba linked session cannot propagate a guest-started Normal8 transfer because machine 1 is configured for Gpio"
             );
 
             let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(

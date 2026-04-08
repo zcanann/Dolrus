@@ -1,0 +1,56 @@
+Session: 2026-04-07 19:48:38 -07:00
+Base commit: 05765ca
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-19-35-18.txt.txt
+- session_logs/2026-04-07-19-26-48.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session validation, specifically post-step guest-start transfer propagation rejection coverage.
+
+Current milestone context
+- README.md still places the active seam in Gate F: GBA link and session correctness.
+- The recent logs pointed to `guest_started_transfer_propagation.rs` as the next likely audit target for reachable but still unpinned post-step rejection paths.
+- The dependency rules keep this work inside `emulation-session-orchestrator`, with only downstream `app-headless` test expectation adjustments where runner validation intentionally depends on the orchestrator error surface.
+
+Chosen task
+- Fix and pin post-step guest-start serial mode mismatch rejection instead of silently deferring mismatched local transfers.
+- Reason: `coordinate_guest_started_serial_transfer_after_machine_step` returned early whenever not all machines matched the newly active transfer mode, which made the downstream per-mode mismatch validation unreachable and let invalid local guest-start transfers persist without an orchestrator error.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/validation_tests.rs`
+- Removed the early `Ok(())` return from the post-step guest-start propagation seam so guest-started transfers now flow into the existing per-mode validation logic.
+- Added new regressions that pin the newly reachable post-step mode mismatch errors:
+  - Guest-started `Normal8` now rejects when the second machine remains in `Normal32`.
+  - Guest-started `Multiplayer` now rejects when the second machine remains in `Normal8`.
+- Kept the new tests focused on preserving the originating machine’s exact local transfer state after the rejection, using the machine’s observed post-step countdown values instead of assuming a fixed remaining cycle count.
+- Updated four `app-headless` runner validation tests that intentionally bootstrap an invalid one-machine local transfer before exercising owner media-step guards. Their raw bootstrap expectation now matches the new earlier orchestrator rejection (`machine 1 is configured for Gpio`) while the user-facing owner-step rejection remains the same.
+
+Behavior and structure learned
+- The post-step guest-start seam had two distinct behaviors before this session:
+  - Mixed active transfer modes already rejected.
+  - Single-mode guest starts with mismatched inactive peers were silently ignored due to the early return.
+- The downstream propagation functions already contained the right rejection messages for those mismatched peer modes; they were simply unreachable.
+- The `app-headless` active-transfer validation tests were relying on that old silent-defer behavior during setup, but only for the raw bootstrap error. The higher-level owner-step guard still maps replacement attempts to the existing active-linked-transfer message once the invalid transfer state is present.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test -p app-headless validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator seam and its direct `app-headless` validation surface.
+- This work tightened correctness rather than broadening functionality: invalid local guest-start transfers now fail immediately at the orchestrator seam they were already intended to use.
+
+Next likely task
+- Continue the same Gate F audit on `guest_started_transfer_propagation.rs` and neighboring link-step seams for any remaining reachable-but-untested post-step validation branches, especially unsupported or partially completed guest-start states that can arise only after machine execution rather than through prepared/inflight validation.
