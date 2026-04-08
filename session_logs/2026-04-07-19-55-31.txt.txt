@@ -1,0 +1,48 @@
+Session: 2026-04-07 19:55:31 -07:00
+Base commit: 726311a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-19-48-38.txt.txt
+- session_logs/2026-04-07-19-35-18.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session validation, especially `guest_started_transfer_propagation.rs` and its regression coverage.
+
+Current milestone context
+- README.md still places the active seam in Gate F: GBA link and session correctness.
+- The recent logs pointed to continued auditing around post-step guest-start serial coordination.
+- The dependency rules keep this work in `emulation-session-orchestrator`, which remains the correct placement for linked-session transfer coordination cleanup.
+
+Chosen task
+- Remove dead unsupported-mode branches from the linked-session serial coordination seams.
+- Reason: both `serial_step_preparation.rs` and `guest_started_transfer_propagation.rs` collected active transfers through `GbaSerialPortState::active_transfer()`, which only produces `Multiplayer`, `Normal8`, and `Normal32`. Their `Uart | Gpio | JoyBus` match arms were therefore unreachable and added noise in the same Gate F seam that recent sessions are still hardening.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+- Replaced `GbaSerialMode` branching at the top-level coordinator seams with `GbaSerialTransferRequest` branching.
+- Kept the existing normal-vs-multiplayer split intact, but removed the impossible unsupported-mode rejection paths.
+- This reduced the seam to the only transfer families that can actually reach it, without changing runtime behavior.
+
+Behavior and structure learned
+- `GbaSerialPortState::active_transfer()` is the key filter that defines what the linked-session coordination seams can observe.
+- Unsupported serial activity is already handled through `unsupported_activity()` and the pre-step validation path, not through the active-transfer coordination path.
+- Because `GbaSerialTransferRequest` only models multiplayer and normal transfers, matching on that type is a better architectural fit than matching on the broader `GbaSerialMode` enum in these two files.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This was a local cleanup inside the established Gate F orchestrator seam.
+- No tests needed updating because the removed branches were unreachable rather than behaviorally observable.
+
+Next likely task
+- Continue the same Gate F cleanup audit in `emulation-session-orchestrator` for other places where broad serial-mode enums are carried deeper than the reachable transfer surface, especially around session-owned transfer tracking and neighboring validation seams.

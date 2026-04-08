@@ -35,21 +35,17 @@ impl GbaLinkedSession {
                 )));
             }
         }
-        match active_transfer_mode {
-            GbaSerialMode::Multiplayer => {
+        match active_transfers[0].1 {
+            GbaSerialTransferRequest::Multiplayer { .. } => {
                 self.propagate_guest_started_multiplayer_transfer(&post_step_serial_port_states, &active_transfers)?;
                 multiplayer_link_step_outcome.record_propagated_master_transfer_start();
                 Ok(())
             }
-            GbaSerialMode::Normal8 | GbaSerialMode::Normal32 => {
+            GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
                 self.propagate_guest_started_normal_transfer(active_transfer_mode, &post_step_serial_port_states, &active_transfers)?;
                 normal_link_step_outcome.record_propagated_primary_transfer_start();
                 Ok(())
             }
-            GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => Err(DolrusError::new(format!(
-                "gba linked session cannot coordinate active serial mode {:?} after machine stepping",
-                active_transfer_mode
-            ))),
         }
     }
 

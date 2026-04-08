@@ -40,9 +40,103 @@ fn step_rejects_guest_started_normal_8_transfer_when_second_machine_remains_in_n
             configure_normal_8_port(session, 0, 0x11, 0x4000);
             configure_normal_32_port(session, 1, 0x5566_7788, 0x5000);
         },
-        GbaSerialMode::Normal8,
-        0x11,
+        |session| GbaSerialTransferRequest::Normal8 {
+            send_data: 0x11,
+            remaining_cycle_count: active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8),
+            total_cycle_count: active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8),
+        },
         "gba linked session cannot propagate a guest-started Normal8 transfer because machine 1 is configured for Normal32",
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_transfer_after_machine_stepping() {
+    run_guest_started_normal_owner_validation_test(
+        "emulation-session-second-machine-guest-start-normal-8-after-machine-step-test",
+        SessionId(646),
+        build_serial_control_write_test_bios(0x4082),
+        |session, machine_index| configure_normal_8_port(session, machine_index, ((machine_index + 1) as u8) * 0x11, 0x4000),
+        |session, machine_index| {
+            (machine_index == 1).then(|| GbaSerialTransferRequest::Normal8 {
+                send_data: ((machine_index + 1) as u8) * 0x11,
+                remaining_cycle_count: active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
+                total_cycle_count: active_normal_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
+            })
+        },
+        "gba linked session cannot propagate a linked Normal8 transfer after machine stepping because machine 1 became active before machine 0",
+    );
+}
+
+#[test]
+fn step_rejects_owner_and_second_machine_guest_started_normal_8_transfers_after_machine_stepping() {
+    run_multiple_guest_started_normal_transfer_validation_test(
+        "emulation-session-owner-and-second-machine-guest-start-normal-8-after-machine-step-test",
+        SessionId(647),
+        build_serial_control_write_test_bios(0x4082),
+        |session, machine_index| configure_normal_8_port(session, machine_index, ((machine_index + 1) as u8) * 0x11, 0x4000),
+        |session, machine_index| {
+            Some(GbaSerialTransferRequest::Normal8 {
+                send_data: ((machine_index + 1) as u8) * 0x11,
+                remaining_cycle_count: active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
+                total_cycle_count: active_normal_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal8),
+            })
+        },
+        "gba linked session observed machine 1 locally start a Normal8 transfer before the session owner propagated it",
+    );
+}
+
+#[test]
+fn step_rejects_guest_started_normal_32_transfer_when_second_machine_remains_in_normal_8_mode_after_machine_stepping() {
+    run_guest_started_normal_mode_mismatch_validation_test(
+        "emulation-session-guest-start-normal-32-normal-8-mode-mismatch-after-machine-step-test",
+        SessionId(648),
+        build_serial_control_write_test_bios(0x5082),
+        |session| {
+            configure_normal_32_port(session, 0, 0x1122_3344, 0x5000);
+            configure_normal_8_port(session, 1, 0x22, 0x4000);
+        },
+        |session| GbaSerialTransferRequest::Normal32 {
+            send_data: 0x1122_3344,
+            remaining_cycle_count: active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32),
+            total_cycle_count: active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32),
+        },
+        "gba linked session cannot propagate a guest-started Normal32 transfer because machine 1 is configured for Normal8",
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_32_transfer_after_machine_stepping() {
+    run_guest_started_normal_owner_validation_test(
+        "emulation-session-second-machine-guest-start-normal-32-after-machine-step-test",
+        SessionId(649),
+        build_serial_control_write_test_bios(0x5082),
+        |session, machine_index| configure_normal_32_port(session, machine_index, 0x1122_3344 + ((machine_index as u32) * 0x4444_4444), 0x5000),
+        |session, machine_index| {
+            (machine_index == 1).then(|| GbaSerialTransferRequest::Normal32 {
+                send_data: 0x1122_3344 + ((machine_index as u32) * 0x4444_4444),
+                remaining_cycle_count: active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32),
+                total_cycle_count: active_normal_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32),
+            })
+        },
+        "gba linked session cannot propagate a linked Normal32 transfer after machine stepping because machine 1 became active before machine 0",
+    );
+}
+
+#[test]
+fn step_rejects_owner_and_second_machine_guest_started_normal_32_transfers_after_machine_stepping() {
+    run_multiple_guest_started_normal_transfer_validation_test(
+        "emulation-session-owner-and-second-machine-guest-start-normal-32-after-machine-step-test",
+        SessionId(650),
+        build_serial_control_write_test_bios(0x5082),
+        |session, machine_index| configure_normal_32_port(session, machine_index, 0x1122_3344 + ((machine_index as u32) * 0x4444_4444), 0x5000),
+        |session, machine_index| {
+            Some(GbaSerialTransferRequest::Normal32 {
+                send_data: 0x1122_3344 + ((machine_index as u32) * 0x4444_4444),
+                remaining_cycle_count: active_normal_remaining_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32),
+                total_cycle_count: active_normal_cycle_count(session.machine(machine_index).unwrap(), GbaSerialMode::Normal32),
+            })
+        },
+        "gba linked session observed machine 1 locally start a Normal32 transfer before the session owner propagated it",
     );
 }
 
@@ -174,16 +268,16 @@ fn run_mixed_guest_started_serial_mode_validation_test<ConfigureSession>(
         .unwrap();
 }
 
-fn run_guest_started_normal_mode_mismatch_validation_test<ConfigureSession>(
+fn run_guest_started_normal_mode_mismatch_validation_test<ConfigureSession, ExpectedTransfer>(
     thread_name: &str,
     session_id: SessionId,
     machine_0_bios: Vec<u8>,
     configure_session: ConfigureSession,
-    expected_machine_0_mode: GbaSerialMode,
-    expected_machine_0_send_data: u8,
+    expected_machine_0_transfer: ExpectedTransfer,
     expected_error_message: &str,
 ) where
     ConfigureSession: FnOnce(&mut GbaLinkedSession) + Send + 'static,
+    ExpectedTransfer: FnOnce(&GbaLinkedSession) -> GbaSerialTransferRequest + Send + 'static,
 {
     let thread_name = thread_name.to_owned();
     let expected_error_message = expected_error_message.to_owned();
@@ -205,13 +299,104 @@ fn run_guest_started_normal_mode_mismatch_validation_test<ConfigureSession>(
             assert_eq!(step_error.message(), expected_error_message);
             assert_eq!(
                 session.machine(0).unwrap().active_serial_transfer().unwrap(),
-                Some(GbaSerialTransferRequest::Normal8 {
-                    send_data: expected_machine_0_send_data,
-                    remaining_cycle_count: active_normal_remaining_cycle_count(session.machine(0).unwrap(), expected_machine_0_mode),
-                    total_cycle_count: active_normal_cycle_count(session.machine(0).unwrap(), expected_machine_0_mode),
-                })
+                Some(expected_machine_0_transfer(&session))
             );
             assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_guest_started_normal_owner_validation_test<ConfigureSession, ExpectedTransfer>(
+    thread_name: &str,
+    session_id: SessionId,
+    guest_start_bios: Vec<u8>,
+    configure_machine: ConfigureSession,
+    expected_transfer: ExpectedTransfer,
+    expected_error_message: &str,
+) where
+    ConfigureSession: Fn(&mut GbaLinkedSession, usize) + Send + 'static,
+    ExpectedTransfer: Fn(&GbaLinkedSession, usize) -> Option<GbaSerialTransferRequest> + Send + 'static,
+{
+    let thread_name = thread_name.to_owned();
+    let expected_error_message = expected_error_message.to_owned();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = vec![
+                GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+            ];
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+            for machine_index in 0..2 {
+                configure_machine(&mut session, machine_index);
+            }
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(step_error.message(), expected_error_message);
+            for machine_index in 0..2 {
+                assert_eq!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap(),
+                    expected_transfer(&session, machine_index)
+                );
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_multiple_guest_started_normal_transfer_validation_test<ConfigureSession, ExpectedTransfer>(
+    thread_name: &str,
+    session_id: SessionId,
+    guest_start_bios: Vec<u8>,
+    configure_machine: ConfigureSession,
+    expected_transfer: ExpectedTransfer,
+    expected_error_message: &str,
+) where
+    ConfigureSession: Fn(&mut GbaLinkedSession, usize) + Send + 'static,
+    ExpectedTransfer: Fn(&GbaLinkedSession, usize) -> Option<GbaSerialTransferRequest> + Send + 'static,
+{
+    let thread_name = thread_name.to_owned();
+    let expected_error_message = expected_error_message.to_owned();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let load_requests = vec![
+                GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+                GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+            ];
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+            for machine_index in 0..2 {
+                configure_machine(&mut session, machine_index);
+            }
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(step_error.message(), expected_error_message);
+            for machine_index in 0..2 {
+                assert_eq!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap(),
+                    expected_transfer(&session, machine_index)
+                );
+            }
         })
         .unwrap()
         .join()

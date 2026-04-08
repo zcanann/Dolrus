@@ -32,13 +32,11 @@ impl GbaLinkedSession {
             }
         }
 
-        match active_transfer_mode {
-            GbaSerialMode::Multiplayer => self.prepare_multiplayer_step(serial_port_states),
-            GbaSerialMode::Normal8 | GbaSerialMode::Normal32 => self.prepare_normal_transfer_step(active_transfer_mode, serial_port_states, &active_transfers),
-            GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => Err(DolrusError::new(format!(
-                "gba linked session cannot coordinate active serial mode {:?}",
-                active_transfer_mode
-            ))),
+        match active_transfers[0].1 {
+            GbaSerialTransferRequest::Multiplayer { .. } => self.prepare_multiplayer_step(serial_port_states),
+            GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+                self.prepare_normal_transfer_step(active_transfer_mode, serial_port_states, &active_transfers)
+            }
         }
     }
 

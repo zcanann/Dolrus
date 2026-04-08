@@ -1,0 +1,62 @@
+Session: 2026-04-07 20:05:54 -07:00
+Base commit: 726311a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-19-55-31.txt.txt
+- session_logs/2026-04-07-19-48-38.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Uncommitted changes were already present in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`
+  - `session_logs/2026-04-07-19-55-31.txt.txt`
+- Those uncommitted orchestrator edits matched the previous session log's described cleanup of impossible unsupported-mode branches. I kept them and continued adjacent Gate F work instead of reverting them.
+
+Current milestone context
+- README.md still places the active seam in Gate F: GBA link and session correctness.
+- The recent logs were still focused on post-step guest-start serial coordination in `emulation-session-orchestrator`.
+- Dependency rules keep this work inside the emulation layer, and specifically inside the orchestrator linked-session seam rather than app or runtime code.
+
+Chosen task
+- Pin missing post-step guest-start normal-transfer owner validation in `emulation-session-orchestrator`.
+- Reason: the post-step guest-start validation file already covered multiplayer owner violations and mixed/mismatched normal cases, but it did not cover the normal-transfer branches where:
+  - only a non-owner machine becomes active after machine stepping, or
+  - both the owner and a non-owner machine become active before the owner-side propagation seam runs.
+- Those are core Gate F linked-session invariants and were the next adjacent, reachable validation gap after the earlier guest-start cleanup sessions.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`
+- Added new post-step guest-start normal-transfer regression coverage for:
+  - secondary-only `Normal8` guest start after machine stepping,
+  - owner plus secondary `Normal8` guest starts after machine stepping,
+  - `Normal32` guest-start mode mismatch when the peer remains in `Normal8`,
+  - secondary-only `Normal32` guest start after machine stepping,
+  - owner plus secondary `Normal32` guest starts after machine stepping.
+- Generalized the existing normal mode-mismatch helper so it can assert either `Normal8` or `Normal32` request shapes instead of assuming only `Normal8`.
+- Added small helper coverage for the new normal owner-validation cases so the tests assert the exact surviving local transfer state after rejection rather than assuming propagation happened.
+
+Behavior and structure learned
+- The post-step guest-start seam for normal transfers has two distinct owner invariants that are separate from the already-covered mixed-mode mismatch paths:
+  - if only a secondary machine becomes active, the seam rejects because machine 0 never exposed the transfer first;
+  - if both machine 0 and a secondary machine become active in the same stepped state, the seam rejects because the secondary locally started before owner propagation.
+- The existing helper surface in this validation file was biased toward `Normal8`, which hid the absence of equivalent `Normal32` assertions.
+- Keeping these checks in orchestrator tests is the right placement because they validate cross-machine session coordination, not single-console serial behavior.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator validation seam.
+- The workspace still includes the pre-existing uncommitted cleanup from the previous session log in `guest_started_transfer_propagation.rs` and `serial_step_preparation.rs`, plus this session's new test coverage and both session logs.
+
+Next likely task
+- Continue the same Gate F audit on post-step guest-start validation for any remaining normal-transfer branches that are reachable after machine execution but still unpinned, especially higher-machine-count normal guest-start owner violations or other session-owned transfer tracking seams adjacent to `guest_started_transfer_propagation.rs`.
