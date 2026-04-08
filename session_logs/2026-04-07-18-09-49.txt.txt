@@ -1,0 +1,46 @@
+Session: 2026-04-07 18:09:49 -07:00
+Base commit: 611d371
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-03-21.txt.txt
+- session_logs/2026-04-07-17-55-15.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- The two most recent session logs had just finished owner/guest symmetry cleanup in the normal transfer start-validation already-active seam.
+- The adjacent start-propagation seam still had position-specific helpers and incomplete three-/four-machine coverage for pre-tracking Normal8 and owner countdown validation.
+
+Chosen task
+- Expand `gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs` so the pre-tracking normal start-validation matrix is less position-selective.
+- Reason: this stayed inside the active Gate F orchestrator seam, directly followed the recent owner/guest symmetry audit, and hardened a validation surface future linked-session work depends on without introducing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+  - Replaced the remaining second-machine-specific helper paths with index-parameterized helpers for guest-started and partially-started Normal8 pre-propagation validation.
+  - Added missing third-machine guest-started and partially-started Normal8 regressions for three- and four-machine sessions.
+  - Rewired the existing fourth-machine cases through the same generic helpers so the seam asserts one position-agnostic behavior.
+  - Added owner countdown-advanced start-propagation regressions for Normal8 and Normal32 in three- and four-machine sessions.
+
+Behavior and structure learned
+- The pre-propagation Normal8 rejection path is uniform across non-owner machine positions once the guest machine index is parameterized; the only meaningful change in the error shape is the reported machine index.
+- Owner countdown-advanced rejection for normal start propagation is also stable across larger attached-machine counts: after machine 0 advances its countdown, the session still rejects propagation and leaves every secondary machine inactive.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` test boundary.
+- Diff footprint was limited to one Rust test file plus this session log.
+
+Next likely task
+- Continue the same Gate F symmetry audit in adjacent normal start-validation guest-execution seams, especially owner-side multi-machine prepared-transfer regressions that still only cover the two-machine case.
