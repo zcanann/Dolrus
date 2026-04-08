@@ -24,8 +24,18 @@ fn step_rejects_second_machine_multiplayer_topology_drift_before_start_propagati
 }
 
 #[test]
+fn step_rejects_primary_machine_multiplayer_topology_drift_before_start_propagation_in_three_machine_sessions() {
+    run_multiplayer_topology_drift_before_start_propagation_test(SessionId(611), &[0x1111, 0x2222, 0x3333], 0);
+}
+
+#[test]
 fn step_rejects_second_machine_multiplayer_topology_drift_before_start_propagation_in_four_machine_sessions() {
     run_multiplayer_topology_drift_before_start_propagation_test(SessionId(255), &[0x1111, 0x2222, 0x3333, 0x4444], 1);
+}
+
+#[test]
+fn step_rejects_primary_machine_multiplayer_topology_drift_before_start_propagation_in_four_machine_sessions() {
+    run_multiplayer_topology_drift_before_start_propagation_test(SessionId(612), &[0x1111, 0x2222, 0x3333, 0x4444], 0);
 }
 
 #[test]

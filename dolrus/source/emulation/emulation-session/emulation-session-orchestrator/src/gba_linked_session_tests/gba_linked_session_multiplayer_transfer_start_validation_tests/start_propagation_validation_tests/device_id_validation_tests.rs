@@ -42,8 +42,18 @@ fn step_rejects_second_machine_duplicate_multiplayer_device_ids_before_start_pro
 }
 
 #[test]
+fn step_rejects_primary_machine_duplicate_multiplayer_device_ids_before_start_propagation_in_three_machine_sessions() {
+    run_duplicate_multiplayer_device_id_before_start_propagation_test(SessionId(613), &[0x1111, 0x2222, 0x3333], 0, 1);
+}
+
+#[test]
 fn step_rejects_second_machine_duplicate_multiplayer_device_ids_before_start_propagation_in_four_machine_sessions() {
     run_duplicate_multiplayer_device_id_before_start_propagation_test(SessionId(257), &[0x1111, 0x2222, 0x3333, 0x4444], 1, 0);
+}
+
+#[test]
+fn step_rejects_primary_machine_duplicate_multiplayer_device_ids_before_start_propagation_in_four_machine_sessions() {
+    run_duplicate_multiplayer_device_id_before_start_propagation_test(SessionId(614), &[0x1111, 0x2222, 0x3333, 0x4444], 0, 1);
 }
 
 #[test]
@@ -85,6 +95,11 @@ fn step_rejects_out_of_range_multiplayer_device_ids_before_start_propagation() {
 #[test]
 fn step_rejects_second_machine_out_of_range_multiplayer_device_ids_before_start_propagation_in_three_machine_sessions() {
     run_out_of_range_multiplayer_device_id_before_start_propagation_test(SessionId(258), &[0x1111, 0x2222, 0x3333], 1, 3);
+}
+
+#[test]
+fn step_rejects_primary_machine_out_of_range_multiplayer_device_ids_before_start_propagation_in_three_machine_sessions() {
+    run_out_of_range_multiplayer_device_id_before_start_propagation_test(SessionId(615), &[0x1111, 0x2222, 0x3333], 0, 3);
 }
 
 #[test]

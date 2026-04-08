@@ -1,0 +1,52 @@
+Session: 2026-04-07 18:25:35 -07:00
+Base commit: d106cb6
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-19-29.txt.txt
+- session_logs/2026-04-07-18-14-50.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- It already contained the exact owner-prepared multiplayer guest-execution test additions described in `session_logs/2026-04-07-18-19-29.txt.txt`, plus that session log file itself.
+- I kept those carried-forward changes and chose the next adjacent Gate F task instead of redoing or reverting them.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- The two most recent logs had just extended multiplayer owner-prepared guest-execution validation through three- and four-machine sessions.
+- The next highest-leverage gap in the same orchestrator boundary was owner-side multiplayer start-propagation validation, where larger-session coverage was still sparser than adjacent normal-transfer and already-active multiplayer seams.
+
+Chosen task
+- Expand owner-side multiplayer start-propagation validation coverage for larger linked sessions.
+- Reason: this stayed inside the active Gate F orchestrator seam, hardened the session-owner rejection surface future coordination work depends on, and did not require any architecture changes or production code changes.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/topology_validation_tests.rs`.
+  - Added three-machine and four-machine regressions for primary-machine connected-count topology drift before start propagation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/device_id_validation_tests.rs`.
+  - Added three-machine and four-machine regressions for primary-machine duplicate multiplayer device IDs before start propagation.
+  - Added a three-machine regression for a primary-machine out-of-range multiplayer device ID before start propagation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/transfer_state_validation_tests.rs`.
+  - Added three-machine and four-machine regressions for the session owner advancing its multiplayer transfer countdown before propagation.
+  - Introduced a small local helper to assert the owner-countdown rejection consistently across larger session sizes.
+
+Behavior and structure learned
+- Owner-side multiplayer start-propagation rejection remains stable as attached machine count grows: connected-count drift, duplicate device IDs, and pre-advanced owner countdowns still reject before propagation and leave secondary machines inactive.
+- A four-machine "out-of-range multiplayer device id" seam is not valid in this harness because the representable multiplayer device-id range is already saturated at four attached consoles; attempting to write `4` to machine `0` does not preserve an out-of-range value. I removed that invalid test instead of forcing a misleading assertion.
+- This session stayed entirely within `emulation-session-orchestrator` tests and reused existing helpers and boundaries.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator multiplayer_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work remained inside the existing Gate F orchestrator validation surface.
+- The final commit for this session should include both the carried-forward owner-prepared guest-execution test additions from the prior logged session and this session's new owner-side start-propagation additions.
+
+Next likely task
+- Continue the same multiplayer start-propagation matrix audit by filling the remaining larger-session guest-position gaps, most likely secondary/tertiary topology or device-id cases that are still less explicit than the equivalent already-active multiplayer coverage.

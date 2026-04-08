@@ -55,6 +55,16 @@ fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_
 }
 
 #[test]
+fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_in_three_machine_sessions() {
+    run_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_test(SessionId(617), &[0x1111, 0x2222, 0x3333]);
+}
+
+#[test]
+fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_in_four_machine_sessions() {
+    run_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_test(SessionId(618), &[0x1111, 0x2222, 0x3333, 0x4444]);
+}
+
+#[test]
 fn step_rejects_partially_started_multiplayer_transfers_before_start_propagation() {
     run_partially_started_multiplayer_transfer_before_start_propagation_test(SessionId(126), &[0x1111, 0x2222, 0x3333], 1);
 }
@@ -77,4 +87,34 @@ fn step_rejects_third_machine_partially_started_multiplayer_transfers_before_sta
 #[test]
 fn step_rejects_fourth_machine_partially_started_multiplayer_transfers_before_start_propagation() {
     run_partially_started_multiplayer_transfer_before_start_propagation_test(SessionId(464), &[0x1111, 0x2222, 0x3333, 0x4444], 3);
+}
+
+fn run_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_test(
+    session_id: SessionId,
+    send_data_values: &[u16],
+) {
+    let mut session = build_prepared_multiplayer_start_validation_session(session_id, send_data_values);
+
+    assert!(!session.advance_serial_transfer_cycles(0, 1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session cannot propagate a multiplayer transfer start after machine 0 has already advanced its countdown"
+    );
+    assert_eq!(
+        active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
+        active_multiplayer_cycle_count(session.machine(0).unwrap()) - 1
+    );
+    for machine_index in 1..send_data_values.len() {
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            None
+        );
+    }
 }
