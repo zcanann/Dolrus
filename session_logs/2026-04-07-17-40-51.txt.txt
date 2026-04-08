@@ -1,0 +1,47 @@
+Session: 2026-04-07 17:40:51 -07:00
+Base commit: e649028
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-17-32-30.txt.txt
+- session_logs/2026-04-07-17-25-06.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Work remains in Phase 6 GBA/link bring-up, still focused on hardening linked-session validation inside `emulation-session-orchestrator`.
+- The two most recent sessions closed owner-side gaps in the tracked normal and multiplayer inflight seams after propagation.
+- The next adjacent blind spot was the already-active normal transfer seam in `gba_linked_session_normal_transfer_inflight_validation_tests`, where remaining-cycle divergence tests still only exercised secondary machines even though `prepare_normal_transfer_step` uses machine `0` as the pre-tracking reference source.
+
+Chosen task
+- Add owner-side already-active normal-transfer remaining-cycle validation regressions for two-, three-, and four-machine sessions.
+- Reason: this was the highest-leverage adjacent gap after the recent owner-side inflight work, it stays inside the active Phase 6 orchestrator boundary, and it hardens the pre-tracking owner path before later GBA link behavior depends on it.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/already_active_tracking_validation_tests.rs`.
+  - Added primary-machine divergence regressions for already-active `Normal32` transfers in two-, three-, and four-machine sessions.
+  - Generalized the existing helper so the same seam can validate either owner-side or secondary-side countdown drift.
+  - Adjusted the expected error assertions for owner-side drift to match the actual production behavior of `prepare_normal_transfer_step`.
+
+Behavior and structure learned
+- Owner-side already-active normal-transfer divergence is reachable before session-owned transfer tracking exists.
+- In that path, `prepare_normal_transfer_step` treats machine `0` as the reference transfer and reports the first secondary mismatch against the owner's mutated remaining-cycle count, rather than reporting machine `0` directly.
+- The gap was coverage only; no production Rust changes were needed.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_inflight_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` validation boundary.
+- An unrelated `README.md` modification appeared in the worktree after the clean session start. It was left untouched because it was outside this unit of work.
+
+Next likely task
+- Continue auditing the remaining pre-tracking validation seams for owner-side asymmetries, especially normal start-validation and already-active multiplayer coverage that still only exercises secondary machines.
+- OWNER: MILESTONES HAVE BEEN REVISED! Double check readme after next session completes

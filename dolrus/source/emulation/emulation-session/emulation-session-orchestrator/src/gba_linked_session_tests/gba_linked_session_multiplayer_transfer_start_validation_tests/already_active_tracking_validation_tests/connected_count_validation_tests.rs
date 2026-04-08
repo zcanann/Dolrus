@@ -7,8 +7,18 @@ fn step_rejects_second_machine_multiplayer_connected_count_drift_when_all_transf
 }
 
 #[test]
+fn step_rejects_primary_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_in_three_machine_sessions() {
+    run_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_test(SessionId(578), &[0x1111, 0x2222, 0x3333], 0);
+}
+
+#[test]
 fn step_rejects_second_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_in_four_machine_sessions() {
     run_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_test(SessionId(253), &[0x1111, 0x2222, 0x3333, 0x4444], 1);
+}
+
+#[test]
+fn step_rejects_primary_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_in_four_machine_sessions() {
+    run_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_test(SessionId(579), &[0x1111, 0x2222, 0x3333, 0x4444], 0);
 }
 
 #[test]
@@ -41,6 +51,11 @@ fn step_rejects_multiplayer_connected_count_drift_when_all_transfers_are_already
             .connected_device_count(),
         0
     );
+}
+
+#[test]
+fn step_rejects_primary_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking() {
+    run_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking_test(SessionId(580), &[0x1111, 0x2222], 0);
 }
 
 #[test]

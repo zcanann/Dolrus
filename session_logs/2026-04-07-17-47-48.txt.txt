@@ -1,0 +1,57 @@
+Session: 2026-04-07 17:47:48 -07:00
+Base commit: e649028
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-17-40-51.txt.txt
+- session_logs/2026-04-07-17-32-30.txt.txt
+
+Workspace state at session start
+- The worktree was not clean.
+- Kept inherited uncommitted changes in `README.md`, `session_logs/2026-04-07-17-40-51.txt.txt`, and `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests/already_active_tracking_validation_tests.rs` because they matched the immediately preceding recorded session and stayed inside the same active milestone seam.
+
+Current milestone context
+- Work remains in Gate D GBA link and session correctness, focused on completing owner/guest symmetry and position coverage in `emulation-session-orchestrator` linked-session validation.
+- The inherited prior session closed owner-side already-active normal inflight remaining-cycle coverage.
+- The next highest-leverage adjacent gap from the recent logs was owner-side already-active multiplayer pre-tracking validation, where remaining-cycle, connected-count, and device-id seams still primarily exercised secondary machines.
+
+Chosen task
+- Add owner-side already-active multiplayer validation regressions across the pre-tracking inflight and start-validation seams.
+- Reason: this stayed inside the active Gate D orchestrator boundary, directly advanced the documented owner/guest symmetry matrix, and hardened the already-active multiplayer topology/countdown seams before later GBA link behavior depends on them.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/already_active_tracking_validation_tests/shared.rs`.
+  - Generalized the remaining-cycle divergence helper so it can validate either owner-side or secondary-side countdown drift.
+  - Matched the helper’s expected error message to the actual owner-side behavior, where machine `0` establishes the reference countdown and the first secondary machine surfaces the mismatch after owner drift.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/already_active_tracking_validation_tests/remaining_cycle_validation_tests.rs`.
+  - Added owner-side already-active multiplayer remaining-cycle divergence regressions for two-, three-, and four-machine sessions.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/already_active_tracking_validation_tests/device_id_validation_tests.rs`.
+  - Added owner-side duplicate-device-id regressions for two-, three-, and four-machine sessions.
+  - Added owner-side out-of-range-device-id regressions for two- and three-machine sessions.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/already_active_tracking_validation_tests/connected_count_validation_tests.rs`.
+  - Added owner-side connected-count drift regressions for two-, three-, and four-machine sessions.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests/device_id_validation_tests.rs`.
+  - Added the analogous owner-side duplicate-device-id and out-of-range-device-id regressions in the start-validation seam.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests/connected_count_validation_tests.rs`.
+  - Added the analogous owner-side connected-count drift regressions in the start-validation seam.
+
+Behavior and structure learned
+- Owner-side already-active multiplayer remaining-cycle drift behaves like the owner-side normal seam: machine `0` seeds the expected countdown, so a machine-`0` mutation is reported as the first secondary machine disagreeing with the owner’s mutated reference count.
+- Owner-side connected-count and duplicate-device-id drift are directly representable and reject cleanly across two-, three-, and four-machine sessions.
+- Owner-side out-of-range multiplayer device-id drift is only representable for two- and three-machine sessions. In four-machine sessions the encoded multiplayer device-id field tops out at `0..=3`, so mutating machine `0` to `4` folds back to `0` instead of creating a true out-of-range state.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator already_active_tracking_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` validation boundary.
+- The inherited `README.md` milestone rollout edit was left intact and will be carried forward with this session’s commit because it was already present in the worktree and remains consistent with the current architecture docs.
+
+Next likely task
+- Continue closing the remaining owner-side pre-tracking asymmetries, especially the still guest-skewed normal transfer start-validation seams and any adjacent already-active multiplayer cases that remain machine-position selective.

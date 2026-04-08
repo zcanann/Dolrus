@@ -8,13 +8,28 @@ fn step_rejects_multiplayer_connected_device_count_drift_when_all_transfers_star
 }
 
 #[test]
+fn step_rejects_primary_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking() {
+    run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(569), &TWO_MACHINE_SEND_DATA, 0);
+}
+
+#[test]
 fn step_rejects_second_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_in_three_machine_sessions() {
     run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(537), &THREE_MACHINE_SEND_DATA, 1);
 }
 
 #[test]
+fn step_rejects_primary_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_in_three_machine_sessions() {
+    run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(570), &THREE_MACHINE_SEND_DATA, 0);
+}
+
+#[test]
 fn step_rejects_second_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
     run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(538), &FOUR_MACHINE_SEND_DATA, 1);
+}
+
+#[test]
+fn step_rejects_primary_machine_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_in_four_machine_sessions() {
+    run_multiplayer_connected_device_count_drift_when_all_transfers_start_active_before_tracking_test(SessionId(571), &FOUR_MACHINE_SEND_DATA, 0);
 }
 
 #[test]

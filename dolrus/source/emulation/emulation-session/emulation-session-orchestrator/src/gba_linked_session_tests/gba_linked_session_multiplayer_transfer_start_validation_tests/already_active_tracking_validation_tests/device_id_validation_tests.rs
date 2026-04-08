@@ -40,13 +40,28 @@ fn step_rejects_duplicate_multiplayer_device_ids_when_all_transfers_are_already_
 }
 
 #[test]
+fn step_rejects_primary_machine_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking() {
+    run_multiplayer_duplicate_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(572), &[0x1111, 0x2222], 0, 1);
+}
+
+#[test]
 fn step_rejects_second_machine_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking_in_three_machine_sessions() {
     run_multiplayer_duplicate_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(247), &[0x1111, 0x2222, 0x3333], 1, 0);
 }
 
 #[test]
+fn step_rejects_primary_machine_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking_in_three_machine_sessions() {
+    run_multiplayer_duplicate_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(573), &[0x1111, 0x2222, 0x3333], 0, 1);
+}
+
+#[test]
 fn step_rejects_second_machine_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking_in_four_machine_sessions() {
     run_multiplayer_duplicate_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(248), &[0x1111, 0x2222, 0x3333, 0x4444], 1, 0);
+}
+
+#[test]
+fn step_rejects_primary_machine_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking_in_four_machine_sessions() {
+    run_multiplayer_duplicate_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(574), &[0x1111, 0x2222, 0x3333, 0x4444], 0, 1);
 }
 
 #[test]
@@ -94,8 +109,18 @@ fn step_rejects_out_of_range_multiplayer_device_ids_when_all_transfers_are_alrea
 }
 
 #[test]
+fn step_rejects_primary_machine_out_of_range_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking() {
+    run_multiplayer_out_of_range_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(575), &[0x1111, 0x2222], 0, 2);
+}
+
+#[test]
 fn step_rejects_second_machine_out_of_range_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking_in_three_machine_sessions() {
     run_multiplayer_out_of_range_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(249), &[0x1111, 0x2222, 0x3333], 1, 3);
+}
+
+#[test]
+fn step_rejects_primary_machine_out_of_range_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking_in_three_machine_sessions() {
+    run_multiplayer_out_of_range_device_id_when_all_transfers_are_already_active_before_tracking_test(SessionId(576), &[0x1111, 0x2222, 0x3333], 0, 3);
 }
 
 #[test]

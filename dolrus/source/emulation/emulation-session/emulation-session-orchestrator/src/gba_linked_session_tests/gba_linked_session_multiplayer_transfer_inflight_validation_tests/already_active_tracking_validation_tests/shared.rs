@@ -1,7 +1,7 @@
 use super::super::super::gba_linked_session_test_support::*;
 use super::super::shared::*;
 
-pub(super) fn run_secondary_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
+pub(super) fn run_multiplayer_remaining_cycle_divergence_when_all_transfers_start_active_before_tracking_test(
     session_id: SessionId,
     send_data_values: &[u16],
     diverged_machine_index: usize,
@@ -17,12 +17,16 @@ pub(super) fn run_secondary_multiplayer_remaining_cycle_divergence_when_all_tran
     );
 
     let step_error = session.step(0).unwrap_err();
+    let (expected_mismatched_machine_index, expected_error_remaining_cycle_count, actual_error_remaining_cycle_count) = if diverged_machine_index == 0 {
+        (1, expected_remaining_cycle_count - 1, expected_remaining_cycle_count)
+    } else {
+        (diverged_machine_index, expected_remaining_cycle_count, expected_remaining_cycle_count - 1)
+    };
 
     assert_eq!(
         step_error.message(),
         format!(
-            "gba linked session expected machine {diverged_machine_index} to expose multiplayer remaining cycle count {expected_remaining_cycle_count}, but found {}",
-            expected_remaining_cycle_count - 1
+            "gba linked session expected machine {expected_mismatched_machine_index} to expose multiplayer remaining cycle count {expected_error_remaining_cycle_count}, but found {actual_error_remaining_cycle_count}"
         )
     );
 

@@ -43,7 +43,7 @@ However, avoiding this altogether would substantially cut down on code complexit
 
 ## Building
 
-At the current Phase 1 milestone, the Rust workspace is scaffold-only. The documented Rust verification target confirms the workspace layout and foundational crates, not a playable emulator.
+At the current milestone, the Rust workspace is still in bring-up. The documented Rust verification target confirms workspace health and core validation progress, not a fully playable emulator yet.
 
 ### Verifying the Rust workspace
 Validate the current Rust workspace with:
@@ -432,47 +432,72 @@ The goal is not to be "Dolphin in Rust", nor "mgba in Rust". The goal is to tran
 - If it defines how a specific console uses time, it belongs in that console's machine layer.
 - If it models a hardware block's delays/cadence, it belongs in that hardware block.
 
-### Milestone-oriented Rollout
-Note: save-state migrations are banned until Phase 7 except for a trivial v0 -> v1 test harness. We stay on a single format until everything is stable.
+### Milestone-oriented Rollout (pixel-first, GBA-first)
+Note: save-state migrations are banned until Gate I except for a trivial v0 -> v1 harness. We stay on a single format until the runtime is stable.
 
-**Phase 1: Foundations & CPU Core**  
-1. Complete workspace + all `common/` and `emulation-common-*` crates (scheduler, bus, determinism contracts, serialization, shared filesystem, shared crypto, shared disc/media).  
-2. PowerPC interpreter (Gekko + Broadway base) + memory bus + central MMIO dispatcher.  
-3. GC machine skeleton (lifecycle, board, reset).  
-**Testable success:** Headless binary boots to IPL splash; first 10 000 cycles produce identical logs to DolphinNoGUI (CI regression test).
+This rollout intentionally pulls visual output forward and treats GBA as the default bring-up path. When choosing where to implement a shared behavior first, implement and validate it in the GBA path before mirroring into GC/Wii unless hardware constraints require otherwise.
 
-**Phase 2: GameCube I/O & Boot**  
-1. All Flipper MMIO blocks (SI/EXI/DI/PI/MI/VI/AI + memcard stub).  
-2. Disc loader + apploader + basic peripherals (gamepad + memory card data model).  
-3. Commercial GameCube games.  
-**Testable success:** Real GC games (from `./games/`) reach title screen / main menu; basic inputs work; memcard read/write succeeds; logs still 100 % match Dolphin.
+Client-first rule for all early gates:
+1. Every milestone should be exercised from an app entry point, not only isolated emulator tests.
+2. Support both launch modes early: explicit CLI arguments for direct boot and no-argument startup for browse/open flows.
 
-**Phase 3: Save States & Determinism**  
-1. Prost-backed snapshot/restore for entire core + memory card data.  
-2. Deterministic frame stepping + rewind harness.  
-3. Runtime introspection (memory watches, register dumps).  
-**Testable success:** Savestate round-trip (save → run N frames → load) produces bit-identical execution; TAS replay matches original frame-for-frame (CI determinism suite passes).
+**Gate A: Workspace + Core Plumbing**  
+1. Keep workspace and layering healthy (`common/`, `emulation-common-*`, scheduler, bus, serialization boundaries).  
+2. Keep interpreter + memory/MMIO scaffolding compiling and testable.  
+3. Keep session/orchestrator scaffolding green.  
+4. Define app launch contracts for GBA-first bring-up: headless CLI boot and desktop no-arg browse/open.  
+**Exit criteria:** `cargo test --workspace` passes and no layering violations are introduced.
 
-**Phase 4: GPU Pipeline & Video**  
-1. Full graphics command path (FIFO → CP → XF → TEV → EFB/PE + texture decoder).  
-2. Software renderer stub (or minimal platform-rendering backend).  
-3. Frame production pipeline.  
-**Testable success:** Games render visible output in headless mode; frame checksums / screenshot diffs match Dolphin for boot screens and first 60 seconds of play (pixel-accurate regression).
+**Gate B: Client End-to-End GBA Boot (CLI path)**  
+1. Start from the client project with CLI arguments and boot directly into a selected GBA ROM path.  
+2. Keep this path scriptable for CI, agents, and deterministic repro steps.  
+3. Record a canonical command-line invocation in docs and tests.  
+**Exit criteria:** one documented CLI command boots a GBA ROM end-to-end from app entry to frame output.
 
-**Phase 5: TAS Framework**  
-1. Input recording + playback.  
-2. Branching TAS tree + rule-based state machine engine.  
-3. Extreme TAS actions (hot-swap, power-cycle, unplug controller, etc.).  
-**Testable success:** Record/play a TAS movie that reaches a known ending; branching works; rule nodes (e.g. “wait until memory X == Y”) execute correctly.
+**Gate C: GBA Earliest Pixels**  
+1. Implement minimal end-to-end GBA frame path sufficient to emit stable frame buffers quickly.  
+2. Prioritize observable and repeatable output over full graphics-cycle accuracy.  
+3. Wire deterministic frame capture hooks for GBA regression snapshots.  
+**Exit criteria:** GBA headless run emits stable frame buffers and screenshot hashes are reproducible across runs.
 
-**Phase 6: Audio, GBA & Cross-Device Integration**  
-1. DSP + audio interface + platform audio output.  
-2. Full GBA core (CPU/memory/GPU/timers) + synchronized link-cable graph.  
-3. Multi-device session orchestrator (GC+Wii+GBA in one process).  
-**Testable success:** Sound plays cleanly; GBA games run linked to GC (e.g. Four Swords); combined save states capture both consoles; GBA appears in same window with zero lag.
+**Gate D: Client End-to-End Browse + Open (no-arg path)**  
+1. Start the desktop client with no CLI args into a lightweight game browser view.  
+2. Allow selecting a ROM from game library or file picker and opening it into the same GBA boot path.  
+3. Keep UI responsibilities thin; core logic remains in reusable app/emulation crates.  
+**Exit criteria:** launching the client with no args allows browse + open, then reaches live GBA frame output.
 
-**Phase 7: Wii Extensions & Production Readiness**  
-1. Broadway + Starlet + Wii IPC + IOS + NAND/OTP/SD + Wiimote/Bluetooth stack (reusing GC base).  
-2. Public `dolrus-api` library + desktop/headless frontends.  
-3. Cross-version migration harness + stability testing under rogue conditions.  
-**Testable success:** Wii titles boot and play; embeddable in external tools; full TAS + save-state sharing works across version bumps; no crashes on invalid graphics/memory commands.
+**Gate E: GBA Core Bootability + Input**  
+1. Expand GBA CPU/memory/timers/interrupt/input paths enough for reliable game boot and interaction.  
+2. Keep frame output active while boot-path and timing capabilities expand.  
+3. Add targeted GBA trace checks for regressions.  
+**Exit criteria:** selected GBA targets reach visible interactive screens with deterministic traces.
+
+**Gate F: GBA Link + Session Correctness**  
+1. Complete linked-session validation matrix (owner/guest symmetry, position coverage, mutation seams) for GBA transfer modes.  
+2. Harden inflight/progression/propagation invariants in orchestrator tests.  
+3. Keep cross-device timing assertions deterministic.  
+**Exit criteria:** orchestrator validation suites are complete for currently supported GBA transfer modes and pass in CI.
+
+**Gate G: GC Earliest Pixels + Boot Path**  
+1. Implement minimal GC visual path to emit frames (VI timing + minimal FIFO/CP plumbing + temporary renderer path).  
+2. Expand enough MMIO + loader/apploader + pad input to reach IPL/menu/title-screen paths.  
+3. Keep deterministic frame capture hooks and boot trace checks active from day one.  
+**Exit criteria:** selected GC boot targets reach visible interactive screens with reproducible frame outputs.
+
+**Gate H: Audio + Cross-Device Integration**  
+1. Add DSP/audio interface path with stable host output behavior.  
+2. Validate GC<->GBA integrated scenarios under one session graph.  
+3. Keep timing and synchronization assertions deterministic across device boundaries.  
+**Exit criteria:** audio and cross-device integration suites pass with repeatable timing behavior.
+
+**Gate I: Save State, TAS, and API Stability**  
+1. Add full snapshot/restore determinism and migration harnesses.  
+2. Add TAS recording/playback, branching, and rule-node execution checks.  
+3. Stabilize public library surfaces for embedders.  
+**Exit criteria:** save/load replay determinism suites and TAS suites pass across versioned snapshots.
+
+**Gate J: Video Accuracy Ramp + Wii Expansion + Hardening**  
+1. Replace temporary rendering shortcuts with fuller FIFO->CP->XF->TEV->EFB/PE behavior and tighten frame-diff tolerances.  
+2. Expand Wii-specific subsystems (Starlet/IPC/IOS/NAND/SD/Bluetooth) on top of stabilized GC foundations.  
+3. Add robustness tests for malformed or unstable runtime conditions and finalize production readiness criteria.  
+**Exit criteria:** frame comparisons meet tolerance budgets, selected Wii targets boot stably, and hardening suites pass.
