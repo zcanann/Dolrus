@@ -14,5 +14,5 @@ mod gba_linked_session_normal_transfer_coordination_tests;
 mod gba_linked_session_normal_transfer_inflight_validation_tests;
 mod gba_linked_session_normal_transfer_start_validation_tests;
 mod gba_linked_session_program_loading_tests;
-mod gba_linked_session_test_support;
+pub(super) mod gba_linked_session_test_support;
 mod gba_linked_session_unsupported_serial_activity_tests;

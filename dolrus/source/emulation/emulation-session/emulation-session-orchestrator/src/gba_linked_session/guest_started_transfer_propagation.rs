@@ -228,3 +228,242 @@ impl GbaLinkedSession {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use emulation_gba_loader::GbaProgramLoadRequest;
+    use emulation_gba_serial::GbaSerialMode;
+    use emulation_session_types::SessionId;
+
+    use crate::gba_linked_session_tests::gba_linked_session_test_support::{
+        active_multiplayer_cycle_count, active_multiplayer_remaining_cycle_count, active_normal_cycle_count, active_normal_remaining_cycle_count,
+        build_branch_to_self_test_bios, build_serial_control_write_test_bios, configure_multiplayer_port, configure_normal_8_port, configure_normal_32_port,
+    };
+
+    use super::GbaLinkedSession;
+
+    #[test]
+    fn guest_started_normal_8_alignment_rejects_secondary_transfer_disappearance() {
+        run_guest_started_alignment_test("emulation-session-guest-start-normal-8-alignment-disappearance-test", || {
+            let (mut session, expected_total_cycle_count, expected_remaining_cycle_count) =
+                build_two_machine_guest_started_normal_session(SessionId(671), GbaSerialMode::Normal8);
+
+            session.write_serial_mode_control(1, 0xC000).unwrap();
+
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+            let validation_error = session
+                .validate_guest_started_transfer_alignment(GbaSerialMode::Normal8, expected_total_cycle_count, expected_remaining_cycle_count)
+                .unwrap_err();
+
+            assert_eq!(
+                validation_error.message(),
+                "gba linked session expected machine 1 to expose an active Normal8 transfer after guest-start propagation"
+            );
+        });
+    }
+
+    #[test]
+    fn guest_started_normal_8_alignment_rejects_secondary_remaining_cycle_drift() {
+        run_guest_started_alignment_test("emulation-session-guest-start-normal-8-alignment-remaining-cycle-drift-test", || {
+            let (mut session, expected_total_cycle_count, expected_remaining_cycle_count) =
+                build_two_machine_guest_started_normal_session(SessionId(672), GbaSerialMode::Normal8);
+
+            assert!(expected_remaining_cycle_count > 0);
+            assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
+
+            let actual_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8);
+            let validation_error = session
+                .validate_guest_started_transfer_alignment(GbaSerialMode::Normal8, expected_total_cycle_count, expected_remaining_cycle_count)
+                .unwrap_err();
+
+            assert_eq!(
+                validation_error.message(),
+                format!(
+                    "gba linked session expected machine 1 to expose Normal8 remaining cycle count {expected_remaining_cycle_count} after guest-start propagation, but found {actual_remaining_cycle_count}"
+                )
+            );
+        });
+    }
+
+    #[test]
+    fn guest_started_normal_32_alignment_rejects_secondary_transfer_disappearance() {
+        run_guest_started_alignment_test("emulation-session-guest-start-normal-32-alignment-disappearance-test", || {
+            let (mut session, expected_total_cycle_count, expected_remaining_cycle_count) =
+                build_two_machine_guest_started_normal_session(SessionId(673), GbaSerialMode::Normal32);
+
+            session.write_serial_mode_control(1, 0xC000).unwrap();
+
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+            let validation_error = session
+                .validate_guest_started_transfer_alignment(GbaSerialMode::Normal32, expected_total_cycle_count, expected_remaining_cycle_count)
+                .unwrap_err();
+
+            assert_eq!(
+                validation_error.message(),
+                "gba linked session expected machine 1 to expose an active Normal32 transfer after guest-start propagation"
+            );
+        });
+    }
+
+    #[test]
+    fn guest_started_normal_32_alignment_rejects_secondary_remaining_cycle_drift() {
+        run_guest_started_alignment_test("emulation-session-guest-start-normal-32-alignment-remaining-cycle-drift-test", || {
+            let (mut session, expected_total_cycle_count, expected_remaining_cycle_count) =
+                build_two_machine_guest_started_normal_session(SessionId(674), GbaSerialMode::Normal32);
+
+            assert!(expected_remaining_cycle_count > 0);
+            assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
+
+            let actual_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32);
+            let validation_error = session
+                .validate_guest_started_transfer_alignment(GbaSerialMode::Normal32, expected_total_cycle_count, expected_remaining_cycle_count)
+                .unwrap_err();
+
+            assert_eq!(
+                validation_error.message(),
+                format!(
+                    "gba linked session expected machine 1 to expose Normal32 remaining cycle count {expected_remaining_cycle_count} after guest-start propagation, but found {actual_remaining_cycle_count}"
+                )
+            );
+        });
+    }
+
+    #[test]
+    fn guest_started_multiplayer_alignment_rejects_secondary_transfer_disappearance() {
+        run_guest_started_alignment_test("emulation-session-guest-start-multiplayer-alignment-disappearance-test", || {
+            let (mut session, expected_total_cycle_count, expected_remaining_cycle_count) = build_two_machine_guest_started_multiplayer_session(SessionId(675));
+
+            session.write_serial_mode_control(1, 0xC000).unwrap();
+
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+            let validation_error = session
+                .validate_guest_started_transfer_alignment(GbaSerialMode::Multiplayer, expected_total_cycle_count, expected_remaining_cycle_count)
+                .unwrap_err();
+
+            assert_eq!(
+                validation_error.message(),
+                "gba linked session expected machine 1 to expose an active Multiplayer transfer after guest-start propagation"
+            );
+        });
+    }
+
+    #[test]
+    fn guest_started_multiplayer_alignment_rejects_secondary_remaining_cycle_drift() {
+        run_guest_started_alignment_test("emulation-session-guest-start-multiplayer-alignment-remaining-cycle-drift-test", || {
+            let (mut session, expected_total_cycle_count, expected_remaining_cycle_count) = build_two_machine_guest_started_multiplayer_session(SessionId(676));
+
+            assert!(expected_remaining_cycle_count > 0);
+            assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
+
+            let actual_remaining_cycle_count = active_multiplayer_remaining_cycle_count(session.machine(1).unwrap());
+            let validation_error = session
+                .validate_guest_started_transfer_alignment(GbaSerialMode::Multiplayer, expected_total_cycle_count, expected_remaining_cycle_count)
+                .unwrap_err();
+
+            assert_eq!(
+                validation_error.message(),
+                format!(
+                    "gba linked session expected machine 1 to expose Multiplayer remaining cycle count {expected_remaining_cycle_count} after guest-start propagation, but found {actual_remaining_cycle_count}"
+                )
+            );
+        });
+    }
+
+    fn run_guest_started_alignment_test<TestBody>(
+        thread_name: &str,
+        test_body: TestBody,
+    ) where
+        TestBody: FnOnce() + Send + 'static,
+    {
+        std::thread::Builder::new()
+            .name(thread_name.to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(test_body)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn build_two_machine_guest_started_normal_session(
+        session_id: SessionId,
+        transfer_mode: GbaSerialMode,
+    ) -> (GbaLinkedSession, u32, u32) {
+        let guest_start_bios = build_serial_control_write_test_bios(match transfer_mode {
+            GbaSerialMode::Normal8 => 0x4082,
+            GbaSerialMode::Normal32 => 0x5082,
+            GbaSerialMode::Multiplayer | GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => {
+                panic!("expected a guest-start normal transfer mode")
+            }
+        });
+        let branch_to_self_bios = build_branch_to_self_test_bios();
+        let load_requests = vec![
+            GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+            GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+        ];
+        let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+        match transfer_mode {
+            GbaSerialMode::Normal8 => {
+                configure_normal_8_port(&mut session, 0, 0x11, 0x4000);
+                configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+            }
+            GbaSerialMode::Normal32 => {
+                configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5000);
+                configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
+            }
+            GbaSerialMode::Multiplayer | GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => {
+                panic!("expected a guest-start normal transfer mode")
+            }
+        }
+
+        let guest_start_step_cycle_count = match transfer_mode {
+            GbaSerialMode::Normal8 => 32,
+            GbaSerialMode::Normal32 => 64,
+            GbaSerialMode::Multiplayer | GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => {
+                panic!("expected a guest-start normal transfer mode")
+            }
+        };
+
+        session.step(guest_start_step_cycle_count).unwrap();
+
+        let expected_total_cycle_count = active_normal_cycle_count(session.machine(0).unwrap(), transfer_mode);
+        let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), transfer_mode);
+
+        assert_eq!(
+            active_normal_cycle_count(session.machine(1).unwrap(), transfer_mode),
+            expected_total_cycle_count
+        );
+        assert_eq!(
+            active_normal_remaining_cycle_count(session.machine(1).unwrap(), transfer_mode),
+            expected_remaining_cycle_count
+        );
+
+        (session, expected_total_cycle_count, expected_remaining_cycle_count)
+    }
+
+    fn build_two_machine_guest_started_multiplayer_session(session_id: SessionId) -> (GbaLinkedSession, u32, u32) {
+        let guest_start_bios = build_serial_control_write_test_bios(0x2082);
+        let branch_to_self_bios = build_branch_to_self_test_bios();
+        let load_requests = vec![
+            GbaProgramLoadRequest::new().with_bios_bytes(&guest_start_bios),
+            GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+        ];
+        let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+        configure_multiplayer_port(&mut session, 0, 0x1111, 0x2000);
+        configure_multiplayer_port(&mut session, 1, 0x2222, 0x2000);
+
+        session.step(64).unwrap();
+
+        let expected_total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+        let expected_remaining_cycle_count = active_multiplayer_remaining_cycle_count(session.machine(0).unwrap());
+
+        assert_eq!(active_multiplayer_cycle_count(session.machine(1).unwrap()), expected_total_cycle_count);
+        assert_eq!(
+            active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
+            expected_remaining_cycle_count
+        );
+
+        (session, expected_total_cycle_count, expected_remaining_cycle_count)
+    }
+}

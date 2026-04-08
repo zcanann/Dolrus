@@ -1,0 +1,55 @@
+Session: 2026-04-07 20:35:25 -07:00
+Base commit: 7e84339
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-20-25-04.txt.txt
+- session_logs/2026-04-07-20-17-52.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session validation for post-step guest-start transfer propagation.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work inside the emulation layer and specifically in `emulation-session-orchestrator`, because the seam being hardened is linked-session serial coordination after per-machine stepping.
+- The previous two session logs had already covered post-step guest-start same-step completion and multiplayer topology rejection paths, which left the private post-propagation alignment validator as the highest-leverage adjacent gap.
+
+Chosen task
+- Add direct regression coverage for guest-start propagation alignment failures after secondary machine state has already been activated.
+- Reason: `guest_started_transfer_propagation.rs` still had private validation branches for missing active transfers and remaining-cycle drift after guest-start propagation, but those branches were not directly pinned by the existing public step-level validation suite.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+- Added seam-local unit tests in `guest_started_transfer_propagation.rs` for:
+  - Normal8 guest-start propagation rejecting secondary transfer disappearance after propagation,
+  - Normal8 guest-start propagation rejecting secondary remaining-cycle drift after propagation,
+  - Normal32 guest-start propagation rejecting secondary transfer disappearance after propagation,
+  - Normal32 guest-start propagation rejecting secondary remaining-cycle drift after propagation,
+  - Multiplayer guest-start propagation rejecting secondary transfer disappearance after propagation,
+  - Multiplayer guest-start propagation rejecting secondary remaining-cycle drift after propagation.
+- Reused the existing BIOS-driven guest-start setup from the shared test support and made that support module/re-exports visible at crate test scope so the new private-helper tests could share the established builders instead of duplicating them.
+- Kept runtime logic unchanged. The work stayed test-only.
+
+Behavior and structure learned
+- The guest-start alignment validator is easier to exercise as a private seam-local unit test than through the public step API, because the failure branches happen only after propagation has already activated secondary machines and before control returns from the coordination helper.
+- Normal8 guest-start propagation needs a shorter bootstrap step window than Normal32 in the direct helper tests; otherwise machine 0 can complete the countdown within the same step and hit the already-covered same-step completion rejection instead.
+- Mode-control writes are the most reliable way to clear an in-flight propagated transfer across normal and multiplayer modes for this validator coverage, because changing the serial mode immediately clears the active transfer.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator validation seam.
+
+Next likely task
+- Continue the same guest-start propagation audit for the remaining private alignment branches that still are not directly pinned, especially total-cycle-count drift or wrong-mode exposure after propagation if those branches can be reached cleanly with test-local mutations.
