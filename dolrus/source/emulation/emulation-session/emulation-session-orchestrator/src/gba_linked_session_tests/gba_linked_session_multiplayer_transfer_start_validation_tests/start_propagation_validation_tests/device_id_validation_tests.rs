@@ -57,6 +57,11 @@ fn step_rejects_primary_machine_duplicate_multiplayer_device_ids_before_start_pr
 }
 
 #[test]
+fn step_rejects_third_machine_duplicate_multiplayer_device_ids_before_start_propagation_in_four_machine_sessions() {
+    run_duplicate_multiplayer_device_id_before_start_propagation_test(SessionId(616), &[0x1111, 0x2222, 0x3333, 0x4444], 2, 1);
+}
+
+#[test]
 fn step_rejects_third_machine_duplicate_multiplayer_device_ids_before_start_propagation() {
     run_duplicate_multiplayer_device_id_before_start_propagation_test(SessionId(162), &[0x1111, 0x2222, 0x3333], 2, 1);
 }

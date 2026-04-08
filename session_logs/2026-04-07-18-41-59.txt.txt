@@ -1,0 +1,47 @@
+Session: 2026-04-07 18:41:59 -07:00
+Base commit: 52e726c
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-35-59.txt.txt
+- session_logs/2026-04-07-18-31-26.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent committed work had just filled the four-machine interior guest gap for guest-started multiplayer transfer rejection before owner propagation.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- The recent logs kept work focused on `emulation-session-orchestrator` multiplayer transfer start-validation symmetry.
+- The next adjacent missing seam in the same boundary was explicit four-machine interior guest coverage inside start-propagation validation, where duplicate-device-id and topology-drift cases still skipped machine `2`.
+
+Chosen task
+- Expand multiplayer transfer start-propagation validation coverage for the four-machine interior guest position.
+- Reason: this stayed in the active Gate F orchestrator seam, matched the symmetry audit from recent sessions, and required no production-code or architecture changes.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/device_id_validation_tests.rs`.
+  - Added an explicit four-machine machine-`2` regression for duplicate multiplayer device IDs before start propagation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests/topology_validation_tests.rs`.
+  - Added an explicit four-machine machine-`2` regression for connected-device-count topology drift before start propagation.
+
+Behavior and structure learned
+- The remaining legitimate four-machine interior guest gaps in start-propagation validation were limited to duplicate-device-id and topology-drift coverage.
+- An initial attempt to add four-machine out-of-range device-id coverage failed immediately and showed that the multiplayer device-id field is fully occupied in four-machine sessions: valid IDs already span `0..=3`, so there is no representable out-of-range value for that topology.
+- This session remained inside `emulation-session-orchestrator` tests and respected the existing Gate F linked-session validation layout.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator multiplayer_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work remained inside the established Gate F orchestrator validation seam.
+- Diff footprint was limited to two Rust test files plus this session log.
+
+Next likely task
+- Continue the same multiplayer start-validation symmetry audit by checking whether any remaining four-machine interior guest gaps still exist in adjacent inflight or coordination validation surfaces, especially where topology- or identity-related regressions have explicit edge coverage but not explicit machine-`2` coverage.

@@ -39,6 +39,11 @@ fn step_rejects_primary_machine_multiplayer_topology_drift_before_start_propagat
 }
 
 #[test]
+fn step_rejects_third_machine_multiplayer_topology_drift_before_start_propagation_in_four_machine_sessions() {
+    run_multiplayer_topology_drift_before_start_propagation_test(SessionId(619), &[0x1111, 0x2222, 0x3333, 0x4444], 2);
+}
+
+#[test]
 fn step_rejects_third_machine_multiplayer_topology_drift_before_start_propagation() {
     run_multiplayer_topology_drift_before_start_propagation_test(SessionId(227), &[0x1111, 0x2222, 0x3333], 2);
 }
