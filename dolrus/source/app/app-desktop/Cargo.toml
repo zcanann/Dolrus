@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 app-gba-game-library.workspace = true
 common-errors.workspace = true
+platform-file-dialog.workspace = true
 
 [[bin]]
 name = "app-desktop"

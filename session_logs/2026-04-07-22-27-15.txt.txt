@@ -1,0 +1,71 @@
+Session: 2026-04-07 22:27:15 -07:00
+Base commit: 855d497
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-22-16-03.txt.txt
+- session_logs/2026-04-07-22-06-38.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- `app-desktop` already supported:
+  - explicit repo-query open via `--open-game-library-gba-rom`,
+  - explicit direct-path open via `--open-gba-rom-file`,
+  - and a no-argument browse/open prompt that could launch by index or `file=PATH`.
+- The remaining Gate D gap was that the no-argument path still lacked a true file-picker affordance and still became unusable when the repo game library was empty.
+
+Current milestone context
+- README.md still keeps the immediate milestone on the client-first GBA path.
+- Gate D remains the active next target: desktop no-argument startup should support browse + open and reach the same live GBA frame-output path.
+- The dependency rules make native dialogs a platform concern, so the OS-facing picker seam needed to live below `app/*` instead of being embedded directly into `app-desktop` logic.
+
+Chosen task
+- Add a native GBA ROM file-picker seam for the no-argument desktop browse/open flow, placed in a new platform crate and routed into the existing launch-plan and headless bridge.
+- Reason: this was the highest-leverage small Gate D step still missing from repo state, and it unblocked no-argument open flows without inventing renderer or GUI architecture beyond the current milestone.
+
+Implementation
+- Added:
+  - `dolrus/source/platform/platform-file-dialog/Cargo.toml`
+  - `dolrus/source/platform/platform-file-dialog/src/lib.rs`
+  - `dolrus/source/platform/platform-file-dialog/src/platform_gba_rom_file_dialog.rs`
+- Updated:
+  - `dolrus/Cargo.toml`
+  - `dolrus/Cargo.lock`
+  - `dolrus/source/app/app-desktop/Cargo.toml`
+  - `dolrus/source/app/app-desktop/src/app_desktop_command.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_open_session.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`
+  - `dolrus/source/app/app-desktop/src/main.rs`
+- `platform-file-dialog` now owns the native picker seam:
+  - resolves a default initial directory from the repo GBA game-library when available,
+  - falls back to the current working directory when no repo root is discoverable,
+  - opens a native filtered file dialog for GBA ROM selection,
+  - validates that any selected file still exists before returning it.
+- `app-desktop` no-argument browse/open now accepts `pick` and routes the resulting ROM path into the existing `build_gba_open_launch_plan` and `app-headless` HTML bridge.
+- The browse/open prompt and help text now document the native picker path.
+- The no-argument flow no longer hard-fails when the repo game library is empty; it still allows `pick` or `file=PATH`, which was necessary for Gate D’s “game library or file picker” intent to remain usable.
+
+Behavior and structure learned
+- The smallest architecture-safe way to add file-picker support was not another app abstraction. It was a narrow platform crate with a single GBA-focused picker API.
+- The no-argument browse/open path had a hidden Gate D regression: it only worked when the repo game library contained entries. Fixing the empty-library case was part of making file-picker support real instead of cosmetic.
+- Keeping the picker output as a ROM path and reusing the existing launch-plan/headless-bridge seam preserved the thin `app-desktop` shape from the previous sessions.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p platform-file-dialog -p app-desktop`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - targeted picker and desktop tests passed,
+  - `cargo test --workspace` passed.
+
+Notes
+- I stopped after this one coherent unit of work.
+- No ADR was needed. The picker implementation stayed in the platform layer and the desktop launch orchestration stayed in the app layer, matching the dependency guardrails.
+
+Next likely task
+- Exercise the new no-argument picker path from a real owner-facing desktop shell or lightweight GUI surface instead of the current terminal prompt, while preserving the same launch-plan/headless-bridge contract.
+- If that is still too large for one session, the next smallest step is improving the no-argument output surface so picker-driven launches report the resulting HTML viewer path and session outcome more cleanly for owner use.

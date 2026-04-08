@@ -2,6 +2,7 @@
 members = [
     "source/app/app-desktop",
     "source/app/app-gba-game-library",
+    "source/platform/platform-file-dialog",
     "source/common/common-errors",
     "source/common/common-crypto",
     "source/common/common-determinism",
@@ -49,6 +50,7 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 app-gba-game-library = { path = "source/app/app-gba-game-library" }
+platform-file-dialog = { path = "source/platform/platform-file-dialog" }
 common-errors = { path = "source/common/common-errors" }
 common-crypto = { path = "source/common/common-crypto" }
 common-determinism = { path = "source/common/common-determinism" }

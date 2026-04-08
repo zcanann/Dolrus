@@ -25,7 +25,7 @@ pub fn format_gba_browse_catalog(browse_catalog: &AppDesktopGbaBrowseCatalog) ->
 
     if !browse_catalog.rom_entries().is_empty() {
         formatted_output.push_str(
-            "\nEnter one or more browse indexes at the no-argument prompt, use file=PATH for direct ROM files, or use --open-game-library-gba-rom QUERY / --open-gba-rom-file PATH to turn selections into the current HTML-backed GBA launch plan.",
+            "\nEnter one or more browse indexes at the no-argument prompt, type 'pick' for a native ROM file dialog, use file=PATH for direct ROM files, or use --open-game-library-gba-rom QUERY / --open-gba-rom-file PATH to turn selections into the current HTML-backed GBA launch plan.",
         );
     }
 

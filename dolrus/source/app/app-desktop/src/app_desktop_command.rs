@@ -112,7 +112,7 @@ pub fn format_app_desktop_help_text() -> String {
     help_text.push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-html-file PATH]\n\n");
     help_text.push_str("Behavior:\n");
     help_text.push_str(
-        "  No arguments loads the repo GBA game-library catalog, prompts for browse indexes or file=PATH entries, and opens them through the current HTML-backed GBA client path.\n",
+        "  No arguments loads the repo GBA game-library catalog, prompts for browse indexes, a native 'pick' file-dialog action, or file=PATH entries, and opens them through the current HTML-backed GBA client path.\n",
     );
     help_text.push_str(
         "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through the current HTML-backed GBA client path.\n",

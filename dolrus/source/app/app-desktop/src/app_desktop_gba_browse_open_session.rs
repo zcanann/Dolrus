@@ -6,34 +6,36 @@ use common_errors::DolrusError;
 use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan, format_gba_browse_catalog, format_gba_launch_execution};
 
 const DIRECT_ROM_FILE_SELECTION_PREFIXES: [&str; 2] = ["file=", "path="];
+const NATIVE_ROM_FILE_PICKER_SELECTION_COMMANDS: [&str; 2] = ["pick", "browse-file"];
 
-pub fn run_interactive_gba_browse_open_session<OutputWriter, BrowseSelectionReader, HeadlessBridgeExecutor>(
+pub fn run_interactive_gba_browse_open_session<OutputWriter, BrowseSelectionReader, RomFilePicker, HeadlessBridgeExecutor>(
     working_directory: &Path,
     output_writer: &mut OutputWriter,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     browse_selection_reader: BrowseSelectionReader,
+    rom_file_picker: RomFilePicker,
     headless_bridge_executor: HeadlessBridgeExecutor,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     BrowseSelectionReader: FnOnce() -> Result<String, DolrusError>,
+    RomFilePicker: FnOnce(&Path) -> Result<Option<PathBuf>, DolrusError>,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
 {
     write_output(output_writer, &format_gba_browse_catalog(browse_catalog))?;
 
-    if browse_catalog.rom_entries().is_empty() {
-        return write_output(output_writer, "\nNo GBA launch is available because the repo GBA game library is empty.");
-    }
+    let browse_prompt = if browse_catalog.rom_entries().is_empty() {
+        "\nNo repo GBA ROMs are currently available in the game library. Type 'pick' to choose a ROM file, enter file=PATH, or 'q' to exit: "
+    } else {
+        "\nSelect one or more GBA ROM indexes to open, type 'pick' to choose a ROM file, enter comma-separated file=PATH entries, or 'q' to exit: "
+    };
 
-    write_output(
-        output_writer,
-        "\nSelect one or more GBA ROM indexes to open, or comma-separated file=PATH entries, or 'q' to exit: ",
-    )?;
+    write_output(output_writer, browse_prompt)?;
     output_writer
         .flush()
         .map_err(|error| DolrusError::new(format!("app-desktop could not flush the browse/open prompt: {error}")))?;
 
-    let selected_rom_file_paths = match parse_gba_browse_selection_input(working_directory, browse_catalog, &browse_selection_reader()?)? {
+    let selected_rom_file_paths = match resolve_gba_browse_selection_input(working_directory, browse_catalog, &browse_selection_reader()?, rom_file_picker)? {
         Some(selected_rom_file_paths) => selected_rom_file_paths,
         None => return write_output(output_writer, "\nNo GBA launch requested."),
     };
@@ -44,11 +46,15 @@ where
     write_output(output_writer, &format!("\n{}", format_gba_launch_execution(&launch_plan, &headless_output)))
 }
 
-fn parse_gba_browse_selection_input(
+fn resolve_gba_browse_selection_input<RomFilePicker>(
     working_directory: &Path,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     browse_selection_input: &str,
-) -> Result<Option<Vec<PathBuf>>, DolrusError> {
+    rom_file_picker: RomFilePicker,
+) -> Result<Option<Vec<PathBuf>>, DolrusError>
+where
+    RomFilePicker: FnOnce(&Path) -> Result<Option<PathBuf>, DolrusError>,
+{
     let trimmed_selection_input = browse_selection_input.trim();
     if trimmed_selection_input.is_empty()
         || trimmed_selection_input.eq_ignore_ascii_case("q")
@@ -56,6 +62,13 @@ fn parse_gba_browse_selection_input(
         || trimmed_selection_input.eq_ignore_ascii_case("exit")
     {
         return Ok(None);
+    }
+
+    if NATIVE_ROM_FILE_PICKER_SELECTION_COMMANDS
+        .iter()
+        .any(|selection_command| trimmed_selection_input.eq_ignore_ascii_case(selection_command))
+    {
+        return rom_file_picker(working_directory).map(|selected_rom_file_path| selected_rom_file_path.map(|rom_file_path| vec![rom_file_path]));
     }
 
     let lowered_selection_input = trimmed_selection_input.to_ascii_lowercase();
@@ -99,7 +112,7 @@ fn parse_gba_browse_selection_token(
 
     let selection_index = selection_token.parse::<usize>().map_err(|_| {
         DolrusError::new(format!(
-            "app-desktop expected GBA ROM indexes, file=PATH, path=PATH, or 'q' at the no-argument browse/open prompt, but received '{selection_token}'"
+            "app-desktop expected GBA ROM indexes, 'pick', file=PATH, path=PATH, or 'q' at the no-argument browse/open prompt, but received '{selection_token}'"
         ))
     })?;
 
@@ -189,13 +202,14 @@ mod tests {
             &mut output_buffer,
             &browse_catalog,
             || Ok("q".to_owned()),
+            |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
         )
         .unwrap();
 
         let formatted_output = String::from_utf8(output_buffer).unwrap();
         assert!(formatted_output.contains("Dolrus desktop GBA browse catalog."));
-        assert!(formatted_output.contains("Select one or more GBA ROM indexes to open"));
+        assert!(formatted_output.contains("type 'pick' to choose a ROM file"));
         assert!(formatted_output.ends_with("\nNo GBA launch requested."));
     }
 
@@ -209,6 +223,7 @@ mod tests {
             &mut output_buffer,
             &browse_catalog,
             || Ok("0, 1".to_owned()),
+            |_working_directory| Ok(None),
             |working_directory, launch_plan: &AppDesktopGbaLaunchPlan| {
                 assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
                 assert_eq!(launch_plan.console_launch_plans().len(), 2);
@@ -251,6 +266,7 @@ mod tests {
             &mut output_buffer,
             &browse_catalog,
             || Ok(format!("file={}", direct_rom_file_path.display())),
+            |_working_directory| Ok(None),
             |working_directory, launch_plan: &AppDesktopGbaLaunchPlan| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
                 assert_eq!(launch_plan.console_launch_plans().len(), 1);
@@ -272,6 +288,63 @@ mod tests {
     }
 
     #[test]
+    fn interactive_browse_open_session_accepts_native_picker_selections() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-picker-path");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let direct_rom_directory = temporary_repository_root.join("external-roms");
+        let direct_rom_file_path = direct_rom_directory.join("Golden Sun.gba");
+
+        std::fs::create_dir_all(&direct_rom_directory).unwrap();
+        std::fs::write(&direct_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let browse_catalog = build_test_browse_catalog();
+        let mut output_buffer = Vec::new();
+
+        run_interactive_gba_browse_open_session(
+            &nested_working_directory,
+            &mut output_buffer,
+            &browse_catalog,
+            || Ok("pick".to_owned()),
+            |working_directory| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                Ok(Some(direct_rom_file_path.clone()))
+            },
+            |working_directory, launch_plan: &AppDesktopGbaLaunchPlan| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(launch_plan.console_launch_plans().len(), 1);
+                assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), direct_rom_file_path.as_path());
+                Ok("Published frames: 1.".to_owned())
+            },
+        )
+        .unwrap();
+
+        let formatted_output = String::from_utf8(output_buffer).unwrap();
+        assert!(formatted_output.contains("\nDolrus desktop GBA launch completed."));
+        assert!(formatted_output.contains("\nheadless-output\nPublished frames: 1."));
+
+        std::fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn interactive_browse_open_session_cancels_cleanly_when_the_native_picker_returns_none() {
+        let browse_catalog = build_test_browse_catalog();
+        let mut output_buffer = Vec::new();
+
+        run_interactive_gba_browse_open_session(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &mut output_buffer,
+            &browse_catalog,
+            || Ok("pick".to_owned()),
+            |_working_directory| Ok(None),
+            |_working_directory, _launch_plan| Ok(String::new()),
+        )
+        .unwrap();
+
+        let formatted_output = String::from_utf8(output_buffer).unwrap();
+        assert!(formatted_output.ends_with("\nNo GBA launch requested."));
+    }
+
+    #[test]
     fn interactive_browse_open_session_reports_out_of_range_indexes() {
         let browse_catalog = build_test_browse_catalog();
         let mut output_buffer = Vec::new();
@@ -281,6 +354,7 @@ mod tests {
             &mut output_buffer,
             &browse_catalog,
             || Ok("9".to_owned()),
+            |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
         )
         .unwrap_err();
@@ -303,6 +377,7 @@ mod tests {
             &mut output_buffer,
             &browse_catalog,
             || Ok("file=missing.gba".to_owned()),
+            |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
         )
         .unwrap_err();
