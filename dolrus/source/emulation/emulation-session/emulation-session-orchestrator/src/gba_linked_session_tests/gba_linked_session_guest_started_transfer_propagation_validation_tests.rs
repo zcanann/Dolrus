@@ -68,6 +68,48 @@ fn step_rejects_second_machine_guest_started_normal_8_transfer_after_machine_ste
 }
 
 #[test]
+fn step_rejects_second_machine_guest_started_normal_8_transfer_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_normal_owner_validation_test_for_machine_count(
+        "emulation-session-second-machine-three-machine-guest-start-normal-8-after-machine-step-test",
+        SessionId(651),
+        3,
+        GbaSerialMode::Normal8,
+        1,
+        build_serial_control_write_test_bios(0x4082),
+        configure_multi_machine_normal_8_validation_port,
+        build_multi_machine_normal_8_expected_transfer,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_8_transfer_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_normal_owner_validation_test_for_machine_count(
+        "emulation-session-second-machine-four-machine-guest-start-normal-8-after-machine-step-test",
+        SessionId(652),
+        4,
+        GbaSerialMode::Normal8,
+        1,
+        build_serial_control_write_test_bios(0x4082),
+        configure_multi_machine_normal_8_validation_port,
+        build_multi_machine_normal_8_expected_transfer,
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_guest_started_normal_8_transfer_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_normal_owner_validation_test_for_machine_count(
+        "emulation-session-third-machine-four-machine-guest-start-normal-8-after-machine-step-test",
+        SessionId(653),
+        4,
+        GbaSerialMode::Normal8,
+        2,
+        build_serial_control_write_test_bios(0x4082),
+        configure_multi_machine_normal_8_validation_port,
+        build_multi_machine_normal_8_expected_transfer,
+    );
+}
+
+#[test]
 fn step_rejects_owner_and_second_machine_guest_started_normal_8_transfers_after_machine_stepping() {
     run_multiple_guest_started_normal_transfer_validation_test(
         "emulation-session-owner-and-second-machine-guest-start-normal-8-after-machine-step-test",
@@ -82,6 +124,48 @@ fn step_rejects_owner_and_second_machine_guest_started_normal_8_transfers_after_
             })
         },
         "gba linked session observed machine 1 locally start a Normal8 transfer before the session owner propagated it",
+    );
+}
+
+#[test]
+fn step_rejects_owner_and_second_machine_guest_started_normal_8_transfers_after_machine_stepping_in_three_machine_sessions() {
+    run_multiple_guest_started_normal_transfer_validation_test_for_machine_count(
+        "emulation-session-owner-and-second-machine-three-machine-guest-start-normal-8-after-machine-step-test",
+        SessionId(654),
+        3,
+        GbaSerialMode::Normal8,
+        1,
+        build_serial_control_write_test_bios(0x4082),
+        configure_multi_machine_normal_8_validation_port,
+        build_multi_machine_normal_8_expected_transfer,
+    );
+}
+
+#[test]
+fn step_rejects_owner_and_second_machine_guest_started_normal_8_transfers_after_machine_stepping_in_four_machine_sessions() {
+    run_multiple_guest_started_normal_transfer_validation_test_for_machine_count(
+        "emulation-session-owner-and-second-machine-four-machine-guest-start-normal-8-after-machine-step-test",
+        SessionId(655),
+        4,
+        GbaSerialMode::Normal8,
+        1,
+        build_serial_control_write_test_bios(0x4082),
+        configure_multi_machine_normal_8_validation_port,
+        build_multi_machine_normal_8_expected_transfer,
+    );
+}
+
+#[test]
+fn step_rejects_owner_and_third_machine_guest_started_normal_8_transfers_after_machine_stepping_in_four_machine_sessions() {
+    run_multiple_guest_started_normal_transfer_validation_test_for_machine_count(
+        "emulation-session-owner-and-third-machine-four-machine-guest-start-normal-8-after-machine-step-test",
+        SessionId(656),
+        4,
+        GbaSerialMode::Normal8,
+        2,
+        build_serial_control_write_test_bios(0x4082),
+        configure_multi_machine_normal_8_validation_port,
+        build_multi_machine_normal_8_expected_transfer,
     );
 }
 
@@ -123,6 +207,48 @@ fn step_rejects_second_machine_guest_started_normal_32_transfer_after_machine_st
 }
 
 #[test]
+fn step_rejects_second_machine_guest_started_normal_32_transfer_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_normal_owner_validation_test_for_machine_count(
+        "emulation-session-second-machine-three-machine-guest-start-normal-32-after-machine-step-test",
+        SessionId(657),
+        3,
+        GbaSerialMode::Normal32,
+        1,
+        build_serial_control_write_test_bios(0x5082),
+        configure_multi_machine_normal_32_validation_port,
+        build_multi_machine_normal_32_expected_transfer,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_normal_32_transfer_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_normal_owner_validation_test_for_machine_count(
+        "emulation-session-second-machine-four-machine-guest-start-normal-32-after-machine-step-test",
+        SessionId(658),
+        4,
+        GbaSerialMode::Normal32,
+        1,
+        build_serial_control_write_test_bios(0x5082),
+        configure_multi_machine_normal_32_validation_port,
+        build_multi_machine_normal_32_expected_transfer,
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_guest_started_normal_32_transfer_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_normal_owner_validation_test_for_machine_count(
+        "emulation-session-third-machine-four-machine-guest-start-normal-32-after-machine-step-test",
+        SessionId(659),
+        4,
+        GbaSerialMode::Normal32,
+        2,
+        build_serial_control_write_test_bios(0x5082),
+        configure_multi_machine_normal_32_validation_port,
+        build_multi_machine_normal_32_expected_transfer,
+    );
+}
+
+#[test]
 fn step_rejects_owner_and_second_machine_guest_started_normal_32_transfers_after_machine_stepping() {
     run_multiple_guest_started_normal_transfer_validation_test(
         "emulation-session-owner-and-second-machine-guest-start-normal-32-after-machine-step-test",
@@ -137,6 +263,48 @@ fn step_rejects_owner_and_second_machine_guest_started_normal_32_transfers_after
             })
         },
         "gba linked session observed machine 1 locally start a Normal32 transfer before the session owner propagated it",
+    );
+}
+
+#[test]
+fn step_rejects_owner_and_second_machine_guest_started_normal_32_transfers_after_machine_stepping_in_three_machine_sessions() {
+    run_multiple_guest_started_normal_transfer_validation_test_for_machine_count(
+        "emulation-session-owner-and-second-machine-three-machine-guest-start-normal-32-after-machine-step-test",
+        SessionId(660),
+        3,
+        GbaSerialMode::Normal32,
+        1,
+        build_serial_control_write_test_bios(0x5082),
+        configure_multi_machine_normal_32_validation_port,
+        build_multi_machine_normal_32_expected_transfer,
+    );
+}
+
+#[test]
+fn step_rejects_owner_and_second_machine_guest_started_normal_32_transfers_after_machine_stepping_in_four_machine_sessions() {
+    run_multiple_guest_started_normal_transfer_validation_test_for_machine_count(
+        "emulation-session-owner-and-second-machine-four-machine-guest-start-normal-32-after-machine-step-test",
+        SessionId(661),
+        4,
+        GbaSerialMode::Normal32,
+        1,
+        build_serial_control_write_test_bios(0x5082),
+        configure_multi_machine_normal_32_validation_port,
+        build_multi_machine_normal_32_expected_transfer,
+    );
+}
+
+#[test]
+fn step_rejects_owner_and_third_machine_guest_started_normal_32_transfers_after_machine_stepping_in_four_machine_sessions() {
+    run_multiple_guest_started_normal_transfer_validation_test_for_machine_count(
+        "emulation-session-owner-and-third-machine-four-machine-guest-start-normal-32-after-machine-step-test",
+        SessionId(662),
+        4,
+        GbaSerialMode::Normal32,
+        2,
+        build_serial_control_write_test_bios(0x5082),
+        configure_multi_machine_normal_32_validation_port,
+        build_multi_machine_normal_32_expected_transfer,
     );
 }
 
@@ -356,6 +524,122 @@ fn run_guest_started_normal_owner_validation_test<ConfigureSession, ExpectedTran
         .unwrap();
 }
 
+fn configure_multi_machine_normal_8_validation_port(
+    session: &mut GbaLinkedSession,
+    machine_index: usize,
+) {
+    configure_normal_8_port(session, machine_index, ((machine_index + 1) as u8) * 0x11, 0x4000);
+}
+
+fn build_multi_machine_normal_8_expected_transfer(machine_index: usize) -> GbaSerialTransferRequest {
+    GbaSerialTransferRequest::Normal8 {
+        send_data: ((machine_index + 1) as u8) * 0x11,
+        remaining_cycle_count: 0,
+        total_cycle_count: 0,
+    }
+}
+
+fn configure_multi_machine_normal_32_validation_port(
+    session: &mut GbaLinkedSession,
+    machine_index: usize,
+) {
+    configure_normal_32_port(session, machine_index, 0x1122_3344 + ((machine_index as u32) * 0x4444_4444), 0x5000);
+}
+
+fn build_multi_machine_normal_32_expected_transfer(machine_index: usize) -> GbaSerialTransferRequest {
+    GbaSerialTransferRequest::Normal32 {
+        send_data: 0x1122_3344 + ((machine_index as u32) * 0x4444_4444),
+        remaining_cycle_count: 0,
+        total_cycle_count: 0,
+    }
+}
+
+fn run_guest_started_normal_owner_validation_test_for_machine_count<ConfigurePort, BuildExpectedTransfer>(
+    thread_name: &str,
+    session_id: SessionId,
+    machine_count: usize,
+    transfer_mode: GbaSerialMode,
+    guest_started_machine_index: usize,
+    guest_start_bios: Vec<u8>,
+    configure_port: ConfigurePort,
+    build_expected_transfer: BuildExpectedTransfer,
+) where
+    ConfigurePort: Fn(&mut GbaLinkedSession, usize) + Send + 'static,
+    BuildExpectedTransfer: Fn(usize) -> GbaSerialTransferRequest + Send + 'static,
+{
+    let thread_name = thread_name.to_owned();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = (0..machine_count)
+                .map(|machine_index| {
+                    let bios_image = if machine_index == guest_started_machine_index {
+                        &guest_start_bios
+                    } else {
+                        &branch_to_self_bios
+                    };
+
+                    GbaProgramLoadRequest::new().with_bios_bytes(bios_image)
+                })
+                .collect::<Vec<_>>();
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+            for machine_index in 0..machine_count {
+                configure_port(&mut session, machine_index);
+            }
+
+            let step_error = session.step(64).unwrap_err();
+            let expected_cycle_count = active_normal_cycle_count(session.machine(guest_started_machine_index).unwrap(), transfer_mode);
+            let expected_remaining_cycle_count =
+                active_normal_remaining_cycle_count(session.machine(guest_started_machine_index).unwrap(), transfer_mode);
+
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session cannot propagate a linked {:?} transfer after machine stepping because machine {guest_started_machine_index} became active before machine 0",
+                    transfer_mode
+                )
+            );
+
+            for machine_index in 0..machine_count {
+                let expected_transfer = if machine_index == guest_started_machine_index {
+                    Some(match build_expected_transfer(machine_index) {
+                        GbaSerialTransferRequest::Normal8 { send_data, .. } => GbaSerialTransferRequest::Normal8 {
+                            send_data,
+                            remaining_cycle_count: expected_remaining_cycle_count,
+                            total_cycle_count: expected_cycle_count,
+                        },
+                        GbaSerialTransferRequest::Normal32 { send_data, .. } => GbaSerialTransferRequest::Normal32 {
+                            send_data,
+                            remaining_cycle_count: expected_remaining_cycle_count,
+                            total_cycle_count: expected_cycle_count,
+                        },
+                        GbaSerialTransferRequest::Multiplayer { .. } => {
+                            panic!("expected a normal transfer request for multi-machine normal ownership validation")
+                        }
+                    })
+                } else {
+                    None
+                };
+
+                assert_eq!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap(),
+                    expected_transfer
+                );
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn run_multiple_guest_started_normal_transfer_validation_test<ConfigureSession, ExpectedTransfer>(
     thread_name: &str,
     session_id: SessionId,
@@ -395,6 +679,91 @@ fn run_multiple_guest_started_normal_transfer_validation_test<ConfigureSession, 
                         .active_serial_transfer()
                         .unwrap(),
                     expected_transfer(&session, machine_index)
+                );
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_multiple_guest_started_normal_transfer_validation_test_for_machine_count<ConfigurePort, BuildExpectedTransfer>(
+    thread_name: &str,
+    session_id: SessionId,
+    machine_count: usize,
+    transfer_mode: GbaSerialMode,
+    secondary_started_machine_index: usize,
+    guest_start_bios: Vec<u8>,
+    configure_port: ConfigurePort,
+    build_expected_transfer: BuildExpectedTransfer,
+) where
+    ConfigurePort: Fn(&mut GbaLinkedSession, usize) + Send + 'static,
+    BuildExpectedTransfer: Fn(usize) -> GbaSerialTransferRequest + Send + 'static,
+{
+    let thread_name = thread_name.to_owned();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = (0..machine_count)
+                .map(|machine_index| {
+                    let bios_image = if machine_index == 0 || machine_index == secondary_started_machine_index {
+                        &guest_start_bios
+                    } else {
+                        &branch_to_self_bios
+                    };
+
+                    GbaProgramLoadRequest::new().with_bios_bytes(bios_image)
+                })
+                .collect::<Vec<_>>();
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+            for machine_index in 0..machine_count {
+                configure_port(&mut session, machine_index);
+            }
+
+            let step_error = session.step(64).unwrap_err();
+            let expected_cycle_count = active_normal_cycle_count(session.machine(0).unwrap(), transfer_mode);
+            let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), transfer_mode);
+
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed machine {secondary_started_machine_index} locally start a {:?} transfer before the session owner propagated it",
+                    transfer_mode
+                )
+            );
+
+            for machine_index in 0..machine_count {
+                let expected_transfer = if machine_index == 0 || machine_index == secondary_started_machine_index {
+                    Some(match build_expected_transfer(machine_index) {
+                        GbaSerialTransferRequest::Normal8 { send_data, .. } => GbaSerialTransferRequest::Normal8 {
+                            send_data,
+                            remaining_cycle_count: expected_remaining_cycle_count,
+                            total_cycle_count: expected_cycle_count,
+                        },
+                        GbaSerialTransferRequest::Normal32 { send_data, .. } => GbaSerialTransferRequest::Normal32 {
+                            send_data,
+                            remaining_cycle_count: expected_remaining_cycle_count,
+                            total_cycle_count: expected_cycle_count,
+                        },
+                        GbaSerialTransferRequest::Multiplayer { .. } => {
+                            panic!("expected a normal transfer request for multi-machine normal start validation")
+                        }
+                    })
+                } else {
+                    None
+                };
+
+                assert_eq!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap(),
+                    expected_transfer
                 );
             }
         })

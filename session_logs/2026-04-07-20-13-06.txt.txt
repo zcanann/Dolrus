@@ -1,0 +1,52 @@
+Session: 2026-04-07 20:13:06 -07:00
+Base commit: dc43cae
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-20-05-54.txt.txt
+- session_logs/2026-04-07-19-55-31.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session validation, specifically the post-step guest-start transfer seam.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work in the emulation layer and specifically in `emulation-session-orchestrator`, because the seam being validated is cross-machine transfer coordination rather than single-console serial behavior.
+- The previous session log explicitly called out higher-machine-count normal guest-start owner violations as the next likely adjacent gap.
+
+Chosen task
+- Add missing three- and four-machine post-step normal-transfer guest-start owner validation coverage.
+- Reason: multiplayer guest-start validation already pinned owner violations across larger session sizes, but the normal-transfer validation file only covered the equivalent owner and mixed-owner cases in two-machine sessions.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`
+- Added post-step guest-start validation tests for `Normal8` and `Normal32` covering:
+  - secondary-only guest starts in three-machine sessions,
+  - secondary-only guest starts in four-machine sessions,
+  - third-machine-only guest starts in four-machine sessions,
+  - owner-plus-secondary guest starts in three-machine sessions,
+  - owner-plus-secondary guest starts in four-machine sessions,
+  - owner-plus-third-machine guest starts in four-machine sessions.
+- Added small mode-specific helper functions so those new cases share the same session construction and exact active-transfer assertions instead of duplicating setup logic.
+
+Behavior and structure learned
+- The post-step normal-transfer seam already enforced the right owner invariants for larger machine counts; the missing piece was regression coverage, not runtime logic.
+- The normal guest-start validation surface benefits from the same machine-count matrix the multiplayer seam already uses, because the rejection paths depend on which non-owner machine first exposes activity.
+- Keeping this coverage in `gba_linked_session_guest_started_transfer_propagation_validation_tests.rs` remains the right placement because it validates orchestrator-owned session invariants at the post-step propagation seam.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator validation seam.
+
+Next likely task
+- Continue the same Gate F audit for any remaining higher-machine-count gaps adjacent to post-step guest-start coordination, especially mixed active-transfer cardinality or ownership assertions that still differ between normal and multiplayer coverage.
