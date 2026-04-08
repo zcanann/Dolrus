@@ -1,0 +1,70 @@
+Session: 2026-04-07 21:59:06 -07:00
+Base commit: 031c980
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-21-51-32.txt.txt
+- session_logs/2026-04-07-21-38-48.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- The most recent app-layer work had already introduced `app-gba-game-library` and the first thin `app-desktop` browse/open modeling seam.
+
+Current milestone context
+- README.md still keeps the immediate milestone on the client-first GBA path.
+- Gate D is the active next target: no-argument desktop browse/open that reaches the same live GBA frame-output path rather than stopping at planning output.
+- The recent logs had already established that:
+  - app-layer browse/open media discovery belongs in reusable app crates,
+  - `app-desktop` should stay thin,
+  - and the current HTML-backed `app-headless` path remains the only real client bridge.
+
+Chosen task
+- Execute `app-desktop` open requests through the existing `app-headless` HTML bridge instead of only printing a launch plan.
+- Reason: this was the highest-leverage next enabling step that stayed inside the current milestone and dependency rules. It advances the no-arg browse/open path toward live output without inventing a premature native renderer or pulling emulation logic into the desktop crate.
+
+Implementation
+- Added:
+  - `dolrus/source/app/app-desktop/src/app_desktop_headless_bridge.rs`
+- Updated:
+  - `dolrus/source/app/app-desktop/src/lib.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_command.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`
+  - `dolrus/source/app/app-desktop/src/main.rs`
+- The new desktop-side bridge module now:
+  - builds the concrete `cargo run -q -p app-headless -- ...` command for the current GBA HTML bridge,
+  - executes it with `std::process::Command` from the current workspace directory,
+  - captures stdout on success,
+  - and returns structured error text when the bridge process fails.
+- `app-desktop` behavior now splits cleanly:
+  - no arguments still format the repo GBA browse catalog,
+  - `--open-game-library-gba-rom` now resolves ROM selections, builds the multi-console launch plan, executes the existing headless bridge, and formats the completed launch plus the bridge output.
+- Help text was updated so the command surface now describes execution, not just planning.
+- Formatter output now includes:
+  - console launch details,
+  - the exact cargo-based headless bridge command,
+  - and the captured `app-headless` output block.
+
+Behavior and structure learned
+- The right next step was not more desktop abstraction. The smallest useful increment was to reuse the already-documented headless bridge exactly as it exists today.
+- Keeping the bridge as an explicit cargo command is acceptable at this milestone because the owner-facing README already documents `cargo run -p app-headless` as the canonical path to real client-visible output.
+- This kept the work inside the app layer and avoided introducing new placement questions or app-to-emulation coupling.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-desktop`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `app-desktop` tests passed,
+  - `cargo test --workspace` passed.
+
+Notes
+- I stopped after this one coherent unit of work.
+- No ADR was needed. The work stayed within the current milestone and the documented dependency guardrails.
+
+Next likely task
+- Exercise the new desktop open execution path against a real sample ROM/BIOS workflow and tighten any output ergonomics that block owner use.
+- After that, the next substantial step is the first true desktop no-arg surface that lets a user browse/select media interactively while still routing into this same bridge.
