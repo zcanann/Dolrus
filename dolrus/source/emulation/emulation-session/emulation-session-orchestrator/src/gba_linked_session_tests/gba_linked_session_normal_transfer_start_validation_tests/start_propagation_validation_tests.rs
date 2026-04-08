@@ -25,6 +25,26 @@ fn step_rejects_normal_transfer_mode_mismatches_before_machine_state_advances() 
 }
 
 #[test]
+fn step_rejects_second_machine_normal_8_mode_mismatches_before_machine_state_advances_in_three_machine_sessions() {
+    run_normal_8_mode_mismatch_before_machine_state_advances_test(SessionId(626), 3, 1, 0x5566_7788, build_three_machine_prepared_normal_8_start_session);
+}
+
+#[test]
+fn step_rejects_third_machine_normal_8_mode_mismatches_before_machine_state_advances_in_four_machine_sessions() {
+    run_normal_8_mode_mismatch_before_machine_state_advances_test(SessionId(627), 4, 2, 0x99AA_BBCC, build_four_machine_prepared_normal_8_start_session);
+}
+
+#[test]
+fn step_rejects_second_machine_normal_32_mode_mismatches_before_machine_state_advances_in_three_machine_sessions() {
+    run_normal_32_mode_mismatch_before_machine_state_advances_test(SessionId(628), 3, 1, 0x22, build_three_machine_prepared_normal_32_start_session);
+}
+
+#[test]
+fn step_rejects_third_machine_normal_32_mode_mismatches_before_machine_state_advances_in_four_machine_sessions() {
+    run_normal_32_mode_mismatch_before_machine_state_advances_test(SessionId(629), 4, 2, 0x33, build_four_machine_prepared_normal_32_start_session);
+}
+
+#[test]
 fn step_rejects_secondary_started_normal_transfers_before_machine_state_advances() {
     let session_id = SessionId(30);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
@@ -255,6 +275,98 @@ fn run_guest_started_normal_transfer_before_machine_0_state_advances_test(
             expected_transfer
         );
     }
+}
+
+fn run_normal_8_mode_mismatch_before_machine_state_advances_test(
+    session_id: SessionId,
+    attached_machine_count: usize,
+    mismatched_machine_index: usize,
+    mismatched_send_data: u32,
+    build_session: fn(SessionId) -> GbaLinkedSession,
+) {
+    let mut session = build_session(session_id);
+
+    configure_normal_32_port(&mut session, mismatched_machine_index, mismatched_send_data, 0x5000);
+
+    let step_error = session.step(64).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!("gba linked session cannot coordinate an active Normal8 transfer because machine {mismatched_machine_index} is configured for Normal32")
+    );
+    assert_eq!(
+        session.machine(0).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x11,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
+    for machine_index in 1..attached_machine_count {
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            None
+        );
+    }
+    assert_eq!(
+        session
+            .machine(mismatched_machine_index)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .mode(),
+        GbaSerialMode::Normal32
+    );
+}
+
+fn run_normal_32_mode_mismatch_before_machine_state_advances_test(
+    session_id: SessionId,
+    attached_machine_count: usize,
+    mismatched_machine_index: usize,
+    mismatched_send_data: u8,
+    build_session: fn(SessionId) -> GbaLinkedSession,
+) {
+    let mut session = build_session(session_id);
+
+    configure_normal_8_port(&mut session, mismatched_machine_index, mismatched_send_data, 0x4000);
+
+    let step_error = session.step(256).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!("gba linked session cannot coordinate an active Normal32 transfer because machine {mismatched_machine_index} is configured for Normal8")
+    );
+    assert_eq!(
+        session.machine(0).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal32 {
+            send_data: 0x1122_3344,
+            remaining_cycle_count: 256,
+            total_cycle_count: 256,
+        })
+    );
+    for machine_index in 1..attached_machine_count {
+        assert_eq!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap(),
+            None
+        );
+    }
+    assert_eq!(
+        session
+            .machine(mismatched_machine_index)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .mode(),
+        GbaSerialMode::Normal8
+    );
 }
 
 fn run_partially_started_normal_transfer_before_start_propagation_test(

@@ -1,0 +1,50 @@
+Session: 2026-04-07 18:57:49 -07:00
+Base commit: 69b3744
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-47-51.txt.txt
+- session_logs/2026-04-07-18-41-59.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent committed work had just filled primary-machine multiplayer completion-rejection coverage in the orchestrator validation suite.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- Recent sessions concentrated on multiplayer validation symmetry inside `emulation-session-orchestrator`.
+- A repo-wide pass over the adjacent multiplayer start, inflight, and coordination validation files did not reveal another obvious untested machine-position gap in the same seams.
+- The next highest-leverage adjacent gap from repo state was in normal transfer start validation, where normal-mode mismatch handling only had a single two-machine regression even though the implementation is generic across larger linked sessions.
+
+Chosen task
+- Expand normal transfer start-propagation validation coverage for multi-device normal-mode mismatches.
+- Reason: this stayed inside the active Gate F orchestrator boundary, hardened an existing generic validation branch in `serial_step_preparation.rs`, and added missing multi-device regressions for a seam that previously had only one two-machine test.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+  - Added explicit three-machine second-machine coverage for active `Normal8` transfers with a mismatched `Normal32` secondary configuration.
+  - Added explicit four-machine interior guest coverage for active `Normal8` transfers with a mismatched `Normal32` secondary configuration.
+  - Added explicit three-machine second-machine coverage for active `Normal32` transfers with a mismatched `Normal8` secondary configuration.
+  - Added explicit four-machine interior guest coverage for active `Normal32` transfers with a mismatched `Normal8` secondary configuration.
+  - Added small test helpers to keep the new assertions consistent and local to the normal start-validation file.
+
+Behavior and structure learned
+- `prepare_normal_transfer_step` rejects mode mismatches generically for any attached machine before deciding whether a normal transfer should propagate or validate as already active.
+- The existing suite already covered most normal start-validation ownership and progression seams across three- and four-machine sessions, but the mode-mismatch branch had only a single two-machine regression.
+- Interior guest coverage matters here as well because the validation loop walks every machine in attachment order, so later mismatches should remain pinned by explicit tests rather than assumed from machine `1`.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_normal_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the established Gate F orchestrator validation seam and did not require architecture changes.
+- Diff footprint was limited to one Rust test file plus this session log.
+
+Next likely task
+- Continue the Gate F audit in adjacent normal-transfer validation surfaces by checking whether any other generic `serial_step_preparation` or linked-normal coordination branches still have only two-machine coverage despite applying uniformly to three- and four-machine sessions.
