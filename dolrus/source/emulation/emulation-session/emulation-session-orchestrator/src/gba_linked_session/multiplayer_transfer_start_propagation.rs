@@ -4,6 +4,23 @@ use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferRequest};
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
+    pub(super) fn activate_secondary_multiplayer_transfers_with_elapsed(
+        &mut self,
+        transfer_cycle_count: u32,
+        elapsed_transfer_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        for secondary_machine_index in 1..self.machines.len() {
+            self.machine_mut(secondary_machine_index)?
+                .activate_secondary_multiplayer_transfer_with_cycle_count(transfer_cycle_count)?;
+            if elapsed_transfer_cycle_count != 0 {
+                self.machine_mut(secondary_machine_index)?
+                    .advance_serial_transfer_cycles(elapsed_transfer_cycle_count);
+            }
+        }
+
+        Ok(())
+    }
+
     pub(super) fn propagate_master_multiplayer_transfer_start(&mut self) -> Result<bool, DolrusError> {
         let serial_port_states = self.collect_serial_port_states()?;
         let active_machine_count = serial_port_states
@@ -97,10 +114,7 @@ impl GbaLinkedSession {
             ));
         }
 
-        for inactive_machine_index in inactive_machine_indices {
-            self.machine_mut(inactive_machine_index)?
-                .activate_secondary_multiplayer_transfer()?;
-        }
+        self.activate_secondary_multiplayer_transfers_with_elapsed(master_total_cycle_count, 0)?;
 
         Ok(true)
     }

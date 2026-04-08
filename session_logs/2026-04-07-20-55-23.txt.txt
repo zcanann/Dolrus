@@ -1,0 +1,51 @@
+Session: 2026-04-07 20:55:23 -07:00
+Base commit: 1d2074d
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-20-48-49.txt.txt
+- session_logs/2026-04-07-20-43-40.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` guest-start transfer propagation coverage for Gate F linked-session validation.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work inside the emulation layer and specifically in `emulation-session-orchestrator`, because the seam being hardened is linked-session serial coordination rather than host/runtime behavior.
+- The recent logs had finished direct branch coverage for `guest_started_transfer_propagation.rs`, which left duplicated normal-transfer propagation logic across the pre-step and post-step coordination paths as the next small cleanup that reduces future drift in the same seam.
+
+Chosen task
+- Remove duplicated secondary normal-transfer activation logic from the linked-session orchestrator.
+- Reason: both `serial_step_preparation.rs` and `guest_started_transfer_propagation.rs` were manually reimplementing the same "activate secondaries, then optionally advance their countdown" loop, which is unnecessary code inside the active Gate F seam and increases maintenance cost for future normal-link changes.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+- Added `activate_secondary_normal_transfers_with_elapsed` to `normal_transfer.rs`.
+- Replaced the duplicated secondary normal-transfer activation loop in the pre-step coordination path with the shared helper.
+- Replaced the duplicated secondary normal-transfer activation plus countdown-advance loop in the guest-start propagation path with the same shared helper.
+- Kept runtime behavior unchanged. This session removed duplication only.
+
+Behavior and structure learned
+- The duplicated code was localized to the normal-link seam; multiplayer start propagation still has its own distinct activation rules because it may activate only a subset of machines based on already-active topology.
+- The shared helper belongs in the emulation-layer linked-session normal-transfer module because it is deterministic coordination logic and is consumed by two orchestrator files in the same hardware seam.
+- Existing Gate F tests already cover both call sites well enough that no new tests were required for this refactor.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator seam and removed duplicate implementation without changing architecture.
+
+Next likely task
+- Continue the same controlled-burn audit in adjacent Gate F orchestration code, with `multiplayer_transfer_start_propagation.rs` versus guest-start multiplayer propagation as the next likely place to collapse unnecessary duplicated activation logic if the behavior can be shared without obscuring the topology-specific rules.

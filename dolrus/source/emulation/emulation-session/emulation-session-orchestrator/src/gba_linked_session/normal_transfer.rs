@@ -5,6 +5,23 @@ use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferCompletion, GbaSerial
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
+    pub(super) fn activate_secondary_normal_transfers_with_elapsed(
+        &mut self,
+        transfer_cycle_count: u32,
+        elapsed_transfer_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        for secondary_machine_index in 1..self.machines.len() {
+            self.machine_mut(secondary_machine_index)?
+                .activate_secondary_normal_transfer(transfer_cycle_count)?;
+            if elapsed_transfer_cycle_count != 0 {
+                self.machine_mut(secondary_machine_index)?
+                    .advance_serial_transfer_cycles(elapsed_transfer_cycle_count);
+            }
+        }
+
+        Ok(())
+    }
+
     pub(super) fn complete_ready_normal_transfer(
         &mut self,
         transfer_mode: GbaSerialMode,

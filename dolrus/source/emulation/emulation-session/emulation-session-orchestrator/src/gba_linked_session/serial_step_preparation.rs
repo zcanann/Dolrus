@@ -121,10 +121,7 @@ impl GbaLinkedSession {
                 )));
             }
 
-            for secondary_machine_index in 1..machine_count {
-                self.machine_mut(secondary_machine_index)?
-                    .activate_secondary_normal_transfer(primary_transfer.total_cycle_count())?;
-            }
+            self.activate_secondary_normal_transfers_with_elapsed(primary_transfer.total_cycle_count(), 0)?;
 
             let prepared_serial_port_states = self.collect_serial_port_states()?;
             return Ok(GbaLinkedSessionSerialStepPlan::Normal {

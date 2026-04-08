@@ -95,14 +95,7 @@ impl GbaLinkedSession {
         }
         let elapsed_transfer_cycle_count = total_cycle_count - remaining_cycle_count;
 
-        for secondary_machine_index in 1..machine_count {
-            self.machine_mut(secondary_machine_index)?
-                .activate_secondary_multiplayer_transfer_with_cycle_count(total_cycle_count)?;
-            if elapsed_transfer_cycle_count != 0 {
-                self.machine_mut(secondary_machine_index)?
-                    .advance_serial_transfer_cycles(elapsed_transfer_cycle_count);
-            }
-        }
+        self.activate_secondary_multiplayer_transfers_with_elapsed(total_cycle_count, elapsed_transfer_cycle_count)?;
 
         self.validate_guest_started_transfer_alignment(GbaSerialMode::Multiplayer, total_cycle_count, remaining_cycle_count)
     }
@@ -176,14 +169,7 @@ impl GbaLinkedSession {
 
         let elapsed_transfer_cycle_count = total_cycle_count - remaining_cycle_count;
 
-        for secondary_machine_index in 1..machine_count {
-            self.machine_mut(secondary_machine_index)?
-                .activate_secondary_normal_transfer(total_cycle_count)?;
-            if elapsed_transfer_cycle_count != 0 {
-                self.machine_mut(secondary_machine_index)?
-                    .advance_serial_transfer_cycles(elapsed_transfer_cycle_count);
-            }
-        }
+        self.activate_secondary_normal_transfers_with_elapsed(total_cycle_count, elapsed_transfer_cycle_count)?;
 
         self.validate_guest_started_transfer_alignment(transfer_mode, total_cycle_count, remaining_cycle_count)?;
         Ok(())
