@@ -1,0 +1,55 @@
+Session: 2026-04-07 20:43:40 -07:00
+Base commit: 2e2a84b
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-20-35-25.txt.txt
+- session_logs/2026-04-07-20-25-04.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session validation for guest-start transfer propagation after per-machine stepping.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work inside the emulation layer and specifically in `emulation-session-orchestrator`, because the seam being hardened is cross-machine serial coordination after machine-local stepping rather than a single-console serial implementation detail.
+- The two most recent session logs had already covered multiplayer topology validation and the alignment branches for transfer disappearance plus remaining-cycle drift, which left the remaining private guest-start alignment failures as the highest-leverage adjacent gap.
+
+Chosen task
+- Add direct regression coverage for the remaining private `validate_guest_started_transfer_alignment` failure branches in `guest_started_transfer_propagation.rs`.
+- Reason: the validator still had unpinned wrong-mode and total-cycle-count rejection paths after guest-start propagation, and those branches are easiest to reach with seam-local unit tests rather than through the public `step` API.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+- Added seam-local unit tests for:
+  - Normal8 guest-start propagation rejecting secondary wrong-mode exposure after propagation,
+  - Normal8 guest-start propagation rejecting secondary total-cycle-count drift after propagation,
+  - Normal32 guest-start propagation rejecting secondary wrong-mode exposure after propagation,
+  - Normal32 guest-start propagation rejecting secondary total-cycle-count drift after propagation,
+  - Multiplayer guest-start propagation rejecting secondary wrong-mode exposure after propagation,
+  - Multiplayer guest-start propagation rejecting secondary total-cycle-count drift after propagation.
+- Added a small test-local helper for rebuilding machine 1 as an active normal transfer with a chosen mode and cycle-count/remaining-count pairing so the validator can be exercised without changing runtime code.
+- For multiplayer total-cycle-count drift, used the real controller restart path on machine 1 (`JoyBus` mode switch out, back to serial mode, then a raw busy multiplayer control write with a different baud/timing value) so the test mutates the active multiplayer request itself instead of only the configured timing surface.
+- Kept runtime logic unchanged. The work stayed test-only.
+
+Behavior and structure learned
+- The private guest-start alignment validator is the right seam for these branches because the public step-level API exits earlier with different failure contexts.
+- Rebuilding an active normal transfer is straightforward through the existing test-only activation helper because the normal serial controller permits secondary reactivation after the port is reconfigured.
+- Active multiplayer transfer timing is intentionally preserved across same-mode `SIOCNT` rewrites; those rewrites only change `configured_transfer_cycle_count`, not the active request that the alignment validator reads.
+- To mutate an active multiplayer request's `total_cycle_count`, the test must force a true local restart with a different raw busy control value after clearing the transfer, not just rewrite the serial control register in-place.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator validation seam.
+
+Next likely task
+- Continue the same guest-start propagation audit for any remaining private branches that still are not pinned directly, or move to the next adjacent Gate F orchestrator seam where private helper behavior is still only indirectly covered.
