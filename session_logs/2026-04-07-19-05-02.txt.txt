@@ -1,0 +1,50 @@
+Session: 2026-04-07 19:05:02 -07:00
+Base commit: d1cbd95
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-57-49.txt.txt
+- session_logs/2026-04-07-18-47-51.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent committed work had just expanded normal transfer start-validation coverage for multi-device mode mismatches.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- Recent sessions were concentrated on start-validation symmetry inside `emulation-session-orchestrator`.
+- Repo state still had a success-path gap in guest-started normal transfer coordination: `guest_started_propagation_tests.rs` only exercised two-machine propagation even though `propagate_guest_started_normal_transfer` iterates across every attached secondary machine.
+
+Chosen task
+- Expand guest-started normal transfer propagation coverage for three- and four-machine linked sessions.
+- Reason: this stayed inside the active Gate F orchestrator seam, exercised the generic multi-device propagation loop directly, and hardened a success path that previously had only two-machine coverage.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests/guest_started_propagation_tests.rs`.
+  - Refactored the two existing guest-start propagation tests into reusable Normal8 and Normal32 helpers that accept per-machine send-data arrays.
+  - Added explicit three-machine guest-start propagation coverage for `Normal8`.
+  - Added explicit four-machine guest-start propagation coverage for `Normal8`.
+  - Added explicit three-machine guest-start propagation coverage for `Normal32`.
+  - Added explicit four-machine guest-start propagation coverage for `Normal32`.
+  - Tightened assertions so every attached machine must expose the expected active normal transfer request after propagation, including per-machine send data plus aligned remaining and total cycle counts.
+
+Behavior and structure learned
+- `propagate_guest_started_normal_transfer` activates every secondary machine from the primary transfer timing and then aligns elapsed cycles across the whole linked session.
+- The existing two-machine tests proved the seam for one secondary, but they did not pin the generic `for secondary_machine_index in 1..machine_count` propagation loop across larger topologies.
+- Multi-device success coverage is useful here because Gate F is not only about rejection branches; the shared propagation path must also stay correct when more than one guest receives the transfer start in the same step.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_propagation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work remained inside the established Gate F orchestrator test seam and did not require architecture changes.
+- Diff footprint was limited to one Rust test file plus this session log.
+
+Next likely task
+- Continue the Gate F guest-start audit in adjacent orchestration seams by checking whether normal or multiplayer guest-start rejection paths that still only have two-machine coverage need explicit three- and four-machine regressions.
