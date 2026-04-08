@@ -30,6 +30,86 @@ fn step_rejects_mixed_guest_started_normal_8_and_normal_32_transfers_after_machi
     );
 }
 
+#[test]
+fn step_rejects_second_machine_guest_started_multiplayer_transfer_after_machine_stepping() {
+    run_guest_started_multiplayer_owner_validation_test(
+        "emulation-session-second-machine-guest-start-multiplayer-after-machine-step-test",
+        SessionId(636),
+        &[0x1111, 0x2222],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_multiplayer_transfer_after_machine_stepping_in_three_machine_sessions() {
+    run_guest_started_multiplayer_owner_validation_test(
+        "emulation-session-second-machine-three-machine-guest-start-multiplayer-after-machine-step-test",
+        SessionId(637),
+        &[0x1111, 0x2222, 0x3333],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_second_machine_guest_started_multiplayer_transfer_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_multiplayer_owner_validation_test(
+        "emulation-session-second-machine-four-machine-guest-start-multiplayer-after-machine-step-test",
+        SessionId(638),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_guest_started_multiplayer_transfer_after_machine_stepping_in_four_machine_sessions() {
+    run_guest_started_multiplayer_owner_validation_test(
+        "emulation-session-third-machine-four-machine-guest-start-multiplayer-after-machine-step-test",
+        SessionId(639),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        2,
+    );
+}
+
+#[test]
+fn step_rejects_two_guest_started_multiplayer_transfers_after_machine_stepping() {
+    run_multiple_guest_started_multiplayer_transfer_validation_test(
+        "emulation-session-two-machine-dual-guest-start-multiplayer-after-machine-step-test",
+        SessionId(640),
+        &[0x1111, 0x2222],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_two_guest_started_multiplayer_transfers_after_machine_stepping_in_three_machine_sessions() {
+    run_multiple_guest_started_multiplayer_transfer_validation_test(
+        "emulation-session-three-machine-dual-guest-start-multiplayer-after-machine-step-test",
+        SessionId(641),
+        &[0x1111, 0x2222, 0x3333],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_two_guest_started_multiplayer_transfers_after_machine_stepping_in_four_machine_sessions() {
+    run_multiple_guest_started_multiplayer_transfer_validation_test(
+        "emulation-session-four-machine-dual-guest-start-multiplayer-after-machine-step-test",
+        SessionId(642),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        1,
+    );
+}
+
+#[test]
+fn step_rejects_non_owner_and_owner_guest_started_multiplayer_transfers_after_machine_stepping_in_four_machine_sessions() {
+    run_multiple_guest_started_multiplayer_transfer_validation_test(
+        "emulation-session-four-machine-third-machine-dual-guest-start-multiplayer-after-machine-step-test",
+        SessionId(643),
+        &[0x1111, 0x2222, 0x3333, 0x4444],
+        2,
+    );
+}
+
 fn run_mixed_guest_started_serial_mode_validation_test<ConfigureSession>(
     thread_name: &str,
     session_id: SessionId,
@@ -57,6 +137,151 @@ fn run_mixed_guest_started_serial_mode_validation_test<ConfigureSession>(
             let step_error = session.step(64).unwrap_err();
 
             assert_eq!(step_error.message(), expected_error_message);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_guest_started_multiplayer_owner_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    guest_started_machine_index: usize,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = send_data_values
+                .iter()
+                .enumerate()
+                .map(|(machine_index, _)| {
+                    let bios_image = if machine_index == guest_started_machine_index {
+                        &guest_start_bios
+                    } else {
+                        &branch_to_self_bios
+                    };
+
+                    GbaProgramLoadRequest::new().with_bios_bytes(bios_image)
+                })
+                .collect::<Vec<_>>();
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+                configure_multiplayer_port(&mut session, machine_index, *send_data_value, 0x2000);
+            }
+
+            let step_error = session.step(64).unwrap_err();
+            let expected_cycle_count = active_multiplayer_cycle_count(session.machine(guest_started_machine_index).unwrap());
+
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session cannot propagate a multiplayer transfer after machine stepping because machine {guest_started_machine_index} became active before machine 0"
+                )
+            );
+
+            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+                let expected_transfer = if machine_index == guest_started_machine_index {
+                    Some(GbaSerialTransferRequest::Multiplayer {
+                        connected_device_count: (send_data_values.len() - 1) as u8,
+                        device_id: machine_index as u8,
+                        send_data: *send_data_value,
+                        remaining_cycle_count: expected_cycle_count,
+                        total_cycle_count: expected_cycle_count,
+                    })
+                } else {
+                    None
+                };
+
+                assert_eq!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap(),
+                    expected_transfer
+                );
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_multiple_guest_started_multiplayer_transfer_validation_test(
+    thread_name: &str,
+    session_id: SessionId,
+    send_data_values: &[u16],
+    secondary_started_machine_index: usize,
+) {
+    let thread_name = thread_name.to_owned();
+    let send_data_values = send_data_values.to_vec();
+
+    std::thread::Builder::new()
+        .name(thread_name)
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let guest_start_bios = build_serial_control_write_test_bios(0x2082);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let load_requests = send_data_values
+                .iter()
+                .enumerate()
+                .map(|(machine_index, _)| {
+                    let bios_image = if machine_index == 0 || machine_index == secondary_started_machine_index {
+                        &guest_start_bios
+                    } else {
+                        &branch_to_self_bios
+                    };
+
+                    GbaProgramLoadRequest::new().with_bios_bytes(bios_image)
+                })
+                .collect::<Vec<_>>();
+            let mut session = GbaLinkedSession::from_program_load_requests(session_id, &load_requests).unwrap();
+
+            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+                configure_multiplayer_port(&mut session, machine_index, *send_data_value, 0x2000);
+            }
+
+            let step_error = session.step(64).unwrap_err();
+            let expected_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed 2 active multiplayer transfers across {} attached machines after machine stepping; expected only machine 0 to be active before session propagation",
+                    send_data_values.len()
+                )
+            );
+
+            for (machine_index, send_data_value) in send_data_values.iter().enumerate() {
+                let expected_transfer = if machine_index == 0 || machine_index == secondary_started_machine_index {
+                    Some(GbaSerialTransferRequest::Multiplayer {
+                        connected_device_count: (send_data_values.len() - 1) as u8,
+                        device_id: machine_index as u8,
+                        send_data: *send_data_value,
+                        remaining_cycle_count: expected_cycle_count,
+                        total_cycle_count: expected_cycle_count,
+                    })
+                } else {
+                    None
+                };
+
+                assert_eq!(
+                    session
+                        .machine(machine_index)
+                        .unwrap()
+                        .active_serial_transfer()
+                        .unwrap(),
+                    expected_transfer
+                );
+            }
         })
         .unwrap()
         .join()

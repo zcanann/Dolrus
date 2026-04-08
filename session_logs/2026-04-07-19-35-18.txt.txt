@@ -1,0 +1,48 @@
+Session: 2026-04-07 19:35:18 -07:00
+Base commit: 2947e52
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-19-26-48.txt.txt
+- session_logs/2026-04-07-19-19-39.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session validation, especially guest-started serial coordination branches.
+
+Current milestone context
+- README.md still places the active seam in Gate F: GBA link and session correctness.
+- The recent logs showed the current high-leverage work was still targeted orchestrator hardening rather than moving to a new subsystem.
+- The dependency rules keep this work in `emulation-session-orchestrator`, which is the correct placement for linked-session transfer coordination behavior and its regression tests.
+
+Chosen task
+- Add multiplayer-specific validation coverage for guest-started serial propagation after machine stepping.
+- Reason: `guest_started_transfer_propagation.rs` already had mixed-mode regression coverage, but its multiplayer-only rejection paths for non-owner local starts and duplicate local starts after machine stepping were still untested. Those branches protect the Gate F session seam from silently coordinating invalid post-step multiplayer state.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`
+- Added focused regression coverage for post-step multiplayer guest-start validation:
+  - Non-owner multiplayer starts after machine stepping are now pinned in two-, three-, and four-machine sessions.
+  - Duplicate multiplayer starts after machine stepping are now pinned in two-, three-, and four-machine sessions, including a four-machine variant where machine 2 races machine 0.
+- Each test configures all machines for multiplayer mode without a pre-existing active transfer, lets BIOS stubs start transfers during machine execution, and then asserts the linked-session post-step guard rejects the invalid state while preserving the exact local machine transfer state that triggered the error.
+
+Behavior and structure learned
+- The existing guest-started multiplayer propagation path already supports machine-0-local starts from the `serial_step_plan == None` seam, but until this session its invalid-owner and duplicate-owner post-step branches were unpinned.
+- Using `0x2000` multiplayer control values for all machines keeps the step on the post-machine guest-start seam instead of the earlier prepared-transfer validation seam, which is exactly the branch family these tests needed to reach.
+- The post-step multiplayer validation surface is distinct from the earlier `guest_execution_validation_tests` suite, which exercises prepared transfer drift before session propagation begins.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator seam and added only regression coverage.
+
+Next likely task
+- Continue the same Gate F audit on `guest_started_transfer_propagation.rs` and adjacent session-owned link seams to identify any remaining reachable post-step rejection paths that are still only covered indirectly, especially around normal-transfer partial-mode compatibility and any multiplayer topology drift branches that can arise after local machine stepping.
