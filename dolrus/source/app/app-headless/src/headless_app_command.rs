@@ -4,8 +4,6 @@ mod headless_app_command_gba_linked_parsing;
 mod headless_app_command_help;
 #[path = "headless_app_command_parsing.rs"]
 mod headless_app_command_parsing;
-#[path = "headless_game_library_gba_media.rs"]
-mod headless_game_library_gba_media;
 
 use common_errors::DolrusError;
 use std::path::Path;

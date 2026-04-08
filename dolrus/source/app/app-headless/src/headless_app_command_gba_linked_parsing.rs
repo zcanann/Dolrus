@@ -1,5 +1,9 @@
 use std::path::Path;
 
+use app_gba_game_library::{
+    derive_game_library_gba_save_output_file_path_from_rom_path, resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query,
+    resolve_game_library_gba_save_file_path_from_rom_path,
+};
 use common_errors::DolrusError;
 use emulation_session_types::SessionId;
 
@@ -9,10 +13,6 @@ use super::headless_app_command_parsing::{
     parse_console_indexed_step_packet_argument, parse_console_indexed_step_path_argument, parse_console_indexed_step_u8_numeric_argument,
     parse_console_indexed_step_u16_numeric_argument, parse_console_indexed_step_u16_pair_argument, parse_path_argument, parse_u32_argument, parse_u64_argument,
     parse_usize_argument,
-};
-use super::headless_game_library_gba_media::{
-    derive_game_library_gba_save_output_file_path_from_rom_path, resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query,
-    resolve_game_library_gba_save_file_path_from_rom_path,
 };
 use super::{HeadlessAppCommand, HeadlessAppOutputDetail, build_gba_linked_session_command, build_gba_linked_session_html_command};
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;

@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "source/app/app-gba-game-library",
     "source/common/common-errors",
     "source/common/common-crypto",
     "source/common/common-determinism",
@@ -46,6 +47,7 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.85"
 
 [workspace.dependencies]
+app-gba-game-library = { path = "source/app/app-gba-game-library" }
 common-errors = { path = "source/common/common-errors" }
 common-crypto = { path = "source/common/common-crypto" }
 common-determinism = { path = "source/common/common-determinism" }

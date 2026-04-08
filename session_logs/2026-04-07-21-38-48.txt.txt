@@ -1,0 +1,78 @@
+Session: 2026-04-07 21:38:48 -07:00
+Base commit: 515aac8
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-21-28-01.txt.txt
+- session_logs/2026-04-07-21-17-26.txt.txt
+- session_logs/2026-04-07-21-30-24.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- An untracked prior session log was present:
+  - `session_logs/2026-04-07-21-30-24.txt.txt`
+- I treated that log as current repo state and kept it.
+
+Current milestone context
+- README.md now puts immediate emphasis on client-visible GBA progress and specifically calls out Gate D next: a no-arg browse/open path that reuses the existing GBA frame-publication seam.
+- The workspace still only contained `app-headless`; there was no `app-desktop` crate yet.
+- The existing repo game-library behavior for GBA BIOS/ROM/save discovery lived only inside `app-headless`, which would force future browse/open work to either duplicate CLI-only logic or keep UI responsibilities heavier than intended.
+- Dependency rules keep this work in the app layer. The need is an owner-facing app seam for shared browse/open media discovery, not deterministic emulation behavior.
+
+Chosen task
+- Extract reusable GBA repo game-library discovery into a dedicated app-layer crate and add listable catalog output there.
+- Reason: this is the smallest architecture-safe enabling step for Gate D. It makes future desktop browse/open work reuse existing owner-facing media discovery instead of re-implementing or reaching into `app-headless` internals.
+
+Implementation
+- Added new crate:
+  - `dolrus/source/app/app-gba-game-library/`
+- Updated:
+  - `dolrus/Cargo.toml`
+  - `dolrus/Cargo.lock`
+  - `dolrus/source/app/app-headless/Cargo.toml`
+  - `dolrus/source/app/app-headless/src/headless_app_command.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+- Removed:
+  - `dolrus/source/app/app-headless/src/headless_game_library_gba_media.rs`
+- The new crate now owns the previous repo game-library helpers used by `app-headless`:
+  - `resolve_game_library_gba_bios_file_path`
+  - `resolve_game_library_gba_rom_query`
+  - `resolve_game_library_gba_save_file_path_from_rom_path`
+  - `derive_game_library_gba_save_output_file_path_from_rom_path`
+- Added `GbaGameLibraryRomEntry` plus `list_game_library_gba_rom_entries`, which returns:
+  - sorted ROM filename,
+  - ROM path,
+  - derived save path,
+  - whether the save file currently exists.
+- Preserved the existing `app-headless` error wording for the migrated CLI resolution helpers so the command surface and tests stayed stable.
+- Kept implementations out of `lib.rs`; `lib.rs` only declares the module and re-exports its API.
+
+Behavior and structure learned
+- `app-headless` had already proven the repo-root and game-library discovery rules, but that logic was stranded behind CLI-specific module boundaries.
+- A dedicated app-layer crate is justified here because the seam is now both real and active:
+  - it is already used by `app-headless`,
+  - README.md makes browse/open the next client milestone,
+  - and the future desktop path needs reusable catalog/listing behavior without depending on a sibling CLI crate for convenience.
+- This stayed inside the documented architecture. No emulation-layer code moved, and no speculative platform/runtime crate was introduced.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-gba-game-library`
+- From `dolrus/`: `cargo test -p app-headless`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - All formatting completed successfully.
+  - The new `app-gba-game-library` crate tests passed.
+  - `app-headless` tests passed after being rewired onto the new crate.
+  - `cargo test --workspace` passed against the updated workspace state.
+
+Notes
+- No ADR was needed. The new crate corresponds to an active app-layer seam already implied by current implementation work and the README milestone, rather than placeholder expansion.
+- I stopped after this one coherent unit of work, per the session request.
+
+Next likely task
+- Use `app-gba-game-library` from the first minimal `app-desktop` browse/open surface so the no-arg client path can enumerate repo GBA ROMs without duplicating media-discovery logic.
+- If a native desktop shell is still too large for one session, the next smallest step is a thin browse/open model inside `app-desktop` that consumes `list_game_library_gba_rom_entries` and maps a selected entry into the existing GBA boot path.

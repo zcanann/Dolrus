@@ -3,9 +3,17 @@
 version = 4
 
 [[package]]
+name = "app-gba-game-library"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+]
+
+[[package]]
 name = "app-headless"
 version = "0.1.0"
 dependencies = [
+ "app-gba-game-library",
  "common-errors",
  "common-logging",
  "emulation-gba-link",
