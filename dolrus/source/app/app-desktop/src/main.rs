@@ -2,11 +2,13 @@ use std::io::{self, IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
 
 use app_desktop::{
-    AppDesktopCommand, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, build_gba_open_launch_plan, execute_gba_launch_plan_through_headless_bridge,
-    format_app_desktop_help_text, format_gba_launch_execution, load_gba_game_library_browse_catalog, run_interactive_gba_browse_open_session,
+    AppDesktopCommand, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, build_gba_open_launch_plan, execute_gba_launch_plan_and_format_output,
+    execute_gba_launch_plan_through_headless_bridge, format_app_desktop_help_text, load_gba_game_library_browse_catalog, resolve_direct_gba_rom_file_path,
+    run_interactive_gba_browse_open_session,
 };
 use app_gba_game_library::resolve_game_library_gba_rom_query;
 use common_errors::DolrusError;
+use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
 use platform_file_dialog::pick_gba_rom_file_path;
 
 fn main() {
@@ -39,24 +41,27 @@ where
         read_gba_browse_selection_from_stdin,
         pick_gba_rom_file_path,
         execute_gba_launch_plan_through_headless_bridge,
+        open_html_viewer_file_path_in_default_browser,
     )
 }
 
-fn run_app_desktop_with_arguments_and_working_directory_and_io<OutputWriter, BrowseSelectionReader, RomFilePicker, HeadlessBridgeExecutor>(
+fn run_app_desktop_with_arguments_and_working_directory_and_io<OutputWriter, BrowseSelectionReader, RomFilePicker, HeadlessBridgeExecutor, HtmlViewerOpener>(
     arguments: &[String],
     working_directory: &Path,
     output_writer: &mut OutputWriter,
     browse_selection_reader: BrowseSelectionReader,
     rom_file_picker: RomFilePicker,
     headless_bridge_executor: HeadlessBridgeExecutor,
+    html_viewer_opener: HtmlViewerOpener,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     BrowseSelectionReader: FnOnce() -> Result<String, DolrusError>,
     RomFilePicker: FnOnce(&Path) -> Result<Option<PathBuf>, DolrusError>,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+    HtmlViewerOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
-    match AppDesktopCommand::parse_with_working_directory(arguments, working_directory)? {
+    match AppDesktopCommand::parse(arguments)? {
         AppDesktopCommand::HelpRequested => write_output(output_writer, &format_app_desktop_help_text()),
         AppDesktopCommand::BrowseGbaGameLibrary => {
             let browse_catalog = load_gba_game_library_browse_catalog(working_directory)?;
@@ -67,6 +72,7 @@ where
                 browse_selection_reader,
                 rom_file_picker,
                 headless_bridge_executor,
+                html_viewer_opener,
             )
         }
         AppDesktopCommand::OpenGbaRoms {
@@ -79,9 +85,10 @@ where
                 .map(|(console_index, open_target)| resolve_gba_open_target_to_rom_file_path(working_directory, console_index, open_target))
                 .collect::<Result<Vec<_>, DolrusError>>()?;
             let launch_plan = build_gba_open_launch_plan(working_directory, &selected_rom_file_paths, html_viewer_output_file_path.as_deref())?;
-            let headless_output = headless_bridge_executor(working_directory, &launch_plan)?;
+            let formatted_launch_output =
+                execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor, html_viewer_opener)?;
 
-            write_output(output_writer, &format_gba_launch_execution(&launch_plan, &headless_output))
+            write_output(output_writer, &formatted_launch_output)
         }
     }
 }
@@ -98,28 +105,8 @@ fn resolve_gba_open_target_to_rom_file_path(
             rom_query,
             "--open-game-library-gba-rom",
         )?)),
-        AppDesktopGbaOpenTarget::RomFilePath(rom_file_path) => resolve_direct_gba_rom_file_path(working_directory, rom_file_path),
+        AppDesktopGbaOpenTarget::RomFilePath(rom_file_path) => resolve_direct_gba_rom_file_path(working_directory, rom_file_path, ""),
     }
-}
-
-fn resolve_direct_gba_rom_file_path(
-    working_directory: &Path,
-    rom_file_path: &Path,
-) -> Result<PathBuf, DolrusError> {
-    let resolved_rom_file_path = if rom_file_path.is_absolute() {
-        rom_file_path.to_path_buf()
-    } else {
-        working_directory.join(rom_file_path)
-    };
-
-    if !resolved_rom_file_path.is_file() {
-        return Err(DolrusError::new(format!(
-            "app-desktop could not open the direct GBA ROM file '{}' because it does not exist",
-            resolved_rom_file_path.display()
-        )));
-    }
-
-    Ok(resolved_rom_file_path)
 }
 
 fn read_gba_browse_selection_from_stdin() -> Result<String, DolrusError> {
@@ -172,6 +159,7 @@ mod tests {
             || Ok("q".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
+            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap();
         let formatted_output = String::from_utf8(output_buffer).unwrap();
@@ -219,11 +207,25 @@ mod tests {
                 );
                 Ok("Published frames: 2.".to_owned())
             },
+            |working_directory, html_viewer_file_path| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(
+                    html_viewer_file_path,
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gba-session.html")
+                        .as_path()
+                );
+                Ok(temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-session.html"))
+            },
         )
         .unwrap();
         let formatted_output = String::from_utf8(output_buffer).unwrap();
 
         assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
+        assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
         assert!(formatted_output.contains("\nlaunch-console console=0"));
         assert!(formatted_output.contains("\nlaunch-console console=1"));
         assert!(formatted_output.contains("\nheadless-launch cargo run -q -p app-headless -- gba-linked-run --gba-count 2"));
@@ -245,6 +247,7 @@ mod tests {
             || Ok(String::new()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
+            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap_err();
 
@@ -284,6 +287,19 @@ mod tests {
                 assert_eq!(launch_plan.console_launch_plans()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
                 Ok("Published frames: 2.".to_owned())
             },
+            |working_directory, html_viewer_file_path| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(
+                    html_viewer_file_path,
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gba-session.html")
+                        .as_path()
+                );
+                Ok(temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-session.html"))
+            },
         )
         .unwrap();
         let formatted_output = String::from_utf8(output_buffer).unwrap();
@@ -291,6 +307,7 @@ mod tests {
         assert!(formatted_output.contains("Dolrus desktop GBA browse catalog."));
         assert!(formatted_output.contains("type 'pick' to choose a ROM file"));
         assert!(formatted_output.contains("\nDolrus desktop GBA launch completed."));
+        assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 2."));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -322,11 +339,25 @@ mod tests {
                 assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), direct_rom_file_path.as_path());
                 Ok("Published frames: 1.".to_owned())
             },
+            |working_directory, html_viewer_file_path| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(
+                    html_viewer_file_path,
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gba-session.html")
+                        .as_path()
+                );
+                Ok(temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-session.html"))
+            },
         )
         .unwrap();
         let formatted_output = String::from_utf8(output_buffer).unwrap();
 
         assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
+        assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
         assert!(formatted_output.contains("headless-output\nPublished frames: 1."));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();

@@ -7,7 +7,7 @@ use crate::AppDesktopGbaLaunchPlan;
 
 const HEADLESS_BRIDGE_PROGRAM: &str = "cargo";
 
-pub fn build_gba_headless_bridge_command_arguments(launch_plan: &AppDesktopGbaLaunchPlan) -> Vec<String> {
+fn build_gba_headless_bridge_command_arguments(launch_plan: &AppDesktopGbaLaunchPlan) -> Vec<String> {
     let mut command_arguments = vec![
         "run".to_owned(),
         "-q".to_owned(),
@@ -19,7 +19,7 @@ pub fn build_gba_headless_bridge_command_arguments(launch_plan: &AppDesktopGbaLa
     command_arguments
 }
 
-pub fn build_gba_headless_bridge_command_line(launch_plan: &AppDesktopGbaLaunchPlan) -> String {
+pub(crate) fn build_gba_headless_bridge_command_line(launch_plan: &AppDesktopGbaLaunchPlan) -> String {
     let command_arguments = build_gba_headless_bridge_command_arguments(launch_plan);
     format!("{HEADLESS_BRIDGE_PROGRAM} {}", command_arguments.join(" "))
 }

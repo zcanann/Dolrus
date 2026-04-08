@@ -1,0 +1,3 @@
+mod platform_browser_html_viewer;
+
+pub use platform_browser_html_viewer::open_html_viewer_file_path_in_default_browser;

@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use common_errors::DolrusError;
 
@@ -20,16 +20,6 @@ pub enum AppDesktopCommand {
 
 impl AppDesktopCommand {
     pub fn parse(arguments: &[String]) -> Result<Self, DolrusError> {
-        let working_directory =
-            std::env::current_dir().map_err(|error| DolrusError::new(format!("app-desktop could not determine the current working directory: {error}")))?;
-
-        Self::parse_with_working_directory(arguments, &working_directory)
-    }
-
-    pub fn parse_with_working_directory(
-        arguments: &[String],
-        _working_directory: &Path,
-    ) -> Result<Self, DolrusError> {
         if arguments.is_empty() {
             return Ok(Self::BrowseGbaGameLibrary);
         }
@@ -123,30 +113,27 @@ pub fn format_app_desktop_help_text() -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     use super::{AppDesktopCommand, AppDesktopGbaOpenTarget};
 
     #[test]
     fn parse_defaults_to_browse_when_no_arguments_are_provided() {
-        let command = AppDesktopCommand::parse_with_working_directory(&[], Path::new("C:/Projects/Dolrus/dolrus")).unwrap();
+        let command = AppDesktopCommand::parse(&[]).unwrap();
 
         assert_eq!(command, AppDesktopCommand::BrowseGbaGameLibrary);
     }
 
     #[test]
     fn parse_collects_multiple_open_queries_and_an_html_output_override() {
-        let command = AppDesktopCommand::parse_with_working_directory(
-            &[
-                "--open-game-library-gba-rom".to_owned(),
-                "Golden Sun".to_owned(),
-                "--open-gba-rom-file".to_owned(),
-                "C:\\roms\\Metroid Fusion.gba".to_owned(),
-                "--render-html-file".to_owned(),
-                "..\\captures\\desktop-viewer.html".to_owned(),
-            ],
-            Path::new("C:/Projects/Dolrus/dolrus"),
-        )
+        let command = AppDesktopCommand::parse(&[
+            "--open-game-library-gba-rom".to_owned(),
+            "Golden Sun".to_owned(),
+            "--open-gba-rom-file".to_owned(),
+            "C:\\roms\\Metroid Fusion.gba".to_owned(),
+            "--render-html-file".to_owned(),
+            "..\\captures\\desktop-viewer.html".to_owned(),
+        ])
         .unwrap();
 
         assert_eq!(
@@ -163,13 +150,10 @@ mod tests {
 
     #[test]
     fn parse_rejects_html_output_override_without_an_open_query() {
-        let error = AppDesktopCommand::parse_with_working_directory(
-            &[
-                "--render-html-file".to_owned(),
-                "..\\captures\\desktop-viewer.html".to_owned(),
-            ],
-            Path::new("C:/Projects/Dolrus/dolrus"),
-        )
+        let error = AppDesktopCommand::parse(&[
+            "--render-html-file".to_owned(),
+            "..\\captures\\desktop-viewer.html".to_owned(),
+        ])
         .unwrap_err();
 
         assert_eq!(
@@ -180,14 +164,14 @@ mod tests {
 
     #[test]
     fn parse_rejects_missing_direct_rom_file_paths() {
-        let error = AppDesktopCommand::parse_with_working_directory(&["--open-gba-rom-file".to_owned()], Path::new("C:/Projects/Dolrus/dolrus")).unwrap_err();
+        let error = AppDesktopCommand::parse(&["--open-gba-rom-file".to_owned()]).unwrap_err();
 
         assert_eq!(error.message(), "app-desktop expected a ROM file path after --open-gba-rom-file");
     }
 
     #[test]
     fn parse_rejects_unknown_options() {
-        let error = AppDesktopCommand::parse_with_working_directory(&["--unknown-option".to_owned()], Path::new("C:/Projects/Dolrus/dolrus")).unwrap_err();
+        let error = AppDesktopCommand::parse(&["--unknown-option".to_owned()]).unwrap_err();
 
         assert_eq!(error.message(), "app-desktop does not recognize option '--unknown-option'");
     }

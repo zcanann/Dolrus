@@ -1,0 +1,68 @@
+Session: 2026-04-07 22:36:43 -07:00
+Base commit: 9ffb7a2
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-22-27-15.txt.txt
+- session_logs/2026-04-07-22-16-03.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- Recent work had just added the desktop no-argument browse/open flow, direct ROM open support, and a platform-level native file picker.
+- Gate D remained the active milestone target, so the most relevant controlled-burn scope was the new `app-desktop` path rather than deeper emulator crates.
+
+Current milestone context
+- README.md still prioritizes the client-first GBA path, with Gate D focused on desktop no-argument browse + open reaching the existing live GBA frame-output path.
+- The dependency rules still keep this work in `app/*` and `platform/*`; there was no reason to invent new architecture outside those seams.
+- Under the controlled-burn runbook, the highest-leverage next task was removing fresh dead surface and drift points in `app-desktop` before more Gate D work piles onto them.
+
+Chosen task
+- Trim unnecessary `app-desktop` API surface and duplicated direct-ROM path resolution in the desktop browse/open path.
+- Reason: the current desktop path had already grown a dead exported formatter, extra bridge exports, a misleading command parser API that pretended to depend on the working directory, and two copies of the same direct-ROM existence logic. That was small, recent, and directly in the active milestone path, so removing it now was cheaper than letting later Gate D work build on it.
+
+Implementation
+- Added:
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_rom_file_path.rs`
+- Updated:
+  - `dolrus/source/app/app-desktop/src/app_desktop_command.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_open_session.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_headless_bridge.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`
+  - `dolrus/source/app/app-desktop/src/lib.rs`
+  - `dolrus/source/app/app-desktop/src/main.rs`
+- Removed dead surface from `app-desktop`:
+  - deleted the unused `format_gba_launch_plan` formatter and its test,
+  - stopped re-exporting the headless bridge command builders that no other crate uses,
+  - made the headless bridge command-argument builder internal to its module.
+- Removed misleading command-parser baggage:
+  - collapsed command parsing to `AppDesktopCommand::parse(arguments)`,
+  - deleted the fake working-directory-dependent parsing entry point,
+  - updated the binary and tests to use the simpler parser.
+- Removed duplicated direct-ROM resolution:
+  - moved direct ROM file resolution and existence checks into a single shared helper,
+  - routed both the explicit open-target path and the no-argument browse/open prompt through that helper,
+  - preserved the existing error wording for the prompt-driven flow.
+
+Behavior and structure learned
+- The desktop crate had already started accumulating “just in case” public surface even though only `app-desktop` itself consumes the library today.
+- The direct-ROM resolver duplication was exactly the kind of small drift seam that would make later browse/open changes risk inconsistent validation and error handling.
+- No ADR was needed. This was a local cleanup within the existing app-layer and platform-layer structure, fully aligned with the current dependency rules.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed after the cleanup,
+  - the final verification run completed without warnings in the touched area.
+
+Notes
+- I stopped after this one coherent controlled-burn unit.
+- Net effect in the touched app-desktop area was substantially negative code growth, with dead code/tests removed and duplicated path logic collapsed.
+
+Next likely task
+- Continue controlled burn in the same recent desktop surface by removing repeated temporary repo-layout test scaffolding across `app-desktop` and `platform-file-dialog`, if that still looks like the main local friction point.
+- If a broader Gate D implementation step is preferred next instead of more cleanup, the next smallest product-facing step is improving the owner-facing no-argument desktop surface without expanding beyond the current HTML-backed launch bridge.

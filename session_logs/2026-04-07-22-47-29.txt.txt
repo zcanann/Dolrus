@@ -1,0 +1,75 @@
+Session: 2026-04-07 22:47:29 -07:00
+Base commit: 9ffb7a2
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-22-36-43.txt.txt
+- session_logs/2026-04-07-22-27-15.txt.txt
+
+Workspace state at session start
+- The worktree was not clean at session start.
+- Uncommitted `app-desktop` cleanup from the prior session was present:
+  - `app_desktop_command.rs`
+  - `app_desktop_gba_browse_open_session.rs`
+  - `app_desktop_headless_bridge.rs`
+  - `app_desktop_output_formatter.rs`
+  - `lib.rs`
+  - `main.rs`
+  - `app_desktop_gba_rom_file_path.rs`
+  - `session_logs/2026-04-07-22-36-43.txt.txt`
+- I kept that prior iteration work and built this session on top of it instead of reverting it.
+
+Current milestone context
+- README.md still keeps the near-term focus on the client-first GBA path.
+- Gate D remains the highest-leverage milestone seam in repo state: the desktop no-argument browse/open path exists, but it still behaved like a terminal launcher that left the owner to manually open the generated HTML viewer.
+- The dependency rules place browser-opening behavior in `platform/*`, not in `app/*`, so the host browser handoff had to be introduced as a platform seam.
+
+Chosen task
+- Add a platform-layer browser launch seam and wire `app-desktop` to automatically open the generated HTML viewer after a successful GBA desktop launch.
+- Reason: this was the smallest product-facing Gate D step that made the current desktop browse/open path reach a real visible client surface more directly without inventing an unsupported GUI architecture.
+
+Implementation
+- Added a new platform crate:
+  - `dolrus/source/platform/platform-browser-launch/`
+- Added:
+  - `dolrus/source/platform/platform-browser-launch/Cargo.toml`
+  - `dolrus/source/platform/platform-browser-launch/src/lib.rs`
+  - `dolrus/source/platform/platform-browser-launch/src/platform_browser_html_viewer.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_launch_runner.rs`
+- Updated:
+  - `dolrus/Cargo.toml`
+  - `dolrus/Cargo.lock`
+  - `dolrus/source/app/app-desktop/Cargo.toml`
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_open_session.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`
+  - `dolrus/source/app/app-desktop/src/lib.rs`
+  - `dolrus/source/app/app-desktop/src/main.rs`
+- Integrated with the prior session's kept cleanup in:
+  - `dolrus/source/app/app-desktop/src/app_desktop_command.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_headless_bridge.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_gba_rom_file_path.rs`
+
+Behavior and structure learned
+- The smallest architecture-safe way to improve the owner-facing desktop path was not a new UI shell. It was a narrow platform browser launcher that accepts the generated HTML file path and opens it in the host default browser.
+- `app-desktop` had duplicated launch execution flow between explicit open and no-argument browse/open. Introducing a shared launch runner avoided re-adding more drift while integrating browser-open behavior.
+- The current HTML viewer remains the real client surface for this gate, so auto-opening it is a meaningful Gate D improvement instead of superficial polish.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new `platform-browser-launch` tests passed,
+  - the updated `app-desktop` library and binary tests passed.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+- No ADR was needed. The new behavior stayed within existing app/platform layer boundaries.
+
+Next likely task
+- The next Gate D step is to improve the no-argument desktop surface beyond a terminal prompt, but still keep launch orchestration thin and preserve the current HTML-backed client path.
+- If that is still too large for one session, the next smallest step is to add a lightweight owner-facing status surface around launch progress and browser handoff instead of only terminal text.

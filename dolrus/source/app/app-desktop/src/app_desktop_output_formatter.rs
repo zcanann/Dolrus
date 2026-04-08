@@ -1,6 +1,8 @@
 use std::fmt::Write as _;
+use std::path::Path;
 
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_headless_bridge_command_line};
+use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
+use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan};
 
 pub fn format_gba_browse_catalog(browse_catalog: &AppDesktopGbaBrowseCatalog) -> String {
     let mut formatted_output = String::new();
@@ -32,41 +34,17 @@ pub fn format_gba_browse_catalog(browse_catalog: &AppDesktopGbaBrowseCatalog) ->
     formatted_output
 }
 
-pub fn format_gba_launch_plan(launch_plan: &AppDesktopGbaLaunchPlan) -> String {
-    let mut formatted_output = String::new();
-    let _ = write!(
-        formatted_output,
-        "Dolrus desktop GBA open plan.\nGBA consoles: {}.\nhtml-viewer-output path={}",
-        launch_plan.console_launch_plans().len(),
-        launch_plan.html_viewer_output_file_path().display(),
-    );
-
-    for console_launch_plan in launch_plan.console_launch_plans() {
-        let _ = write!(
-            formatted_output,
-            "\nlaunch-console console={} bios={} rom={} save-output={}",
-            console_launch_plan.console_index(),
-            console_launch_plan.bios_file_path().display(),
-            console_launch_plan.cartridge_rom_file_path().display(),
-            console_launch_plan.cartridge_save_output_file_path().display(),
-        );
-    }
-
-    let _ = write!(formatted_output, "\nheadless-launch {}", build_gba_headless_bridge_command_line(launch_plan));
-
-    formatted_output
-}
-
 pub fn format_gba_launch_execution(
     launch_plan: &AppDesktopGbaLaunchPlan,
+    opened_html_viewer_file_path: &Path,
     headless_output: &str,
 ) -> String {
     let mut formatted_output = String::new();
     let _ = write!(
         formatted_output,
-        "Dolrus desktop GBA launch completed.\nGBA consoles: {}.\nhtml-viewer-output path={}",
+        "Dolrus desktop GBA launch completed.\nGBA consoles: {}.\nhtml-viewer-output path={}\nviewer-status opened-in-default-browser",
         launch_plan.console_launch_plans().len(),
-        launch_plan.html_viewer_output_file_path().display(),
+        opened_html_viewer_file_path.display(),
     );
 
     for console_launch_plan in launch_plan.console_launch_plans() {
@@ -91,11 +69,11 @@ pub fn format_gba_launch_execution(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use crate::{
         AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, format_gba_browse_catalog,
-        format_gba_launch_execution, format_gba_launch_plan,
+        format_gba_launch_execution,
     };
 
     #[test]
@@ -125,29 +103,6 @@ mod tests {
     }
 
     #[test]
-    fn format_gba_launch_plan_reports_the_current_headless_bridge_command() {
-        let launch_plan = AppDesktopGbaLaunchPlan {
-            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
-                console_index: 0,
-                bios_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin"),
-                cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
-                cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
-            }],
-            html_viewer_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
-        };
-
-        let formatted_output = format_gba_launch_plan(&launch_plan);
-
-        assert!(formatted_output.contains("Dolrus desktop GBA open plan."));
-        assert!(formatted_output.contains("\nlaunch-console console=0 bios=C:/Projects/Dolrus/game_library/gba_bios.bin"));
-        assert!(
-            formatted_output.contains(
-                "\nheadless-launch cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html"
-            )
-        );
-    }
-
-    #[test]
     fn format_gba_launch_execution_reports_the_completed_headless_bridge_output() {
         let launch_plan = AppDesktopGbaLaunchPlan {
             console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
@@ -161,10 +116,12 @@ mod tests {
 
         let formatted_output = format_gba_launch_execution(
             &launch_plan,
+            Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
             "Published frames: 1.\nhtml-viewer-output path=C:/Projects/Dolrus/captures/app-desktop-gba-session.html",
         );
 
         assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
+        assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 1."));
     }
 }
