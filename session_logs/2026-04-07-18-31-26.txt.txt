@@ -1,0 +1,49 @@
+Session: 2026-04-07 18:31:26 -07:00
+Base commit: 82f3405
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-25-35.txt.txt
+- session_logs/2026-04-07-18-19-29.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent committed work had already expanded multiplayer start-validation coverage through owner-side start-propagation validation in larger sessions.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- The recent session logs focused on multiplayer transfer start-validation symmetry inside `emulation-session-orchestrator`.
+- The next adjacent gap in the same seam was guest-execution coverage for prepared secondary multiplayer transfers in four-machine sessions, where machine `2` was still missing while machine `1` and machine `3` already had explicit coverage.
+
+Chosen task
+- Expand prepared-secondary multiplayer transfer start-validation guest-execution coverage for machine `2` in four-machine sessions.
+- Reason: this was the smallest missing matrix seam in the active Gate F orchestrator work, mirrored the normal-transfer coverage pattern already present elsewhere in the repository, and required no architecture or production-code changes.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests/mutation_validation_tests.rs`.
+  - Added explicit four-machine machine-`2` regressions for prepared multiplayer send-data mutation and transfer-timing reconfiguration before owner coordination.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests/mode_switch_validation_tests.rs`.
+  - Added an explicit four-machine machine-`2` regression for multiplayer mode-switch drift after preparation and before owner coordination.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/secondary_prepared_validation_tests/clear_and_restart_validation_tests.rs`.
+  - Added explicit four-machine machine-`2` regressions for clearing a prepared transfer and locally restarting a prepared transfer before owner coordination.
+
+Behavior and structure learned
+- The prepared-secondary multiplayer guest-execution validation harness already supported arbitrary non-owner machine indices; the missing coverage was only absent test entries, not a helper limitation.
+- Four-machine prepared-secondary rejection behavior remains consistent for the interior guest position as well as the previously covered edge positions.
+- This unit stayed inside `emulation-session-orchestrator` tests and respected the existing GBA linked-session test organization.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator multiplayer_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work remained inside the existing Gate F orchestrator validation surface.
+- Diff footprint was limited to three Rust test files plus this session log.
+
+Next likely task
+- Continue the same multiplayer start-validation symmetry audit by checking whether any remaining four-machine guest-position gaps exist in adjacent seams, most likely guest-started or already-active multiplayer validation surfaces where interior guest positions may still be less explicit than the equivalent normal-transfer coverage.

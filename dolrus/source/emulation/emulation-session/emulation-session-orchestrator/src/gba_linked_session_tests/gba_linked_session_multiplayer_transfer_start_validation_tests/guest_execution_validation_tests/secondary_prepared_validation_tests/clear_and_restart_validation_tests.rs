@@ -24,6 +24,13 @@ generate_multiplayer_guest_execution_validation_tests! {
         send_data_values: &THREE_MACHINE_SEND_DATA,
         machine_index: 2,
     },
+    step_rejects_third_machine_prepared_multiplayer_transfer_cleared_by_guest_execution_before_coordination_in_four_machine_sessions => {
+        runner: run_prepared_secondary_multiplayer_transfer_cleared_validation_test,
+        thread_name: "emulation-session-multiplayer-third-machine-four-machine-clear-test",
+        session_id: SessionId(624),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        machine_index: 2,
+    },
     step_rejects_fourth_machine_prepared_multiplayer_transfer_cleared_by_guest_execution_before_coordination => {
         runner: run_prepared_secondary_multiplayer_transfer_cleared_validation_test,
         thread_name: "emulation-session-multiplayer-fourth-machine-clear-test",
@@ -50,6 +57,13 @@ generate_multiplayer_guest_execution_validation_tests! {
         thread_name: "emulation-session-multiplayer-third-machine-restart-test",
         session_id: SessionId(160),
         send_data_values: &THREE_MACHINE_SEND_DATA,
+        machine_index: 2,
+    },
+    step_rejects_third_machine_locally_restarted_prepared_multiplayer_transfer_before_coordination_in_four_machine_sessions => {
+        runner: run_prepared_secondary_multiplayer_local_restart_validation_test,
+        thread_name: "emulation-session-multiplayer-third-machine-four-machine-restart-test",
+        session_id: SessionId(625),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
         machine_index: 2,
     },
     step_rejects_fourth_machine_locally_restarted_prepared_multiplayer_transfer_before_coordination => {
