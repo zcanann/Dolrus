@@ -1,0 +1,45 @@
+Session: 2026-04-07 18:14:50 -07:00
+Base commit: 9e37385
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-09-49.txt.txt
+- session_logs/2026-04-07-18-03-21.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- The two most recent session logs had just expanded normal transfer start-validation symmetry in adjacent already-active tracking and start-propagation seams.
+- The highest-leverage remaining gap in the same orchestrator boundary was owner-prepared guest-execution validation for normal transfers, which still only covered two-machine sessions while guest-side cases already covered larger linked sessions.
+
+Chosen task
+- Expand owner-prepared normal transfer guest-execution validation coverage to three- and four-machine sessions for both Normal8 and Normal32 start-validation seams.
+- Reason: this stayed inside the active Gate F orchestrator validation surface, followed directly from the recent symmetry audit, and hardened a prepared-transfer rejection seam that future linked-session work depends on without introducing new architecture.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests/normal_8_validation_tests.rs`.
+  - Added owner-prepared three-machine and four-machine regressions for send-data mutation, mode-switch drift, transfer-clear drift, local restart, and transfer-timing reconfiguration before completion.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests/normal_32_validation_tests.rs`.
+  - Added the same owner-prepared three-machine and four-machine regressions for the Normal32 seam.
+
+Behavior and structure learned
+- Owner-prepared normal transfer guest-execution rejection stays position-agnostic as machine count grows: when machine `0` drifts after preparation, the session still rejects before coordination completes and preserves the same prepared-state expectations already enforced in the two-machine cases.
+- The existing runner helpers and prepared-state assertions were already sufficiently generic for larger sessions, so this gap was only missing matrix entries rather than missing support code.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` test boundary.
+- Diff footprint was limited to two Rust test files plus this session log.
+
+Next likely task
+- Continue the same Gate F symmetry audit in adjacent guest-execution seams, most likely the multiplayer owner-prepared validation surface, which still appears to stop at two-machine coverage for comparable prepared-transfer drift cases.
