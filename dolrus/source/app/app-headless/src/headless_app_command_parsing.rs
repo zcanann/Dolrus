@@ -137,6 +137,23 @@ pub(super) fn parse_usize_argument(
         .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} '{}' after {flag}: {error}", raw_value)))
 }
 
+pub(super) fn parse_path_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    flag: &str,
+) -> Result<String, DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    if raw_value.is_empty() {
+        return Err(DolrusError::new(format!("app-headless expected a non-empty {value_name} after {flag}")));
+    }
+
+    Ok(raw_value.to_owned())
+}
+
 pub(super) fn parse_console_indexed_path_argument(
     arguments: &[String],
     value_index: usize,

@@ -12,6 +12,7 @@ mod multiplayer_transfer_start_propagation;
 mod multiplayer_transfer_step;
 mod normal_transfer;
 mod program_loading;
+mod secondary_transfer_activation;
 mod serial_inflight_transfer_validation;
 mod serial_multiplayer_ready_stability;
 mod serial_port_state;
@@ -25,6 +26,7 @@ mod serial_step_plan;
 mod serial_step_preparation;
 #[cfg(test)]
 mod serial_test_mutations;
+mod serial_transfer_alignment;
 mod serial_transfer_identity_stability;
 mod serial_transfer_request_stability;
 mod step;

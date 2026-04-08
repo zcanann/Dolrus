@@ -1,7 +1,7 @@
 # Dolrus
 Dolrus is a Rust emulator project targeting GameCube, Wii, and tightly integrated GBA support, with automation-first goals around TASing, save states, and embeddable library APIs.
 
-Current status: the repository is still in early scaffold and architecture bring-up. The README sections below describe the intended direction, not features that are already complete today.
+Current status: the repository is still in early scaffold and architecture bring-up, but the immediate push is no longer abstract bring-up for its own sake. The near-term priority is end-to-end GBA from app entry to visible pixels in a real client surface, then scaling that client path to N devices before resuming deeper multi-device correctness work.
 
 ## Aims and Ambitions
 
@@ -15,7 +15,7 @@ From the start, Dolrus is designed with TAS recording and playback in mind, with
 
 Additionally, TASes are state machine driven. This means instead of just "input on a specific frame" we support rules based TASing. For example, state nodes that query memory for positions, and navigate to specific targets. Essentially, scriptable TASes that are more robust (minus the overhead of a scripting language by using native state machines and allowed functions).
 
-#### Extreme TAS Event Support 
+#### Extreme TAS Event Support
 Dolrus aims to support EXTREME scenarios in TASing, such as removing the memory card, powering off the console and restarting it, physically unplugging the controller or swapping GBA cables without having turned the devices off, or opening the disc tray while the console is running -- literally anything somebody could do physically to interact with the console in a controlled manner.
 
 Another example could be running a 5th GBA, fully controlled by the TAS, playing an unrelated game at boot, and being swapped in via Link Cable in the middle of the gamecube TAS at a synchronized moment. This goes beyond what is even imagined in modern TAS tools, as they expect very clean environments.
@@ -26,6 +26,18 @@ This is also quite helpful for exploring unexplained glitches that may happen on
 
 ### Highly Integrated GBA Support
 GBAs that run in the same window, rather than brittle window spawning that can cause serious lag.
+
+### Emulation in a Lab
+Dolrus is not aiming for a single-console toy frontend. The target model is a lab where many devices can coexist under one session graph and be observed, scripted, and perturbed deliberately.
+
+Examples that should be treated as first-class use cases:
+- Multiple GameCubes running side by side in the same client.
+- One or more GBAs linked into that same client view without separate unmanaged windows.
+- Memory cards moving between multiple GameCubes as explicit timed events instead of magical out-of-band state edits.
+- Unplugging a memory card from one console at time A and plugging it into another console at time B.
+- Swapping controllers, link cables, and other peripherals on a live timeline while preserving determinism and auditability.
+
+The important architectural point is that these are not edge-case hacks. They are the shape of the product.
 
 ### Library APIs
 Dolrus is exposed as a library, such that developers can easily extend it for arbitrary use cases.
@@ -44,6 +56,18 @@ However, avoiding this altogether would substantially cut down on code complexit
 ## Building
 
 At the current milestone, the Rust workspace is still in bring-up. The documented Rust verification target confirms workspace health and core validation progress, not a fully playable emulator yet.
+
+### Current End-to-End GBA Client Path
+Today the owner-facing app path is `app-headless`, and the fastest real-client bridge is a standalone HTML viewer generated from actual captured GBA frame publications.
+
+Example:
+
+```text
+cd dolrus
+cargo run -p app-headless -- gba-linked-run --bios-file 0=C:\roms\gba_bios.bin --cartridge-rom-file 0=C:\roms\game.gba --render-html-file ..\captures\gba-session.html
+```
+
+Open the generated HTML file in a browser to inspect the latest published frame for every configured console. Add `--gba-count N` plus more media flags to render an N-device session in one responsive client surface.
 
 ### Verifying the Rust workspace
 Validate the current Rust workspace with:
@@ -437,6 +461,11 @@ Note: save-state migrations are banned until Gate I except for a trivial v0 -> v
 
 This rollout intentionally pulls visual output forward and treats GBA as the default bring-up path. When choosing where to implement a shared behavior first, implement and validate it in the GBA path before mirroring into GC/Wii unless hardware constraints require otherwise.
 
+Priority correction:
+1. Do not let deep internal cleanup outrun end-to-end client bring-up.
+2. A real client surface for GBA pixels outranks additional linked-session polish that users still cannot see.
+3. Multi-device client layout must scale with console count from the start, because the long-term target is an emulator lab rather than a single-device viewer.
+
 Client-first rule for all early gates:
 1. Every milestone should be exercised from an app entry point, not only isolated emulator tests.
 2. Support both launch modes early: explicit CLI arguments for direct boot and no-argument startup for browse/open flows.
@@ -452,18 +481,21 @@ Client-first rule for all early gates:
 1. Start from the client project with CLI arguments and boot directly into a selected GBA ROM path.  
 2. Keep this path scriptable for CI, agents, and deterministic repro steps.  
 3. Record a canonical command-line invocation in docs and tests.  
-**Exit criteria:** one documented CLI command boots a GBA ROM end-to-end from app entry to frame output.
+4. Keep a client-visible artifact, even if it is initially browser-backed rather than a native desktop shell.  
+**Exit criteria:** one documented CLI command boots a GBA ROM end-to-end from app entry to frame output and renders that output in a real client surface.
 
 **Gate C: GBA Earliest Pixels**  
 1. Implement minimal end-to-end GBA frame path sufficient to emit stable frame buffers quickly.  
 2. Prioritize observable and repeatable output over full graphics-cycle accuracy.  
 3. Wire deterministic frame capture hooks for GBA regression snapshots.  
-**Exit criteria:** GBA headless run emits stable frame buffers and screenshot hashes are reproducible across runs.
+4. Keep the client path able to render every configured console, not just console 0.  
+**Exit criteria:** GBA runs emit stable frame buffers, screenshot hashes are reproducible across runs, and the client path renders an N-device session layout from those same outputs.
 
 **Gate D: Client End-to-End Browse + Open (no-arg path)**  
 1. Start the desktop client with no CLI args into a lightweight game browser view.  
 2. Allow selecting a ROM from game library or file picker and opening it into the same GBA boot path.  
 3. Keep UI responsibilities thin; core logic remains in reusable app/emulation crates.  
+4. Preserve the same multi-device viewer model so browse/open is not a dead-end single-console shell.  
 **Exit criteria:** launching the client with no args allows browse + open, then reaches live GBA frame output.
 
 **Gate E: GBA Core Bootability + Input**  
@@ -476,18 +508,21 @@ Client-first rule for all early gates:
 1. Complete linked-session validation matrix (owner/guest symmetry, position coverage, mutation seams) for GBA transfer modes.  
 2. Harden inflight/progression/propagation invariants in orchestrator tests.  
 3. Keep cross-device timing assertions deterministic.  
+4. Do this after the client path can already show why the linked session matters.  
 **Exit criteria:** orchestrator validation suites are complete for currently supported GBA transfer modes and pass in CI.
 
 **Gate G: GC Earliest Pixels + Boot Path**  
 1. Implement minimal GC visual path to emit frames (VI timing + minimal FIFO/CP plumbing + temporary renderer path).  
 2. Expand enough MMIO + loader/apploader + pad input to reach IPL/menu/title-screen paths.  
 3. Keep deterministic frame capture hooks and boot trace checks active from day one.  
+4. Extend the same multi-device client model to GC so multiple consoles, memory cards, and timed hot-plug events have an obvious home.  
 **Exit criteria:** selected GC boot targets reach visible interactive screens with reproducible frame outputs.
 
 **Gate H: Audio + Cross-Device Integration**  
 1. Add DSP/audio interface path with stable host output behavior.  
 2. Validate GC<->GBA integrated scenarios under one session graph.  
-3. Keep timing and synchronization assertions deterministic across device boundaries.  
+3. Validate timed device movement scenarios such as memory-card removal from one GC and insertion into another GC later in the same session.  
+4. Keep timing and synchronization assertions deterministic across device boundaries.  
 **Exit criteria:** audio and cross-device integration suites pass with repeatable timing behavior.
 
 **Gate I: Save State, TAS, and API Stability**  

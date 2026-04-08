@@ -1,7 +1,10 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
 
-use super::serial_transfer_identity_stability::{GbaSerialTransferStabilityContext, validate_transfer_identity_stability};
+use super::{
+    GbaLinkedSession,
+    serial_transfer_identity_stability::{GbaSerialTransferStabilityContext, validate_transfer_identity_stability},
+};
 
 #[derive(Debug)]
 pub(super) struct GbaPreparedTransferOwnershipContext {
@@ -52,6 +55,37 @@ impl GbaPreparedTransferOwnershipContext {
             transfer_timing_label: self.transfer_timing_label.clone(),
         }
     }
+
+    pub(super) fn cleared_error(
+        &self,
+        machine_index: usize,
+    ) -> DolrusError {
+        DolrusError::new(format!(
+            "gba linked session observed machine {machine_index} clear its prepared {} transfer before the session owner {}",
+            self.transfer_title_label, self.owner_completion_verb
+        ))
+    }
+
+    pub(super) fn unexpectedly_started_error(
+        &self,
+        machine_index: usize,
+        current_active_transfer: GbaSerialTransferRequest,
+    ) -> DolrusError {
+        DolrusError::new(format!(
+            "gba linked session observed machine {machine_index} locally start a {:?} transfer before the session owner propagated it",
+            current_active_transfer.mode()
+        ))
+    }
+
+    pub(super) fn missing_error(
+        &self,
+        machine_index: usize,
+    ) -> DolrusError {
+        DolrusError::new(format!(
+            "gba linked session expected machine {machine_index} to expose a prepared {} transfer while validating {}",
+            self.transfer_title_label, self.length_validation_phase
+        ))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -65,6 +99,12 @@ pub(super) enum GbaPreparedTransferOwnershipState {
         current_active_transfer: GbaSerialTransferRequest,
     },
     Missing,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaPreparedTransferOwnershipMachineState {
+    pub(super) machine_index: usize,
+    pub(super) ownership_state: GbaPreparedTransferOwnershipState,
 }
 
 pub(super) fn validate_prepared_transfer_state_lengths(
@@ -134,4 +174,26 @@ pub(super) fn validate_prepared_transfer_ownership_state(
         (None, Some(current_active_transfer)) => Ok(GbaPreparedTransferOwnershipState::UnexpectedlyStarted { current_active_transfer }),
         (None, None) => Ok(GbaPreparedTransferOwnershipState::Missing),
     }
+}
+
+pub(super) fn collect_prepared_transfer_ownership_states(
+    session: &GbaLinkedSession,
+    prepared_serial_port_states: &[GbaSerialPortState],
+    context: &GbaPreparedTransferOwnershipContext,
+) -> Result<Vec<GbaPreparedTransferOwnershipMachineState>, DolrusError> {
+    let current_serial_port_states = session.collect_serial_port_states()?;
+    validate_prepared_transfer_state_lengths(prepared_serial_port_states.len(), current_serial_port_states.len(), context)?;
+
+    prepared_serial_port_states
+        .iter()
+        .zip(current_serial_port_states.iter())
+        .enumerate()
+        .map(|(machine_index, (prepared_serial_port_state, current_serial_port_state))| {
+            let ownership_state = validate_prepared_transfer_ownership_state(machine_index, prepared_serial_port_state, current_serial_port_state, context)?;
+            Ok(GbaPreparedTransferOwnershipMachineState {
+                machine_index,
+                ownership_state,
+            })
+        })
+        .collect()
 }

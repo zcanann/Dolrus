@@ -1,0 +1,59 @@
+Session: 2026-04-07 21:13:04 -07:00
+Base commit: 6800d0e
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-21-06-09.txt.txt
+- session_logs/2026-04-07-21-00-05.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session serial coordination cleanup.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work in the emulation layer and specifically in `emulation-session-orchestrator`, because the seam being hardened is deterministic linked-session serial coordination rather than runtime or platform behavior.
+- The recent logs had already deduplicated active-transfer scanning and multiplayer secondary activation. The next small cleanup available in the same seam was the duplicated "activate all secondary machines, then optionally advance elapsed cycles" loop shared by normal and multiplayer transfer propagation.
+
+Chosen task
+- Deduplicate secondary linked-transfer activation with elapsed-cycle advancement across the normal and multiplayer coordination seams.
+- Reason: both `normal_transfer.rs` and `multiplayer_transfer_start_propagation.rs` were carrying the same loop over attached secondary machines, differing only in which machine-level activation method they called first. Centralizing that loop reduces drift in the active Gate F serial propagation path without changing ownership, placement, or behavior.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_start_propagation.rs`
+- Added:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/secondary_transfer_activation.rs`
+- Added `activate_secondary_transfers_with_elapsed`, a linked-session-local helper that:
+  - iterates secondary machines only,
+  - runs a caller-provided activation function against each machine,
+  - advances elapsed transfer cycles when the propagation path needs to mirror owner-side progress.
+- Replaced the duplicated secondary activation loops in:
+  - normal transfer propagation via `activate_secondary_normal_transfers_with_elapsed`,
+  - multiplayer transfer propagation via `activate_secondary_multiplayer_transfers_with_elapsed`.
+- Kept the normal and multiplayer wrappers separate so each seam still owns its transfer-type-specific activation method and call sites.
+
+Behavior and structure learned
+- The shared loop belongs in the `gba_linked_session` emulation seam because it coordinates deterministic multi-machine propagation and does not belong in individual machine crates or higher layers.
+- A generic helper is sufficient here because the shared logic is purely "secondary machine traversal plus optional elapsed-cycle mirroring"; transfer-type-specific validation and activation semantics remain in the normal and multiplayer wrappers.
+- Existing Gate F coordination and guest-start propagation suites already exercise both wrappers heavily, so this refactor did not require new tests.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_coordination_tests -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_normal_transfer_coordination_tests -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_guest_started_transfer_propagation_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F linked-session orchestrator seam and removed local duplication without changing architecture.
+- I stopped after this one coherent unit of work, per the session request.
+
+Next likely task
+- Continue the Gate F linked-session cleanup in the same crate and collapse the next repeated transfer-state validation pattern only if the shared helper can stay local to `gba_linked_session` without hiding topology-specific failure modes.

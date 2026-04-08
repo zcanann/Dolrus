@@ -10,6 +10,7 @@ mod headless_gba_linked_session_cartridge_save_writeback_script;
 mod headless_gba_linked_session_driver;
 mod headless_gba_linked_session_driver_reporting;
 mod headless_gba_linked_session_frame_output_formatter;
+mod headless_gba_linked_session_html_viewer;
 mod headless_gba_linked_session_input_output_formatter;
 mod headless_gba_linked_session_input_script;
 mod headless_gba_linked_session_joybus_bootstrap;
@@ -47,6 +48,7 @@ use common_logging::initialize_logging;
 use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
+use crate::headless_gba_linked_session_html_viewer::write_gba_linked_session_html_viewer;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
@@ -119,6 +121,34 @@ fn run_headless_app_with_arguments_and_working_directory(
             &joybus_mode_script,
             &joybus_host_transfer_script,
             &joybus_packet_script,
+            None,
+        ),
+        HeadlessAppCommand::RenderGbaLinkedSessionHtml {
+            configuration,
+            output_detail,
+            program_load_files,
+            program_update_files,
+            cartridge_save_writeback_files,
+            cartridge_save_writeback_script,
+            input_script,
+            joybus_bootstrap,
+            joybus_mode_script,
+            joybus_host_transfer_script,
+            joybus_packet_script,
+            html_viewer_output_file_path,
+        } => run_gba_linked_session_command(
+            configuration,
+            output_detail,
+            &program_load_files,
+            &program_update_files,
+            &cartridge_save_writeback_files,
+            &cartridge_save_writeback_script,
+            &input_script,
+            &joybus_bootstrap,
+            &joybus_mode_script,
+            &joybus_host_transfer_script,
+            &joybus_packet_script,
+            Some(html_viewer_output_file_path.as_str()),
         ),
     }
 }
@@ -135,6 +165,7 @@ fn run_gba_linked_session_command(
     joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
     joybus_host_transfer_script: &HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
+    html_viewer_output_file_path: Option<&str>,
 ) -> Result<Option<String>, DolrusError> {
     let run_mode = configuration.run_mode();
     let program_update_script = program_update_files.load_program_update_script(configuration.machine_count())?;
@@ -202,12 +233,18 @@ fn run_gba_linked_session_command(
 
     let mut writeback_reports = cartridge_save_writeback_script.write_reports_from_run_outcome(&run_outcome)?;
     writeback_reports.extend(cartridge_save_writeback_files.write_reports_from_run_outcome(&run_outcome)?);
-    Ok(Some(format_gba_linked_session_run_output(
-        run_mode,
-        output_detail,
-        &run_outcome,
-        &writeback_reports,
-    )))
+    if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
+        write_gba_linked_session_html_viewer(std::path::Path::new(html_viewer_output_file_path), &run_outcome)?;
+    }
+
+    let mut formatted_output = format_gba_linked_session_run_output(run_mode, output_detail, &run_outcome, &writeback_reports);
+
+    if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
+        formatted_output.push('\n');
+        formatted_output.push_str(&format!("html-viewer-output path={html_viewer_output_file_path}"));
+    }
+
+    Ok(Some(formatted_output))
 }
 
 #[cfg(test)]

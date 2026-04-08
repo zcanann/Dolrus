@@ -7,14 +7,14 @@ use super::headless_app_command_parsing::{
     TargetArgumentKind, finalize_machine_count_from_owner_configuration, parse_console_indexed_path_argument, parse_console_indexed_step_argument,
     parse_console_indexed_step_host_transfer_argument, parse_console_indexed_step_mask_argument, parse_console_indexed_step_mode_argument,
     parse_console_indexed_step_packet_argument, parse_console_indexed_step_path_argument, parse_console_indexed_step_u8_numeric_argument,
-    parse_console_indexed_step_u16_numeric_argument, parse_console_indexed_step_u16_pair_argument, parse_u32_argument, parse_u64_argument,
+    parse_console_indexed_step_u16_numeric_argument, parse_console_indexed_step_u16_pair_argument, parse_path_argument, parse_u32_argument, parse_u64_argument,
     parse_usize_argument,
 };
 use super::headless_game_library_gba_media::{
     derive_game_library_gba_save_output_file_path_from_rom_path, resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query,
     resolve_game_library_gba_save_file_path_from_rom_path,
 };
-use super::{HeadlessAppCommand, HeadlessAppOutputDetail, build_gba_linked_session_command};
+use super::{HeadlessAppCommand, HeadlessAppOutputDetail, build_gba_linked_session_command, build_gba_linked_session_html_command};
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
     HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
@@ -61,6 +61,7 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
     let mut argument_index = 0;
     let mut configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_pending_joybus_host_work_wait();
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
+    let mut html_viewer_output_file_path = None;
     let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
     let mut machine_count_was_explicitly_set = false;
     let mut joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default();
@@ -75,6 +76,10 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
             "--detailed-report" => {
                 output_detail = HeadlessAppOutputDetail::DetailedReport;
                 argument_index += 1;
+            }
+            "--render-html-file" => {
+                html_viewer_output_file_path = Some(parse_path_argument(arguments, value_index, "HTML viewer output file", "--render-html-file")?);
+                argument_index += 2;
             }
             "--session-id" => {
                 configuration = configuration.with_session_id(SessionId(parse_u64_argument(arguments, value_index, "session id", "--session-id")?));
@@ -174,19 +179,36 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
     program_load_files.validate_for_machine_count(configuration.machine_count())?;
     joybus_bootstrap.validate_against_program_load_files(&program_load_files)?;
 
-    Ok(build_gba_linked_session_command(
-        configuration,
-        output_detail,
-        program_load_files,
-        HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
-        HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
-        HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
-        HeadlessGbaLinkedSessionInputScript::default(),
-        joybus_bootstrap,
-        HeadlessGbaLinkedSessionJoybusModeScript::default(),
-        HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
-        HeadlessGbaLinkedSessionJoybusPacketScript::default(),
-    ))
+    Ok(if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
+        build_gba_linked_session_html_command(
+            configuration,
+            output_detail,
+            program_load_files,
+            HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap,
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            html_viewer_output_file_path,
+        )
+    } else {
+        build_gba_linked_session_command(
+            configuration,
+            output_detail,
+            program_load_files,
+            HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap,
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+    })
 }
 
 fn parse_gba_linked_command_arguments(
@@ -197,6 +219,7 @@ fn parse_gba_linked_command_arguments(
 ) -> Result<HeadlessAppCommand, DolrusError> {
     let mut argument_index = 0;
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
+    let mut html_viewer_output_file_path = None;
     let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
     let mut program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default();
     let mut cartridge_save_writeback_files = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default();
@@ -221,6 +244,10 @@ fn parse_gba_linked_command_arguments(
             "--detailed-report" => {
                 output_detail = HeadlessAppOutputDetail::DetailedReport;
                 argument_index += 1;
+            }
+            "--render-html-file" => {
+                html_viewer_output_file_path = Some(parse_path_argument(arguments, value_index, "HTML viewer output file", "--render-html-file")?);
+                argument_index += 2;
             }
             "--session-id" => {
                 configuration = configuration.with_session_id(SessionId(parse_u64_argument(arguments, value_index, "session id", "--session-id")?));
@@ -507,19 +534,36 @@ fn parse_gba_linked_command_arguments(
     cartridge_save_writeback_script.validate_against_program_media(&program_load_files, &program_update_files)?;
     joybus_bootstrap.validate_against_program_load_files(&program_load_files)?;
 
-    Ok(build_gba_linked_session_command(
-        configuration,
-        output_detail,
-        program_load_files,
-        program_update_files,
-        cartridge_save_writeback_files,
-        cartridge_save_writeback_script,
-        input_script,
-        joybus_bootstrap,
-        joybus_mode_script,
-        joybus_host_transfer_script,
-        joybus_packet_script,
-    ))
+    Ok(if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
+        build_gba_linked_session_html_command(
+            configuration,
+            output_detail,
+            program_load_files,
+            program_update_files,
+            cartridge_save_writeback_files,
+            cartridge_save_writeback_script,
+            input_script,
+            joybus_bootstrap,
+            joybus_mode_script,
+            joybus_host_transfer_script,
+            joybus_packet_script,
+            html_viewer_output_file_path,
+        )
+    } else {
+        build_gba_linked_session_command(
+            configuration,
+            output_detail,
+            program_load_files,
+            program_update_files,
+            cartridge_save_writeback_files,
+            cartridge_save_writeback_script,
+            input_script,
+            joybus_bootstrap,
+            joybus_mode_script,
+            joybus_host_transfer_script,
+            joybus_packet_script,
+        )
+    })
 }
 
 fn parse_step_enabled_state(

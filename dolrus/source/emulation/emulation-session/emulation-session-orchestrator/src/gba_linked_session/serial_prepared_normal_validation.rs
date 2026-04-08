@@ -5,10 +5,7 @@ use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState};
 use super::{
     GbaLinkedSession,
     serial_prepared_normal_request_validation::validate_prepared_normal_transfer_request,
-    serial_prepared_transfer_ownership::{
-        GbaPreparedTransferOwnershipContext, GbaPreparedTransferOwnershipState, validate_prepared_transfer_ownership_state,
-        validate_prepared_transfer_state_lengths,
-    },
+    serial_prepared_transfer_ownership::{GbaPreparedTransferOwnershipContext, GbaPreparedTransferOwnershipState, collect_prepared_transfer_ownership_states},
 };
 
 impl GbaLinkedSession {
@@ -19,30 +16,24 @@ impl GbaLinkedSession {
         machine_step_outcomes: &[GbaMachineStepOutcome],
     ) -> Result<(), DolrusError> {
         let ownership_context = GbaPreparedTransferOwnershipContext::normal(transfer_mode);
-        let current_serial_port_states = self.collect_serial_port_states()?;
-        validate_prepared_transfer_state_lengths(prepared_serial_port_states.len(), current_serial_port_states.len(), &ownership_context)?;
-        if machine_step_outcomes.len() != current_serial_port_states.len() {
+        let ownership_states = collect_prepared_transfer_ownership_states(self, prepared_serial_port_states, &ownership_context)?;
+        if machine_step_outcomes.len() != ownership_states.len() {
             return Err(DolrusError::new(format!(
                 "gba linked session expected {} machine step outcomes while validating prepared {:?} coordination, but found {}",
-                current_serial_port_states.len(),
+                ownership_states.len(),
                 transfer_mode,
                 machine_step_outcomes.len()
             )));
         }
 
-        for (machine_index, ((prepared_serial_port_state, current_serial_port_state), machine_step_outcome)) in prepared_serial_port_states
-            .iter()
-            .zip(current_serial_port_states.iter())
-            .zip(machine_step_outcomes.iter())
-            .enumerate()
-        {
-            match validate_prepared_transfer_ownership_state(machine_index, prepared_serial_port_state, current_serial_port_state, &ownership_context)? {
+        for (ownership_state, machine_step_outcome) in ownership_states.iter().zip(machine_step_outcomes.iter()) {
+            match ownership_state.ownership_state {
                 GbaPreparedTransferOwnershipState::Matched {
                     prepared_active_transfer,
                     current_active_transfer,
                 } => {
                     validate_prepared_normal_transfer_request(
-                        machine_index,
+                        ownership_state.machine_index,
                         transfer_mode,
                         prepared_active_transfer,
                         current_active_transfer,
@@ -50,22 +41,13 @@ impl GbaLinkedSession {
                     )?;
                 }
                 GbaPreparedTransferOwnershipState::Cleared => {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} clear its prepared {:?} transfer before the session owner completed it",
-                        transfer_mode
-                    )));
+                    return Err(ownership_context.cleared_error(ownership_state.machine_index));
                 }
                 GbaPreparedTransferOwnershipState::UnexpectedlyStarted { current_active_transfer } => {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} locally start a {:?} transfer before the session owner propagated it",
-                        current_active_transfer.mode()
-                    )));
+                    return Err(ownership_context.unexpectedly_started_error(ownership_state.machine_index, current_active_transfer));
                 }
                 GbaPreparedTransferOwnershipState::Missing => {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session expected machine {machine_index} to expose a prepared {:?} transfer while validating pre-completion ownership",
-                        transfer_mode
-                    )));
+                    return Err(ownership_context.missing_error(ownership_state.machine_index));
                 }
             }
         }

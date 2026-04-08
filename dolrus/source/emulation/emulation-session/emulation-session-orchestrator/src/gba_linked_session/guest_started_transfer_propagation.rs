@@ -3,7 +3,10 @@ use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferR
 
 use crate::{GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
 
-use super::GbaLinkedSession;
+use super::{
+    GbaLinkedSession,
+    serial_transfer_alignment::{GbaSerialTransferAlignmentContext, validate_active_transfer_alignment},
+};
 
 impl GbaLinkedSession {
     pub(super) fn coordinate_guest_started_serial_transfer_after_machine_step(
@@ -166,34 +169,16 @@ impl GbaLinkedSession {
         expected_total_cycle_count: u32,
         expected_remaining_cycle_count: u32,
     ) -> Result<(), DolrusError> {
+        let alignment_context = GbaSerialTransferAlignmentContext::after_guest_started_propagation();
         for (machine_index, machine) in self.machines.iter().enumerate() {
-            let current_active_transfer = machine.active_serial_transfer()?.ok_or_else(|| {
-                DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose an active {:?} transfer after guest-start propagation",
-                    transfer_mode
-                ))
-            })?;
-            if current_active_transfer.mode() != transfer_mode {
-                return Err(DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose an active {:?} transfer after guest-start propagation, but found {:?}",
-                    transfer_mode,
-                    current_active_transfer.mode()
-                )));
-            }
-            if current_active_transfer.total_cycle_count() != expected_total_cycle_count {
-                return Err(DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose {:?} total cycle count {expected_total_cycle_count} after guest-start propagation, but found {}",
-                    transfer_mode,
-                    current_active_transfer.total_cycle_count()
-                )));
-            }
-            if current_active_transfer.remaining_cycle_count() != expected_remaining_cycle_count {
-                return Err(DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose {:?} remaining cycle count {expected_remaining_cycle_count} after guest-start propagation, but found {}",
-                    transfer_mode,
-                    current_active_transfer.remaining_cycle_count()
-                )));
-            }
+            validate_active_transfer_alignment(
+                machine_index,
+                machine.active_serial_transfer()?,
+                transfer_mode,
+                expected_total_cycle_count,
+                expected_remaining_cycle_count,
+                &alignment_context,
+            )?;
         }
 
         Ok(())

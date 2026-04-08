@@ -1,0 +1,83 @@
+Session: 2026-04-07 21:28:01 -07:00
+Base commit: 6800d0e
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-21-17-26.txt.txt
+- session_logs/2026-04-07-21-13-04.txt.txt
+
+Workspace state at session start
+- The worktree was already dirty from the prior linked-session cleanup sessions plus concurrent `app-headless` work.
+- Existing tracked modifications were present in:
+  - `README.md`
+  - `dolrus/source/app/app-headless/src/headless_app_command.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_parsing.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_start_propagation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_multiplayer_validation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_validation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_transfer_ownership.rs`
+- Existing untracked files were present in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/secondary_transfer_activation.rs`
+  - `session_logs/2026-04-07-21-13-04.txt.txt`
+  - `session_logs/2026-04-07-21-17-26.txt.txt`
+- I treated those files as current repo state and did not revert or rewrite them.
+
+Current milestone context
+- README.md and the recent session logs still point active implementation work at Gate F: GBA link and session correctness.
+- Dependency rules keep this work in the emulation layer, specifically `emulation-session-orchestrator`, because the seam being cleaned up is deterministic linked-session serial coordination rather than runtime, platform, or app behavior.
+- The recent linked-session sessions had already centralized prepared-transfer ownership and secondary transfer activation. The next small enabling task was the repeated active-transfer alignment logic shared by already-active normal preparation and post-step guest-start propagation.
+
+Chosen task
+- Deduplicate active linked-transfer mode and timing alignment validation inside `gba_linked_session`.
+- Reason: `serial_step_preparation.rs` and `guest_started_transfer_propagation.rs` were both independently validating that active transfers stayed in the expected serial mode and shared the same total and remaining cycle counts. Centralizing that logic reduces drift in the active Gate F serial coordination seam while keeping ownership and propagation rules local to each caller.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+- Added:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_transfer_alignment.rs`
+- Added `GbaSerialTransferAlignmentContext` plus `validate_active_transfer_alignment`, a helper that validates:
+  - active-transfer presence when required by the caller,
+  - active-transfer mode stability,
+  - total cycle-count alignment,
+  - remaining cycle-count alignment.
+- Replaced the repeated per-machine timing checks in:
+  - the already-active linked normal preparation path in `serial_step_preparation.rs`,
+  - the post-step guest-start propagation alignment path in `guest_started_transfer_propagation.rs`.
+- Preserved caller-specific wording by letting the helper distinguish the guest-start `total cycle count` phrasing from the already-active normal `transfer cycle count` phrasing.
+
+Behavior and structure learned
+- This alignment helper belongs in the local `gba_linked_session` orchestrator seam because it is deterministic session-coordination validation reused by multiple Gate F call sites in the same crate.
+- The helper stays architecture-safe because it does not own propagation decisions, topology checks, or transfer-type-specific start/completion behavior. Those remain in the existing normal and multiplayer coordination paths.
+- The already-active normal seam and the guest-start seam were enforcing the same alignment invariant with different phase wording. Treating the invariant as shared behavior reduces the risk of future divergence in one path but not the other.
+
+Verification
+- From `dolrus/`: `rustfmt source\\emulation\\emulation-session\\emulation-session-orchestrator\\src\\gba_linked_session.rs source\\emulation\\emulation-session\\emulation-session-orchestrator\\src\\gba_linked_session\\serial_transfer_alignment.rs source\\emulation\\emulation-session\\emulation-session-orchestrator\\src\\gba_linked_session\\serial_step_preparation.rs source\\emulation\\emulation-session\\emulation-session-orchestrator\\src\\gba_linked_session\\guest_started_transfer_propagation.rs`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_guest_started_transfer_propagation_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_normal_transfer_coordination_tests -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_normal_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - All three targeted `emulation-session-orchestrator` suites passed.
+  - `cargo test --workspace` passed against the current repo state.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F linked-session orchestrator seam and removed repeated transfer-alignment validation without changing architecture.
+- The worktree still includes concurrent `app-headless` changes and an untracked `captures/smoke-gba-viewer.html` artifact that were not modified by this cleanup.
+- I stopped after this one coherent unit of work, per the session request.
+
+Next likely task
+- Continue the Gate F linked-session cleanup by centralizing the next repeated multiplayer timing/alignment validation only if it can remain local to `gba_linked_session` without hiding topology-specific failure modes.
+- Separately, the in-flight `app-headless` HTML viewer and command-surface work now tests cleanly at the workspace level and can be committed alongside the orchestrator cleanups if the repo owner wants the current full state published.

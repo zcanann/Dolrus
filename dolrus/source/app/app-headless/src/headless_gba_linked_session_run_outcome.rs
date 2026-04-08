@@ -1,5 +1,4 @@
 use emulation_gba_loader::GbaProgramLoadReport;
-#[cfg(test)]
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 use emulation_session_types::SessionId;
 
@@ -201,7 +200,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
     }
 
     #[cfg(test)]
-    pub fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+    pub(crate) fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
         self.run_report.completed_frame_publication_batch_reports()
     }
 
@@ -209,8 +208,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.run_report.completed_frame_publication_count()
     }
 
-    #[cfg(test)]
-    pub fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
+    pub(crate) fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
         self.run_report.completed_frame_publications()
     }
 

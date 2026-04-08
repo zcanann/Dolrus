@@ -1,7 +1,10 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
 
-use super::{GbaLinkedSession, GbaLinkedSessionSerialStepPlan};
+use super::{
+    GbaLinkedSession, GbaLinkedSessionSerialStepPlan,
+    serial_transfer_alignment::{GbaSerialTransferAlignmentContext, validate_active_transfer_alignment},
+};
 
 impl GbaLinkedSession {
     pub(super) fn prepare_serial_step(
@@ -121,23 +124,16 @@ impl GbaLinkedSession {
             )));
         }
 
+        let alignment_context = GbaSerialTransferAlignmentContext::already_active();
         for (machine_index, active_transfer) in active_transfers.iter().copied() {
-            if active_transfer.total_cycle_count() != primary_transfer.total_cycle_count() {
-                return Err(DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose {:?} transfer cycle count {}, but found {}",
-                    active_transfer_mode,
-                    primary_transfer.total_cycle_count(),
-                    active_transfer.total_cycle_count()
-                )));
-            }
-            if active_transfer.remaining_cycle_count() != primary_transfer.remaining_cycle_count() {
-                return Err(DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose {:?} remaining cycle count {}, but found {}",
-                    active_transfer_mode,
-                    primary_transfer.remaining_cycle_count(),
-                    active_transfer.remaining_cycle_count()
-                )));
-            }
+            validate_active_transfer_alignment(
+                machine_index,
+                Some(active_transfer),
+                active_transfer_mode,
+                primary_transfer.total_cycle_count(),
+                primary_transfer.remaining_cycle_count(),
+                &alignment_context,
+            )?;
         }
 
         Ok(GbaLinkedSessionSerialStepPlan::Normal {
