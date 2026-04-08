@@ -232,7 +232,7 @@ impl GbaLinkedSession {
 #[cfg(test)]
 mod tests {
     use emulation_gba_loader::GbaProgramLoadRequest;
-    use emulation_gba_serial::GbaSerialMode;
+    use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferRequest};
     use emulation_session_types::SessionId;
 
     use crate::gba_linked_session_tests::gba_linked_session_test_support::{
@@ -259,6 +259,118 @@ mod tests {
                 validation_error.message(),
                 "gba linked session expected machine 1 to expose an active Normal8 transfer after guest-start propagation"
             );
+        });
+    }
+
+    #[test]
+    fn guest_started_multiplayer_propagation_rejects_non_multiplayer_transfer_request() {
+        run_guest_started_alignment_test("emulation-session-guest-start-multiplayer-seam-mismatch-test", || {
+            let mut session = build_two_machine_multiplayer_configuration_session(SessionId(683));
+            let serial_port_states = session.collect_serial_port_states().unwrap();
+            let active_transfers = vec![(
+                0,
+                GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x11,
+                    remaining_cycle_count: 64,
+                    total_cycle_count: 64,
+                },
+            )];
+
+            let propagation_error = session
+                .propagate_guest_started_multiplayer_transfer(&serial_port_states, &active_transfers)
+                .unwrap_err();
+
+            assert_eq!(
+                propagation_error.message(),
+                "gba linked session attempted to propagate a non-multiplayer guest-started transfer through the multiplayer seam"
+            );
+            assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+        });
+    }
+
+    #[test]
+    fn guest_started_normal_8_propagation_rejects_single_machine_session() {
+        run_guest_started_alignment_test("emulation-session-guest-start-normal-8-single-machine-test", || {
+            let mut session = GbaLinkedSession::new(SessionId(684), 1).unwrap();
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4000);
+            let serial_port_states = session.collect_serial_port_states().unwrap();
+            let active_transfers = vec![(
+                0,
+                GbaSerialTransferRequest::Normal8 {
+                    send_data: 0x11,
+                    remaining_cycle_count: 64,
+                    total_cycle_count: 64,
+                },
+            )];
+
+            let propagation_error = session
+                .propagate_guest_started_normal_transfer(GbaSerialMode::Normal8, &serial_port_states, &active_transfers)
+                .unwrap_err();
+
+            assert_eq!(
+                propagation_error.message(),
+                "gba linked session cannot coordinate a normal serial transfer with fewer than two attached machines"
+            );
+            assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+        });
+    }
+
+    #[test]
+    fn guest_started_normal_8_propagation_rejects_multiplayer_transfer_request() {
+        run_guest_started_alignment_test("emulation-session-guest-start-normal-8-seam-mismatch-test", || {
+            let mut session = build_two_machine_normal_configuration_session(SessionId(685), GbaSerialMode::Normal8);
+            let serial_port_states = session.collect_serial_port_states().unwrap();
+            let active_transfers = vec![(
+                0,
+                GbaSerialTransferRequest::Multiplayer {
+                    connected_device_count: 1,
+                    device_id: 0,
+                    send_data: 0x1111,
+                    remaining_cycle_count: 64,
+                    total_cycle_count: 64,
+                },
+            )];
+
+            let propagation_error = session
+                .propagate_guest_started_normal_transfer(GbaSerialMode::Normal8, &serial_port_states, &active_transfers)
+                .unwrap_err();
+
+            assert_eq!(
+                propagation_error.message(),
+                "gba linked session attempted to propagate a multiplayer transfer through the linked normal serial seam"
+            );
+            assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+        });
+    }
+
+    #[test]
+    fn guest_started_normal_32_propagation_rejects_multiplayer_transfer_request() {
+        run_guest_started_alignment_test("emulation-session-guest-start-normal-32-seam-mismatch-test", || {
+            let mut session = build_two_machine_normal_configuration_session(SessionId(686), GbaSerialMode::Normal32);
+            let serial_port_states = session.collect_serial_port_states().unwrap();
+            let active_transfers = vec![(
+                0,
+                GbaSerialTransferRequest::Multiplayer {
+                    connected_device_count: 1,
+                    device_id: 0,
+                    send_data: 0x1111,
+                    remaining_cycle_count: 64,
+                    total_cycle_count: 64,
+                },
+            )];
+
+            let propagation_error = session
+                .propagate_guest_started_normal_transfer(GbaSerialMode::Normal32, &serial_port_states, &active_transfers)
+                .unwrap_err();
+
+            assert_eq!(
+                propagation_error.message(),
+                "gba linked session attempted to propagate a multiplayer transfer through the linked normal serial seam"
+            );
+            assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
         });
     }
 
@@ -595,6 +707,38 @@ mod tests {
         );
 
         (session, expected_total_cycle_count, expected_remaining_cycle_count)
+    }
+
+    fn build_two_machine_multiplayer_configuration_session(session_id: SessionId) -> GbaLinkedSession {
+        let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+        configure_multiplayer_port(&mut session, 0, 0x1111, 0x2000);
+        configure_multiplayer_port(&mut session, 1, 0x2222, 0x2000);
+
+        session
+    }
+
+    fn build_two_machine_normal_configuration_session(
+        session_id: SessionId,
+        transfer_mode: GbaSerialMode,
+    ) -> GbaLinkedSession {
+        let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+        match transfer_mode {
+            GbaSerialMode::Normal8 => {
+                configure_normal_8_port(&mut session, 0, 0x11, 0x4000);
+                configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+            }
+            GbaSerialMode::Normal32 => {
+                configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5000);
+                configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
+            }
+            GbaSerialMode::Multiplayer | GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => {
+                panic!("expected a normal transfer mode")
+            }
+        }
+
+        session
     }
 
     fn replace_secondary_with_active_normal_transfer(

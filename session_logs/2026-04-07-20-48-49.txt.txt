@@ -1,0 +1,51 @@
+Session: 2026-04-07 20:48:49 -07:00
+Base commit: 204d535
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-20-43-40.txt.txt
+- session_logs/2026-04-07-20-35-25.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F guest-start propagation validation coverage.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work in the emulation layer and specifically in `emulation-session-orchestrator`, because the seam being hardened is cross-machine serial coordination after per-machine stepping.
+- The two most recent session logs had already pinned the private guest-start alignment failures, which left the remaining helper-only defensive branches in `guest_started_transfer_propagation.rs` as the next smallest adjacent gap.
+
+Chosen task
+- Add direct seam-local regression coverage for the remaining defensive helper branches in `guest_started_transfer_propagation.rs`.
+- Reason: these branches were still only enforced in implementation code, they are local to the current Gate F orchestrator seam, and they can be pinned without changing runtime behavior or inventing new architecture.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+- Added seam-local unit tests for:
+  - multiplayer propagation rejecting a fabricated non-multiplayer transfer request passed through the multiplayer helper seam,
+  - normal propagation rejecting single-machine sessions before any propagation attempt,
+  - normal 8-bit propagation rejecting a fabricated multiplayer transfer request passed through the normal helper seam,
+  - normal 32-bit propagation rejecting a fabricated multiplayer transfer request passed through the normal helper seam.
+- Added small test helpers for building two-machine multiplayer-configured and normal-configured sessions without activating real transfers, so the private helpers can be exercised directly.
+- Kept runtime logic unchanged. The work stayed test-only.
+
+Behavior and structure learned
+- `propagate_guest_started_multiplayer_transfer` and `propagate_guest_started_normal_transfer` are testable directly from the file-local test module, which makes them the right seam for defensive branch coverage that is awkward or impossible to trigger cleanly through the public `step` API.
+- The remaining helper-only branches do not need runtime mutations; they can be exercised with fabricated `active_transfers` vectors as long as the configured serial port states still satisfy the earlier helper preconditions.
+- The normal propagation single-machine guard is independent of transfer width, so one direct Normal8 test is enough to pin that branch.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F orchestrator validation seam.
+
+Next likely task
+- Continue the guest-start propagation audit only if another helper branch remains unpinned, otherwise move to the next adjacent Gate F orchestrator seam whose private validation logic is still covered only indirectly.
