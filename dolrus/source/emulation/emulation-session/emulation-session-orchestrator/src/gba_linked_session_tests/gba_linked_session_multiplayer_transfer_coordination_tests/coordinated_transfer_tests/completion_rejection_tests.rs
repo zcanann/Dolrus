@@ -167,8 +167,18 @@ fn completion_rejects_second_machine_duplicate_multiplayer_device_id_when_three_
 }
 
 #[test]
+fn completion_rejects_primary_machine_duplicate_multiplayer_device_id_when_three_machine_ready_transfers_are_completed() {
+    run_multiplayer_duplicate_device_id_completion_rejection_test(SessionId(446), 3, 0, 1);
+}
+
+#[test]
 fn completion_rejects_second_machine_duplicate_multiplayer_device_id_when_four_machine_ready_transfers_are_completed() {
     run_multiplayer_duplicate_device_id_completion_rejection_test(SessionId(405), 4, 1, 0);
+}
+
+#[test]
+fn completion_rejects_primary_machine_duplicate_multiplayer_device_id_when_four_machine_ready_transfers_are_completed() {
+    run_multiplayer_duplicate_device_id_completion_rejection_test(SessionId(447), 4, 0, 1);
 }
 
 #[test]
@@ -182,6 +192,11 @@ fn completion_rejects_second_machine_out_of_range_multiplayer_device_id_when_thr
 }
 
 #[test]
+fn completion_rejects_primary_machine_out_of_range_multiplayer_device_id_when_three_machine_ready_transfers_are_completed() {
+    run_multiplayer_out_of_range_device_id_completion_rejection_test(SessionId(448), 3, 0);
+}
+
+#[test]
 fn completion_rejects_multiplayer_connected_count_drift_when_ready_transfers_are_completed() {
     run_multiplayer_connected_count_drift_completion_rejection_test(SessionId(233), 3, 2, 1);
 }
@@ -189,6 +204,11 @@ fn completion_rejects_multiplayer_connected_count_drift_when_ready_transfers_are
 #[test]
 fn completion_rejects_second_machine_multiplayer_connected_count_drift_when_three_machine_ready_transfers_are_completed() {
     run_multiplayer_connected_count_drift_completion_rejection_test(SessionId(407), 3, 1, 1);
+}
+
+#[test]
+fn completion_rejects_primary_machine_multiplayer_connected_count_drift_when_three_machine_ready_transfers_are_completed() {
+    run_multiplayer_connected_count_drift_completion_rejection_test(SessionId(449), 3, 0, 1);
 }
 
 #[test]
@@ -214,6 +234,11 @@ fn completion_rejects_third_machine_multiplayer_connected_count_drift_when_ready
 #[test]
 fn completion_rejects_second_machine_multiplayer_connected_count_drift_when_four_machine_ready_transfers_are_completed() {
     run_multiplayer_connected_count_drift_completion_rejection_test(SessionId(408), 4, 1, 2);
+}
+
+#[test]
+fn completion_rejects_primary_machine_multiplayer_connected_count_drift_when_four_machine_ready_transfers_are_completed() {
+    run_multiplayer_connected_count_drift_completion_rejection_test(SessionId(450), 4, 0, 2);
 }
 
 fn run_multiplayer_duplicate_device_id_completion_rejection_test(

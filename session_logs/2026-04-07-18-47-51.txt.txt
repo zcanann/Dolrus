@@ -1,0 +1,49 @@
+Session: 2026-04-07 18:47:51 -07:00
+Base commit: 6d300cd
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-41-59.txt.txt
+- session_logs/2026-04-07-18-35-59.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The most recent committed work had just filled interior-guest multiplayer start-propagation coverage in the orchestrator validation suite.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- Recent sessions stayed inside `emulation-session-orchestrator` multiplayer validation symmetry.
+- The next adjacent gap from repo state was in multiplayer coordinated-completion rejection coverage, where three- and four-machine primary-machine cases were still missing for the same identity/topology seams already covered for secondary guests.
+
+Chosen task
+- Expand multiplayer coordinated-completion rejection coverage for missing primary-machine multi-device cases.
+- Reason: this stayed in the active Gate F orchestrator boundary, strengthened the same duplicate-device-id and connected-count validation seams that recent sessions were hardening, and required no production-code or architecture changes.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests/coordinated_transfer_tests/completion_rejection_tests.rs`.
+  - Added explicit three-machine primary-machine duplicate multiplayer device-id rejection coverage.
+  - Added explicit four-machine primary-machine duplicate multiplayer device-id rejection coverage.
+  - Added explicit three-machine primary-machine out-of-range multiplayer device-id rejection coverage.
+  - Added explicit three-machine primary-machine connected-device-count drift rejection coverage.
+  - Added explicit four-machine primary-machine connected-device-count drift rejection coverage.
+
+Behavior and structure learned
+- The coordinated-completion rejection matrix already covered secondary and later guest positions for these seams, but the primary machine was still missing in multi-device helper coverage.
+- The existing helper functions already modeled the primary-machine mutations cleanly; the missing work was purely absent regression entries rather than missing harness capability.
+- This session remained fully inside `emulation-session-orchestrator` tests and respected the established Gate F layering and placement rules.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator completion_rejection_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work remained inside the established Gate F orchestrator validation seam.
+- Diff footprint was limited to one Rust test file plus this session log.
+
+Next likely task
+- Continue the same multiplayer coordination audit by checking whether any remaining completion-rejection or guest-started-later validation gaps still omit an explicit multi-device machine-position regression, especially around device-id and topology invariants.
