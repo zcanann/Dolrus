@@ -1,0 +1,9 @@
+mod app_desktop_command;
+mod app_desktop_gba_browse_catalog;
+mod app_desktop_gba_launch_plan;
+mod app_desktop_output_formatter;
+
+pub use app_desktop_command::{AppDesktopCommand, format_app_desktop_help_text};
+pub use app_desktop_gba_browse_catalog::{AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, load_gba_game_library_browse_catalog};
+pub use app_desktop_gba_launch_plan::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, build_gba_game_library_open_launch_plan};
+pub use app_desktop_output_formatter::{format_gba_browse_catalog, format_gba_launch_plan};

@@ -1,0 +1,86 @@
+Session: 2026-04-07 21:51:32 -07:00
+Base commit: be9be33
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-21-38-48.txt.txt
+- session_logs/2026-04-07-21-30-24.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- The previous session log files already existed and were treated as current repo state rather than stray artifacts.
+
+Current milestone context
+- README.md keeps the current milestone centered on the client-first GBA path, with Gate D calling for a desktop no-arg browse/open path that reuses the current GBA frame-publication bridge.
+- The repo already had:
+  - `app-headless` as the current owner-facing GBA boot path,
+  - browser-backed HTML frame export for real client-visible output,
+  - reusable repo game-library discovery in `app-gba-game-library`.
+- The repo still did not have any `app-desktop` crate or desktop-side browse/open seam.
+- Pulling `app-headless` internals directly into a future sibling app crate would be the wrong shape for this stage, but full native desktop UI work is still larger than one safe session unit.
+
+Chosen task
+- Add the first `app-desktop` crate as a thin browse/open seam that:
+  - loads the repo GBA catalog for no-arg browse work,
+  - models N-console GBA open requests,
+  - and maps those selections into the existing `app-headless --render-html-file` boot path instead of duplicating owner-facing launch logic.
+- Reason: this is the highest-leverage architecture-safe enabling step for Gate D. It creates the missing desktop-side seam now without inventing a new emulation path or forcing future UI work to depend on CLI-only internals.
+
+Implementation
+- Added new crate:
+  - `dolrus/source/app/app-desktop/`
+- Updated:
+  - `dolrus/Cargo.toml`
+  - `dolrus/Cargo.lock`
+- `app-desktop` now contains:
+  - `app_desktop_command.rs`
+    - parses:
+      - no args -> browse catalog mode,
+      - repeated `--open-game-library-gba-rom QUERY` -> open-plan mode,
+      - optional `--render-html-file PATH` override,
+      - help text for the new crate,
+      - validation for unsupported flags and missing values.
+  - `app_desktop_gba_browse_catalog.rs`
+    - reuses `app-gba-game-library` to expose a desktop-side browse catalog with:
+      - ROM file name,
+      - ROM path,
+      - derived save path,
+      - save presence metadata.
+  - `app_desktop_gba_launch_plan.rs`
+    - builds an N-console launch plan from selected ROM paths,
+    - keeps the model multi-console aware from the start,
+    - resolves per-console BIOS and save-output paths through the repo game-library helpers,
+    - derives a default HTML viewer output path at `captures/app-desktop-gba-session.html`,
+    - exports the concrete `app-headless` argument vector for the current real client bridge.
+  - `app_desktop_output_formatter.rs`
+    - formats browse catalog output for no-arg startup,
+    - formats open-plan output including the exact current headless bridge command.
+  - `main.rs`
+    - wires the new command surface together for owner-facing use and test coverage.
+
+Behavior and structure learned
+- The right next step was not more hidden linked-session work. The missing seam was specifically a desktop-side owner-facing browse/open model.
+- `app-gba-game-library` was already the correct dependency for this work; it let the new crate stay fully inside the app layer and avoided new placement questions.
+- The multi-device viewer requirement from README.md matters even before there is a native desktop renderer, so the open-plan model was kept N-console aware instead of baking in a single-console dead end.
+- The current HTML viewer path remains the only real client bridge. `app-desktop` now explicitly targets that path instead of inventing a parallel one.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-desktop`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `app-desktop` tests passed,
+  - full workspace tests passed.
+
+Notes
+- I stopped after this one coherent unit of work.
+- No ADR was needed. This stayed within the documented app-layer milestone and dependency rules.
+- This session intentionally stopped short of a native desktop renderer. The new crate is the enabling seam for that work, not the final Gate D endpoint by itself.
+
+Next likely task
+- Turn `app-desktop`'s browse/open model into the first actual lightweight desktop surface, reusing this catalog and launch-plan seam instead of reaching into `app-headless` internals.
+- If the next unit still needs to stay smaller than a full UI shell, the next smallest step is to let `app-desktop` execute the generated open plan through the current HTML bridge so the no-arg browse path can transition directly into live frame output.

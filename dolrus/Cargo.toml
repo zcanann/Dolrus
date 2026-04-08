@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "source/app/app-desktop",
     "source/app/app-gba-game-library",
     "source/common/common-errors",
     "source/common/common-crypto",

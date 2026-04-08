@@ -1,0 +1,271 @@
+use std::path::{Path, PathBuf};
+
+use app_gba_game_library::{derive_game_library_gba_save_output_file_path_from_rom_path, resolve_game_library_gba_bios_file_path};
+use common_errors::DolrusError;
+
+const DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.html";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppDesktopGbaLaunchPlan {
+    pub(crate) console_launch_plans: Vec<AppDesktopGbaConsoleLaunchPlan>,
+    pub(crate) html_viewer_output_file_path: PathBuf,
+}
+
+impl AppDesktopGbaLaunchPlan {
+    pub fn console_launch_plans(&self) -> &[AppDesktopGbaConsoleLaunchPlan] {
+        &self.console_launch_plans
+    }
+
+    pub fn html_viewer_output_file_path(&self) -> &Path {
+        &self.html_viewer_output_file_path
+    }
+
+    pub fn to_headless_command_arguments(&self) -> Vec<String> {
+        let mut command_arguments = vec![
+            "gba-linked-run".to_owned(),
+            "--gba-count".to_owned(),
+            self.console_launch_plans.len().to_string(),
+            "--render-html-file".to_owned(),
+            self.html_viewer_output_file_path.display().to_string(),
+        ];
+
+        for console_launch_plan in &self.console_launch_plans {
+            command_arguments.push("--bios-file".to_owned());
+            command_arguments.push(format!(
+                "{}={}",
+                console_launch_plan.console_index,
+                console_launch_plan.bios_file_path.display()
+            ));
+            command_arguments.push("--cartridge-rom-file".to_owned());
+            command_arguments.push(format!(
+                "{}={}",
+                console_launch_plan.console_index,
+                console_launch_plan.cartridge_rom_file_path.display()
+            ));
+            command_arguments.push("--cartridge-save-output-file".to_owned());
+            command_arguments.push(format!(
+                "{}={}",
+                console_launch_plan.console_index,
+                console_launch_plan.cartridge_save_output_file_path.display()
+            ));
+        }
+
+        command_arguments
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppDesktopGbaConsoleLaunchPlan {
+    pub(crate) console_index: usize,
+    pub(crate) bios_file_path: PathBuf,
+    pub(crate) cartridge_rom_file_path: PathBuf,
+    pub(crate) cartridge_save_output_file_path: PathBuf,
+}
+
+impl AppDesktopGbaConsoleLaunchPlan {
+    pub const fn console_index(&self) -> usize {
+        self.console_index
+    }
+
+    pub fn bios_file_path(&self) -> &Path {
+        &self.bios_file_path
+    }
+
+    pub fn cartridge_rom_file_path(&self) -> &Path {
+        &self.cartridge_rom_file_path
+    }
+
+    pub fn cartridge_save_output_file_path(&self) -> &Path {
+        &self.cartridge_save_output_file_path
+    }
+}
+
+pub fn build_gba_game_library_open_launch_plan(
+    working_directory: &Path,
+    selected_cartridge_rom_file_paths: &[PathBuf],
+    html_viewer_output_file_path: Option<&Path>,
+) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+    if selected_cartridge_rom_file_paths.is_empty() {
+        return Err(DolrusError::new(
+            "app-desktop expected at least one selected GBA ROM before building a launch plan",
+        ));
+    }
+
+    let console_launch_plans = selected_cartridge_rom_file_paths
+        .iter()
+        .enumerate()
+        .map(|(console_index, cartridge_rom_file_path)| {
+            let bios_file_path = PathBuf::from(resolve_game_library_gba_bios_file_path(
+                working_directory,
+                console_index,
+                "--open-game-library-gba-rom",
+            )?);
+            let cartridge_save_output_file_path = PathBuf::from(derive_game_library_gba_save_output_file_path_from_rom_path(
+                working_directory,
+                console_index,
+                &cartridge_rom_file_path.display().to_string(),
+                "--open-game-library-gba-rom",
+            )?);
+
+            Ok(AppDesktopGbaConsoleLaunchPlan {
+                console_index,
+                bios_file_path,
+                cartridge_rom_file_path: cartridge_rom_file_path.clone(),
+                cartridge_save_output_file_path,
+            })
+        })
+        .collect::<Result<Vec<_>, DolrusError>>()?;
+
+    let html_viewer_output_file_path = html_viewer_output_file_path
+        .map(PathBuf::from)
+        .unwrap_or_else(|| default_html_viewer_output_file_path(&console_launch_plans[0].bios_file_path));
+
+    Ok(AppDesktopGbaLaunchPlan {
+        console_launch_plans,
+        html_viewer_output_file_path,
+    })
+}
+
+fn default_html_viewer_output_file_path(bios_file_path: &Path) -> PathBuf {
+    let Some(game_library_directory) = bios_file_path.parent() else {
+        return PathBuf::from(DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME);
+    };
+    let Some(repository_root) = game_library_directory.parent() else {
+        return PathBuf::from(DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME);
+    };
+
+    repository_root
+        .join("captures")
+        .join(DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::build_gba_game_library_open_launch_plan;
+
+    #[test]
+    fn build_gba_game_library_open_launch_plan_builds_a_multi_console_headless_launch_plan() {
+        let temporary_repository_root = create_temporary_repository_layout("launch-plan");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let first_rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+        let second_rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
+
+        fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let launch_plan =
+            build_gba_game_library_open_launch_plan(&nested_working_directory, &[first_rom_file_path.clone(), second_rom_file_path.clone()], None).unwrap();
+
+        assert_eq!(launch_plan.console_launch_plans().len(), 2);
+        assert_eq!(launch_plan.console_launch_plans()[0].console_index(), 0);
+        assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), first_rom_file_path.as_path());
+        assert_eq!(
+            launch_plan.console_launch_plans()[0].cartridge_save_output_file_path(),
+            gba_game_library_directory.join("Golden Sun.sav").as_path()
+        );
+        assert_eq!(launch_plan.console_launch_plans()[1].console_index(), 1);
+        assert_eq!(launch_plan.console_launch_plans()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
+        assert_eq!(
+            launch_plan.html_viewer_output_file_path(),
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.html")
+                .as_path()
+        );
+        assert_eq!(
+            launch_plan.to_headless_command_arguments(),
+            vec![
+                "gba-linked-run".to_owned(),
+                "--gba-count".to_owned(),
+                "2".to_owned(),
+                "--render-html-file".to_owned(),
+                temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-session.html")
+                    .display()
+                    .to_string(),
+                "--bios-file".to_owned(),
+                format!(
+                    "0={}",
+                    temporary_repository_root
+                        .join("game_library")
+                        .join("gba_bios.bin")
+                        .display()
+                ),
+                "--cartridge-rom-file".to_owned(),
+                format!("0={}", first_rom_file_path.display()),
+                "--cartridge-save-output-file".to_owned(),
+                format!("0={}", gba_game_library_directory.join("Golden Sun.sav").display()),
+                "--bios-file".to_owned(),
+                format!(
+                    "1={}",
+                    temporary_repository_root
+                        .join("game_library")
+                        .join("gba_bios.bin")
+                        .display()
+                ),
+                "--cartridge-rom-file".to_owned(),
+                format!("1={}", second_rom_file_path.display()),
+                "--cartridge-save-output-file".to_owned(),
+                format!("1={}", gba_game_library_directory.join("Metroid Fusion.sav").display()),
+            ]
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_gba_game_library_open_launch_plan_honors_custom_html_output_paths() {
+        let temporary_repository_root = create_temporary_repository_layout("launch-plan-custom-output");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+        let custom_output_file_path = temporary_repository_root.join("captures").join("custom.html");
+
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let launch_plan =
+            build_gba_game_library_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], Some(custom_output_file_path.as_path())).unwrap();
+
+        assert_eq!(launch_plan.html_viewer_output_file_path(), custom_output_file_path.as_path());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_gba_game_library_open_launch_plan_rejects_empty_rom_selections() {
+        let error = build_gba_game_library_open_launch_plan(Path::new("C:/Projects/Dolrus/dolrus"), &[], None).unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-desktop expected at least one selected GBA ROM before building a launch plan"
+        );
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+        fs::write(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin"),
+            [0u8; 16],
+        )
+        .unwrap();
+
+        temporary_repository_root
+    }
+}
