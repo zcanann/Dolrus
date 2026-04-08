@@ -1,0 +1,48 @@
+Session: 2026-04-07 20:17:52 -07:00
+Base commit: 0f39dfc
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-20-13-06.txt.txt
+- session_logs/2026-04-07-20-05-54.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent completed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session validation for post-step guest-start transfer propagation.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work in the emulation layer and specifically in `emulation-session-orchestrator`, because this seam validates cross-machine serial coordination after linked machines have already stepped.
+- The two most recent logs had just filled the higher-machine-count owner violation gaps for normal guest-start propagation, which made the remaining unpinned explicit branch in the same seam the highest-leverage next task.
+
+Chosen task
+- Add missing post-step guest-start normal-transfer validation for the explicit same-step completion rejection branch.
+- Reason: `guest_started_transfer_propagation.rs` rejects guest-started `Normal8` and `Normal32` transfers when machine 0 finishes the countdown within the same machine step before session propagation runs, but that exact branch was only covered in the pre-step normal transfer start validation suite, not in the post-step guest-start validation suite that owns this seam.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`
+- Added post-step guest-start validation tests for:
+  - `Normal8` same-step completion after machine stepping,
+  - `Normal32` same-step completion after machine stepping.
+- Added one small helper to share the two-machine guest-start same-step completion assertion pattern without changing runtime logic.
+
+Behavior and structure learned
+- The post-step guest-start normal seam has a distinct rejection path when machine 0 both starts and completes the transfer before the orchestrator can propagate that state to the rest of the session.
+- That branch belongs in `gba_linked_session_guest_started_transfer_propagation_validation_tests.rs`, not the pre-step start validation suite, because the failure depends on observed machine state after stepping rather than on an already-active pre-step transfer.
+- No runtime change was needed; the existing orchestrator logic already enforced the intended invariant.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed within the established Gate F orchestrator validation seam.
+
+Next likely task
+- Continue the same post-step guest-start propagation audit for any remaining explicit error branches in `guest_started_transfer_propagation.rs` that still lack direct regression coverage, especially branches where propagated transfer alignment or topology validation would fail only after machine stepping.
