@@ -1,0 +1,45 @@
+Session: 2026-04-07 18:35:59 -07:00
+Base commit: d456349
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-18-31-26.txt.txt
+- session_logs/2026-04-07-18-25-35.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- The active committed work had just filled the prepared-secondary multiplayer guest-execution matrix gap for four-machine machine 2 coverage.
+
+Current milestone context
+- README.md places linked-session hardening in Gate F: GBA link and session correctness.
+- The recent logs kept work focused on `emulation-session-orchestrator` multiplayer start-validation symmetry.
+- The next smallest adjacent seam in that same boundary was guest-started multiplayer transfer rejection before owner propagation, where four-machine coverage still skipped the interior guest at machine 2.
+
+Chosen task
+- Expand guest-started multiplayer transfer start-validation coverage for the four-machine interior guest position.
+- Reason: this was the smallest missing matrix seam in the active Gate F orchestrator surface, matched the pattern already used across neighboring multiplayer validation files, and required no production-code or architecture changes.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests/guest_started_validation_tests.rs`.
+  - Added an explicit four-machine machine-2 regression for guest-started multiplayer transfer rejection before session-owner propagation.
+
+Behavior and structure learned
+- The existing guest-started multiplayer validation harness already handled arbitrary guest indices; only the explicit four-machine interior guest entry was missing.
+- Rejection behavior for locally started secondary multiplayer transfers remains consistent across both edge and interior guest positions in four-machine sessions.
+- This session stayed fully inside `emulation-session-orchestrator` tests and respected the existing Gate F test layout.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator multiplayer_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work remained inside the established Gate F orchestrator validation seam.
+- Diff footprint was limited to one Rust test file plus this session log.
+
+Next likely task
+- Continue the same multiplayer start-validation symmetry audit by checking for any remaining four-machine interior-position gaps in adjacent multiplayer validation seams, most likely start-propagation or already-active tracking cases that still cover edge guests more explicitly than interior guests.

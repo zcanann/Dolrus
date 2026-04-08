@@ -24,6 +24,13 @@ generate_multiplayer_guest_execution_validation_tests! {
         send_data_values: &FOUR_MACHINE_SEND_DATA,
         machine_index: 1,
     },
+    step_rejects_third_machine_guest_started_multiplayer_transfer_before_session_propagation_in_four_machine_sessions => {
+        runner: run_guest_started_secondary_multiplayer_transfer_before_session_propagation_test,
+        thread_name: "emulation-session-multiplayer-third-machine-four-machine-secondary-start-test",
+        session_id: SessionId(410),
+        send_data_values: &FOUR_MACHINE_SEND_DATA,
+        machine_index: 2,
+    },
     step_rejects_fourth_machine_guest_started_multiplayer_transfer_before_session_propagation => {
         runner: run_guest_started_secondary_multiplayer_transfer_before_session_propagation_test,
         thread_name: "emulation-session-multiplayer-fourth-machine-secondary-start-test",
