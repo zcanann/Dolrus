@@ -1,0 +1,57 @@
+Session: 2026-04-07 21:06:09 -07:00
+Base commit: e74c0e9
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-21-00-05.txt.txt
+- session_logs/2026-04-07-20-55-23.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+- Recent committed work was still concentrated in `emulation-session-orchestrator` Gate F linked-session transfer coordination and validation.
+
+Current milestone context
+- README.md still places active work in Gate F: GBA link and session correctness.
+- Dependency rules keep this work in the emulation layer and specifically in `emulation-session-orchestrator`, because the seam being hardened is deterministic linked-session serial coordination rather than runtime or host tooling.
+- The two most recent logs had already removed duplicated secondary transfer activation logic, which left repeated active-transfer scanning and mixed-mode rejection as the next small high-leverage cleanup in the same seam.
+
+Chosen task
+- Deduplicate active linked-transfer scanning across the Gate F linked-session orchestrator.
+- Reason: pre-step preparation, guest-start post-step propagation, and tracked inflight transfer refresh were each rebuilding the same "collect active transfers, reject mixed active modes, branch on the shared mode" logic. Centralizing that invariant reduces drift in the most active GBA link coordination seam without changing behavior or architecture.
+
+Implementation
+- Updated:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_port_state.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/guest_started_transfer_propagation.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`
+- Added `GbaActiveSerialTransferScan` plus `collect_active_serial_transfers` in the serial-port-state seam.
+- Replaced duplicated active-transfer collection and mixed-mode validation in:
+  - pre-step serial preparation,
+  - guest-start propagation after machine stepping,
+  - tracked inflight transfer refresh.
+- Kept topology-specific validation, transfer-count checks, and error context local to each caller. This session only centralized the shared active-transfer scan.
+
+Behavior and structure learned
+- The shared scan belongs next to serial-port-state collection because it is a deterministic interpretation of per-machine serial state used by multiple linked-session coordination paths in the same emulation-layer crate.
+- The helper can stay generic without hiding important behavior as long as callers keep ownership of topology validation, partial-activation rules, and post-scan transfer semantics.
+- Existing Gate F tests already covered the affected call sites across owner-start, guest-start, already-active tracking, and inflight validation paths, so no new tests were required for this refactor.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator guest_started_transfer_propagation -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator multiplayer_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator normal_transfer_start_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_inflight_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator gba_linked_session_normal_transfer_inflight_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. This session stayed inside the established Gate F linked-session orchestrator seam and removed repeated invariant handling without changing architecture.
+
+Next likely task
+- Continue the Gate F controlled-burn audit in linked-session serial coordination and collapse the next repeated transfer-state validation pattern only if the shared logic can remain local to the current emulation seam without obscuring topology-specific failure modes.

@@ -8,29 +8,11 @@ impl GbaLinkedSession {
         &mut self,
         serial_port_states: &[GbaSerialPortState],
     ) -> Result<GbaLinkedSessionSerialStepPlan, DolrusError> {
-        let active_transfers = serial_port_states
-            .iter()
-            .enumerate()
-            .filter_map(|(machine_index, serial_port_state)| {
-                serial_port_state
-                    .active_transfer()
-                    .map(|active_transfer| (machine_index, active_transfer))
-            })
-            .collect::<Vec<_>>();
-        if active_transfers.is_empty() {
+        let Some(active_transfer_scan) = self.collect_active_serial_transfers(serial_port_states, "while stepping", "active transfer mode")? else {
             return Ok(GbaLinkedSessionSerialStepPlan::None);
-        }
-
-        let active_transfer_mode = active_transfers[0].1.mode();
-        for (machine_index, active_transfer) in active_transfers.iter().copied() {
-            if active_transfer.mode() != active_transfer_mode {
-                return Err(DolrusError::new(format!(
-                    "gba linked session observed mixed active serial modes while stepping: machine {machine_index} reported {:?}, but the active transfer mode is {:?}",
-                    active_transfer.mode(),
-                    active_transfer_mode
-                )));
-            }
-        }
+        };
+        let active_transfer_mode = active_transfer_scan.transfer_mode;
+        let active_transfers = active_transfer_scan.active_transfers;
 
         match active_transfers[0].1 {
             GbaSerialTransferRequest::Multiplayer { .. } => self.prepare_multiplayer_step(serial_port_states),

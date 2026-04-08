@@ -1,10 +1,15 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachine;
-use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialUnsupportedActivity};
+use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 
 use crate::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
 
 use super::GbaLinkedSession;
+
+pub(super) struct GbaActiveSerialTransferScan {
+    pub(super) active_transfers: Vec<(usize, GbaSerialTransferRequest)>,
+    pub(super) transfer_mode: GbaSerialMode,
+}
 
 impl GbaLinkedSession {
     pub fn pending_joybus_host_command_requests(&self) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
@@ -17,6 +22,41 @@ impl GbaLinkedSession {
             .iter()
             .map(GbaMachine::serial_port_state)
             .collect::<Result<Vec<_>, _>>()
+    }
+
+    pub(super) fn collect_active_serial_transfers(
+        &self,
+        serial_port_states: &[GbaSerialPortState],
+        mixed_mode_context: &str,
+        expected_mode_label: &str,
+    ) -> Result<Option<GbaActiveSerialTransferScan>, DolrusError> {
+        let mut active_transfers = Vec::new();
+        let mut transfer_mode = None;
+
+        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+            let Some(active_transfer) = serial_port_state.active_transfer() else {
+                continue;
+            };
+
+            if let Some(expected_transfer_mode) = transfer_mode {
+                if active_transfer.mode() != expected_transfer_mode {
+                    return Err(DolrusError::new(format!(
+                        "gba linked session observed mixed active serial modes {mixed_mode_context}: machine {machine_index} reported {:?}, but the {expected_mode_label} is {:?}",
+                        active_transfer.mode(),
+                        expected_transfer_mode
+                    )));
+                }
+            } else {
+                transfer_mode = Some(active_transfer.mode());
+            }
+
+            active_transfers.push((machine_index, active_transfer));
+        }
+
+        Ok(transfer_mode.map(|transfer_mode| GbaActiveSerialTransferScan {
+            active_transfers,
+            transfer_mode,
+        }))
     }
 
     pub(super) fn validate_unsupported_serial_activity(

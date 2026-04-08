@@ -140,14 +140,16 @@ impl GbaLinkedSession {
 
     pub(super) fn refresh_tracked_inflight_transfer_mode(&mut self) -> Result<(), DolrusError> {
         let serial_port_states = self.collect_serial_port_states()?;
-        let mut active_transfer_count = 0;
-        let mut active_transfer_mode = None;
-        let mut tracked_inflight_transfers = Vec::with_capacity(serial_port_states.len());
+        let Some(active_transfer_scan) = self.collect_active_serial_transfers(&serial_port_states, "while refreshing transfer tracking", "tracked mode")?
+        else {
+            self.tracked_inflight_transfers = None;
+            return Ok(());
+        };
+        let active_transfer_count = active_transfer_scan.active_transfers.len();
+        let mut tracked_inflight_transfers = Vec::with_capacity(active_transfer_count);
 
-        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
-            let Some(active_transfer) = serial_port_state.active_transfer() else {
-                continue;
-            };
+        for (machine_index, active_transfer) in active_transfer_scan.active_transfers {
+            let serial_port_state = &serial_port_states[machine_index];
             let active_transfer_generation = serial_port_state.active_transfer_generation().ok_or_else(|| {
                 DolrusError::new(format!(
                     "gba linked session expected machine {machine_index} to expose a transfer generation while refreshing session-owned transfer tracking"
@@ -161,19 +163,6 @@ impl GbaLinkedSession {
                         active_transfer.mode()
                     ))
                 })?;
-
-            active_transfer_count += 1;
-            if let Some(expected_transfer_mode) = active_transfer_mode {
-                if active_transfer.mode() != expected_transfer_mode {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed mixed active serial modes while refreshing transfer tracking: machine {machine_index} reported {:?}, but the tracked mode is {:?}",
-                        active_transfer.mode(),
-                        expected_transfer_mode
-                    )));
-                }
-            } else {
-                active_transfer_mode = Some(active_transfer.mode());
-            }
             tracked_inflight_transfers.push(GbaTrackedInflightTransfer {
                 configured_transfer_cycle_count,
                 generation: active_transfer_generation,
@@ -190,11 +179,7 @@ impl GbaLinkedSession {
             )));
         }
 
-        self.tracked_inflight_transfers = if active_transfer_mode.is_some() {
-            Some(tracked_inflight_transfers)
-        } else {
-            None
-        };
+        self.tracked_inflight_transfers = Some(tracked_inflight_transfers);
         Ok(())
     }
 }
