@@ -8,6 +8,11 @@ fn step_rejects_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress
 }
 
 #[test]
+fn step_rejects_primary_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress() {
+    run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(542), &TWO_MACHINE_SEND_DATA, 0);
+}
+
+#[test]
 fn step_rejects_second_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress_in_three_machine_sessions() {
     run_secondary_multiplayer_mode_switch_inflight_validation_test(SessionId(243), &THREE_MACHINE_SEND_DATA, 1);
 }

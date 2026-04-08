@@ -8,6 +8,11 @@ fn step_rejects_diverged_multiplayer_remaining_cycle_counts_after_propagation() 
 }
 
 #[test]
+fn step_rejects_primary_machine_diverged_multiplayer_remaining_cycle_counts_after_propagation() {
+    run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(541), &TWO_MACHINE_SEND_DATA, 0);
+}
+
+#[test]
 fn step_rejects_second_machine_diverged_multiplayer_remaining_cycle_counts_after_propagation_in_three_machine_sessions() {
     run_secondary_multiplayer_remaining_cycle_divergence_after_propagation_test(SessionId(233), &THREE_MACHINE_SEND_DATA, 1);
 }

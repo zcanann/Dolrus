@@ -8,6 +8,11 @@ fn step_rejects_locally_restarted_multiplayer_transfer_after_zero_cycle_propagat
 }
 
 #[test]
+fn step_rejects_primary_machine_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation() {
+    run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(545), &TWO_MACHINE_SEND_DATA, 0);
+}
+
+#[test]
 fn step_rejects_second_machine_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation_in_three_machine_sessions() {
     run_secondary_multiplayer_local_restart_after_zero_cycle_propagation_test(SessionId(239), &THREE_MACHINE_SEND_DATA, 1);
 }

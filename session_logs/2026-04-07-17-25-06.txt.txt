@@ -1,0 +1,51 @@
+Session: 2026-04-07 17:25:06 -07:00
+Base commit: db5f554
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-06-23-25-48.txt.txt
+- session_logs/2026-04-06-23-19-46.txt.txt
+
+Workspace state at session start
+- The worktree was clean.
+
+Current milestone context
+- Work remains in Phase 6 GBA/link bring-up, still focused on hardening linked-session validation inside `emulation-session-orchestrator`.
+- The recent sessions closed reachable multiplayer inflight matrix gaps for four-machine third-position validation.
+- The remaining nearby blind spot was different in kind: several tracked multiplayer inflight validation seams already covered guest-machine mutations but still lacked explicit owner-side regressions, even though `GbaLinkedSession::step` validates tracked inflight state before advancing machine state and therefore exercises a distinct owner path.
+
+Chosen task
+- Add owner-side multiplayer inflight validation regressions for the tracked inflight seams that still only covered non-owner machines.
+- Reason: this was the highest-leverage adjacent gap after the recent matrix-balancing passes, it stays inside the active Phase 6 orchestrator seam, and it hardens the session-owned pre-step validation path before later GBA link behavior depends on it.
+
+Implementation
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/remaining_cycle_validation_tests.rs`.
+  - Added a primary-machine remaining-cycle divergence regression after propagation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/mode_switch_validation_tests.rs`.
+  - Added a primary-machine mode-switch regression while a linked multiplayer transfer is in progress.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/inflight_progress_validation_tests/partial_clear_validation_tests.rs`.
+  - Added a primary-machine partial-clear regression before owner completion.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests/cycle_count_validation_tests.rs`.
+  - Added a primary-machine transfer-cycle-count reconfiguration regression after zero-cycle propagation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests/propagation_validation_tests/restart_validation_tests.rs`.
+  - Added a primary-machine local-restart regression after zero-cycle propagation.
+
+Behavior and structure learned
+- `validate_tracked_inflight_transfer_state` validates every attached machine before any machine step runs, so owner-side mutations are reachable and worth testing independently from guest-only position matrices.
+- The existing helper functions already supported owner index `0`; the gap was coverage only, not implementation plumbing.
+- The send-data mutation seam already covered the primary machine, which made the absence in the adjacent remaining-cycle, mode-switch, partial-clear, restart, and cycle-count seams stand out as the next smallest coherent gap.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-session-orchestrator multiplayer_transfer_inflight_validation_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- All passed.
+
+Notes
+- No ADR was needed. The work stayed inside the existing `emulation-session-orchestrator` validation boundary.
+
+Next likely task
+- Continue auditing the remaining inflight validation seams for owner-side gaps, especially the analogous normal-transfer inflight files and any pre-tracking multiplayer validations that still only exercise secondary machines.
