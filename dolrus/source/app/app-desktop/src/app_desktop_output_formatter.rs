@@ -1,6 +1,6 @@
 use crate::app_desktop_gba_cli_command::{build_app_desktop_cargo_command_line, build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line};
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan};
+use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaViewerSpawnStatus};
 use std::fmt::Write as _;
 
 pub fn format_gba_browse_catalog(browse_catalog: &AppDesktopGbaBrowseCatalog) -> String {
@@ -43,6 +43,7 @@ pub fn format_gba_browse_catalog(browse_catalog: &AppDesktopGbaBrowseCatalog) ->
 pub fn format_gba_launch_execution(
     launch_plan: &AppDesktopGbaLaunchPlan,
     headless_output: &str,
+    viewer_spawn_status: &AppDesktopGbaViewerSpawnStatus,
 ) -> String {
     let mut formatted_output = String::new();
     let _ = write!(
@@ -64,6 +65,14 @@ pub fn format_gba_launch_execution(
     }
 
     let _ = write!(formatted_output, "\nheadless-launch {}", build_gba_headless_bridge_command_line(launch_plan));
+    match viewer_spawn_status {
+        AppDesktopGbaViewerSpawnStatus::Spawned { command_line } => {
+            let _ = write!(formatted_output, "\nnative-viewer status=spawned command={command_line}");
+        }
+        AppDesktopGbaViewerSpawnStatus::Failed { failure_message } => {
+            let _ = write!(formatted_output, "\nnative-viewer status=failed reason={failure_message}");
+        }
+    }
 
     if !headless_output.is_empty() {
         let _ = write!(formatted_output, "\nheadless-output\n{headless_output}");
@@ -148,7 +157,7 @@ mod tests {
 
     use crate::{
         AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan,
-        format_gba_browse_catalog, format_gba_failure_report, format_gba_launch_execution,
+        AppDesktopGbaViewerSpawnStatus, format_gba_browse_catalog, format_gba_failure_report, format_gba_launch_execution,
     };
 
     #[test]
@@ -200,10 +209,16 @@ mod tests {
         let formatted_output = format_gba_launch_execution(
             &launch_plan,
             "Published frames: 1.\nbitmap-output path=C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp",
+            &AppDesktopGbaViewerSpawnStatus::Spawned {
+                command_line:
+                    "C:/Projects/Dolrus/dolrus/target/debug/app-desktop.exe --view-gba-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
+                        .to_owned(),
+            },
         );
 
         assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
         assert!(formatted_output.contains("\nbitmap-output path=C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"));
+        assert!(formatted_output.contains("\nnative-viewer status=spawned"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 1."));
     }
 

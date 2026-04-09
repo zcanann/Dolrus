@@ -11,19 +11,21 @@ use crate::{
 const DIRECT_ROM_FILE_SELECTION_PREFIXES: [&str; 2] = ["file=", "path="];
 const NATIVE_ROM_FILE_PICKER_SELECTION_COMMANDS: [&str; 2] = ["pick", "browse-file"];
 
-pub fn run_interactive_gba_browse_open_session<OutputWriter, BrowseSelectionReader, RomFilePicker, HeadlessBridgeExecutor>(
+pub fn run_interactive_gba_browse_open_session<OutputWriter, BrowseSelectionReader, RomFilePicker, HeadlessBridgeExecutor, BitmapViewerProcessSpawner>(
     working_directory: &Path,
     output_writer: &mut OutputWriter,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     browse_selection_reader: BrowseSelectionReader,
     rom_file_picker: RomFilePicker,
     headless_bridge_executor: HeadlessBridgeExecutor,
+    bitmap_viewer_process_spawner: BitmapViewerProcessSpawner,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     BrowseSelectionReader: FnOnce() -> Result<String, DolrusError>,
     RomFilePicker: FnOnce(&Path) -> Result<Option<PathBuf>, DolrusError>,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+    BitmapViewerProcessSpawner: FnOnce(&AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
 {
     write_output(output_writer, &format_gba_browse_catalog(browse_catalog))?;
 
@@ -44,7 +46,8 @@ where
     };
 
     let launch_plan = build_gba_open_launch_plan(working_directory, &selected_rom_file_paths, None)?;
-    let formatted_launch_output = execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor)?;
+    let formatted_launch_output =
+        execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor, bitmap_viewer_process_spawner)?;
 
     write_output(output_writer, &format!("\n{formatted_launch_output}"))
 }
@@ -186,6 +189,7 @@ mod tests {
             || Ok("q".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
+            |_launch_plan| Ok(String::new()),
         )
         .unwrap();
 
@@ -219,6 +223,7 @@ mod tests {
                 );
                 Ok("Published frames: 2.".to_owned())
             },
+            |_launch_plan| Ok("app-desktop --view-gba-bitmap-file capture.bmp".to_owned()),
         )
         .unwrap();
 
@@ -226,6 +231,7 @@ mod tests {
         assert!(formatted_output.contains("Dolrus desktop GBA browse catalog."));
         assert!(formatted_output.contains("\nDolrus desktop GBA launch completed."));
         assert!(formatted_output.contains("\nbitmap-output path="));
+        assert!(formatted_output.contains("\nnative-viewer status=spawned"));
         assert!(formatted_output.contains("\nlaunch-console console=0"));
         assert!(formatted_output.contains("\nlaunch-console console=1"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 2."));
@@ -260,6 +266,7 @@ mod tests {
                 );
                 Ok("Published frames: 1.".to_owned())
             },
+            |_launch_plan| Ok("app-desktop --view-gba-bitmap-file capture.bmp".to_owned()),
         )
         .unwrap();
 
@@ -299,6 +306,7 @@ mod tests {
                 assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), direct_rom_file_path.as_path());
                 Ok("Published frames: 1.".to_owned())
             },
+            |_launch_plan| Ok("app-desktop --view-gba-bitmap-file capture.bmp".to_owned()),
         )
         .unwrap();
 
@@ -322,6 +330,7 @@ mod tests {
             || Ok("pick".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
+            |_launch_plan| Ok(String::new()),
         )
         .unwrap();
 
@@ -341,6 +350,7 @@ mod tests {
             || Ok("9".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
+            |_launch_plan| Ok(String::new()),
         )
         .unwrap_err();
 
@@ -364,6 +374,7 @@ mod tests {
             || Ok("file=missing.gba".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
+            |_launch_plan| Ok(String::new()),
         )
         .unwrap_err();
 

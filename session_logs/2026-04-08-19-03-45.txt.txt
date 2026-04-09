@@ -1,0 +1,66 @@
+Session: 2026-04-08 19:03:45 -07:00
+Base commit: cb0b95e
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-18-42-48.txt.txt
+- session_logs/2026-04-08-18-24-57.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still keeps the immediate target on the client-first GBA path, with the desktop path needing a real native surface rather than stopping at text output plus a bitmap artifact.
+- The recent logs had already removed browser launch from `app-desktop` and switched the bridge artifact to BMP, which made the next highest-leverage task narrower: consume that browser-free capture in a native desktop viewer without crossing out of `app/*`.
+- Dependency rules kept the work entirely inside `app/app-desktop`, with no new runtime, platform, or emulation placement changes.
+
+Chosen task
+- Add a native `app-desktop` GBA bitmap viewer mode and wire successful desktop launches to spawn that viewer against the headless BMP capture.
+- Reason: this advances the current desktop milestone from "artifact path only" to a real native client surface while reusing the existing bitmap seam from the previous session.
+
+Implementation
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_bitmap_capture.rs`.
+  - Implemented a small BMP decoder for the current 32-bit uncompressed headless capture format.
+  - Added tests for successful bottom-up decode, non-BMP rejection, and unsupported bit-depth rejection.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_bitmap_viewer.rs`.
+  - Implemented a lightweight egui/eframe native viewer that loads the BMP capture, scales it with nearest-neighbor filtering, and shows minimal file/dimension metadata.
+  - Added tests for window-title selection and aspect-ratio-preserving sizing.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_viewer_process.rs`.
+  - Implemented spawning a viewer-mode `app-desktop` process with `--view-gba-bitmap-file`.
+  - Added a command-line formatting test for quoted paths.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_command.rs`.
+  - Added the internal `--view-gba-bitmap-file PATH` command variant for viewer-only mode.
+  - Updated help text to describe successful launches as spawning the native bitmap viewer.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_launch_runner.rs`, `app_desktop_output_formatter.rs`, `app_desktop_gba_browse_open_session.rs`, `main.rs`, and `lib.rs`.
+  - Threaded a viewer-spawn callback through the desktop launch flow.
+  - Kept viewer spawning best-effort so launch success still reports the BMP capture path even if viewer spawn fails.
+  - Reported `native-viewer status=spawned ...` or `native-viewer status=failed ...` in the formatted desktop output.
+  - Added main-path tests for viewer-mode dispatch and for the updated launch path behavior.
+- Updated `dolrus/source/app/app-desktop/Cargo.toml` and `dolrus/Cargo.lock`.
+  - Added `eframe` for the native viewer surface.
+
+Behavior and structure learned
+- The cleanest way to add a real native surface without blocking the launcher on window lifetime was to give `app-desktop` an internal viewer mode and spawn that mode after the headless bridge completes.
+- Keeping BMP decoding app-local avoids crossing the placement guardrails or coupling `app-desktop` back to `app-headless`.
+- The remaining desktop gap is now smaller and clearer: the app has a native viewer for the captured frame grid, but the browse/open experience is still primarily picker/stdout-driven instead of a persistent in-window browser/viewer shell.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - new `app-desktop` BMP decode, viewer sizing, viewer process, and viewer-mode tests passed,
+  - updated `app-desktop` library tests passed,
+  - updated `app-desktop` binary tests passed,
+  - the full Rust workspace remained green after adding the new desktop viewer dependency stack.
+
+Notes
+- `dolrus/Cargo.lock` expanded substantially because adding `eframe` pulled in the native desktop viewer dependency graph.
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Move the remaining browse/open interaction into a persistent native `app-desktop` shell so no-argument startup lands directly in a lightweight in-window game browser and viewer instead of stdout-driven selection flow.

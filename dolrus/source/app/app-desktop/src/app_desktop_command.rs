@@ -12,6 +12,9 @@ pub enum AppDesktopGbaOpenTarget {
 pub enum AppDesktopCommand {
     HelpRequested,
     BrowseGbaGameLibrary,
+    ViewGbaBitmapCapture {
+        bitmap_file_path: PathBuf,
+    },
     OpenGbaRoms {
         open_targets: Vec<AppDesktopGbaOpenTarget>,
         bitmap_output_file_path: Option<PathBuf>,
@@ -22,6 +25,24 @@ impl AppDesktopCommand {
     pub fn parse(arguments: &[String]) -> Result<Self, DolrusError> {
         if arguments.is_empty() {
             return Ok(Self::BrowseGbaGameLibrary);
+        }
+
+        if arguments[0] == "--view-gba-bitmap-file" {
+            let bitmap_file_path = arguments
+                .get(1)
+                .ok_or_else(|| DolrusError::new("app-desktop expected a bitmap capture file after --view-gba-bitmap-file"))?;
+            if bitmap_file_path.is_empty() {
+                return Err(DolrusError::new(
+                    "app-desktop expected a non-empty bitmap capture file after --view-gba-bitmap-file",
+                ));
+            }
+            if arguments.len() > 2 {
+                return Err(DolrusError::new("app-desktop expected only --view-gba-bitmap-file PATH for native viewer mode"));
+            }
+
+            return Ok(Self::ViewGbaBitmapCapture {
+                bitmap_file_path: PathBuf::from(bitmap_file_path),
+            });
         }
 
         let mut open_targets = Vec::new();
@@ -105,7 +126,7 @@ pub fn format_app_desktop_help_text() -> String {
         "  No arguments first opens a native multi-file GBA picker rooted at the repo game library when available, then falls back to the terminal browse catalog for browse indexes, a native 'pick' file-dialog action, or file=PATH entries when the picker is canceled in a terminal session. Outside a terminal, picker cancelation falls back to the same stdout browse guidance instead of generating extra browser-facing HTML surfaces.\n",
     );
     help_text.push_str(
-        "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through the current browser-free bitmap capture path.\n",
+        "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through the current browser-free bitmap capture path, then spawns the native desktop bitmap viewer against that capture.\n",
     );
     help_text.push_str("  --render-bitmap-file overrides the default bitmap capture output path for that launch plan.\n");
     help_text.push_str("  When browse/open setup fails, app-desktop reports the failure and follow-up commands through stdout/stderr.\n");
@@ -150,6 +171,22 @@ mod tests {
     }
 
     #[test]
+    fn parse_supports_internal_bitmap_viewer_mode() {
+        let command = AppDesktopCommand::parse(&[
+            "--view-gba-bitmap-file".to_owned(),
+            "..\\captures\\desktop-viewer.bmp".to_owned(),
+        ])
+        .unwrap();
+
+        assert_eq!(
+            command,
+            AppDesktopCommand::ViewGbaBitmapCapture {
+                bitmap_file_path: PathBuf::from("..\\captures\\desktop-viewer.bmp"),
+            }
+        );
+    }
+
+    #[test]
     fn parse_rejects_bitmap_output_override_without_an_open_query() {
         let error = AppDesktopCommand::parse(&[
             "--render-bitmap-file".to_owned(),
@@ -175,5 +212,17 @@ mod tests {
         let error = AppDesktopCommand::parse(&["--unknown-option".to_owned()]).unwrap_err();
 
         assert_eq!(error.message(), "app-desktop does not recognize option '--unknown-option'");
+    }
+
+    #[test]
+    fn parse_rejects_extra_arguments_in_internal_bitmap_viewer_mode() {
+        let error = AppDesktopCommand::parse(&[
+            "--view-gba-bitmap-file".to_owned(),
+            "..\\captures\\desktop-viewer.bmp".to_owned(),
+            "--open-gba-rom-file".to_owned(),
+        ])
+        .unwrap_err();
+
+        assert_eq!(error.message(), "app-desktop expected only --view-gba-bitmap-file PATH for native viewer mode");
     }
 }
