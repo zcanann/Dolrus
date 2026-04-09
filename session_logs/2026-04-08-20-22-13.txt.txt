@@ -1,0 +1,51 @@
+Session: 2026-04-08 20:22:13 -07:00
+Base commit: af56a8c
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-20-15-51.txt.txt
+- session_logs/2026-04-08-20-08-58.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should make launch intent obvious before the user starts a run.
+- The last two sessions had already added active staged-source tracking and explicit make-active controls in the toolbar.
+- The remaining high-friction browse-shell issue was the lower launch-details panel still rendering full preview sections for both staged sources, including an inactive "also staged" preview.
+- That extra inactive preview surface was unnecessary UI and test machinery inside `app/app-desktop`, and it actively diluted the current milestone's browse/open clarity goal.
+
+Chosen task
+- Remove inactive staged-source command preview rendering from the desktop GBA browse shell and keep launch-details focused on the active staged source only.
+- Reason: this was the highest-leverage controlled-burn task in the recent touched area because it deleted browse-shell clutter and deadened code paths without inventing new architecture or crossing layer boundaries.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Changed `show_launch_details` so it renders at most one staged-selection command preview section: the current active source only.
+  - Added a small active-preview selector helper that resolves the command preview from the active staged source instead of always building and displaying both preview sections.
+  - Replaced the old active-vs-also-staged preview heading helpers with simpler active-only heading helpers.
+  - Removed the generic multi-section preview rendering path and the boolean bookkeeping that only existed to separate multiple staged preview sections.
+  - Replaced the old heading test coverage with focused tests for active-only headings and active-preview selection.
+
+Behavior and structure learned
+- Now that the toolbar exposes explicit make-active controls, the inactive staged source does not need its own full launch-details preview section to stay discoverable.
+- Keeping the lower pane aligned to the active source makes the Gate D browse/open path easier to read while preserving access to the inactive source through the action row.
+- This remained safely inside `app-desktop` and respected the dependency rules because the change was pure browse-shell presentation/orchestration cleanup.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the updated `app_desktop_gba_browse_shell.rs` tests passed,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent controlled-burn unit.
+
+Next likely task
+- Trim the remaining "also staged" copy in the launch-details activity summary so the lower pane becomes fully active-source-centric instead of still narrating the inactive staged source there.

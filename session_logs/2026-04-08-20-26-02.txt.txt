@@ -1,0 +1,53 @@
+Session: 2026-04-08 20:26:02 -07:00
+Base commit: af56a8c
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-20-22-13.txt.txt
+- session_logs/2026-04-08-20-15-51.txt.txt
+
+Workspace state at session start
+- The tracked worktree was not clean at session start.
+- Existing uncommitted changes were already present in `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+- `session_logs/2026-04-08-20-22-13.txt.txt` was also present and untracked.
+- I kept those changes because they were the immediate prior Gate D browse-shell cleanup and aligned with the current milestone handoff.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should be a clear native surface before launch.
+- The existing uncommitted browse-shell change had already removed inactive staged-source command preview sections from the lower launch-details pane.
+- The remaining browse-shell clarity issue was `build_staged_selection_activity_lines`, which still narrated the inactive staged source with "also staged" copy even though the preview area had already become active-only.
+- This was safely contained in `app/app-desktop` and respected the dependency rules because it was browse-shell presentation/orchestration work, not deterministic emulation or runtime architecture.
+
+Chosen task
+- Remove inactive staged-source narration from the launch-details activity summary so the lower pane becomes fully active-source-centric.
+- Reason: this was the next smallest high-leverage Gate D task from repo state and recent logs, and it directly finished the browse-shell simplification thread already in progress.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Simplified `build_staged_selection_activity_lines` so repo-active and picked-files-active states each emit only active-source lines.
+  - Removed the lower-pane "also staged" summary line for the inactive staged source.
+  - Renamed and updated the focused test to assert active-only activity copy.
+- Kept the existing uncommitted active-preview cleanup in the same file because it was part of the same coherent browse-shell simplification unit and already matched the most recent session handoff.
+
+Behavior and structure learned
+- The toolbar already exposes the counts and explicit make-active controls needed to discover the inactive staged source.
+- Repeating inactive-source narration in the lower launch-details pane no longer adds clarity once previews are active-only; it just dilutes the launch intent.
+- Keeping both the preview section and the activity summary aligned around the active staged source makes the Gate D browse/open shell easier to scan without changing underlying launch behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the updated `app_desktop_gba_browse_shell.rs` tests passed,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Either remove any remaining inactive-source wording elsewhere in the browse shell, or shift to the next Gate D browse/open polish that reduces ambiguity between the library pane, picked-files pane, and launch-details pane without expanding architecture scope.
