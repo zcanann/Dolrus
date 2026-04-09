@@ -1,0 +1,60 @@
+Session: 2026-04-08 20:08:58 -07:00
+Base commit: 3cffece
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-19-58-33.txt.txt
+- session_logs/2026-04-08-19-52-23.txt.txt
+
+Workspace state at session start
+- The tracked worktree was not clean at session start.
+- Prior uncommitted work from the immediately previous session was present in `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+- The prior session log `session_logs/2026-04-08-19-58-33.txt.txt` was also still untracked.
+- I kept those changes and continued from them because they matched the latest session handoff and the current milestone.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should clearly communicate launch intent before the user clicks into a run.
+- The latest session had already added staged selection summaries for repo and picked-file selections.
+- The remaining browse/open clarity gap was ambiguity when both repo selections and picked files were staged in the same native window: the shell showed both sections, but it did not explicitly say which source was currently considered active.
+- Dependency rules kept this work inside `app/app-desktop`; this was native browse-shell state and presentation work, not emulation-core or runtime architecture.
+
+Chosen task
+- Add explicit active staged-source tracking and presentation to the native GBA browse shell.
+- Reason: this was the next smallest high-leverage Gate D task from repo state and recent logs, and it directly reduces pre-launch ambiguity without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added a small staged-selection source model for the browse shell with repo-selection and picked-file variants.
+  - Tracked the active staged source across repo selection changes, direct file picks, clears, refreshes, and launches, with fallback to the remaining staged source when one side is cleared.
+  - Surfaced the active staged source in the toolbar so the current launch target is visible at a glance.
+  - Added a launch-details activity summary that explicitly states:
+    - which staged source is active,
+    - which launch button corresponds to it,
+    - whether the other source is also staged.
+  - Refactored launch-detail preview rendering so repo and picked-file sections are labeled as either active or also staged, including their copy-ready command headings.
+  - Adjusted the repo library list rendering to clone the browse entries before the UI loop so the shell can mutate staged-source state from checkbox interactions without borrow conflicts.
+  - Added focused tests for active-source resolution, toolbar labels, activity summary lines, and active-vs-inactive preview headings.
+
+Behavior and structure learned
+- The browse shell needed explicit source state rather than more passive text because both staging paths can coexist and remain individually launchable.
+- Keeping the source-state model local to `app-desktop` respects the dependency rules because it is purely native launch-shell orchestration.
+- Cloning browse entries before the UI loop is the cleanest Rust-native fix for the borrow conflict introduced by stateful checkbox interactions in egui closures.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new active-source tests in `app_desktop_gba_browse_shell.rs` passed,
+  - the previously added browse-shell summary and command preview tests remained green,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Tighten the browse-shell launch controls so the active staged source is reflected even more directly in the action area, likely by visually emphasizing the active launch button or by collapsing the inactive staged preview behind a lighter disclosure.

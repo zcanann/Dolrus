@@ -1,0 +1,53 @@
+Session: 2026-04-08 19:58:33 -07:00
+Base commit: 3cffece
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-19-52-23.txt.txt
+- session_logs/2026-04-08-19-45-35.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should be a real native surface that remains useful before launch, after launch, and during failure recovery.
+- The two most recent session logs had already added pre-launch command previews for both repo selections and direct file picks.
+- The remaining browse/open clarity gap was that the native shell still relied on command previews as the main explanation of staged launch intent; the window did not summarize in plain in-window text what each staged source would actually launch.
+- Dependency rules kept this inside `app/app-desktop`; this was native browse-shell orchestration and presentation work, not deterministic emulation or runtime architecture.
+
+Chosen task
+- Add staged launch summaries for current repo selections and current picked-file selections inside the native desktop browse shell.
+- Reason: this was the next smallest high-leverage Gate D task from repo state and recent logs, and it makes the no-argument desktop flow clearer before command copying or launch without introducing new architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Extended the existing selection preview model so each staged selection now carries summary lines in addition to copy-ready commands and preview messages.
+  - Added summary builders for two levels of detail:
+    - a fallback source-only summary when a full launch plan cannot be derived yet,
+    - a launch-plan-backed summary that shows per-console ROM-to-save output mapping plus the bitmap output file.
+  - Rendered those summaries in the `Launch Details` panel for both repo selections and picked-file selections, keeping the existing command previews and last-attempt commands below them.
+  - Added focused tests for the new summary helpers and expanded the existing repo-selection and direct-pick preview tests to assert the new staged summary output.
+
+Behavior and structure learned
+- The existing preview builder seam was the correct place to add the summary surface because it already resolves launch plans and preview failures; extending that path avoided duplicating launch resolution in the UI.
+- Showing console-to-save-output mappings in the browse shell improves Gate D clarity without crossing dependency boundaries because it remains launch orchestration and presentation inside `app-desktop`.
+- Keeping a fallback source-only summary even when launch-plan derivation fails preserves useful in-window staging feedback instead of reducing the shell to only an error line.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new browse-shell summary helper tests passed,
+  - the expanded repo-selection and picked-file preview tests passed,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Reduce browse-shell ambiguity when both repo selections and picked files are staged at the same time, likely by surfacing a clearer active-launch-source state or by tightening how the shell communicates which launch action each summary belongs to.
