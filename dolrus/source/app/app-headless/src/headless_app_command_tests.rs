@@ -266,6 +266,54 @@ fn parse_gba_linked_wait_command_can_request_an_html_viewer_export() {
 }
 
 #[test]
+fn parse_gba_linked_run_command_can_request_a_bitmap_capture_export() {
+    let arguments = vec![
+        "gba-linked-run".to_owned(),
+        "--gba-count".to_owned(),
+        "2".to_owned(),
+        "--render-bitmap-file".to_owned(),
+        "C:\\captures\\linked-session.bmp".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RenderGbaLinkedSessionBitmap {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_machine_count(2),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            bitmap_output_file_path: "C:\\captures\\linked-session.bmp".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn parse_rejects_requesting_html_and_bitmap_exports_in_the_same_run() {
+    let error = HeadlessAppCommand::parse(&[
+        "gba-linked-run".to_owned(),
+        "--render-html-file".to_owned(),
+        "C:\\captures\\linked-session.html".to_owned(),
+        "--render-bitmap-file".to_owned(),
+        "C:\\captures\\linked-session.bmp".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected at most one of --render-html-file or --render-bitmap-file for the same run"
+    );
+}
+
+#[test]
 fn parse_gba_linked_wait_joybus_host_work_command_accepts_media_and_bootstrap_configuration() {
     let arguments = vec![
         "gba-linked-wait-joybus-host-work".to_owned(),

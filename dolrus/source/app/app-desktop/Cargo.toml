@@ -8,7 +8,6 @@ rust-version.workspace = true
 [dependencies]
 app-gba-game-library.workspace = true
 common-errors.workspace = true
-platform-browser-launch.workspace = true
 platform-file-dialog.workspace = true
 
 [[bin]]

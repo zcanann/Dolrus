@@ -14,7 +14,10 @@ use super::headless_app_command_parsing::{
     parse_console_indexed_step_u16_numeric_argument, parse_console_indexed_step_u16_pair_argument, parse_path_argument, parse_u32_argument, parse_u64_argument,
     parse_usize_argument,
 };
-use super::{HeadlessAppCommand, HeadlessAppOutputDetail, build_gba_linked_session_command, build_gba_linked_session_html_command};
+use super::{
+    HeadlessAppCommand, HeadlessAppOutputDetail, build_gba_linked_session_bitmap_command, build_gba_linked_session_command,
+    build_gba_linked_session_html_command,
+};
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
     HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
@@ -62,6 +65,7 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
     let mut configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_pending_joybus_host_work_wait();
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
     let mut html_viewer_output_file_path = None;
+    let mut bitmap_output_file_path = None;
     let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
     let mut machine_count_was_explicitly_set = false;
     let mut joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default();
@@ -79,6 +83,15 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
             }
             "--render-html-file" => {
                 html_viewer_output_file_path = Some(parse_path_argument(arguments, value_index, "HTML viewer output file", "--render-html-file")?);
+                argument_index += 2;
+            }
+            "--render-bitmap-file" => {
+                bitmap_output_file_path = Some(parse_path_argument(
+                    arguments,
+                    value_index,
+                    "bitmap capture output file",
+                    "--render-bitmap-file",
+                )?);
                 argument_index += 2;
             }
             "--session-id" => {
@@ -178,6 +191,11 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
     )?;
     program_load_files.validate_for_machine_count(configuration.machine_count())?;
     joybus_bootstrap.validate_against_program_load_files(&program_load_files)?;
+    if html_viewer_output_file_path.is_some() && bitmap_output_file_path.is_some() {
+        return Err(DolrusError::new(
+            "app-headless expected at most one of --render-html-file or --render-bitmap-file for the same run",
+        ));
+    }
 
     Ok(if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
         build_gba_linked_session_html_command(
@@ -193,6 +211,21 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
             HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             html_viewer_output_file_path,
+        )
+    } else if let Some(bitmap_output_file_path) = bitmap_output_file_path {
+        build_gba_linked_session_bitmap_command(
+            configuration,
+            output_detail,
+            program_load_files,
+            HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap,
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            bitmap_output_file_path,
         )
     } else {
         build_gba_linked_session_command(
@@ -220,6 +253,7 @@ fn parse_gba_linked_command_arguments(
     let mut argument_index = 0;
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
     let mut html_viewer_output_file_path = None;
+    let mut bitmap_output_file_path = None;
     let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
     let mut program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default();
     let mut cartridge_save_writeback_files = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default();
@@ -247,6 +281,15 @@ fn parse_gba_linked_command_arguments(
             }
             "--render-html-file" => {
                 html_viewer_output_file_path = Some(parse_path_argument(arguments, value_index, "HTML viewer output file", "--render-html-file")?);
+                argument_index += 2;
+            }
+            "--render-bitmap-file" => {
+                bitmap_output_file_path = Some(parse_path_argument(
+                    arguments,
+                    value_index,
+                    "bitmap capture output file",
+                    "--render-bitmap-file",
+                )?);
                 argument_index += 2;
             }
             "--session-id" => {
@@ -533,6 +576,11 @@ fn parse_gba_linked_command_arguments(
     cartridge_save_writeback_files.validate_against_program_media(&program_load_files, &program_update_files)?;
     cartridge_save_writeback_script.validate_against_program_media(&program_load_files, &program_update_files)?;
     joybus_bootstrap.validate_against_program_load_files(&program_load_files)?;
+    if html_viewer_output_file_path.is_some() && bitmap_output_file_path.is_some() {
+        return Err(DolrusError::new(
+            "app-headless expected at most one of --render-html-file or --render-bitmap-file for the same run",
+        ));
+    }
 
     Ok(if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
         build_gba_linked_session_html_command(
@@ -548,6 +596,21 @@ fn parse_gba_linked_command_arguments(
             joybus_host_transfer_script,
             joybus_packet_script,
             html_viewer_output_file_path,
+        )
+    } else if let Some(bitmap_output_file_path) = bitmap_output_file_path {
+        build_gba_linked_session_bitmap_command(
+            configuration,
+            output_detail,
+            program_load_files,
+            program_update_files,
+            cartridge_save_writeback_files,
+            cartridge_save_writeback_script,
+            input_script,
+            joybus_bootstrap,
+            joybus_mode_script,
+            joybus_host_transfer_script,
+            joybus_packet_script,
+            bitmap_output_file_path,
         )
     } else {
         build_gba_linked_session_command(

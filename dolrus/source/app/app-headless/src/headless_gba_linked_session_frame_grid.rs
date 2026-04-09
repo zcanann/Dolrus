@@ -1,0 +1,160 @@
+use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaProgramLoadReport};
+use emulation_gba_machine::{GbaMachineBootPath, GbaMachineVisibleFrame};
+use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
+
+use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
+
+pub(crate) const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
+pub(crate) const GBA_VISIBLE_SCANLINE_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT;
+
+pub(crate) struct HeadlessGbaLinkedSessionFrameGridConsoleView {
+    pub(crate) console_index: usize,
+    pub(crate) frame_index: Option<u64>,
+    pub(crate) captured_scanline_count: u16,
+    pub(crate) rgba_bytes: Vec<u8>,
+    pub(crate) boot_label: String,
+    pub(crate) media_label: String,
+    pub(crate) source_label: String,
+}
+
+pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<HeadlessGbaLinkedSessionFrameGridConsoleView> {
+    let mut latest_publications_by_console_index: Vec<Option<&GbaLinkedSessionCompletedFramePublication>> = vec![None; run_outcome.attached_console_count()];
+    for completed_frame_publication in run_outcome.completed_frame_publications() {
+        let console_index = completed_frame_publication.console_index();
+        if console_index < latest_publications_by_console_index.len() {
+            latest_publications_by_console_index[console_index] = Some(completed_frame_publication);
+        }
+    }
+
+    let final_machine_media_views = run_outcome.final_machine_media_views();
+
+    (0..run_outcome.attached_console_count())
+        .map(|console_index| {
+            let latest_publication = latest_publications_by_console_index[console_index];
+            let final_machine_media_view = final_machine_media_views.get(console_index).copied();
+
+            let (boot_label, media_label, source_label) = final_machine_media_view
+                .map(build_media_labels)
+                .unwrap_or_else(|| ("None".to_owned(), "No final media snapshot.".to_owned(), "none".to_owned()));
+
+            HeadlessGbaLinkedSessionFrameGridConsoleView {
+                console_index,
+                frame_index: latest_publication.map(|completed_frame_publication| completed_frame_publication.completed_frame().frame_index().0),
+                captured_scanline_count: latest_publication.map_or(0, |completed_frame_publication| {
+                    completed_frame_publication
+                        .completed_frame()
+                        .visible_frame()
+                        .captured_scanline_count()
+                }),
+                rgba_bytes: latest_publication.map_or_else(build_blank_rgba_frame, |completed_frame_publication| {
+                    visible_frame_to_rgba_bytes(completed_frame_publication.completed_frame().visible_frame())
+                }),
+                boot_label,
+                media_label,
+                source_label,
+            }
+        })
+        .collect()
+}
+
+fn build_media_labels(
+    final_machine_media_view: crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionFinalMachineMediaView<'_>
+) -> (String, String, String) {
+    let Some(machine_load_report) = final_machine_media_view.machine_load_report() else {
+        return (
+            "None".to_owned(),
+            "No cartridge or firmware loaded.".to_owned(),
+            final_machine_media_view
+                .cartridge_rom_source_path()
+                .unwrap_or("none")
+                .to_owned(),
+        );
+    };
+
+    (
+        format_boot_path(machine_load_report.boot_path()),
+        format_media_label(machine_load_report),
+        final_machine_media_view
+            .cartridge_rom_source_path()
+            .unwrap_or("none")
+            .to_owned(),
+    )
+}
+
+fn format_boot_path(boot_path: GbaMachineBootPath) -> String {
+    match boot_path {
+        GbaMachineBootPath::Bios => "BIOS".to_owned(),
+        GbaMachineBootPath::SkipBios => "Skip BIOS".to_owned(),
+        GbaMachineBootPath::Multiboot => "Multiboot".to_owned(),
+    }
+}
+
+fn format_media_label(machine_load_report: &GbaProgramLoadReport) -> String {
+    if let Some(cartridge_metadata) = machine_load_report.cartridge_metadata() {
+        return format_cartridge_label(cartridge_metadata);
+    }
+
+    if let Some(firmware_metadata) = machine_load_report.firmware_metadata() {
+        return format!(
+            "Firmware {:?} checksum 0x{:08X}",
+            firmware_metadata.image_kind(),
+            firmware_metadata.bios_checksum()
+        );
+    }
+
+    "No cartridge".to_owned()
+}
+
+fn format_cartridge_label(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
+    let header = cartridge_metadata.header();
+    let game_title = header.game_title_text();
+    let game_code = header.game_code_text();
+
+    if game_title.is_empty() {
+        return format!(
+            "Cartridge {} ({} bytes visible)",
+            if game_code.is_empty() { "unknown".to_owned() } else { game_code },
+            cartridge_metadata.visible_rom_byte_count()
+        );
+    }
+
+    format!(
+        "{} ({}, {} bytes visible)",
+        game_title,
+        if game_code.is_empty() { "no code".to_owned() } else { game_code },
+        cartridge_metadata.visible_rom_byte_count()
+    )
+}
+
+fn build_blank_rgba_frame() -> Vec<u8> {
+    let mut rgba_bytes = vec![0u8; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT * GBA_VISIBLE_SCANLINE_COUNT * 4];
+
+    for alpha_index in (3..rgba_bytes.len()).step_by(4) {
+        rgba_bytes[alpha_index] = 0xFF;
+    }
+
+    rgba_bytes
+}
+
+fn visible_frame_to_rgba_bytes(visible_frame: &GbaMachineVisibleFrame) -> Vec<u8> {
+    let mut rgba_bytes = build_blank_rgba_frame();
+
+    for scanline in 0..GBA_VISIBLE_SCANLINE_COUNT as u16 {
+        let Some(scanline_colors) = visible_frame.scanline_colors(scanline) else {
+            continue;
+        };
+
+        for (pixel_index, color) in scanline_colors.iter().enumerate() {
+            let rgba_start_index = ((scanline as usize * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT) + pixel_index) * 4;
+            rgba_bytes[rgba_start_index] = gba_color_component_to_u8(color.red());
+            rgba_bytes[rgba_start_index + 1] = gba_color_component_to_u8(color.green());
+            rgba_bytes[rgba_start_index + 2] = gba_color_component_to_u8(color.blue());
+        }
+    }
+
+    rgba_bytes
+}
+
+fn gba_color_component_to_u8(color_component: u8) -> u8 {
+    (color_component << 3) | (color_component >> 2)
+}

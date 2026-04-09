@@ -60,3 +60,4 @@ Notes
 Next likely task
 - Continue Gate D by reducing the remaining gap between the browser-backed browse surface and a true browse/open flow, but only if that can still reuse the current desktop CLI seam instead of inventing browser-side control wiring.
 - If that is still too large for one session, the next smallest step is to improve the owner-facing output summaries so the terminal and browser surfaces report the same command guidance and recovery path.
+- OWNER: Why the fuck is there html in this codebase? You can fucking render with egui and render to a buffer no? Why would we EVER need html. Retarded.

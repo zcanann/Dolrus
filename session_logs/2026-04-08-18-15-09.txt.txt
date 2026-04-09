@@ -55,3 +55,4 @@ Notes
 Next likely task
 - Continue Gate D by closing the remaining mismatch between terminal browse/open interaction and the browser-backed surfaces when selection input fails, but only if that can still reuse the current desktop CLI seam.
 - If that turns out too large for one session, the next smallest step is to tighten `app-desktop` help/output text so every owner-facing entry point advertises the same no-argument browse, exact repo launch, and retry flow.
+- OWNER: Why the fuck is there html in this codebase? You can fucking render with egui and render to a buffer no? Why would we EVER need html. Retarded. Pressure you can get a winit buffer or something.

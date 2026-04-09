@@ -1,0 +1,66 @@
+Session: 2026-04-08 18:24:57 -07:00
+Base commit: 0f61857
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-18-09-36.txt.txt
+- session_logs/2026-04-08-18-15-09.txt.txt
+
+Workspace state at session start
+- The worktree was not clean at session start.
+- `session_logs/2026-04-08-18-09-36.txt.txt` already had an owner-added note rejecting the browser-backed HTML browse/failure direction.
+- `session_logs/2026-04-08-18-15-09.txt.txt` was also already modified and was left untouched.
+- Recent tracked churn was concentrated in `dolrus/source/app/app-desktop`, specifically the no-argument browse/open path and the newly added browser-backed browse/failure surfaces.
+
+Current milestone context
+- README.md still keeps the near-term objective on the client-first GBA path.
+- The current documented real-client bridge is still the HTML session viewer produced by `app-headless`, so removing that bridge outright would conflict with the current milestone docs.
+- The recent logs plus the owner note made the newer browser-backed `app-desktop` browse/failure surfaces the highest-leverage controlled-burn target: they were extra owner-facing HTML layers added on top of the current bridge rather than core launch-path requirements.
+
+Chosen task
+- Remove the browser-backed `app-desktop` browse/failure surface path and collapse those owner-facing states back to native picker + terminal/stdout guidance.
+- Reason: this deleted recently added code that the owner explicitly rejected, reduced app-side complexity, and preserved the currently documented HTML session viewer path instead of inventing a new rendering architecture during a burn pass.
+
+Implementation
+- Deleted `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_status_surface.rs`.
+- Deleted `dolrus/source/app/app-desktop/src/app_desktop_gba_failure_surface.rs`.
+- Deleted `dolrus/source/app/app-desktop/src/app_desktop_html_surface_support.rs`.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_failure_report.rs` to keep only the reusable failure context struct needed by text output.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs` to stop exporting browser-surface writers and instead export the reduced failure-report seam.
+- Updated `dolrus/source/app/app-desktop/src/main.rs`:
+  - removed browser-surface writer plumbing from the top-level runner,
+  - changed no-argument non-terminal picker cancelation to emit the same browse catalog guidance through stdout instead of generating/opening HTML,
+  - changed launch/setup failures to emit a text failure report with retry/headless/repo commands instead of writing/opening failure HTML.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`:
+  - removed browse-surface/failure-surface formatter branches,
+  - added a single text `format_gba_failure_report` path,
+  - kept copy-ready follow-up commands and attempted-ROM context in text output.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_command.rs` help text to describe the reduced behavior honestly.
+- Updated `app-desktop` tests to cover the new reduced behavior and removed tests that only existed for the deleted HTML browse/failure surfaces.
+
+Behavior and structure learned
+- The browser-backed browse/failure surfaces were not required for the current launch seam; stdout guidance plus the existing native picker already cover the same recovery path with much less app-local code.
+- The real architecture gap is now narrower and clearer: the remaining HTML in the `app-desktop` path is the actual session viewer handoff still documented in README, not extra owner-facing browse/failure chrome.
+- Replacing that remaining HTML viewer with a native/egui client path would be a separate milestone task, not a safe controlled-burn deletion, because the docs still treat the HTML viewer as the current end-to-end client bridge.
+- No ADR was needed. The change stayed inside `app/*` and removed code rather than inventing a new cross-layer direction.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - updated `app-desktop` library tests passed,
+  - updated `app-desktop` binary tests passed,
+  - the full Rust workspace remained green after removing the browser-backed browse/failure surface branch.
+
+Notes
+- I stopped after this one coherent controlled-burn unit.
+- The owner-modified earlier session logs were left intact.
+
+Next likely task
+- If continuing controlled burn, inspect whether any remaining `app-desktop` output/help text still over-optimizes around the HTML session viewer instead of a future native surface.
+- If shifting back to implementation, the next real milestone task is to design and build a native `app-desktop` presentation seam for live GBA output so the remaining HTML session-viewer handoff can eventually be retired without conflicting with the current docs.

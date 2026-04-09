@@ -11,21 +11,19 @@ use crate::{
 const DIRECT_ROM_FILE_SELECTION_PREFIXES: [&str; 2] = ["file=", "path="];
 const NATIVE_ROM_FILE_PICKER_SELECTION_COMMANDS: [&str; 2] = ["pick", "browse-file"];
 
-pub fn run_interactive_gba_browse_open_session<OutputWriter, BrowseSelectionReader, RomFilePicker, HeadlessBridgeExecutor, HtmlViewerOpener>(
+pub fn run_interactive_gba_browse_open_session<OutputWriter, BrowseSelectionReader, RomFilePicker, HeadlessBridgeExecutor>(
     working_directory: &Path,
     output_writer: &mut OutputWriter,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     browse_selection_reader: BrowseSelectionReader,
     rom_file_picker: RomFilePicker,
     headless_bridge_executor: HeadlessBridgeExecutor,
-    html_viewer_opener: HtmlViewerOpener,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     BrowseSelectionReader: FnOnce() -> Result<String, DolrusError>,
     RomFilePicker: FnOnce(&Path) -> Result<Option<PathBuf>, DolrusError>,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
-    HtmlViewerOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
     write_output(output_writer, &format_gba_browse_catalog(browse_catalog))?;
 
@@ -46,7 +44,7 @@ where
     };
 
     let launch_plan = build_gba_open_launch_plan(working_directory, &selected_rom_file_paths, None)?;
-    let formatted_launch_output = execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor, html_viewer_opener)?;
+    let formatted_launch_output = execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor)?;
 
     write_output(output_writer, &format!("\n{formatted_launch_output}"))
 }
@@ -188,7 +186,6 @@ mod tests {
             || Ok("q".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
-            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap();
 
@@ -222,14 +219,13 @@ mod tests {
                 );
                 Ok("Published frames: 2.".to_owned())
             },
-            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap();
 
         let formatted_output = String::from_utf8(output_buffer).unwrap();
         assert!(formatted_output.contains("Dolrus desktop GBA browse catalog."));
         assert!(formatted_output.contains("\nDolrus desktop GBA launch completed."));
-        assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
+        assert!(formatted_output.contains("\nbitmap-output path="));
         assert!(formatted_output.contains("\nlaunch-console console=0"));
         assert!(formatted_output.contains("\nlaunch-console console=1"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 2."));
@@ -264,13 +260,12 @@ mod tests {
                 );
                 Ok("Published frames: 1.".to_owned())
             },
-            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap();
 
         let formatted_output = String::from_utf8(output_buffer).unwrap();
         assert!(formatted_output.contains("\nDolrus desktop GBA launch completed."));
-        assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
+        assert!(formatted_output.contains("\nbitmap-output path="));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 1."));
 
         std::fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -304,13 +299,12 @@ mod tests {
                 assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), direct_rom_file_path.as_path());
                 Ok("Published frames: 1.".to_owned())
             },
-            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap();
 
         let formatted_output = String::from_utf8(output_buffer).unwrap();
         assert!(formatted_output.contains("\nDolrus desktop GBA launch completed."));
-        assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
+        assert!(formatted_output.contains("\nbitmap-output path="));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 1."));
 
         std::fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -328,7 +322,6 @@ mod tests {
             || Ok("pick".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
-            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap();
 
@@ -348,7 +341,6 @@ mod tests {
             || Ok("9".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
-            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap_err();
 
@@ -372,7 +364,6 @@ mod tests {
             || Ok("file=missing.gba".to_owned()),
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
-            |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap_err();
 

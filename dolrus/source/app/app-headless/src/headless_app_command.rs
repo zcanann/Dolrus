@@ -58,6 +58,20 @@ pub(crate) enum HeadlessAppCommand {
         joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
         html_viewer_output_file_path: String,
     },
+    RenderGbaLinkedSessionBitmap {
+        configuration: HeadlessGbaLinkedSessionRunConfiguration,
+        output_detail: HeadlessAppOutputDetail,
+        program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles,
+        program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles,
+        cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles,
+        cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
+        input_script: HeadlessGbaLinkedSessionInputScript,
+        joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+        joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
+        joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
+        joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+        bitmap_output_file_path: String,
+    },
 }
 
 impl HeadlessAppCommand {
@@ -163,6 +177,36 @@ fn build_gba_linked_session_html_command(
         joybus_host_transfer_script,
         joybus_packet_script,
         html_viewer_output_file_path,
+    }
+}
+
+fn build_gba_linked_session_bitmap_command(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    output_detail: HeadlessAppOutputDetail,
+    program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles,
+    program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles,
+    cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles,
+    cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+    bitmap_output_file_path: String,
+) -> HeadlessAppCommand {
+    HeadlessAppCommand::RenderGbaLinkedSessionBitmap {
+        configuration,
+        output_detail,
+        program_load_files,
+        program_update_files,
+        cartridge_save_writeback_files,
+        cartridge_save_writeback_script,
+        input_script,
+        joybus_bootstrap,
+        joybus_mode_script,
+        joybus_host_transfer_script,
+        joybus_packet_script,
+        bitmap_output_file_path,
     }
 }
 

@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use app_gba_game_library::resolve_game_library_gba_bios_file_path;
 use common_errors::DolrusError;
 
-const DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.html";
+const DEFAULT_BITMAP_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.bmp";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppDesktopGbaLaunchPlan {
     pub(crate) console_launch_plans: Vec<AppDesktopGbaConsoleLaunchPlan>,
-    pub(crate) html_viewer_output_file_path: PathBuf,
+    pub(crate) bitmap_output_file_path: PathBuf,
 }
 
 impl AppDesktopGbaLaunchPlan {
@@ -16,8 +16,8 @@ impl AppDesktopGbaLaunchPlan {
         &self.console_launch_plans
     }
 
-    pub fn html_viewer_output_file_path(&self) -> &Path {
-        &self.html_viewer_output_file_path
+    pub fn bitmap_output_file_path(&self) -> &Path {
+        &self.bitmap_output_file_path
     }
 
     pub fn to_headless_command_arguments(&self) -> Vec<String> {
@@ -25,8 +25,8 @@ impl AppDesktopGbaLaunchPlan {
             "gba-linked-run".to_owned(),
             "--gba-count".to_owned(),
             self.console_launch_plans.len().to_string(),
-            "--render-html-file".to_owned(),
-            self.html_viewer_output_file_path.display().to_string(),
+            "--render-bitmap-file".to_owned(),
+            self.bitmap_output_file_path.display().to_string(),
         ];
 
         for console_launch_plan in &self.console_launch_plans {
@@ -83,7 +83,7 @@ impl AppDesktopGbaConsoleLaunchPlan {
 pub fn build_gba_open_launch_plan(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
-    html_viewer_output_file_path: Option<&Path>,
+    bitmap_output_file_path: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     if selected_cartridge_rom_file_paths.is_empty() {
         return Err(DolrusError::new(
@@ -111,13 +111,13 @@ pub fn build_gba_open_launch_plan(
         })
         .collect::<Result<Vec<_>, DolrusError>>()?;
 
-    let html_viewer_output_file_path = html_viewer_output_file_path
+    let bitmap_output_file_path = bitmap_output_file_path
         .map(PathBuf::from)
-        .unwrap_or_else(|| default_html_viewer_output_file_path(&console_launch_plans[0].bios_file_path));
+        .unwrap_or_else(|| default_bitmap_output_file_path(&console_launch_plans[0].bios_file_path));
 
     Ok(AppDesktopGbaLaunchPlan {
         console_launch_plans,
-        html_viewer_output_file_path,
+        bitmap_output_file_path,
     })
 }
 
@@ -141,17 +141,17 @@ fn derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path: &Path
     Ok(cartridge_rom_parent_directory.join(format!("{cartridge_rom_file_stem}.sav")))
 }
 
-fn default_html_viewer_output_file_path(bios_file_path: &Path) -> PathBuf {
+fn default_bitmap_output_file_path(bios_file_path: &Path) -> PathBuf {
     let Some(game_library_directory) = bios_file_path.parent() else {
-        return PathBuf::from(DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME);
+        return PathBuf::from(DEFAULT_BITMAP_OUTPUT_FILE_NAME);
     };
     let Some(repository_root) = game_library_directory.parent() else {
-        return PathBuf::from(DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME);
+        return PathBuf::from(DEFAULT_BITMAP_OUTPUT_FILE_NAME);
     };
 
     repository_root
         .join("captures")
-        .join(DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME)
+        .join(DEFAULT_BITMAP_OUTPUT_FILE_NAME)
 }
 
 #[cfg(test)]
@@ -185,10 +185,10 @@ mod tests {
         assert_eq!(launch_plan.console_launch_plans()[1].console_index(), 1);
         assert_eq!(launch_plan.console_launch_plans()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
         assert_eq!(
-            launch_plan.html_viewer_output_file_path(),
+            launch_plan.bitmap_output_file_path(),
             temporary_repository_root
                 .join("captures")
-                .join("app-desktop-gba-session.html")
+                .join("app-desktop-gba-session.bmp")
                 .as_path()
         );
         assert_eq!(
@@ -197,10 +197,10 @@ mod tests {
                 "gba-linked-run".to_owned(),
                 "--gba-count".to_owned(),
                 "2".to_owned(),
-                "--render-html-file".to_owned(),
+                "--render-bitmap-file".to_owned(),
                 temporary_repository_root
                     .join("captures")
-                    .join("app-desktop-gba-session.html")
+                    .join("app-desktop-gba-session.bmp")
                     .display()
                     .to_string(),
                 "--bios-file".to_owned(),
@@ -234,18 +234,18 @@ mod tests {
     }
 
     #[test]
-    fn build_gba_open_launch_plan_honors_custom_html_output_paths() {
+    fn build_gba_open_launch_plan_honors_custom_bitmap_output_paths() {
         let temporary_repository_root = create_temporary_repository_layout("launch-plan-custom-output");
         let nested_working_directory = temporary_repository_root.join("dolrus");
         let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
         let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
-        let custom_output_file_path = temporary_repository_root.join("captures").join("custom.html");
+        let custom_output_file_path = temporary_repository_root.join("captures").join("custom.bmp");
 
         fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
         let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], Some(custom_output_file_path.as_path())).unwrap();
 
-        assert_eq!(launch_plan.html_viewer_output_file_path(), custom_output_file_path.as_path());
+        assert_eq!(launch_plan.bitmap_output_file_path(), custom_output_file_path.as_path());
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
