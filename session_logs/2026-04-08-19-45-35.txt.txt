@@ -1,0 +1,50 @@
+Session: 2026-04-08 19:45:35 -07:00
+Base commit: a295008
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-19-39-06.txt.txt
+- session_logs/2026-04-08-19-31-07.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should be a real native surface that is useful for repeated launches and failure recovery.
+- The two most recent session logs had already exposed copy-ready commands for the last attempted launch, but the browse shell still did not surface reproduction commands for the current repo selection before the user launched anything.
+- Dependency rules kept this work inside `app/app-desktop`; this was native browse-shell orchestration and command-surface work rather than runtime or emulation architecture.
+
+Chosen task
+- Add a pre-launch command preview for the current repo selection inside the native desktop GBA browse shell.
+- Reason: this is the smallest high-leverage Gate D follow-up from repo state and the recent logs, and it makes the no-arg desktop path more scriptable and reproducible before launching.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added selection-derived command preview state for the current repo selection.
+  - Surfaced a `desktop-selection` command that reproduces the current repo selection through `app-desktop`.
+  - Surfaced a `headless-selection` command when the current selection can be converted into an exact `AppDesktopGbaLaunchPlan`.
+  - Added an inline preview message when the current selection cannot yet be rendered into a headless command, while still keeping the desktop command copyable.
+  - Added focused tests for selection ordering, selection preview command generation, and preview failure behavior.
+
+Behavior and structure learned
+- The browse shell already had enough state to derive exact pre-launch commands without introducing a heavier model: the catalog plus selected repo ROM paths were sufficient.
+- Previewing the headless command naturally reuses `build_gba_open_launch_plan`, which keeps the exact media/save/bitmap derivation logic in one place.
+- Keeping the selection preview in `app-desktop` matches the dependency guardrails because the concern is native launch reproduction, not deterministic emulation behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new browse-shell selection preview tests passed,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Surface similarly direct pre-launch commands for direct file-picker launches or add richer selection summaries in-window so the desktop path stays equally reproducible for repo and non-repo media.
