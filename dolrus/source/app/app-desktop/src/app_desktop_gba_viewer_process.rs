@@ -4,6 +4,7 @@ use std::process::Command;
 use common_errors::DolrusError;
 
 use crate::AppDesktopGbaLaunchPlan;
+use crate::app_desktop_command_line::build_command_line_from_tokens;
 
 const VIEW_BITMAP_CAPTURE_ARGUMENT: &str = "--view-gba-bitmap-file";
 
@@ -38,23 +39,9 @@ pub(crate) fn build_gba_bitmap_viewer_process_command_line(
     current_executable_path: &Path,
     launch_plan: &AppDesktopGbaLaunchPlan,
 ) -> String {
-    let mut command_line_parts = vec![format_command_line_argument(
-        &current_executable_path.display().to_string(),
-    )];
-    command_line_parts.extend(
-        build_gba_bitmap_viewer_process_command_arguments(launch_plan)
-            .iter()
-            .map(|command_argument| format_command_line_argument(command_argument)),
-    );
-    command_line_parts.join(" ")
-}
-
-fn format_command_line_argument(command_argument: &str) -> String {
-    if command_argument.is_empty() || command_argument.chars().any(char::is_whitespace) {
-        format!("\"{}\"", command_argument.replace('"', "\\\""))
-    } else {
-        command_argument.to_owned()
-    }
+    let current_executable_path = current_executable_path.display().to_string();
+    let command_arguments = build_gba_bitmap_viewer_process_command_arguments(launch_plan);
+    build_command_line_from_tokens(std::iter::once(current_executable_path.as_str()).chain(command_arguments.iter().map(String::as_str)))
 }
 
 #[cfg(test)]

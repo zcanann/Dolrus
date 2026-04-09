@@ -1,17 +1,11 @@
-const APP_DESKTOP_CARGO_COMMAND_PREFIX: &str = "cargo run -q -p app-desktop --";
+use crate::app_desktop_command_line::build_command_line_from_tokens;
 
 pub fn build_app_desktop_cargo_command_line(arguments: &[String]) -> String {
-    build_app_desktop_cargo_command_line_from_tokens(
-        arguments
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-            .as_slice(),
-    )
+    build_app_desktop_cargo_command_line_from_tokens(arguments.iter().map(String::as_str))
 }
 
 pub fn build_repo_gba_open_command_line(rom_query: &str) -> String {
-    build_app_desktop_cargo_command_line_from_tokens(&["--open-game-library-gba-rom", rom_query])
+    build_app_desktop_cargo_command_line_from_tokens(["--open-game-library-gba-rom", rom_query].into_iter())
 }
 
 pub fn build_repo_gba_multi_open_command_line(rom_queries: &[&str]) -> String {
@@ -21,34 +15,18 @@ pub fn build_repo_gba_multi_open_command_line(rom_queries: &[&str]) -> String {
         command_arguments.push(*rom_query);
     }
 
-    build_app_desktop_cargo_command_line_from_tokens(&command_arguments)
+    build_app_desktop_cargo_command_line_from_tokens(command_arguments.into_iter())
 }
 
-fn build_app_desktop_cargo_command_line_from_tokens(arguments: &[&str]) -> String {
-    if arguments.is_empty() {
-        return APP_DESKTOP_CARGO_COMMAND_PREFIX.to_owned();
-    }
-
-    format!(
-        "{APP_DESKTOP_CARGO_COMMAND_PREFIX} {}",
-        arguments
-            .iter()
-            .map(|argument| format_command_argument(argument))
-            .collect::<Vec<_>>()
-            .join(" ")
+fn build_app_desktop_cargo_command_line_from_tokens<'command_line, CommandLineTokens>(arguments: CommandLineTokens) -> String
+where
+    CommandLineTokens: IntoIterator<Item = &'command_line str>,
+{
+    build_command_line_from_tokens(
+        ["cargo", "run", "-q", "-p", "app-desktop", "--"]
+            .into_iter()
+            .chain(arguments),
     )
-}
-
-fn format_command_argument(argument: &str) -> String {
-    if !argument.is_empty()
-        && argument
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.' | '/' | '\\' | ':' | '='))
-    {
-        return argument.to_owned();
-    }
-
-    format!("\"{}\"", argument.replace('"', "\\\""))
 }
 
 #[cfg(test)]

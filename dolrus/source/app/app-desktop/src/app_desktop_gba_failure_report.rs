@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use crate::AppDesktopGbaBrowseCatalog;
 use crate::AppDesktopGbaLaunchPlan;
+use crate::app_desktop_command_line::build_command_line_from_tokens;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppDesktopGbaFailureSurfaceSpec {
@@ -23,11 +24,7 @@ impl AppDesktopGbaFailureSurfaceSpec {
         attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
         browse_catalog: Option<AppDesktopGbaBrowseCatalog>,
     ) -> Self {
-        let requested_command_line = if arguments.is_empty() {
-            "app-desktop".to_owned()
-        } else {
-            format!("app-desktop {}", arguments.join(" "))
-        };
+        let requested_command_line = build_command_line_from_tokens(std::iter::once("app-desktop").chain(arguments.iter().map(String::as_str)));
 
         Self {
             failure_phase: failure_phase.into(),

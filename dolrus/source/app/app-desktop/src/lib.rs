@@ -1,8 +1,8 @@
 mod app_desktop_command;
+mod app_desktop_command_line;
 mod app_desktop_gba_bitmap_capture;
 mod app_desktop_gba_bitmap_viewer;
 mod app_desktop_gba_browse_catalog;
-mod app_desktop_gba_browse_open_session;
 mod app_desktop_gba_browse_shell;
 mod app_desktop_gba_cli_command;
 mod app_desktop_gba_failure_report;
@@ -17,7 +17,6 @@ pub use app_desktop_command::{AppDesktopCommand, AppDesktopGbaOpenTarget, format
 pub use app_desktop_gba_bitmap_capture::{AppDesktopGbaBitmapCapture, load_gba_bitmap_capture_from_file};
 pub use app_desktop_gba_bitmap_viewer::show_gba_bitmap_capture_in_native_viewer;
 pub use app_desktop_gba_browse_catalog::{AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, load_gba_game_library_browse_catalog};
-pub use app_desktop_gba_browse_open_session::run_interactive_gba_browse_open_session;
 pub use app_desktop_gba_browse_shell::show_gba_browse_shell_in_native_window;
 pub use app_desktop_gba_failure_report::AppDesktopGbaFailureSurfaceSpec;
 pub use app_desktop_gba_launch_plan::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan};
@@ -25,4 +24,4 @@ pub use app_desktop_gba_launch_runner::{AppDesktopGbaViewerSpawnStatus, execute_
 pub use app_desktop_gba_rom_file_path::resolve_direct_gba_rom_file_path;
 pub use app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process;
 pub use app_desktop_headless_bridge::execute_gba_launch_plan_through_headless_bridge;
-pub use app_desktop_output_formatter::{format_gba_browse_catalog, format_gba_failure_report, format_gba_launch_execution};
+pub use app_desktop_output_formatter::{format_gba_failure_report, format_gba_launch_execution};

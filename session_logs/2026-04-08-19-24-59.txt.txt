@@ -1,0 +1,51 @@
+Session: 2026-04-08 19:24:59 -07:00
+Base commit: d5ed96a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-19-20-03.txt.txt
+- session_logs/2026-04-08-19-03-45.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still keeps the active milestone on the client-first GBA path, with Gate D focused on the desktop no-argument flow landing in a real native browse/open surface.
+- The two recent logs had already completed that native browse shell path, which shifted the highest-leverage cleanup target toward removing old app-desktop browse flow leftovers that could confuse the next desktop iteration.
+- Dependency rules kept the work entirely inside `app/app-desktop`, with no need to move behavior across layers.
+
+Chosen task
+- Remove the obsolete stdout-driven `app-desktop` browse/open session and trim the no-longer-used browse-catalog formatter from the public surface.
+- Reason: the native browse shell is now the only intended no-argument desktop entry point, so keeping the old text-mode browse implementation and re-exports around added a second stale path in the same app crate without helping Gate D progress.
+
+Implementation
+- Deleted `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_open_session.rs`.
+  - Removed the unused interactive stdout browse/open implementation and its tests.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs`.
+  - Removed the module declaration and public re-export for the deleted browse/open session.
+  - Removed the public re-export for the unused browse-catalog formatter so the crate exposes less obsolete surface area.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`.
+  - Removed the unused `format_gba_browse_catalog` function and its tests, leaving only the formatter paths still used by current failure and launch reporting.
+
+Behavior and structure learned
+- `app-desktop` had already converged on the native browse shell for no-argument startup, so the old browse-open session was dead code rather than a real fallback path.
+- Removing that stale path reduces ambiguity for the next desktop shell changes and keeps the app-layer surface closer to the current product direction described in README.md.
+- This cleanup also tightens the library surface, which matches the runbook rule to avoid exposing more than necessary from consumable libraries.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the `app-desktop` library and binary tests passed after removing the obsolete browse/open path,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent code-cleanup unit.
+
+Next likely task
+- Split the still-large native browse shell implementation into smaller app-desktop modules around launch orchestration, view state, and presentation so further Gate D iteration does not keep accumulating in one file.

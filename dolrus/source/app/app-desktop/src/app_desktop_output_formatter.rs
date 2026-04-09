@@ -3,43 +3,6 @@ use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
 use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaViewerSpawnStatus};
 use std::fmt::Write as _;
 
-pub fn format_gba_browse_catalog(browse_catalog: &AppDesktopGbaBrowseCatalog) -> String {
-    let mut formatted_output = String::new();
-    let _ = write!(
-        formatted_output,
-        "Dolrus desktop GBA browse catalog.\nGBA ROMs: {}.",
-        browse_catalog.rom_entries().len()
-    );
-
-    for (entry_index, browse_entry) in browse_catalog.rom_entries().iter().enumerate() {
-        let save_status = if browse_entry.cartridge_save_file_exists() { "present" } else { "missing" };
-        let _ = write!(
-            formatted_output,
-            "\ngba-rom-entry index={} file={} save={} rom-path={} save-path={}",
-            entry_index,
-            browse_entry.cartridge_rom_file_name(),
-            save_status,
-            browse_entry.cartridge_rom_file_path().display(),
-            browse_entry.cartridge_save_file_path().display(),
-        );
-    }
-
-    let _ = write!(
-        formatted_output,
-        "\ncopy-ready-command label=desktop-browse command={}",
-        build_app_desktop_cargo_command_line(&[])
-    );
-    formatted_output.push_str(&format_repo_launch_commands(browse_catalog));
-
-    if !browse_catalog.rom_entries().is_empty() {
-        formatted_output.push_str(
-            "\nEnter one or more browse indexes at the no-argument prompt, type 'pick' for a native ROM file dialog, use file=PATH for direct ROM files, or use --open-game-library-gba-rom QUERY / --open-gba-rom-file PATH to turn selections into the current GBA launch plan.",
-        );
-    }
-
-    formatted_output
-}
-
 pub fn format_gba_launch_execution(
     launch_plan: &AppDesktopGbaLaunchPlan,
     headless_output: &str,
@@ -157,42 +120,8 @@ mod tests {
 
     use crate::{
         AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan,
-        AppDesktopGbaViewerSpawnStatus, format_gba_browse_catalog, format_gba_failure_report, format_gba_launch_execution,
+        AppDesktopGbaViewerSpawnStatus, format_gba_failure_report, format_gba_launch_execution,
     };
-
-    #[test]
-    fn format_gba_browse_catalog_reports_save_presence_for_each_entry() {
-        let browse_catalog = AppDesktopGbaBrowseCatalog {
-            rom_entries: vec![
-                AppDesktopGbaBrowseEntry {
-                    cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
-                    cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
-                    cartridge_save_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
-                    cartridge_save_file_exists: false,
-                },
-                AppDesktopGbaBrowseEntry {
-                    cartridge_rom_file_name: "Metroid Fusion.gba".to_owned(),
-                    cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
-                    cartridge_save_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.sav"),
-                    cartridge_save_file_exists: true,
-                },
-            ],
-        };
-
-        let formatted_output = format_gba_browse_catalog(&browse_catalog);
-
-        assert!(formatted_output.contains("GBA ROMs: 2."));
-        assert!(formatted_output.contains("\ngba-rom-entry index=0 file=Golden Sun.gba save=missing"));
-        assert!(formatted_output.contains("\ngba-rom-entry index=1 file=Metroid Fusion.gba save=present"));
-        assert!(formatted_output.contains("\ncopy-ready-command label=desktop-browse command=cargo run -q -p app-desktop --"));
-        assert!(
-            formatted_output
-                .contains("\ncopy-ready-command label=exact-repo-launch command=cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\"")
-        );
-        assert!(formatted_output.contains(
-            "\ncopy-ready-command label=two-console-repo-launch command=cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\" --open-game-library-gba-rom \"Metroid Fusion.gba\""
-        ));
-    }
 
     #[test]
     fn format_gba_launch_execution_reports_the_completed_headless_bridge_output() {
@@ -277,5 +206,35 @@ mod tests {
         let formatted_output = format_gba_failure_report(&failure_surface_spec);
 
         assert!(formatted_output.contains("\ncopy-ready-command label=headless-launch command=cargo run -q -p app-headless -- gba-linked-run --gba-count 1"));
+    }
+
+    #[test]
+    fn format_gba_failure_report_quotes_headless_launch_commands_with_spaced_paths() {
+        let failure_surface_spec = AppDesktopGbaFailureSurfaceSpec::new(
+            &[
+                "--open-gba-rom-file".to_owned(),
+                "C:/Projects/Dolrus/roms/Mario & Luigi.gba".to_owned(),
+            ],
+            "launch execution",
+            "headless bridge failed",
+            vec![PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.gba")],
+            Some(AppDesktopGbaLaunchPlan {
+                console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                    console_index: 0,
+                    bios_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba bios.bin"),
+                    cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.gba"),
+                    cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.sav"),
+                }],
+                bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app desktop session.bmp"),
+            }),
+            None,
+        );
+
+        let formatted_output = format_gba_failure_report(&failure_surface_spec);
+
+        assert!(formatted_output.contains(
+            "\ncopy-ready-command label=headless-launch command=cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\""
+        ));
+        assert!(formatted_output.contains("--cartridge-rom-file \"0=C:/Projects/Dolrus/roms/Mario & Luigi.gba\""));
     }
 }

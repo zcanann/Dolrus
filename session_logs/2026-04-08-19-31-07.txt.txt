@@ -1,0 +1,69 @@
+Session: 2026-04-08 19:31:07 -07:00
+Base commit: d5ed96a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-19-24-59.txt.txt
+- session_logs/2026-04-08-19-20-03.txt.txt
+
+Workspace state at session start
+- The worktree was not clean at session start.
+- Carried-forward changes were present from the prior app-desktop iteration:
+  - deletion of `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_open_session.rs`,
+  - edits in `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`,
+  - edits in `dolrus/source/app/app-desktop/src/lib.rs`,
+  - untracked `session_logs/2026-04-08-19-24-59.txt.txt`.
+- I kept those changes because they match the current Gate D direction and remove an obsolete desktop path rather than conflicting with the architecture docs.
+
+Current milestone context
+- README.md still keeps the active milestone on the client-first GBA path, with the desktop no-argument browse/open flow now established as the real native surface for Gate D.
+- With the stale stdout browse session already being removed by the carried-forward changes, the highest-leverage next task in the same seam was to harden the surfaced launch commands that the desktop flow exposes for retries, debugging, and direct app-headless reproduction.
+- Dependency rules kept this work entirely inside `app/app-desktop`; no new runtime or emulation architecture was needed.
+
+Chosen task
+- Make `app-desktop` command surfaces reliably copy-ready when executable paths, ROM paths, save paths, BIOS paths, or bitmap output paths contain spaces or other shell-sensitive characters.
+- Reason: the current Gate B / Gate D desktop-to-headless bridge depends on actionable launch commands. Raw space-joined command strings become invalid in realistic Windows paths and create avoidable friction for future desktop and GBA bring-up work.
+
+Implementation
+- Added `dolrus/source/app/app-desktop/src/app_desktop_command_line.rs`.
+  - Introduced a shared command-line formatter for quoting shell-sensitive tokens consistently across app-desktop surfaces.
+  - Added focused tests for borrowed token sequences, spaced executable paths, and shell-sensitive arguments.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_cli_command.rs`.
+  - Reused the shared formatter for desktop retry and repo launch commands instead of keeping a private quoting implementation.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_headless_bridge.rs`.
+  - Reused the shared formatter for the copy-ready `app-headless` bridge command line.
+  - Updated failure messages to include the same correctly quoted command text.
+  - Added coverage for headless bridge command lines with spaced media paths.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_viewer_process.rs`.
+  - Switched native viewer spawn command formatting to the shared formatter so it matches the same quoting rules.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_failure_report.rs`.
+  - Built the stored requested command line with the shared formatter for consistency with other surfaced commands.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`.
+  - Added regression coverage to ensure failure surfaces include quoted headless-launch commands when paths contain spaces.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs`.
+  - Registered the new internal command-line formatting module.
+
+Behavior and structure learned
+- `app-desktop` already had one robust quoting path for its cargo retry commands, but the app-headless bridge and viewer command surfaces still used independent formatting paths.
+- Centralizing the quoting logic in the app layer keeps the desktop bridge scriptable without pushing shell concerns into runtime or emulation crates.
+- This is a small but meaningful Gate D hardening step because the native browse shell exposes these commands directly in its launch details and failure flows.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new app-desktop command-line formatter tests passed,
+  - existing app-desktop library and binary tests passed after the quoting changes,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+- The commit for this session should include the carried-forward prior app-desktop cleanup changes plus this command-formatting hardening pass and both session logs, because they are part of the same uncommitted workspace state.
+
+Next likely task
+- Surface the same copy-ready launch and retry commands more directly inside the native browse shell UI, so repeated desktop GBA launches and failure recovery do not require reading raw stdout-oriented text blocks.

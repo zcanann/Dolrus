@@ -4,6 +4,7 @@ use std::process::Command;
 use common_errors::DolrusError;
 
 use crate::AppDesktopGbaLaunchPlan;
+use crate::app_desktop_command_line::build_command_line;
 
 const HEADLESS_BRIDGE_PROGRAM: &str = "cargo";
 
@@ -21,7 +22,7 @@ fn build_gba_headless_bridge_command_arguments(launch_plan: &AppDesktopGbaLaunch
 
 pub(crate) fn build_gba_headless_bridge_command_line(launch_plan: &AppDesktopGbaLaunchPlan) -> String {
     let command_arguments = build_gba_headless_bridge_command_arguments(launch_plan);
-    format!("{HEADLESS_BRIDGE_PROGRAM} {}", command_arguments.join(" "))
+    build_command_line(HEADLESS_BRIDGE_PROGRAM, &command_arguments)
 }
 
 pub fn execute_gba_launch_plan_through_headless_bridge(
@@ -48,14 +49,14 @@ fn run_command_for_gba_headless_bridge(
     command_program: &str,
     command_arguments: &[String],
 ) -> Result<String, DolrusError> {
+    let command_line = build_command_line(command_program, command_arguments);
     let command_output = Command::new(command_program)
         .args(command_arguments)
         .current_dir(working_directory)
         .output()
         .map_err(|error| {
             DolrusError::new(format!(
-                "app-desktop could not execute the current GBA headless bridge command '{command_program} {}' from '{}': {error}",
-                command_arguments.join(" "),
+                "app-desktop could not execute the current GBA headless bridge command '{command_line}' from '{}': {error}",
                 working_directory.display(),
             ))
         })?;
@@ -84,8 +85,7 @@ fn run_command_for_gba_headless_bridge(
         };
 
         return Err(DolrusError::new(format!(
-            "app-desktop GBA headless bridge command '{command_program} {}' failed with {exit_status}: {failure_details}",
-            command_arguments.join(" "),
+            "app-desktop GBA headless bridge command '{command_line}' failed with {exit_status}: {failure_details}",
         )));
     }
 
@@ -134,7 +134,25 @@ mod tests {
 
         assert_eq!(
             build_gba_headless_bridge_command_line(&launch_plan),
-            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp --bios-file 0=C:/Projects/Dolrus/game_library/gba_bios.bin --cartridge-rom-file 0=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba --cartridge-save-output-file 0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"
+            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp --bios-file 0=C:/Projects/Dolrus/game_library/gba_bios.bin --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav\""
+        );
+    }
+
+    #[test]
+    fn build_gba_headless_bridge_command_line_quotes_paths_with_spaces() {
+        let launch_plan = AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: "C:/Projects/Dolrus/game_library/gba bios.bin".into(),
+                cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba".into(),
+                cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav".into(),
+            }],
+            bitmap_output_file_path: "C:/Projects/Dolrus/captures/app desktop session.bmp".into(),
+        };
+
+        assert_eq!(
+            build_gba_headless_bridge_command_line(&launch_plan),
+            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\" --bios-file \"0=C:/Projects/Dolrus/game_library/gba bios.bin\" --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\""
         );
     }
 
