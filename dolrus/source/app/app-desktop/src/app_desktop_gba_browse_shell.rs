@@ -18,7 +18,8 @@ use self::app_desktop_gba_browse_shell_command_preview::{
 };
 use self::app_desktop_gba_browse_shell_launch_execution::{AppDesktopGbaBrowseShellLaunchResult, execute_gba_launch_plan_and_load_bitmap_capture};
 use self::app_desktop_gba_browse_shell_persistence::{
-    AppDesktopGbaBrowseShellPersistedState, build_browse_shell_state_file_path, load_persisted_browse_shell_state, save_persisted_browse_shell_state,
+    AppDesktopGbaBrowseShellPersistedLaunchRecord, AppDesktopGbaBrowseShellPersistedState, build_browse_shell_state_file_path,
+    load_persisted_browse_shell_state, save_persisted_browse_shell_state,
 };
 use self::app_desktop_gba_browse_shell_selection_state::{
     AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_active_staged_selection_summary_line,
@@ -26,7 +27,9 @@ use self::app_desktop_gba_browse_shell_selection_state::{
     build_selected_repo_rom_file_paths, build_staged_selection_activity_lines, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
     retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan, load_gba_game_library_browse_catalog};
+use crate::{
+    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan, load_gba_bitmap_capture_from_file, load_gba_game_library_browse_catalog,
+};
 
 const BROWSE_SHELL_WINDOW_TITLE: &str = "Dolrus Desktop";
 const BROWSE_SHELL_DEFAULT_VIEWPORT_SIZE: [f32; 2] = [1280.0, 900.0];
@@ -120,6 +123,9 @@ impl AppDesktopGbaBrowseShellApp {
             !self.selected_repo_rom_file_paths.is_empty(),
             !self.selected_direct_rom_file_paths.is_empty(),
         );
+        if let Some(last_successful_launch_record) = persisted_state.last_successful_launch_record {
+            self.restore_last_successful_launch_record(last_successful_launch_record);
+        }
     }
 
     fn build_persisted_state(&self) -> AppDesktopGbaBrowseShellPersistedState {
@@ -127,6 +133,41 @@ impl AppDesktopGbaBrowseShellApp {
             selected_repo_rom_file_paths: self.selected_repo_rom_file_paths.clone(),
             selected_direct_rom_file_paths: self.selected_direct_rom_file_paths.clone(),
             active_staged_selection_source: self.active_staged_selection_source(),
+            last_successful_launch_record: self
+                .last_launch_result
+                .as_ref()
+                .map(|last_launch_result| AppDesktopGbaBrowseShellPersistedLaunchRecord {
+                    launch_plan: last_launch_result.launch_plan.clone(),
+                    headless_output: last_launch_result.headless_output.clone(),
+                }),
+        }
+    }
+
+    fn restore_last_successful_launch_record(
+        &mut self,
+        last_successful_launch_record: AppDesktopGbaBrowseShellPersistedLaunchRecord,
+    ) {
+        self.last_attempted_launch_plan = Some(last_successful_launch_record.launch_plan.clone());
+        match load_gba_bitmap_capture_from_file(
+            last_successful_launch_record
+                .launch_plan
+                .bitmap_output_file_path(),
+        ) {
+            Ok(bitmap_capture) => {
+                self.last_error_message = None;
+                self.last_launch_result = Some(AppDesktopGbaBrowseShellLaunchResult {
+                    launch_plan: last_successful_launch_record.launch_plan,
+                    headless_output: last_successful_launch_record.headless_output,
+                    bitmap_capture,
+                });
+            }
+            Err(error) => {
+                self.last_launch_result = None;
+                self.last_error_message = Some(format!(
+                    "app-desktop could not restore the last successful GBA bitmap capture: {}",
+                    error.message()
+                ));
+            }
         }
     }
 
@@ -331,6 +372,7 @@ impl AppDesktopGbaBrowseShellApp {
                 self.last_launch_result = Some(launch_result);
                 self.pending_launch_receiver = None;
                 self.texture = None;
+                self.persist_current_state_or_record_error();
                 context.request_repaint();
             }
             Ok(Err(error)) => {

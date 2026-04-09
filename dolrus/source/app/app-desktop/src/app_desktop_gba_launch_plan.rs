@@ -2,10 +2,11 @@ use std::path::{Path, PathBuf};
 
 use app_gba_game_library::resolve_game_library_gba_bios_file_path;
 use common_errors::DolrusError;
+use serde::{Deserialize, Serialize};
 
 const DEFAULT_BITMAP_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.bmp";
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AppDesktopGbaLaunchPlan {
     pub(crate) console_launch_plans: Vec<AppDesktopGbaConsoleLaunchPlan>,
     pub(crate) bitmap_output_file_path: PathBuf,
@@ -54,7 +55,7 @@ impl AppDesktopGbaLaunchPlan {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AppDesktopGbaConsoleLaunchPlan {
     pub(crate) console_index: usize,
     pub(crate) bios_file_path: PathBuf,

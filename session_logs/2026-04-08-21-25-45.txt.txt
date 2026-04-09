@@ -1,0 +1,58 @@
+Session: 2026-04-08 21:25:45 -07:00
+Base commit: 40409d0
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-21-18-52.txt.txt
+- session_logs/2026-04-08-21-13-13.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still keeps near-term work on Gate D: the no-argument desktop client path should remain a usable native browse/open surface before deeper emulator work resumes.
+- The two most recent sessions already persisted staged browse-shell selections and made the active staged source directly launchable.
+- The remaining friction in current repo state was that reopening the native browse shell still came back to a blank capture/details panel even after a successful launch, which made the no-arg desktop path feel stateless between restarts.
+
+Chosen task
+- Persist and restore the last successful desktop browse-shell launch result.
+- Reason: this is a small Gate D `app-desktop` task that improves real no-arg desktop continuity without crossing the dependency rules or inventing new core architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Extended browse-shell persisted state generation to include the last successful launch record.
+  - Restored the previous successful launch plan and bitmap capture during startup when the persisted capture file still exists.
+  - Persisted new successful launches immediately after the background launch worker completes.
+  - Recorded a clear restore error when the persisted launch record exists but its bitmap capture can no longer be loaded.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_persistence.rs`.
+  - Added a persisted launch-record model that stores the last successful `AppDesktopGbaLaunchPlan` plus its headless output.
+  - Kept empty-state cleanup behavior, but now only removes the state file when there are no staged selections and no persisted successful launch record.
+  - Added persistence coverage for round-tripping the successful launch record.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_launch_plan.rs`.
+  - Added serde support so launch plans can round-trip through the browse-shell persistence file.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Added coverage that `build_persisted_state` includes the last successful launch record.
+  - Added an integration-style startup restore test that proves the browse shell reloads a persisted BMP capture, headless output, and launch plan on reopen.
+
+Behavior and structure learned
+- Persisting the last successful launch fits cleanly in `app/app-desktop` under `dependency-rules.md` because it is desktop workflow continuity, not deterministic emulation-core state.
+- Restoring the launch record from the existing bitmap file is enough to make the no-arg browse shell feel continuous again without introducing a heavier app-configuration subsystem yet.
+- Rewriting the persisted state after startup restore provides a practical self-healing path for stale selection state and stale launch records.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new browse-shell launch persistence/restore tests passed,
+  - the full Rust workspace remained green after the Gate D desktop continuity changes.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Continue Gate D browse/open polish by making restored session context more explicit in the native shell itself, or by persisting enough failed-launch context that retry commands survive a reopen even when the last launch did not produce a capture.
