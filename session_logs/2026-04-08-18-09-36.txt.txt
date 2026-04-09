@@ -1,0 +1,62 @@
+Session: 2026-04-08 18:09:36 -07:00
+Base commit: ad76a45
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-17-54-32.txt.txt
+- session_logs/2026-04-08-17-33-42.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- The active owner-facing seam was still the Gate D `app-desktop` no-argument browse/open flow and its browser-backed GBA viewer path.
+
+Current milestone context
+- README.md still keeps the near-term priority on the client-first GBA path.
+- Repo state still pointed to Gate D as the highest-leverage next seam: the no-argument browser-backed browse surface and the failure surface were visible outside a terminal, but they were still mostly descriptive and did not yet expose copy-ready commands that mapped directly onto the existing desktop CLI launch path.
+- The dependency rules still kept this work safely in `app/*`, with no need to invent browser-side orchestration or move behavior into `platform/*`.
+
+Chosen task
+- Make the browser-backed `app-desktop` browse and failure surfaces actionable by embedding copy-ready desktop launch commands derived from the repo catalog and the attempted desktop command.
+- Reason: this was the next smallest Gate D step that turns the visible no-argument recovery surfaces into practical browse/open surfaces without adding unsupported UI architecture.
+
+Implementation
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_cli_command.rs`:
+  - formats copy-ready `cargo run -q -p app-desktop -- ...` commands,
+  - handles exact repo ROM commands, multi-console repo launch commands, and quoted arguments with spaces.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_status_surface.rs`:
+  - added a copy-ready commands panel near the top of the browser-backed browse surface,
+  - added per-ROM `Desktop repo launch` command blocks to each catalog card,
+  - added a two-console repo launch command when at least two repo ROMs exist.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_failure_surface.rs`:
+  - preserved the requested desktop command text,
+  - added a `Cargo retry` block built from the original `app-desktop` arguments,
+  - promoted the attempted headless bridge command into the same command-block style,
+  - added exact repo launch / two-console repo launch commands to the failure `Next Steps` area when repo browse data exists,
+  - added per-ROM `Desktop repo launch` commands to the repo catalog cards shown on failure pages.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs` to register the new command helper module.
+
+Behavior and structure learned
+- The existing browser-backed `app-desktop` surface model is still sufficient for Gate D as long as the HTML carries concrete launch commands that reuse the current CLI seam.
+- A tiny app-local command formatter was enough to unify browse-surface and failure-surface actions without crossing layer boundaries or introducing any new platform logic.
+- No ADR was needed. The change stayed within the current app/platform split and did not introduce a new architecture direction.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed after one assertion fix in the new failure-surface HTML test,
+  - the new `app_desktop_gba_cli_command` tests passed,
+  - the updated browse-surface and failure-surface tests passed,
+  - the full workspace remained green after the command-surface change.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+- No ADR was needed.
+
+Next likely task
+- Continue Gate D by reducing the remaining gap between the browser-backed browse surface and a true browse/open flow, but only if that can still reuse the current desktop CLI seam instead of inventing browser-side control wiring.
+- If that is still too large for one session, the next smallest step is to improve the owner-facing output summaries so the terminal and browser surfaces report the same command guidance and recovery path.

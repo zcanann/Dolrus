@@ -2,6 +2,7 @@ mod app_desktop_command;
 mod app_desktop_gba_browse_catalog;
 mod app_desktop_gba_browse_open_session;
 mod app_desktop_gba_browse_status_surface;
+mod app_desktop_gba_cli_command;
 mod app_desktop_gba_failure_surface;
 mod app_desktop_gba_launch_plan;
 mod app_desktop_gba_launch_runner;
