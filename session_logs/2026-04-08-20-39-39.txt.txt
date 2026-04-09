@@ -1,0 +1,50 @@
+Session: 2026-04-08 20:39:39 -07:00
+Base commit: 1e15b77
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-20-34-01.txt.txt
+- session_logs/2026-04-08-20-26-02.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should stay usable as a real native surface before deeper emulator work resumes.
+- Recent sessions had already simplified browse-shell launch details and added per-file removal for picked ROM staging.
+- The next friction point in the native browse shell was multi-console picked-file setup: picked ROMs could be removed, but their console order still depended entirely on file-picker order.
+- That directly worked against the current milestone because picked-file sessions are supposed to scale to N devices, and console ordering matters for launch-plan clarity and multi-device setup.
+
+Chosen task
+- Add direct picked-file reordering controls to the native GBA browse shell.
+- Reason: this was the highest-leverage next Gate D task from current repo state because it improves real multi-console browse/open setup without crossing out of `app/app-desktop` or inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added `move_selected_direct_rom_file_path` to reorder staged picked ROMs by console index while clearing stale copied-command feedback.
+  - Updated the picked-files pane to explain that console order becomes launch order for picked-file sessions.
+  - Added `Move Up` and `Move Down` controls for each staged picked ROM entry so the user can adjust console ordering directly in the browse shell.
+  - Added focused tests covering successful picked-file reordering and ignored out-of-bounds move requests.
+
+Behavior and structure learned
+- The browse shell already models picked ROM staging as an ordered `Vec<PathBuf>`, so supporting console-order editing only required UI controls plus a small mutation helper.
+- This work stayed entirely in `app-desktop` state and presentation logic, which matches the dependency rules because it is browse/open UX, not deterministic emulation behavior.
+- Clearing copied-command feedback on reorder is necessary because command previews and launch slot assignments change when console order changes.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new `app_desktop_gba_browse_shell.rs` reordering tests passed,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Continue Gate D browse-shell polish by making staged-source status more obvious inside the library and picked-files panes themselves, or by extending picked-file editing further if multi-console setup still feels too dependent on repicking.

@@ -155,6 +155,24 @@ impl AppDesktopGbaBrowseShellApp {
         self.last_copied_command_label = None;
     }
 
+    fn move_selected_direct_rom_file_path(
+        &mut self,
+        source_console_index: usize,
+        destination_console_index: usize,
+    ) {
+        if source_console_index >= self.selected_direct_rom_file_paths.len()
+            || destination_console_index >= self.selected_direct_rom_file_paths.len()
+            || source_console_index == destination_console_index
+        {
+            return;
+        }
+
+        let moved_rom_file_path = self.selected_direct_rom_file_paths.remove(source_console_index);
+        self.selected_direct_rom_file_paths
+            .insert(destination_console_index, moved_rom_file_path);
+        self.last_copied_command_label = None;
+    }
+
     fn start_launch_for_selected_rom_file_paths(
         &mut self,
         selected_rom_file_paths: Vec<PathBuf>,
@@ -452,6 +470,7 @@ impl AppDesktopGbaBrowseShellApp {
 
                 ui.separator();
                 ui.heading("Picked ROM Files");
+                ui.small("Console order here becomes the multi-console launch order for picked-file sessions.");
 
                 if self.selected_direct_rom_file_paths.is_empty() {
                     ui.label("No direct GBA ROM files are currently staged.");
@@ -460,11 +479,24 @@ impl AppDesktopGbaBrowseShellApp {
                 }
 
                 let mut removed_rom_file_path = None;
+                let mut moved_direct_rom_file = None;
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (console_index, rom_file_path) in self.selected_direct_rom_file_paths.iter().enumerate() {
                         ui.group(|ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.strong(format!("Console {console_index}"));
+                                if ui
+                                    .add_enabled(console_index > 0, egui::Button::new("Move Up"))
+                                    .clicked()
+                                {
+                                    moved_direct_rom_file = Some((console_index, console_index - 1));
+                                }
+                                if ui
+                                    .add_enabled(console_index + 1 < self.selected_direct_rom_file_paths.len(), egui::Button::new("Move Down"))
+                                    .clicked()
+                                {
+                                    moved_direct_rom_file = Some((console_index, console_index + 1));
+                                }
                                 if ui.small_button("Remove").clicked() {
                                     removed_rom_file_path = Some(rom_file_path.clone());
                                 }
@@ -476,6 +508,9 @@ impl AppDesktopGbaBrowseShellApp {
                 });
                 if let Some(removed_rom_file_path) = removed_rom_file_path {
                     self.remove_selected_direct_rom_file_path(&removed_rom_file_path);
+                }
+                if let Some((source_console_index, destination_console_index)) = moved_direct_rom_file {
+                    self.move_selected_direct_rom_file_path(source_console_index, destination_console_index);
                 }
             });
     }
@@ -1235,6 +1270,55 @@ mod tests {
             browse_shell_app.active_staged_selection_source(),
             Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)
         );
+    }
+
+    #[test]
+    fn move_selected_direct_rom_file_path_reorders_picks_and_clears_copied_preview_feedback() {
+        let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+        browse_shell_app.selected_direct_rom_file_paths = vec![
+            PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
+            PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
+            PathBuf::from("C:/Projects/Dolrus/external-roms/Mario & Luigi.gba"),
+        ];
+        browse_shell_app.active_staged_selection_source = Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
+        browse_shell_app.last_copied_command_label = Some("desktop-picked-files");
+
+        browse_shell_app.move_selected_direct_rom_file_path(2, 1);
+
+        assert_eq!(
+            browse_shell_app.selected_direct_rom_file_paths,
+            vec![
+                PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
+                PathBuf::from("C:/Projects/Dolrus/external-roms/Mario & Luigi.gba"),
+                PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
+            ]
+        );
+        assert_eq!(
+            browse_shell_app.active_staged_selection_source(),
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)
+        );
+        assert_eq!(browse_shell_app.last_copied_command_label, None);
+    }
+
+    #[test]
+    fn move_selected_direct_rom_file_path_ignores_out_of_bounds_requests() {
+        let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+        browse_shell_app.selected_direct_rom_file_paths = vec![
+            PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
+            PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
+        ];
+        browse_shell_app.last_copied_command_label = Some("desktop-picked-files");
+
+        browse_shell_app.move_selected_direct_rom_file_path(1, 3);
+
+        assert_eq!(
+            browse_shell_app.selected_direct_rom_file_paths,
+            vec![
+                PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
+                PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
+            ]
+        );
+        assert_eq!(browse_shell_app.last_copied_command_label, Some("desktop-picked-files"));
     }
 
     #[test]
