@@ -1,0 +1,53 @@
+Session: 2026-04-08 20:15:51 -07:00
+Base commit: 4e92e0e
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-20-08-58.txt.txt
+- session_logs/2026-04-08-19-58-33.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should be a real native surface that stays clear before launch and while multiple staged launch paths coexist.
+- The latest session had already added explicit active staged-source tracking and launch-detail copy, but the actual action row still left both launch paths looking equally primary.
+- When both repo selections and picked files were staged, there was no direct way to switch the active staged source without mutating staged selections again.
+- Dependency rules kept this inside `app/app-desktop`; this was browse-shell launch orchestration and presentation work, not deterministic emulation or runtime architecture.
+
+Chosen task
+- Add explicit active-source controls to the desktop GBA browse shell action row and mirror the active state in launch button labels.
+- Reason: this was the next smallest high-leverage Gate D task from repo state and recent logs because it removes the last obvious ambiguity between staged source state and launch actions without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Derived staged-source presence once per toolbar render so the action row can reason about both staged launch paths directly.
+  - Added `Make Repo Active` and `Make Picked Files Active` controls that appear only when both staging paths exist and the corresponding source is currently inactive.
+  - Updated the repo and picked-file launch buttons to reflect active state directly in their labels (`Open Selected (Active)` and `Open Picked Files (Active)`).
+  - Refactored the staged-selection activity copy to derive its launch-instruction text from the same launch-button label helper used by the toolbar, keeping the text and action row aligned.
+  - Added focused tests for active launch-button labeling and for the make-active button visibility rules.
+  - Updated the staged-selection activity-lines test to assert the new active-label wording.
+
+Behavior and structure learned
+- Active staged-source state is only useful if the user can act on it directly; surfacing explicit "make active" controls keeps the model understandable without forcing selection churn.
+- Deriving the instruction text from the same helper as the toolbar button labels is the simplest way to prevent the launch-details copy from drifting out of sync with the actual controls.
+- Keeping this state model local to `app-desktop` still respects the dependency rules because it is native browse-shell launch UX, not emulation-core behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new active-launch-button and make-active visibility tests passed,
+  - the existing browse-shell launch-detail tests remained green,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Reorder or visually de-emphasize inactive launch-detail preview sections so the active staged source is not only clearer in the toolbar, but also appears first in the lower launch-details surface when both staging paths coexist.
