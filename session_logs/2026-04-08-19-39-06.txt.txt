@@ -1,0 +1,53 @@
+Session: 2026-04-08 19:39:06 -07:00
+Base commit: 6948a37
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-19-31-07.txt.txt
+- session_logs/2026-04-08-19-24-59.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places the active milestone on Gate D of the GBA-first rollout: the desktop no-argument browse/open flow should be a real native surface that stays useful for repeated launches and failure recovery.
+- The two most recent logs had already removed obsolete stdout browse code and hardened command quoting, but the native browse shell still buried actionable retry and headless-launch commands inside text-oriented output paths.
+- Dependency rules kept the work in `app/app-desktop`; this was UI/app orchestration work and did not require new runtime or emulation architecture.
+
+Chosen task
+- Surface exact copy-ready retry and headless-launch commands directly inside the native desktop GBA browse shell, including after failed launch attempts.
+- Reason: this is the smallest current Gate D enabler that improves the real native client loop without inventing new architecture, and it reduces friction for repeated desktop launches and direct app-headless reproduction.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_cli_command.rs`.
+  - Added `build_gba_launch_plan_retry_command_line`, which converts an exact `AppDesktopGbaLaunchPlan` into a copy-ready `app-desktop` retry command using resolved ROM file paths and the chosen bitmap output path.
+  - Added tests covering multi-console retry reproduction and shell-sensitive path quoting.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Tracked the most recent attempted launch plan even when the launch fails before a bitmap capture is loaded.
+  - Added an in-window command surface that shows labeled `desktop-retry` and `headless-launch` command lines for the last attempted launch.
+  - Added native copy actions backed by egui clipboard output so commands are directly usable from the browse shell instead of only appearing in stdout-oriented failure text.
+  - Added regression tests for the browse-shell command surface state.
+
+Behavior and structure learned
+- The browse shell already had the right launch-plan seam for exact command reproduction, so a plan-derived retry command fit naturally in the app layer.
+- Retaining the last attempted launch plan is enough to keep failure recovery actionable in-window without introducing a heavier failure-report model into the native shell.
+- Keeping the command builder in `app-desktop` matches the dependency guardrails because the concern is host-facing launch reproduction, not emulation behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new browse-shell command surface tests passed,
+  - the new launch-plan retry command builder tests passed,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Add a similarly direct in-window surface for selection-derived commands before launch, so multi-ROM repo selections can be copied into terminal reproduction commands without first running the launch.

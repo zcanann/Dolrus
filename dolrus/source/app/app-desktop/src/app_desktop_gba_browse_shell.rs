@@ -7,6 +7,7 @@ use common_errors::DolrusError;
 use eframe::egui::{self, ColorImage, RichText, TextureHandle, Vec2};
 use platform_file_dialog::pick_gba_rom_file_paths;
 
+use crate::app_desktop_gba_cli_command::build_gba_launch_plan_retry_command_line;
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
 use crate::{
     AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan,
@@ -48,12 +49,20 @@ struct AppDesktopGbaBrowseShellLaunchResult {
     bitmap_capture: AppDesktopGbaBitmapCapture,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct AppDesktopGbaBrowseShellCommandLine {
+    label: &'static str,
+    command_line: String,
+}
+
 struct AppDesktopGbaBrowseShellApp {
     working_directory: PathBuf,
     browse_catalog: AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: BTreeSet<PathBuf>,
+    last_attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     last_launch_result: Option<AppDesktopGbaBrowseShellLaunchResult>,
     last_error_message: Option<String>,
+    last_copied_command_label: Option<&'static str>,
     pending_launch_receiver: Option<Receiver<Result<AppDesktopGbaBrowseShellLaunchResult, DolrusError>>>,
     texture: Option<TextureHandle>,
 }
@@ -67,8 +76,10 @@ impl AppDesktopGbaBrowseShellApp {
             working_directory,
             browse_catalog,
             selected_repo_rom_file_paths: BTreeSet::new(),
+            last_attempted_launch_plan: None,
             last_launch_result: None,
             last_error_message: None,
+            last_copied_command_label: None,
             pending_launch_receiver: None,
             texture: None,
         }
@@ -115,7 +126,9 @@ impl AppDesktopGbaBrowseShellApp {
             }
         };
 
+        self.last_attempted_launch_plan = Some(launch_plan.clone());
         self.last_error_message = None;
+        self.last_copied_command_label = None;
 
         let working_directory = self.working_directory.clone();
         let (launch_result_sender, launch_result_receiver) = mpsc::channel();
@@ -354,13 +367,35 @@ impl AppDesktopGbaBrowseShellApp {
                     ui.colored_label(ui.visuals().error_fg_color, RichText::new(error_message));
                 }
 
+                let command_lines = build_browse_shell_command_lines(self.last_attempted_launch_plan.as_ref());
+                if !command_lines.is_empty() {
+                    ui.label("Copy-ready commands for the most recent launch attempt.");
+                    for command_line in command_lines {
+                        show_browse_shell_command_line(ui, context, &command_line, &mut self.last_copied_command_label);
+                    }
+                }
+
+                if let Some(last_copied_command_label) = self.last_copied_command_label {
+                    ui.small(format!("Copied {last_copied_command_label} to the system clipboard."));
+                }
+
                 let Some(last_launch_result) = &self.last_launch_result else {
+                    if self.last_attempted_launch_plan.is_some() {
+                        ui.label("The most recent GBA launch attempt did not produce a capture in this window.");
+                        return;
+                    }
                     ui.label("No completed GBA launch has been recorded in this window yet.");
                     return;
                 };
 
                 ui.label(format!("GBA consoles: {}.", last_launch_result.launch_plan.console_launch_plans().len()));
-                ui.monospace(build_gba_headless_bridge_command_line(&last_launch_result.launch_plan));
+                ui.monospace(
+                    last_launch_result
+                        .bitmap_capture
+                        .file_path()
+                        .display()
+                        .to_string(),
+                );
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     if last_launch_result.headless_output.is_empty() {
                         ui.label("The headless bridge completed without stdout output.");
@@ -467,6 +502,41 @@ where
     })
 }
 
+fn build_browse_shell_command_lines(last_attempted_launch_plan: Option<&AppDesktopGbaLaunchPlan>) -> Vec<AppDesktopGbaBrowseShellCommandLine> {
+    let Some(last_attempted_launch_plan) = last_attempted_launch_plan else {
+        return Vec::new();
+    };
+
+    vec![
+        AppDesktopGbaBrowseShellCommandLine {
+            label: "desktop-retry",
+            command_line: build_gba_launch_plan_retry_command_line(last_attempted_launch_plan),
+        },
+        AppDesktopGbaBrowseShellCommandLine {
+            label: "headless-launch",
+            command_line: build_gba_headless_bridge_command_line(last_attempted_launch_plan),
+        },
+    ]
+}
+
+fn show_browse_shell_command_line(
+    ui: &mut egui::Ui,
+    context: &egui::Context,
+    command_line: &AppDesktopGbaBrowseShellCommandLine,
+    last_copied_command_label: &mut Option<&'static str>,
+) {
+    ui.group(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(command_line.label);
+            if ui.button("Copy").clicked() {
+                context.copy_text(command_line.command_line.clone());
+                *last_copied_command_label = Some(command_line.label);
+            }
+        });
+        ui.monospace(&command_line.command_line);
+    });
+}
+
 fn fit_bitmap_into_available_space(
     available_size: Vec2,
     bitmap_width: usize,
@@ -487,7 +557,7 @@ mod tests {
     use common_errors::DolrusError;
 
     use super::{
-        AppDesktopGbaBrowseShellLaunchResult, build_browse_shell_status_line, build_selected_repo_rom_file_paths,
+        AppDesktopGbaBrowseShellLaunchResult, build_browse_shell_command_lines, build_browse_shell_status_line, build_selected_repo_rom_file_paths,
         execute_gba_launch_plan_and_load_bitmap_capture_with_executor, retain_selected_repo_rom_file_paths_in_catalog,
     };
     use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
@@ -552,6 +622,27 @@ mod tests {
             build_browse_shell_status_line(false, Some(&launch_result), None),
             "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'."
         );
+    }
+
+    #[test]
+    fn build_browse_shell_command_lines_return_retry_and_headless_commands_for_the_last_attempt() {
+        let command_lines = build_browse_shell_command_lines(Some(&build_test_launch_plan()));
+
+        assert_eq!(command_lines.len(), 2);
+        assert_eq!(command_lines[0].label, "desktop-retry");
+        assert!(command_lines[0].command_line.contains("--open-gba-rom-file"));
+        assert!(command_lines[0].command_line.contains("--render-bitmap-file"));
+        assert_eq!(command_lines[1].label, "headless-launch");
+        assert!(
+            command_lines[1]
+                .command_line
+                .contains("cargo run -q -p app-headless -- gba-linked-run")
+        );
+    }
+
+    #[test]
+    fn build_browse_shell_command_lines_return_no_commands_without_a_launch_attempt() {
+        assert!(build_browse_shell_command_lines(None).is_empty());
     }
 
     #[test]

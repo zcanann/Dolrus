@@ -1,3 +1,4 @@
+use crate::AppDesktopGbaLaunchPlan;
 use crate::app_desktop_command_line::build_command_line_from_tokens;
 
 pub fn build_app_desktop_cargo_command_line(arguments: &[String]) -> String {
@@ -18,6 +19,23 @@ pub fn build_repo_gba_multi_open_command_line(rom_queries: &[&str]) -> String {
     build_app_desktop_cargo_command_line_from_tokens(command_arguments.into_iter())
 }
 
+pub(crate) fn build_gba_launch_plan_retry_command_line(launch_plan: &AppDesktopGbaLaunchPlan) -> String {
+    let mut command_arguments = Vec::with_capacity(launch_plan.console_launch_plans().len() * 2 + 2);
+    for console_launch_plan in launch_plan.console_launch_plans() {
+        command_arguments.push("--open-gba-rom-file".to_owned());
+        command_arguments.push(
+            console_launch_plan
+                .cartridge_rom_file_path()
+                .display()
+                .to_string(),
+        );
+    }
+    command_arguments.push("--render-bitmap-file".to_owned());
+    command_arguments.push(launch_plan.bitmap_output_file_path().display().to_string());
+
+    build_app_desktop_cargo_command_line(&command_arguments)
+}
+
 fn build_app_desktop_cargo_command_line_from_tokens<'command_line, CommandLineTokens>(arguments: CommandLineTokens) -> String
 where
     CommandLineTokens: IntoIterator<Item = &'command_line str>,
@@ -31,7 +49,13 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{build_app_desktop_cargo_command_line, build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line};
+    use std::path::PathBuf;
+
+    use super::{
+        build_app_desktop_cargo_command_line, build_gba_launch_plan_retry_command_line, build_repo_gba_multi_open_command_line,
+        build_repo_gba_open_command_line,
+    };
+    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
 
     #[test]
     fn build_app_desktop_cargo_command_line_quotes_values_with_spaces() {
@@ -60,6 +84,50 @@ mod tests {
         assert_eq!(
             command_line,
             "cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\" --open-game-library-gba-rom \"Metroid Fusion.gba\""
+        );
+    }
+
+    #[test]
+    fn build_gba_launch_plan_retry_command_line_replays_exact_rom_paths_and_bitmap_output() {
+        let command_line = build_gba_launch_plan_retry_command_line(&AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![
+                AppDesktopGbaConsoleLaunchPlan {
+                    console_index: 0,
+                    bios_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin"),
+                    cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                    cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
+                },
+                AppDesktopGbaConsoleLaunchPlan {
+                    console_index: 1,
+                    bios_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin"),
+                    cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
+                    cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.sav"),
+                },
+            ],
+            bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+        });
+
+        assert_eq!(
+            command_line,
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Metroid Fusion.gba\" --render-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
+        );
+    }
+
+    #[test]
+    fn build_gba_launch_plan_retry_command_line_quotes_shell_sensitive_retry_paths() {
+        let command_line = build_gba_launch_plan_retry_command_line(&AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba bios.bin"),
+                cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.gba"),
+                cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.sav"),
+            }],
+            bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app desktop session.bmp"),
+        });
+
+        assert_eq!(
+            command_line,
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/roms/Mario & Luigi.gba\" --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\""
         );
     }
 }
