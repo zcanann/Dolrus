@@ -1,0 +1,51 @@
+Session: 2026-04-08 20:34:01 -07:00
+Base commit: 890cb5a
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-20-26-02.txt.txt
+- session_logs/2026-04-08-20-22-13.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should be a clear native surface before launch.
+- Recent sessions had already simplified the lower launch-details pane so it focused on the active staged source only.
+- Repo-backed staging was already editable per entry through library checkboxes, but direct picked-file staging was still all-or-nothing because the browse shell only offered `Clear Picked Files`.
+- That asymmetry made multi-console setup in the native browse shell awkward and directly worked against the current browse/open milestone, especially when a picked file list needed a small correction instead of a full repick.
+
+Chosen task
+- Add per-file removal for direct picked ROM staging in the native GBA browse shell while preserving active-source behavior.
+- Reason: this was the next smallest high-leverage Gate D task from current repo state because it improved the no-arg desktop flow without inventing new architecture or leaving `app/app-desktop`.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added `remove_selected_direct_rom_file_path` to remove one staged picked ROM, refresh active-source fallback, and clear stale copied-command feedback.
+  - Updated the picked-files pane to show each staged direct ROM with its console index and a `Remove` button instead of forcing an all-or-nothing clear.
+  - Added focused tests covering:
+    - removing a single picked ROM while preserving the remaining picked-file staging and clearing copied preview feedback,
+    - falling back to repo selection when the last picked ROM is removed and repo staging still exists.
+
+Behavior and structure learned
+- The current browse shell already had the right active-source fallback primitive in `resolve_active_staged_selection_source`; direct picked-file editing just needed to start using it after staged-list mutation.
+- Showing console indices in the picked-files pane better matches the multi-console launch-plan previews and makes the browse shell more coherent for N-device setup.
+- This stayed fully inside `app-desktop` presentation/state management and respected the dependency rules.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new `app_desktop_gba_browse_shell.rs` picked-file removal tests passed,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Continue Gate D browse-shell polish by making staged-source status easier to read in the library and picked-files panes themselves, or by improving direct-picked-file ordering/editability for multi-console setup without expanding architecture scope.
