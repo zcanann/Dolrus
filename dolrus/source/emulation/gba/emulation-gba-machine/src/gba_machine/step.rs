@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_arm_core::ArmPrivilegeMode;
 use emulation_gba_audio::{GbaAudioController, GbaAudioTimerStepOutcome};
 use emulation_gba_dma::GbaDmaTransferTiming;
 use emulation_gba_io::GbaIoRegisterBank;
@@ -219,6 +220,27 @@ fn execute_arm7tdmi_instruction_budget(
     }
 
     while available_cycles != 0 {
+        if machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()?
+            == ArmPrivilegeMode::Irq
+        {
+            machine.arm7tdmi_low_power_state = None;
+        }
+
+        if machine.pending_no_bios_intr_wait_interrupt_mask.is_some()
+            && machine.arm7tdmi_low_power_state.is_none()
+            && machine
+                .arm7tdmi_register_file()
+                .program_status_register()
+                .try_privilege_mode()?
+                != ArmPrivilegeMode::Irq
+            && !machine.complete_pending_no_bios_intr_wait_after_irq_handler_return()?
+        {
+            continue;
+        }
+
         if machine.arm7tdmi_low_power_state.is_some() {
             if !arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
                 record_low_power_or_idle_machine_cycles(&mut step_outcome, machine, available_cycles)?;

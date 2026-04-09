@@ -29,11 +29,27 @@ impl GbaMachine {
         synchronize_arm7tdmi_irq_entry_delay(self)?;
 
         if !interrupt_was_acknowledged {
+            self.pending_no_bios_intr_wait_interrupt_mask = Some(interrupt_mask);
             self.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
             return Ok(());
         }
 
+        self.pending_no_bios_intr_wait_interrupt_mask = None;
         Ok(())
+    }
+
+    pub(super) fn complete_pending_no_bios_intr_wait_after_irq_handler_return(&mut self) -> Result<bool, DolrusError> {
+        let Some(interrupt_mask) = self.pending_no_bios_intr_wait_interrupt_mask else {
+            return Ok(true);
+        };
+
+        if !self.consume_no_bios_intr_wait_acknowledge_flags(false, interrupt_mask)? {
+            self.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
+            return Ok(false);
+        }
+
+        self.pending_no_bios_intr_wait_interrupt_mask = None;
+        Ok(true)
     }
 
     pub(super) fn no_bios_irq_acknowledge_flags(&mut self) -> Result<u16, DolrusError> {

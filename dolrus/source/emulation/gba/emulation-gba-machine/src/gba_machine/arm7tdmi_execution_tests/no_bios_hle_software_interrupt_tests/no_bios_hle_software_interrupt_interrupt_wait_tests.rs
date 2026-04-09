@@ -37,6 +37,7 @@ fn thumb_intr_wait_returns_immediately_when_the_requested_interrupt_was_already_
         })
     );
     assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, None);
     assert_eq!(
         machine
             .memory_map
@@ -104,6 +105,7 @@ fn thumb_intr_wait_rewrites_acknowledged_flags_to_the_remaining_requested_mask()
         })
     );
     assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, None);
     assert_eq!(
         read_halfword(&mut machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS),
         GbaInterruptKind::Timer0.bit_mask()
@@ -158,6 +160,7 @@ fn thumb_vblank_intr_wait_discards_old_acknowledged_vblank_flags_and_enters_halt
         GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::VBlankIntrWait)
     );
     assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Halt));
+    assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, Some(GbaInterruptKind::VBlank.bit_mask()));
     assert_eq!(
         machine
             .memory_map

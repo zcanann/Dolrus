@@ -18,24 +18,11 @@ use super::app_desktop_gba_browse_shell_persistence::{
     save_persisted_browse_shell_state,
 };
 use super::app_desktop_gba_browse_shell_selection_state::{
-    AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_active_staged_selection_summary_line,
-    build_active_staged_selection_toolbar_label, build_browse_shell_status_line, build_launch_button_label, build_open_active_staged_selection_button_label,
-    build_selected_repo_rom_file_paths, build_selected_repo_rom_queries, build_staged_selection_activity_lines, resolve_active_staged_selection_source,
-    retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
+    AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_browse_shell_status_line, build_launch_button_label,
+    build_selected_repo_rom_queries, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
+    retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
 use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
-
-#[test]
-fn build_selected_repo_rom_file_paths_preserve_explicit_staged_order() {
-    let selected_repo_rom_file_paths = vec![
-        PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
-        PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
-    ];
-
-    let selected_rom_file_paths = build_selected_repo_rom_file_paths(&selected_repo_rom_file_paths);
-
-    assert_eq!(selected_rom_file_paths, selected_repo_rom_file_paths);
-}
 
 #[test]
 fn build_selected_repo_rom_queries_preserve_explicit_staged_order() {
@@ -134,19 +121,6 @@ fn resolve_active_staged_selection_source_falls_back_to_the_remaining_staged_sou
     assert_eq!(
         resolve_active_staged_selection_source(Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles), true, false),
         Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)
-    );
-}
-
-#[test]
-fn build_active_staged_selection_toolbar_label_reports_none_and_each_selection_kind() {
-    assert_eq!(build_active_staged_selection_toolbar_label(None), "Active staged: none");
-    assert_eq!(
-        build_active_staged_selection_toolbar_label(Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)),
-        "Active staged: repo selection"
-    );
-    assert_eq!(
-        build_active_staged_selection_toolbar_label(Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)),
-        "Active staged: picked-file selection"
     );
 }
 
@@ -778,19 +752,6 @@ fn build_launch_button_label_marks_only_the_active_staged_source() {
 }
 
 #[test]
-fn build_open_active_staged_selection_button_label_matches_the_active_source() {
-    assert_eq!(
-        build_open_active_staged_selection_button_label(Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)),
-        "Open Active Repo Selection"
-    );
-    assert_eq!(
-        build_open_active_staged_selection_button_label(Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)),
-        "Open Active Picked Files"
-    );
-    assert_eq!(build_open_active_staged_selection_button_label(None), "Open Active Selection");
-}
-
-#[test]
 fn should_show_make_active_button_only_when_both_sources_are_staged_and_this_source_is_inactive() {
     assert!(should_show_make_active_button(
         AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection,
@@ -810,40 +771,6 @@ fn should_show_make_active_button_only_when_both_sources_are_staged_and_this_sou
         true,
         false,
     ));
-}
-
-#[test]
-fn build_active_staged_selection_summary_line_reports_the_current_active_target() {
-    assert_eq!(
-        build_active_staged_selection_summary_line(Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection), 2, 1),
-        "Active launch target: repo selection in its current console order (2 GBA consoles)."
-    );
-    assert_eq!(
-        build_active_staged_selection_summary_line(Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles), 1, 3),
-        "Active launch target: picked-file selection in its current console order (3 GBA consoles)."
-    );
-    assert_eq!(
-        build_active_staged_selection_summary_line(None, 0, 0),
-        "Stage repo ROMs or picked files to enable one-click active launch."
-    );
-}
-
-#[test]
-fn build_staged_selection_activity_lines_focus_on_the_active_source_only() {
-    assert_eq!(
-        build_staged_selection_activity_lines(Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles), 1, 2),
-        vec![
-            "Active staged source: picked-file selection (2 GBA consoles).".to_owned(),
-            "Use 'Open Picked Files (Active)' to launch the active picked-file selection.".to_owned(),
-        ]
-    );
-    assert_eq!(
-        build_staged_selection_activity_lines(None, 0, 0),
-        vec![
-            "No GBA selection is currently staged for launch.".to_owned(),
-            "Select repo ROMs or pick ROM files to prepare a launch.".to_owned(),
-        ]
-    );
 }
 
 #[test]

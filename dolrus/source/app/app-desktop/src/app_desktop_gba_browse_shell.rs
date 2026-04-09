@@ -22,10 +22,9 @@ use self::app_desktop_gba_browse_shell_persistence::{
     build_browse_shell_state_file_path, load_persisted_browse_shell_state, save_persisted_browse_shell_state,
 };
 use self::app_desktop_gba_browse_shell_selection_state::{
-    AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_active_staged_selection_summary_line,
-    build_active_staged_selection_toolbar_label, build_browse_shell_status_line, build_launch_button_label, build_open_active_staged_selection_button_label,
-    build_selected_repo_rom_file_paths, build_staged_selection_activity_lines, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
-    retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
+    AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_browse_shell_status_line, build_launch_button_label,
+    plural_suffix, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog,
+    should_show_make_active_button,
 };
 use crate::{
     AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan, load_gba_bitmap_capture_from_file, load_gba_game_library_browse_catalog,
@@ -226,7 +225,7 @@ impl AppDesktopGbaBrowseShellApp {
     }
 
     fn launch_selected_repo_roms(&mut self) {
-        let selected_rom_file_paths = build_selected_repo_rom_file_paths(&self.selected_repo_rom_file_paths);
+        let selected_rom_file_paths = self.selected_repo_rom_file_paths.clone();
         if selected_rom_file_paths.is_empty() {
             self.last_error_message = Some("Select at least one repo GBA ROM before launching.".to_owned());
             return;
@@ -452,6 +451,75 @@ impl AppDesktopGbaBrowseShellApp {
         )
     }
 
+    fn active_staged_selection_toolbar_label(active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>) -> &'static str {
+        match active_staged_selection_source {
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => "Active staged: repo selection",
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => "Active staged: picked-file selection",
+            None => "Active staged: none",
+        }
+    }
+
+    fn open_active_staged_selection_button_label(active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>) -> &'static str {
+        match active_staged_selection_source {
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => "Open Active Repo Selection",
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => "Open Active Picked Files",
+            None => "Open Active Selection",
+        }
+    }
+
+    fn active_staged_selection_summary_line(
+        &self,
+        active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    ) -> String {
+        match active_staged_selection_source {
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => format!(
+                "Active launch target: repo selection in its current console order ({} GBA console{}).",
+                self.selected_repo_rom_file_paths.len(),
+                plural_suffix(self.selected_repo_rom_file_paths.len()),
+            ),
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => format!(
+                "Active launch target: picked-file selection in its current console order ({} GBA console{}).",
+                self.selected_direct_rom_file_paths.len(),
+                plural_suffix(self.selected_direct_rom_file_paths.len()),
+            ),
+            None => "Stage repo ROMs or picked files to enable one-click active launch.".to_owned(),
+        }
+    }
+
+    fn staged_selection_activity_lines(
+        &self,
+        active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    ) -> Vec<String> {
+        match active_staged_selection_source {
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => vec![
+                format!(
+                    "Active staged source: repo selection ({} GBA console{}).",
+                    self.selected_repo_rom_file_paths.len(),
+                    plural_suffix(self.selected_repo_rom_file_paths.len()),
+                ),
+                format!(
+                    "Use '{}' to launch the active repo selection.",
+                    build_launch_button_label(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection, active_staged_selection_source)
+                ),
+            ],
+            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => vec![
+                format!(
+                    "Active staged source: picked-file selection ({} GBA console{}).",
+                    self.selected_direct_rom_file_paths.len(),
+                    plural_suffix(self.selected_direct_rom_file_paths.len()),
+                ),
+                format!(
+                    "Use '{}' to launch the active picked-file selection.",
+                    build_launch_button_label(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles, active_staged_selection_source)
+                ),
+            ],
+            None => vec![
+                "No GBA selection is currently staged for launch.".to_owned(),
+                "Select repo ROMs or pick ROM files to prepare a launch.".to_owned(),
+            ],
+        }
+    }
+
     fn active_staged_selection_source(&self) -> Option<AppDesktopGbaBrowseShellStagedSelectionSource> {
         resolve_active_staged_selection_source(
             self.active_staged_selection_source,
@@ -547,7 +615,7 @@ impl AppDesktopGbaBrowseShellApp {
                 ui.separator();
                 ui.label(format!("Picked files: {}", self.selected_direct_rom_file_paths.len()));
                 ui.separator();
-                ui.label(build_active_staged_selection_toolbar_label(active_staged_selection_source));
+                ui.label(Self::active_staged_selection_toolbar_label(active_staged_selection_source));
             });
 
             ui.horizontal_wrapped(|ui| {
@@ -557,7 +625,7 @@ impl AppDesktopGbaBrowseShellApp {
                 if ui
                     .add_enabled(
                         !launch_in_progress && active_selection_is_staged,
-                        egui::Button::new(build_open_active_staged_selection_button_label(active_staged_selection_source)),
+                        egui::Button::new(Self::open_active_staged_selection_button_label(active_staged_selection_source)),
                     )
                     .clicked()
                 {
@@ -666,11 +734,7 @@ impl AppDesktopGbaBrowseShellApp {
                 }
             });
 
-            ui.small(build_active_staged_selection_summary_line(
-                active_staged_selection_source,
-                self.selected_repo_rom_file_paths.len(),
-                self.selected_direct_rom_file_paths.len(),
-            ));
+            ui.small(self.active_staged_selection_summary_line(active_staged_selection_source));
             ui.label(self.status_line());
         });
     }
@@ -874,14 +938,7 @@ impl AppDesktopGbaBrowseShellApp {
                     ui.colored_label(ui.visuals().error_fg_color, RichText::new(error_message));
                 }
 
-                show_browse_shell_selection_summary(
-                    ui,
-                    &build_staged_selection_activity_lines(
-                        active_staged_selection_source,
-                        self.selected_repo_rom_file_paths.len(),
-                        self.selected_direct_rom_file_paths.len(),
-                    ),
-                );
+                show_browse_shell_selection_summary(ui, &self.staged_selection_activity_lines(active_staged_selection_source));
 
                 let rendered_preview_section = show_active_browse_shell_command_preview_section(
                     ui,

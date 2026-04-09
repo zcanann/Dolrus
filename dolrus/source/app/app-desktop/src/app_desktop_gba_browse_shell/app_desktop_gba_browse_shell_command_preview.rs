@@ -2,9 +2,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui;
 
-use super::app_desktop_gba_browse_shell_selection_state::{
-    AppDesktopGbaBrowseShellStagedSelectionSource, build_selected_repo_rom_file_paths, build_selected_repo_rom_queries, plural_suffix,
-};
+use super::app_desktop_gba_browse_shell_selection_state::{AppDesktopGbaBrowseShellStagedSelectionSource, build_selected_repo_rom_queries, plural_suffix};
 use crate::app_desktop_gba_cli_command::{
     build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line, build_repo_gba_multi_open_command_line,
 };
@@ -49,7 +47,7 @@ pub(crate) fn build_selected_repo_command_preview(
         label: "desktop-selection",
         command_line: build_repo_gba_multi_open_command_line(&selected_repo_rom_queries),
     }];
-    let selected_repo_rom_paths = build_selected_repo_rom_file_paths(selected_repo_rom_file_paths);
+    let selected_repo_rom_paths = selected_repo_rom_file_paths.to_vec();
     let preview_message = match build_gba_open_launch_plan(working_directory, &selected_repo_rom_paths, None) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Current repo selection", &launch_plan);

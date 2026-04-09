@@ -12,10 +12,6 @@ pub(crate) enum AppDesktopGbaBrowseShellStagedSelectionSource {
     PickedFiles,
 }
 
-pub(crate) fn build_selected_repo_rom_file_paths(selected_repo_rom_file_paths: &[PathBuf]) -> Vec<PathBuf> {
-    selected_repo_rom_file_paths.to_vec()
-}
-
 pub(crate) fn retain_selected_repo_rom_file_paths_in_catalog(
     selected_repo_rom_file_paths: &mut Vec<PathBuf>,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
@@ -86,16 +82,6 @@ pub(crate) fn resolve_active_staged_selection_source(
     }
 }
 
-pub(crate) fn build_active_staged_selection_toolbar_label(
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>
-) -> &'static str {
-    match active_staged_selection_source {
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => "Active staged: repo selection",
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => "Active staged: picked-file selection",
-        None => "Active staged: none",
-    }
-}
-
 pub(crate) fn build_launch_button_label(
     launch_source: AppDesktopGbaBrowseShellStagedSelectionSource,
     active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
@@ -112,16 +98,6 @@ pub(crate) fn build_launch_button_label(
     }
 }
 
-pub(crate) fn build_open_active_staged_selection_button_label(
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>
-) -> &'static str {
-    match active_staged_selection_source {
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => "Open Active Repo Selection",
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => "Open Active Picked Files",
-        None => "Open Active Selection",
-    }
-}
-
 pub(crate) fn should_show_make_active_button(
     launch_source: AppDesktopGbaBrowseShellStagedSelectionSource,
     active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
@@ -135,70 +111,15 @@ pub(crate) fn should_show_make_active_button(
     active_staged_selection_source != Some(launch_source)
 }
 
-pub(crate) fn build_active_staged_selection_summary_line(
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
-    selected_repo_rom_count: usize,
-    selected_direct_rom_file_count: usize,
-) -> String {
-    match active_staged_selection_source {
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => format!(
-            "Active launch target: repo selection in its current console order ({} GBA console{}).",
-            selected_repo_rom_count,
-            plural_suffix(selected_repo_rom_count),
-        ),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => format!(
-            "Active launch target: picked-file selection in its current console order ({} GBA console{}).",
-            selected_direct_rom_file_count,
-            plural_suffix(selected_direct_rom_file_count),
-        ),
-        None => "Stage repo ROMs or picked files to enable one-click active launch.".to_owned(),
-    }
-}
-
 pub(crate) fn build_active_staged_selection_rom_file_paths(
     active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
     selected_repo_rom_file_paths: &[PathBuf],
     selected_direct_rom_file_paths: &[PathBuf],
 ) -> Option<Vec<PathBuf>> {
     match active_staged_selection_source {
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => Some(build_selected_repo_rom_file_paths(selected_repo_rom_file_paths)),
+        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => Some(selected_repo_rom_file_paths.to_vec()),
         Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => Some(selected_direct_rom_file_paths.to_vec()),
         None => None,
-    }
-}
-
-pub(crate) fn build_staged_selection_activity_lines(
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
-    selected_repo_rom_count: usize,
-    selected_direct_rom_file_count: usize,
-) -> Vec<String> {
-    match active_staged_selection_source {
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => vec![
-            format!(
-                "Active staged source: repo selection ({} GBA console{}).",
-                selected_repo_rom_count,
-                plural_suffix(selected_repo_rom_count),
-            ),
-            format!(
-                "Use '{}' to launch the active repo selection.",
-                build_launch_button_label(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection, active_staged_selection_source,)
-            ),
-        ],
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => vec![
-            format!(
-                "Active staged source: picked-file selection ({} GBA console{}).",
-                selected_direct_rom_file_count,
-                plural_suffix(selected_direct_rom_file_count),
-            ),
-            format!(
-                "Use '{}' to launch the active picked-file selection.",
-                build_launch_button_label(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles, active_staged_selection_source,)
-            ),
-        ],
-        None => vec![
-            "No GBA selection is currently staged for launch.".to_owned(),
-            "Select repo ROMs or pick ROM files to prepare a launch.".to_owned(),
-        ],
     }
 }
 

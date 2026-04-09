@@ -159,7 +159,13 @@ fn hle_software_interrupt_prefetch_exposes_the_expected_non_bios_bios_window_pat
         firmware
             .read_cpu_visible_halfword_aligned(0x0BB2, false)
             .unwrap(),
-        0xE3A0
+        0x2004
+    );
+    assert_eq!(
+        firmware
+            .read_cpu_visible_halfword_aligned(0x0492, false)
+            .unwrap(),
+        0x2004
     );
 }
 

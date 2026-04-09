@@ -1,0 +1,32 @@
+Session: 2026-04-08 22:16:20
+
+Context
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Recent sessions were concentrated on `app-desktop` browse-shell persistence polish.
+- README priorities and the recent logs pointed to moving back to GBA launchability and skip-BIOS boot behavior.
+
+Chosen task
+- Tighten no-BIOS `IntrWait` / `VBlankIntrWait` semantics so unrelated IRQ wakes do not incorrectly resume mainline execution.
+- This was chosen because the real owner ROM repro was still failing in skip-BIOS mode with an unmapped access after repeated `VBlankIntrWait` activity.
+
+What changed
+- Added machine-owned pending no-BIOS `IntrWait` state in `emulation-gba-machine`.
+- `apply_intr_wait` now remembers the requested interrupt mask when it has to enter `Halt`, and clears that state when the request is already acknowledged.
+- Added `complete_pending_no_bios_intr_wait_after_irq_handler_return` so the machine only releases a pending no-BIOS `IntrWait` after the IRQ handler has returned out of IRQ mode and the requested acknowledge bits are present.
+- Cleared the pending no-BIOS `IntrWait` state across BIOS boot, skip-BIOS boot, multiboot boot, and full boot reset paths.
+- Updated the machine step loop so IRQ-mode execution cannot remain stuck in low power after an IRQ wake, and so pending no-BIOS `IntrWait` state is re-checked immediately after returning from IRQ mode.
+- Extended unit coverage for the pending-mask state and added an integration regression covering the new behavior: a wrong IRQ wake runs the HLE handler and then re-enters `Halt` instead of resuming mainline.
+
+Verification
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Concrete repro
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Previous behavior before this session: failed with `address 0x7DEE0300 is not mapped to a bus device`.
+- Current behavior after this session: completed successfully with 1000 published frames.
+
+Notes
+- Existing unrelated tracked edits in `AGENTS.md` and `README.md` were already present in the worktree and were left untouched. OWNER: Nope they are intended, keep em.
+- Highest-leverage next follow-up is to continue validating skip-BIOS owner ROM boot behavior on more real titles now that this `IntrWait` path no longer immediately trips the prior unmapped access failure.

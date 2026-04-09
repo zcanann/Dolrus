@@ -1,0 +1,57 @@
+Session: 2026-04-08 23:10:00 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-08-22-24-26.txt.txt`
+- `session_logs/2026-04-08-22-16-20.txt.txt`
+
+Workspace state at session start
+- The worktree already contained intended uncommitted edits from the prior two sessions in `README.md`, `AGENTS.md`, `app-desktop`, and `emulation-gba-machine`.
+- I kept those changes in place and added one more GBA bring-up slice on top of them instead of reverting or splitting the workspace.
+
+Current milestone context
+- README priorities still point at preserving a real owner-facing launch path while pushing GBA bootability forward through actual ROMs.
+- The previous GBA machine session fixed the no-BIOS `IntrWait` wake semantics and explicitly called out real-title validation as the next highest-leverage follow-up.
+- This session stayed on Track 2: GBA core bring-up, because the next concrete blocker came from a real `app-headless` no-BIOS ROM run rather than app-shell polish.
+
+Chosen task
+- Tighten the synthetic BIOS-shadow prefetch value used after no-BIOS HLE software interrupts.
+- Reason: real `app-headless` validation showed `Mario & Luigi - Superstar Saga (USA).gba` still failed in skip-BIOS mode, now on a bogus signed Thumb BIOS-shadow load that produced an unmapped `0xFFFFCBC0` store target. The smallest plausible enabling fix was to stop leaking the synthetic prefetch word's upper halfword into those reads.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware.rs`.
+  - Changed `GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD` from `0xE3A0_2004` to `0x2004_2004` so no-BIOS HLE SWI shadow reads expose the safe synthetic return halfword regardless of aligned halfword position.
+- Updated `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_tests.rs`.
+  - Tightened the existing HLE-prefetch test so both `0x0BB0` and `0x0BB2` return `0x2004`.
+  - Added an assertion for the `0x0492`-style aligned BIOS-window read that the `Mario & Luigi` repro exercised.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`.
+  - Mirrored the firmware-side regression at the machine layer by asserting the refreshed external BIOS window now returns `0x2004` at both `0x0BB2` and `0x0492`.
+
+Behavior and structure learned
+- The previous skip-BIOS `Mario & Luigi` failure was specifically tied to the synthetic HLE BIOS shadow, not the Thumb signed-halfword load implementation itself.
+- The owner-facing no-BIOS repro progressed after this change:
+  - previous failure before this session: `address 0xFFFFCBC0 is not mapped to a bus device`
+  - current failure after this session: `gba firmware BIOS is read-only at local address 0x00000000`
+- That means the bogus signed shadow-derived store is gone and the next blocker is a new raw HLE/BIOS-write path, which is narrower and more actionable than the prior failure.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-gba-firmware hle_software_interrupt_prefetch_exposes_the_expected_non_bios_bios_window_pattern`
+- From `dolrus/`: `cargo test -p emulation-gba-machine no_bios_hle_software_interrupts_refresh_the_external_bios_window_prefetch_pattern`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+- Owner-facing real-media checks:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 50 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+    - Passed.
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+    - Failed before this session with `address 0xFFFFCBC0 is not mapped to a bus device`.
+    - Fails after this session with `gba firmware BIOS is read-only at local address 0x00000000`.
+
+Why no ADR
+- No architecture decision changed.
+- This was a local no-BIOS firmware/machine behavior correction inside existing GBA firmware and machine seams.
+
+Next likely task
+- Stay on the same real-title no-BIOS bring-up seam and decorate or fix the raw HLE software-interrupt path that is still attempting a BIOS write at local address `0x00000000` during `Mario & Luigi - Superstar Saga (USA).gba`.

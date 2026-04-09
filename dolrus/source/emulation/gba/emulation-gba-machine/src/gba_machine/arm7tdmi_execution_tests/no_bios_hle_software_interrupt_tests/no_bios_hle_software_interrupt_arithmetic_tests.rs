@@ -295,7 +295,14 @@ fn no_bios_hle_software_interrupts_refresh_the_external_bios_window_prefetch_pat
             .memory_map
             .load_cpu_visible_bios_value(0x0000_0BB2, Arm7tdmiMemoryAccessWidth::Halfword, false)
             .unwrap(),
-        0xE3A0
+        0x2004
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load_cpu_visible_bios_value(0x0000_0492, Arm7tdmiMemoryAccessWidth::Halfword, false)
+            .unwrap(),
+        0x2004
     );
 }
 

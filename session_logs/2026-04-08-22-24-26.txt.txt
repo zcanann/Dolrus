@@ -1,0 +1,54 @@
+Session: 2026-04-08 22:24:26 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-08-22-16-20.txt.txt`
+- `session_logs/2026-04-08-21-40-49.txt.txt`
+
+Workspace state at session start
+- The worktree already contained unrelated tracked edits in `AGENTS.md`, `README.md`, and multiple `emulation-gba-machine` files from the prior GBA skip-BIOS session.
+- `session_logs/2026-04-08-22-16-20.txt.txt` was present as an untracked file.
+- I left those unrelated changes untouched and worked only in the recently churned `app/app-desktop` browse-shell area.
+
+Current milestone context
+- README priorities still point at preserving a real app-entry launch path while moving attention back toward GBA bring-up instead of continuing repeated browse-shell polish.
+- The recent commit history showed six consecutive browse-shell persistence/staging sessions, so the highest-leverage controlled-burn move was to remove low-value helper and test surface in that area rather than adding another layer of app-desktop polish.
+- This advances the usable launch path track by keeping `app-desktop` behavior intact while reducing maintenance drag in a non-core area.
+
+Chosen task
+- Remove low-value browse-shell helper surface and brittle micro-tests from `app-desktop`.
+- Reason: the helper layer had accumulated several UI-string builders and a trivial clone wrapper that only existed to support churn-heavy tests, which was pulling work toward app-shell polish instead of emulator bring-up.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_selection_state.rs`.
+  - Removed the trivial selected-repo clone helper.
+  - Removed UI-only label/summary helper functions that did not belong in selection-state logic.
+  - Kept the actual staged-selection behavior helpers intact.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Moved browse-shell toolbar/detail wording back into the browse-shell UI module as private methods.
+  - Switched repo launch selection to clone the staged paths directly instead of routing through the removed wrapper.
+  - Preserved current desktop behavior and persistence semantics.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_command_preview.rs`.
+  - Removed the dependency on the deleted clone helper by using the staged repo path slice directly.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Deleted the wording-only micro-tests for removed helpers.
+  - Kept behavior-focused coverage for staging resolution, command preview generation, persistence restore, launch execution, and selection mutations.
+
+Why no ADR
+- No architecture decision changed.
+- This was a local controlled-burn cleanup that better aligns `app/app-desktop` with the dependency rules and README guidance that app code should stay lightweight.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Notes
+- The cleanup removed 180 lines and added 83 lines in the touched browse-shell files, for a net reduction in non-core surface.
+- No architecture gap was exposed by this cleanup.
+
+Next likely task
+- Return to GBA core bring-up and owner-ROM validation instead of more browse-shell work, unless repo state reveals another similarly drag-heavy non-core seam that is clearly blocking emulator progress.
