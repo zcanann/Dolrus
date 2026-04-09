@@ -1,0 +1,55 @@
+Session: 2026-04-08 21:18:52 -07:00
+Base commit: 94f54de
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-21-13-13.txt.txt
+- session_logs/2026-04-08-21-04-24.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places near-term work on Gate D: the no-argument desktop browse/open path should remain a usable native client surface before deeper emulator work resumes.
+- The two most recent sessions made browse-shell staging ordered and persistent across refresh/reopen.
+- The remaining Gate D friction in current repo state was that the persisted active staged source still was not a first-class launch target in the native shell itself. Reopening the shell preserved state, but users still had to mentally map that restored state back onto separate source-specific launch buttons.
+
+Chosen task
+- Make the active staged browse-shell selection directly launchable and more visible in the native desktop shell.
+- Reason: this is a small app-desktop Gate D follow-up that makes the newly persisted staging state immediately actionable after reopen, without inventing new core architecture or crossing dependency boundaries.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added a single `launch_active_staged_selection` path that dispatches through the currently active staged source.
+  - Added a dedicated top-toolbar `Open Active ...` button that launches whichever staged source is active.
+  - Added a clearer active-launch summary line in the toolbar so restored state is obvious before looking down into the details panel.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_selection_state.rs`.
+  - Added helper text for the active-launch button label.
+  - Added a helper summary line that explains which staged source will launch and how many consoles it covers.
+  - Added a helper that resolves the active staged ROM path list so the shell can use one consistent dispatch path for repo and picked-file launches.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Added coverage for active-launch button labeling.
+  - Added coverage for active-launch summary text.
+  - Added coverage for resolving the ROM list from the active staged source.
+
+Behavior and structure learned
+- The active staged source only becomes meaningful UX once the shell offers a single launch action that follows it. Otherwise persistence makes state survive reopen, but not become easier to use.
+- This work fits cleanly in `app/app-desktop` under `dependency-rules.md` because it is browse/open UX state and launch affordance, not deterministic emulation-core behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new browse-shell active-launch tests passed,
+  - the full Rust workspace remained green after the Gate D browse/open changes.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Continue Gate D browse/open polish by surfacing restored launch state even more directly in the content panels, or by persisting another small piece of browse-shell setup that reduces repeated desktop launch friction.

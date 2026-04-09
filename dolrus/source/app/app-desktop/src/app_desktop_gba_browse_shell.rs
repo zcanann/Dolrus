@@ -21,7 +21,8 @@ use self::app_desktop_gba_browse_shell_persistence::{
     AppDesktopGbaBrowseShellPersistedState, build_browse_shell_state_file_path, load_persisted_browse_shell_state, save_persisted_browse_shell_state,
 };
 use self::app_desktop_gba_browse_shell_selection_state::{
-    AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_toolbar_label, build_browse_shell_status_line, build_launch_button_label,
+    AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_active_staged_selection_summary_line,
+    build_active_staged_selection_toolbar_label, build_browse_shell_status_line, build_launch_button_label, build_open_active_staged_selection_button_label,
     build_selected_repo_rom_file_paths, build_staged_selection_activity_lines, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
     retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
@@ -236,6 +237,26 @@ impl AppDesktopGbaBrowseShellApp {
         self.start_launch_for_selected_rom_file_paths(self.selected_direct_rom_file_paths.clone());
     }
 
+    fn launch_active_staged_selection(&mut self) {
+        let active_staged_selection_source = self.active_staged_selection_source();
+        let Some(selected_rom_file_paths) = build_active_staged_selection_rom_file_paths(
+            active_staged_selection_source,
+            &self.selected_repo_rom_file_paths,
+            &self.selected_direct_rom_file_paths,
+        ) else {
+            self.last_error_message = Some("Stage repo ROMs or pick ROM files before launching the active selection.".to_owned());
+            return;
+        };
+
+        let Some(active_staged_selection_source) = active_staged_selection_source else {
+            self.last_error_message = Some("Stage repo ROMs or pick ROM files before launching the active selection.".to_owned());
+            return;
+        };
+
+        self.set_active_staged_selection_source(active_staged_selection_source);
+        self.start_launch_for_selected_rom_file_paths(selected_rom_file_paths);
+    }
+
     fn remove_selected_direct_rom_file_path(
         &mut self,
         removed_rom_file_path: &Path,
@@ -436,6 +457,17 @@ impl AppDesktopGbaBrowseShellApp {
 
             ui.horizontal_wrapped(|ui| {
                 let launch_in_progress = self.pending_launch_receiver.is_some();
+                let active_selection_is_staged = active_staged_selection_source.is_some();
+
+                if ui
+                    .add_enabled(
+                        !launch_in_progress && active_selection_is_staged,
+                        egui::Button::new(build_open_active_staged_selection_button_label(active_staged_selection_source)),
+                    )
+                    .clicked()
+                {
+                    self.launch_active_staged_selection();
+                }
 
                 if ui
                     .add_enabled(
@@ -539,6 +571,11 @@ impl AppDesktopGbaBrowseShellApp {
                 }
             });
 
+            ui.small(build_active_staged_selection_summary_line(
+                active_staged_selection_source,
+                self.selected_repo_rom_file_paths.len(),
+                self.selected_direct_rom_file_paths.len(),
+            ));
             ui.label(self.status_line());
         });
     }
