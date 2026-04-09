@@ -1,0 +1,59 @@
+Session: 2026-04-08 20:57:10 -07:00
+Base commit: 8ce86f0
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-20-39-39.txt.txt
+- session_logs/2026-04-08-20-34-01.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should stay usable as a real native surface before deeper emulator work resumes.
+- Recent sessions had concentrated repeated feature work in `app-desktop`'s GBA browse shell, especially the picked-file staging and launch-preview path.
+- `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs` had grown to roughly 1,600 lines and was holding browse-shell state, UI panels, command-preview building, launch execution helpers, and tests in one module.
+- Under the CODE CLEANUP RUNBOOK, that file had become the highest-leverage cleanup target because more Gate D browse/open work is still expected there and the current structure was making responsibility boundaries increasingly muddy.
+
+Chosen task
+- Split the desktop GBA browse-shell helper logic and tests into focused internal files without changing the public `app-desktop` surface.
+- Reason: this directly follows the cleanup runbook by breaking a monolithic touched area into responsibility-based files while staying inside current milestone scope and respecting dependency-rules.md.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Kept the module entrypoint, browse-shell app state, and egui panel wiring in the main file.
+  - Replaced the old all-in-one helper/test block with focused internal module declarations.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_selection_state.rs`.
+  - Moved staged-selection enums and selection/status helper logic there.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_command_preview.rs`.
+  - Moved command-preview building, selection-summary formatting, and command-preview rendering helpers there.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_launch_execution.rs`.
+  - Moved headless-launch execution and bitmap-capture loading glue there.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Moved the browse-shell test coverage out of the main file while preserving the same behavior checks.
+
+Behavior and structure learned
+- The browse shell breaks cleanly into three internal concerns:
+  - selection/source state,
+  - command preview and launch-detail presentation,
+  - launch execution and capture loading.
+- Keeping those helpers `pub(crate)` inside private submodules preserves the crate's external surface while making future browse-shell changes easier to place.
+- This refactor stayed entirely inside `app/app-desktop`, which fits the dependency rules because the work is desktop browse/open UX and helper organization rather than deterministic emulation-core logic.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the moved browse-shell tests now run under `app_desktop_gba_browse_shell::app_desktop_gba_browse_shell_tests`,
+  - the full Rust workspace remained green after the refactor.
+
+Notes
+- I stopped after this one coherent code-cleanup unit.
+
+Next likely task
+- Continue Gate D cleanup/polish inside the browse shell by splitting the remaining UI-heavy main file further only if it starts mixing unrelated panel responsibilities again, otherwise return to small browse/open UX improvements on top of the cleaner module layout.

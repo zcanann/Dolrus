@@ -1,0 +1,62 @@
+Session: 2026-04-08 21:04:24 -07:00
+Base commit: 8ce86f0
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-20-57-10.txt.txt
+- session_logs/2026-04-08-20-39-39.txt.txt
+
+Workspace state at session start
+- The tracked worktree was already dirty from the immediately prior browse-shell refactor session.
+- I kept that in-progress `app-desktop` browse-shell split because it is the same touched area, fits Gate D, and does not conflict with the next browse/open improvement.
+
+Current milestone context
+- README.md still places the active near-term milestone on Gate D: the no-argument desktop browse/open flow should remain a usable real client surface before deeper emulator work resumes.
+- Recent sessions improved the native GBA browse shell for picked-file staging and split its helpers into focused internal files.
+- The remaining Gate D friction in current repo state was that multi-console repo-library launches still had no deliberate console ordering path. Picked files could be reordered, but repo selections were still represented as a `BTreeSet`, so library-based multi-console launch order collapsed to catalog order instead of explicit staged order.
+
+Chosen task
+- Make repo-library selections first-class ordered staged state inside the native desktop GBA browse shell, and expose direct repo selection reordering controls.
+- Reason: this is the highest-leverage next Gate D task because multi-device browse/open setup should scale to N consoles from the desktop path itself, not only for picked files.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Changed staged repo selection storage from `BTreeSet<PathBuf>` to `Vec<PathBuf>` so the desktop shell can preserve explicit console order.
+  - Added repo-selection mutation helpers for add/remove/reorder operations, with stale copied-command feedback cleared whenever the staged repo launch shape changes.
+  - Added a new `Selected Repo Launch Order` section in the library panel with `Move Up`, `Move Down`, and `Remove` controls for staged repo ROMs.
+  - Kept the existing full game-library list for selection, but routed checkbox changes through the ordered staging helpers.
+  - Cleared copied-command feedback when clearing staged repo or picked-file selections, because command previews change when launch order changes.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_selection_state.rs`.
+  - Switched repo-selection helper APIs from set-based membership to ordered slices/vectors.
+  - Preserved explicit staged order when building repo ROM file paths and repo query lists for previews and launch plans.
+  - Kept refresh-time catalog retention logic while preserving the remaining staged order.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_command_preview.rs`.
+  - Updated repo preview building to consume ordered staged repo selections.
+  - Repo command previews and launch-plan summaries now reflect the staged console order instead of catalog order.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Replaced set-based repo selection expectations with ordered vector expectations.
+  - Added focused tests for repo selection add/remove/reorder behavior and out-of-bounds reorder handling.
+  - Updated repo command-preview expectations so desktop/headless commands preserve the explicit staged repo order.
+
+Behavior and structure learned
+- Gate D browse/open setup benefits from treating repo-library selection and picked-file selection symmetrically: both need visible, editable console ordering for multi-console sessions.
+- Keeping ordered repo staging entirely inside `app/app-desktop` matches dependency-rules.md because this is browse/open UX and launch-plan presentation, not deterministic emulation-core behavior.
+- The existing helper split from the previous session made this change straightforward: ordering semantics live cleanly in the selection-state and preview helpers without inventing new architecture.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new repo-ordering tests passed under `app_desktop_gba_browse_shell::app_desktop_gba_browse_shell_tests`,
+  - the full Rust workspace remained green after the browse-shell changes.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Continue Gate D browse/open polish by making the active staged source and console-order implications even more obvious in the native shell, or by extending browse/open state persistence so staged multi-console setups survive refresh/reopen without re-selection.
