@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use common_errors::DolrusError;
 
 use crate::AppDesktopGbaBrowseCatalog;
+use crate::app_desktop_html_surface_support::{discover_repository_root, escape_html_text};
 
 const DEFAULT_BROWSE_STATUS_SURFACE_FILE_NAME: &str = "app-desktop-gba-browse.html";
-const GAME_LIBRARY_DIRECTORY_NAME: &str = "game_library";
 const CAPTURES_DIRECTORY_NAME: &str = "captures";
 
 pub fn write_gba_browse_status_surface(
@@ -47,18 +47,6 @@ fn resolve_default_browse_status_surface_output_file_path(working_directory: &Pa
                 .join(DEFAULT_BROWSE_STATUS_SURFACE_FILE_NAME)
         })
         .unwrap_or_else(|| working_directory.join(DEFAULT_BROWSE_STATUS_SURFACE_FILE_NAME))
-}
-
-fn discover_repository_root(working_directory: &Path) -> Option<PathBuf> {
-    for candidate_directory in working_directory.ancestors() {
-        let agents_file_path = candidate_directory.join("AGENTS.md");
-        let game_library_directory = candidate_directory.join(GAME_LIBRARY_DIRECTORY_NAME);
-        if agents_file_path.is_file() && game_library_directory.is_dir() {
-            return Some(candidate_directory.to_path_buf());
-        }
-    }
-
-    None
 }
 
 fn build_gba_browse_status_surface_document(browse_catalog: &AppDesktopGbaBrowseCatalog) -> String {
@@ -120,23 +108,6 @@ fn build_gba_browse_status_surface_document(browse_catalog: &AppDesktopGbaBrowse
 
     html_document.push_str("</main>\n</body>\n</html>\n");
     html_document
-}
-
-fn escape_html_text(text: &str) -> String {
-    let mut escaped_text = String::new();
-
-    for character in text.chars() {
-        match character {
-            '&' => escaped_text.push_str("&amp;"),
-            '<' => escaped_text.push_str("&lt;"),
-            '>' => escaped_text.push_str("&gt;"),
-            '"' => escaped_text.push_str("&quot;"),
-            '\'' => escaped_text.push_str("&#39;"),
-            _ => escaped_text.push(character),
-        }
-    }
-
-    escaped_text
 }
 
 #[cfg(test)]

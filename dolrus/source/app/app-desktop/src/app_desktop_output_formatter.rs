@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan};
+use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan};
 
 pub fn format_gba_browse_catalog(browse_catalog: &AppDesktopGbaBrowseCatalog) -> String {
     let mut formatted_output = String::new();
@@ -85,13 +85,38 @@ pub fn format_gba_browse_status_surface_opened(
     )
 }
 
+pub fn format_gba_failure_surface_opened(
+    failure_surface_spec: &AppDesktopGbaFailureSurfaceSpec,
+    opened_html_surface_file_path: &Path,
+) -> String {
+    format!(
+        "Dolrus desktop GBA failure surface opened.\nFailure phase: {}.\nhtml-failure-surface path={}\nfailure-surface-status opened-in-default-browser\nFailure reason: {}.",
+        failure_surface_spec.failure_phase(),
+        opened_html_surface_file_path.display(),
+        failure_surface_spec.failure_message(),
+    )
+}
+
+pub fn format_gba_failure_surface_written(
+    failure_surface_spec: &AppDesktopGbaFailureSurfaceSpec,
+    written_html_surface_file_path: &Path,
+) -> String {
+    format!(
+        "Dolrus desktop GBA failure surface written.\nFailure phase: {}.\nhtml-failure-surface path={}\nfailure-surface-status manual-open-required\nFailure reason: {}.",
+        failure_surface_spec.failure_phase(),
+        written_html_surface_file_path.display(),
+        failure_surface_spec.failure_message(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
     use crate::{
-        AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, format_gba_browse_catalog,
-        format_gba_browse_status_surface_opened, format_gba_launch_execution,
+        AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan,
+        format_gba_browse_catalog, format_gba_browse_status_surface_opened, format_gba_failure_surface_opened, format_gba_failure_surface_written,
+        format_gba_launch_execution,
     };
 
     #[test]
@@ -170,5 +195,42 @@ mod tests {
         assert!(formatted_output.contains("\nhtml-browse-surface path=C:/Projects/Dolrus/captures/app-desktop-gba-browse.html"));
         assert!(formatted_output.contains("\nbrowse-surface-status opened-in-default-browser"));
         assert!(formatted_output.ends_with("No GBA launch requested."));
+    }
+
+    #[test]
+    fn format_gba_failure_surface_opened_reports_the_browser_opened_status() {
+        let failure_surface_spec = AppDesktopGbaFailureSurfaceSpec::new(
+            &["--open-gba-rom-file".to_owned(), "missing.gba".to_owned()],
+            "launch setup",
+            "app-desktop could not open the direct GBA ROM file",
+            vec![PathBuf::from("C:/Projects/Dolrus/missing.gba")],
+            None,
+            None,
+        );
+
+        let formatted_output = format_gba_failure_surface_opened(&failure_surface_spec, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-failure.html"));
+
+        assert!(formatted_output.contains("Dolrus desktop GBA failure surface opened."));
+        assert!(formatted_output.contains("\nFailure phase: launch setup."));
+        assert!(formatted_output.contains("\nhtml-failure-surface path=C:/Projects/Dolrus/captures/app-desktop-gba-failure.html"));
+        assert!(formatted_output.contains("\nfailure-surface-status opened-in-default-browser"));
+    }
+
+    #[test]
+    fn format_gba_failure_surface_written_reports_manual_open_status() {
+        let failure_surface_spec = AppDesktopGbaFailureSurfaceSpec::new(
+            &[],
+            "browse surface open",
+            "platform-browser-launch could not open the HTML viewer file",
+            Vec::new(),
+            None,
+            None,
+        );
+
+        let formatted_output = format_gba_failure_surface_written(&failure_surface_spec, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-failure.html"));
+
+        assert!(formatted_output.contains("Dolrus desktop GBA failure surface written."));
+        assert!(formatted_output.contains("\nFailure phase: browse surface open."));
+        assert!(formatted_output.contains("\nfailure-surface-status manual-open-required"));
     }
 }

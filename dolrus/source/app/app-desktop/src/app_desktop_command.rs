@@ -108,6 +108,7 @@ pub fn format_app_desktop_help_text() -> String {
         "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through the current HTML-backed GBA client path.\n",
     );
     help_text.push_str("  --render-html-file overrides the default capture output path for that launch plan.\n");
+    help_text.push_str("  When browse/open setup fails, app-desktop writes a browser-backed GBA failure surface when possible so the next action is still visible outside a terminal.\n");
     help_text
 }
 

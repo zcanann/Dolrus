@@ -2,9 +2,10 @@ use std::io::{self, IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
 
 use app_desktop::{
-    AppDesktopCommand, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, build_gba_open_launch_plan, execute_gba_launch_plan_and_format_output,
-    execute_gba_launch_plan_through_headless_bridge, format_app_desktop_help_text, format_gba_browse_status_surface_opened,
-    load_gba_game_library_browse_catalog, resolve_direct_gba_rom_file_path, run_interactive_gba_browse_open_session, write_gba_browse_status_surface,
+    AppDesktopCommand, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, build_gba_open_launch_plan,
+    execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge, format_app_desktop_help_text,
+    format_gba_browse_status_surface_opened, format_gba_failure_surface_opened, format_gba_failure_surface_written, load_gba_game_library_browse_catalog,
+    resolve_direct_gba_rom_file_path, run_interactive_gba_browse_open_session, write_gba_browse_status_surface, write_gba_failure_surface,
 };
 use app_gba_game_library::resolve_game_library_gba_rom_query;
 use common_errors::DolrusError;
@@ -44,6 +45,7 @@ where
         pick_gba_rom_file_path,
         execute_gba_launch_plan_through_headless_bridge,
         write_gba_browse_status_surface,
+        write_gba_failure_surface,
         open_html_viewer_file_path_in_default_browser,
     )
 }
@@ -55,6 +57,7 @@ fn run_app_desktop_with_arguments_and_working_directory_and_io<
     BrowseRomFilePicker,
     HeadlessBridgeExecutor,
     BrowseStatusSurfaceWriter,
+    FailureSurfaceWriter,
     HtmlViewerOpener,
 >(
     arguments: &[String],
@@ -66,6 +69,7 @@ fn run_app_desktop_with_arguments_and_working_directory_and_io<
     browse_rom_file_picker: BrowseRomFilePicker,
     headless_bridge_executor: HeadlessBridgeExecutor,
     browse_status_surface_writer: BrowseStatusSurfaceWriter,
+    failure_surface_writer: FailureSurfaceWriter,
     html_viewer_opener: HtmlViewerOpener,
 ) -> Result<(), DolrusError>
 where
@@ -75,29 +79,65 @@ where
     BrowseRomFilePicker: FnOnce(&Path) -> Result<Option<PathBuf>, DolrusError>,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
     BrowseStatusSurfaceWriter: FnOnce(&Path, &app_desktop::AppDesktopGbaBrowseCatalog) -> Result<PathBuf, DolrusError>,
-    HtmlViewerOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+    FailureSurfaceWriter: Fn(&Path, &AppDesktopGbaFailureSurfaceSpec) -> Result<PathBuf, DolrusError>,
+    HtmlViewerOpener: Fn(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
-    match AppDesktopCommand::parse(arguments)? {
+    let parsed_command = AppDesktopCommand::parse(arguments).map_err(|error| {
+        report_gba_failure_surface_and_wrap_error(
+            arguments,
+            working_directory,
+            output_writer,
+            "argument parsing",
+            error,
+            None,
+            &[],
+            None,
+            &failure_surface_writer,
+            &html_viewer_opener,
+        )
+    })?;
+
+    match parsed_command {
         AppDesktopCommand::HelpRequested => write_output(output_writer, &format_app_desktop_help_text()),
         AppDesktopCommand::BrowseGbaGameLibrary => {
             if let Some(selected_rom_file_paths) = no_argument_rom_files_picker(working_directory)? {
                 return execute_selected_rom_file_paths_and_write_output(
+                    arguments,
                     working_directory,
                     output_writer,
                     &selected_rom_file_paths,
                     None,
+                    None,
                     headless_bridge_executor,
-                    html_viewer_opener,
+                    &failure_surface_writer,
+                    &html_viewer_opener,
                 );
             }
-            let browse_catalog = load_gba_game_library_browse_catalog(working_directory)?;
+
+            let browse_catalog = load_gba_game_library_browse_catalog(working_directory).map_err(|error| {
+                report_gba_failure_surface_and_wrap_error(
+                    arguments,
+                    working_directory,
+                    output_writer,
+                    "browse catalog load",
+                    error,
+                    None,
+                    &[],
+                    None,
+                    &failure_surface_writer,
+                    &html_viewer_opener,
+                )
+            })?;
+
             if !standard_input_is_terminal {
                 return write_opened_browse_status_surface_output(
+                    arguments,
                     working_directory,
                     output_writer,
                     &browse_catalog,
                     browse_status_surface_writer,
-                    html_viewer_opener,
+                    &failure_surface_writer,
+                    &html_viewer_opener,
                 );
             }
 
@@ -108,8 +148,22 @@ where
                 browse_selection_reader,
                 browse_rom_file_picker,
                 headless_bridge_executor,
-                html_viewer_opener,
+                &html_viewer_opener,
             )
+            .map_err(|error| {
+                report_gba_failure_surface_and_wrap_error(
+                    arguments,
+                    working_directory,
+                    output_writer,
+                    "browse/open session",
+                    error,
+                    Some(&browse_catalog),
+                    &[],
+                    None,
+                    &failure_surface_writer,
+                    &html_viewer_opener,
+                )
+            })
         }
         AppDesktopCommand::OpenGbaRoms {
             open_targets,
@@ -119,52 +173,133 @@ where
                 .iter()
                 .enumerate()
                 .map(|(console_index, open_target)| resolve_gba_open_target_to_rom_file_path(working_directory, console_index, open_target))
-                .collect::<Result<Vec<_>, DolrusError>>()?;
+                .collect::<Result<Vec<_>, DolrusError>>()
+                .map_err(|error| {
+                    report_gba_failure_surface_and_wrap_error(
+                        arguments,
+                        working_directory,
+                        output_writer,
+                        "launch target resolution",
+                        error,
+                        None,
+                        &[],
+                        None,
+                        &failure_surface_writer,
+                        &html_viewer_opener,
+                    )
+                })?;
+
             execute_selected_rom_file_paths_and_write_output(
+                arguments,
                 working_directory,
                 output_writer,
                 &selected_rom_file_paths,
                 html_viewer_output_file_path.as_deref(),
+                None,
                 headless_bridge_executor,
-                html_viewer_opener,
+                &failure_surface_writer,
+                &html_viewer_opener,
             )
         }
     }
 }
 
-fn execute_selected_rom_file_paths_and_write_output<OutputWriter, HeadlessBridgeExecutor, HtmlViewerOpener>(
+fn execute_selected_rom_file_paths_and_write_output<OutputWriter, HeadlessBridgeExecutor, FailureSurfaceWriter, HtmlViewerOpener>(
+    arguments: &[String],
     working_directory: &Path,
     output_writer: &mut OutputWriter,
     selected_rom_file_paths: &[PathBuf],
     html_viewer_output_file_path: Option<&Path>,
+    browse_catalog: Option<&app_desktop::AppDesktopGbaBrowseCatalog>,
     headless_bridge_executor: HeadlessBridgeExecutor,
-    html_viewer_opener: HtmlViewerOpener,
+    failure_surface_writer: &FailureSurfaceWriter,
+    html_viewer_opener: &HtmlViewerOpener,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
-    HtmlViewerOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+    FailureSurfaceWriter: Fn(&Path, &AppDesktopGbaFailureSurfaceSpec) -> Result<PathBuf, DolrusError>,
+    HtmlViewerOpener: Fn(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
-    let launch_plan = build_gba_open_launch_plan(working_directory, selected_rom_file_paths, html_viewer_output_file_path)?;
-    let formatted_launch_output = execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor, html_viewer_opener)?;
+    let launch_plan = build_gba_open_launch_plan(working_directory, selected_rom_file_paths, html_viewer_output_file_path).map_err(|error| {
+        report_gba_failure_surface_and_wrap_error(
+            arguments,
+            working_directory,
+            output_writer,
+            "launch plan build",
+            error,
+            browse_catalog,
+            selected_rom_file_paths,
+            None,
+            failure_surface_writer,
+            html_viewer_opener,
+        )
+    })?;
+
+    let formatted_launch_output = execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor, html_viewer_opener)
+        .map_err(|error| {
+            report_gba_failure_surface_and_wrap_error(
+                arguments,
+                working_directory,
+                output_writer,
+                "launch execution",
+                error,
+                browse_catalog,
+                selected_rom_file_paths,
+                Some(&launch_plan),
+                failure_surface_writer,
+                html_viewer_opener,
+            )
+        })?;
 
     write_output(output_writer, &formatted_launch_output)
 }
 
-fn write_opened_browse_status_surface_output<OutputWriter, BrowseStatusSurfaceWriter, HtmlViewerOpener>(
+fn write_opened_browse_status_surface_output<OutputWriter, BrowseStatusSurfaceWriter, FailureSurfaceWriter, HtmlViewerOpener>(
+    arguments: &[String],
     working_directory: &Path,
     output_writer: &mut OutputWriter,
     browse_catalog: &app_desktop::AppDesktopGbaBrowseCatalog,
     browse_status_surface_writer: BrowseStatusSurfaceWriter,
-    html_viewer_opener: HtmlViewerOpener,
+    failure_surface_writer: &FailureSurfaceWriter,
+    html_viewer_opener: &HtmlViewerOpener,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     BrowseStatusSurfaceWriter: FnOnce(&Path, &app_desktop::AppDesktopGbaBrowseCatalog) -> Result<PathBuf, DolrusError>,
-    HtmlViewerOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+    FailureSurfaceWriter: Fn(&Path, &AppDesktopGbaFailureSurfaceSpec) -> Result<PathBuf, DolrusError>,
+    HtmlViewerOpener: Fn(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
-    let browse_status_surface_file_path = browse_status_surface_writer(working_directory, browse_catalog)?;
-    let opened_html_surface_file_path = html_viewer_opener(working_directory, &browse_status_surface_file_path)?;
+    let browse_status_surface_file_path = browse_status_surface_writer(working_directory, browse_catalog).map_err(|error| {
+        report_gba_failure_surface_and_wrap_error(
+            arguments,
+            working_directory,
+            output_writer,
+            "browse surface write",
+            error,
+            Some(browse_catalog),
+            &[],
+            None,
+            failure_surface_writer,
+            html_viewer_opener,
+        )
+    })?;
+
+    let opened_html_surface_file_path = html_viewer_opener(working_directory, &browse_status_surface_file_path).map_err(|error| {
+        report_gba_failure_surface_and_wrap_error(
+            arguments,
+            working_directory,
+            output_writer,
+            "browse surface open",
+            error,
+            Some(browse_catalog),
+            &[],
+            None,
+            failure_surface_writer,
+            html_viewer_opener,
+        )
+    })?;
+
     write_output(
         output_writer,
         &format_gba_browse_status_surface_opened(browse_catalog, &opened_html_surface_file_path),
@@ -211,14 +346,99 @@ where
         .map_err(|error| DolrusError::new(format!("app-desktop could not write output: {error}")))
 }
 
+fn report_gba_failure_surface_and_wrap_error<OutputWriter, FailureSurfaceWriter, HtmlViewerOpener>(
+    arguments: &[String],
+    working_directory: &Path,
+    output_writer: &mut OutputWriter,
+    failure_phase: &str,
+    original_error: DolrusError,
+    browse_catalog: Option<&app_desktop::AppDesktopGbaBrowseCatalog>,
+    attempted_rom_file_paths: &[PathBuf],
+    attempted_launch_plan: Option<&AppDesktopGbaLaunchPlan>,
+    failure_surface_writer: &FailureSurfaceWriter,
+    html_viewer_opener: &HtmlViewerOpener,
+) -> DolrusError
+where
+    OutputWriter: Write,
+    FailureSurfaceWriter: Fn(&Path, &AppDesktopGbaFailureSurfaceSpec) -> Result<PathBuf, DolrusError>,
+    HtmlViewerOpener: Fn(&Path, &Path) -> Result<PathBuf, DolrusError>,
+{
+    let failure_surface_spec = AppDesktopGbaFailureSurfaceSpec::new(
+        arguments,
+        failure_phase,
+        original_error.message(),
+        attempted_rom_file_paths.to_vec(),
+        attempted_launch_plan.cloned(),
+        browse_catalog
+            .cloned()
+            .or_else(|| load_gba_game_library_browse_catalog(working_directory).ok()),
+    );
+
+    match failure_surface_writer(working_directory, &failure_surface_spec) {
+        Ok(written_failure_surface_file_path) => match html_viewer_opener(working_directory, &written_failure_surface_file_path) {
+            Ok(opened_failure_surface_file_path) => {
+                let summary_output = format!(
+                    "\n{}",
+                    format_gba_failure_surface_opened(&failure_surface_spec, &opened_failure_surface_file_path)
+                );
+
+                if let Err(output_error) = write_output(output_writer, &summary_output) {
+                    return DolrusError::new(format!(
+                        "{}; a browser-backed GBA failure surface was opened at '{}' but app-desktop could not report it through stdout: {}",
+                        original_error.message(),
+                        opened_failure_surface_file_path.display(),
+                        output_error.message(),
+                    ));
+                }
+
+                DolrusError::new(format!(
+                    "{}; a browser-backed GBA failure surface was opened at '{}'",
+                    original_error.message(),
+                    opened_failure_surface_file_path.display(),
+                ))
+            }
+            Err(open_error) => {
+                let summary_output = format!(
+                    "\n{}",
+                    format_gba_failure_surface_written(&failure_surface_spec, &written_failure_surface_file_path)
+                );
+
+                if let Err(output_error) = write_output(output_writer, &summary_output) {
+                    return DolrusError::new(format!(
+                        "{}; a browser-backed GBA failure surface was written to '{}' but could not be opened automatically: {}; app-desktop also could not report the written surface through stdout: {}",
+                        original_error.message(),
+                        written_failure_surface_file_path.display(),
+                        open_error.message(),
+                        output_error.message(),
+                    ));
+                }
+
+                DolrusError::new(format!(
+                    "{}; a browser-backed GBA failure surface was written to '{}' but could not be opened automatically: {}",
+                    original_error.message(),
+                    written_failure_surface_file_path.display(),
+                    open_error.message(),
+                ))
+            }
+        },
+        Err(write_error) => DolrusError::new(format!(
+            "{}; additionally app-desktop could not write the browser-backed GBA failure surface: {}",
+            original_error.message(),
+            write_error.message(),
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use app_desktop::{AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan};
+    use common_errors::DolrusError;
+
     use super::run_app_desktop_with_arguments_and_working_directory_and_io;
-    use app_desktop::AppDesktopGbaLaunchPlan;
 
     #[test]
     fn run_app_desktop_with_no_arguments_can_browse_and_exit_without_launching() {
@@ -240,6 +460,9 @@ mod tests {
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
             |_working_directory, _browse_catalog| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-browse.html")),
+            |_working_directory, _failure_surface_spec: &AppDesktopGbaFailureSurfaceSpec| {
+                Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-failure.html"))
+            },
             |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap();
@@ -291,6 +514,7 @@ mod tests {
                 Ok("Published frames: 2.".to_owned())
             },
             |_working_directory, _browse_catalog| panic!("browse status surface should not be written for explicit launches"),
+            |_working_directory, _failure_surface_spec| panic!("failure surface should not be written for successful explicit launches"),
             |working_directory, html_viewer_file_path| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
                 assert_eq!(
@@ -334,17 +558,17 @@ mod tests {
             |_working_directory| Ok(None),
             |_working_directory, _launch_plan| Ok(String::new()),
             |_working_directory, _browse_catalog| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-browse.html")),
+            |_working_directory, _failure_surface_spec: &AppDesktopGbaFailureSurfaceSpec| {
+                Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-failure.html"))
+            },
             |_working_directory, _html_viewer_file_path| Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
         )
         .unwrap_err();
 
-        assert_eq!(
-            error.message(),
-            format!(
-                "app-desktop could not open the direct GBA ROM file '{}' because it does not exist",
-                nested_working_directory.join("missing.gba").display()
-            )
-        );
+        assert!(error.message().contains(&format!(
+            "app-desktop could not open the direct GBA ROM file '{}' because it does not exist",
+            nested_working_directory.join("missing.gba").display()
+        )));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
@@ -377,6 +601,7 @@ mod tests {
                 Ok("Published frames: 2.".to_owned())
             },
             |_working_directory, _browse_catalog| panic!("browse status surface should not be written for terminal browse"),
+            |_working_directory, _failure_surface_spec| panic!("failure surface should not be written for successful terminal browse launches"),
             |working_directory, html_viewer_file_path| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
                 assert_eq!(
@@ -435,6 +660,7 @@ mod tests {
                 Ok("Published frames: 1.".to_owned())
             },
             |_working_directory, _browse_catalog| panic!("browse status surface should not be written for picker launches"),
+            |_working_directory, _failure_surface_spec| panic!("failure surface should not be written for successful picker launches"),
             |working_directory, html_viewer_file_path| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
                 assert_eq!(
@@ -492,6 +718,7 @@ mod tests {
                 Ok("Published frames: 2.".to_owned())
             },
             |_working_directory, _browse_catalog| panic!("browse status surface should not be written for multi-picker launches"),
+            |_working_directory, _failure_surface_spec| panic!("failure surface should not be written for successful multi-picker launches"),
             |working_directory, html_viewer_file_path| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
                 assert_eq!(
@@ -544,6 +771,7 @@ mod tests {
                     .join("captures")
                     .join("app-desktop-gba-browse.html"))
             },
+            |_working_directory, _failure_surface_spec| panic!("failure surface should not be written for successful browse surface open"),
             |working_directory, html_viewer_file_path| {
                 assert_eq!(working_directory, nested_working_directory.as_path());
                 assert_eq!(
@@ -566,6 +794,149 @@ mod tests {
         assert!(formatted_output.contains("\nhtml-browse-surface path="));
         assert!(formatted_output.contains("\nbrowse-surface-status opened-in-default-browser"));
         assert!(formatted_output.ends_with("No GBA launch requested."));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn run_app_desktop_with_explicit_open_failure_opens_a_browser_backed_failure_surface() {
+        let temporary_repository_root = create_temporary_repository_layout("open-failure-surface");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let direct_rom_directory = temporary_repository_root.join("external-roms");
+        let direct_rom_file_path = direct_rom_directory.join("Golden Sun.gba");
+
+        fs::create_dir_all(&direct_rom_directory).unwrap();
+        fs::write(&direct_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let mut output_buffer = Vec::new();
+        let error = run_app_desktop_with_arguments_and_working_directory_and_io(
+            &[
+                "--open-gba-rom-file".to_owned(),
+                direct_rom_file_path.display().to_string(),
+            ],
+            &nested_working_directory,
+            &mut output_buffer,
+            false,
+            || panic!("terminal browse input should not be requested"),
+            |_working_directory| Ok(None),
+            |_working_directory| Ok(None),
+            |_working_directory, _launch_plan| Err(DolrusError::new("simulated headless bridge failure")),
+            |_working_directory, _browse_catalog| panic!("browse status surface should not be written for explicit launch failures"),
+            |working_directory, failure_surface_spec| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(failure_surface_spec.failure_phase(), "launch execution");
+                assert!(
+                    failure_surface_spec
+                        .failure_message()
+                        .contains("simulated headless bridge failure")
+                );
+                assert_eq!(failure_surface_spec.attempted_rom_file_paths(), &[direct_rom_file_path.clone()]);
+                Ok(temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-failure.html"))
+            },
+            |working_directory, html_viewer_file_path| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(
+                    html_viewer_file_path,
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gba-failure.html")
+                        .as_path()
+                );
+                Ok(temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-failure.html"))
+            },
+        )
+        .unwrap_err();
+        let formatted_output = String::from_utf8(output_buffer).unwrap();
+
+        assert!(formatted_output.contains("Dolrus desktop GBA failure surface opened."));
+        assert!(formatted_output.contains("\nFailure phase: launch execution."));
+        assert!(formatted_output.contains("\nfailure-surface-status opened-in-default-browser"));
+        assert!(
+            error
+                .message()
+                .contains("a browser-backed GBA failure surface was opened")
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn run_app_desktop_with_browse_surface_open_failure_writes_a_manual_open_failure_surface() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-surface-open-failure");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let mut output_buffer = Vec::new();
+        let error = run_app_desktop_with_arguments_and_working_directory_and_io(
+            &[],
+            &nested_working_directory,
+            &mut output_buffer,
+            false,
+            || panic!("terminal browse input should not be requested"),
+            |_working_directory| Ok(None),
+            |_working_directory| Ok(None),
+            |_working_directory, _launch_plan| Ok(String::new()),
+            |working_directory, browse_catalog| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(browse_catalog.rom_entries().len(), 1);
+                Ok(temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-browse.html"))
+            },
+            |working_directory, failure_surface_spec| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                assert_eq!(failure_surface_spec.failure_phase(), "browse surface open");
+                assert!(
+                    failure_surface_spec
+                        .failure_message()
+                        .contains("simulated browser launch failure")
+                );
+                assert_eq!(
+                    failure_surface_spec
+                        .browse_catalog()
+                        .unwrap()
+                        .rom_entries()
+                        .len(),
+                    1
+                );
+                Ok(temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-failure.html"))
+            },
+            |working_directory, html_viewer_file_path| {
+                assert_eq!(working_directory, nested_working_directory.as_path());
+                if html_viewer_file_path.ends_with("app-desktop-gba-browse.html") {
+                    return Err(DolrusError::new("simulated browser launch failure"));
+                }
+
+                assert_eq!(
+                    html_viewer_file_path,
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gba-failure.html")
+                        .as_path()
+                );
+                Err(DolrusError::new("simulated browser launch failure"))
+            },
+        )
+        .unwrap_err();
+        let formatted_output = String::from_utf8(output_buffer).unwrap();
+
+        assert!(formatted_output.contains("Dolrus desktop GBA failure surface written."));
+        assert!(formatted_output.contains("\nFailure phase: browse surface open."));
+        assert!(formatted_output.contains("\nfailure-surface-status manual-open-required"));
+        assert!(
+            error
+                .message()
+                .contains("browser-backed GBA failure surface was written")
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

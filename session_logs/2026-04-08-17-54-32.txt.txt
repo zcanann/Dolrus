@@ -1,0 +1,64 @@
+Session: 2026-04-08 17:54:32 -07:00
+Base commit: bb84ab3
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-17-33-42.txt.txt
+- session_logs/2026-04-07-22-55-18.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- The active owner-facing seam remained the Gate D `app-desktop` no-argument browse/open flow and its existing browser-backed GBA viewer path.
+
+Current milestone context
+- README.md still keeps the near-term priority on the client-first GBA path.
+- Gate D was still the highest-leverage next seam in repo state: no-argument startup could already cancel into a browser-backed browse surface, but browse/open failures and browser-open failures still collapsed back to raw error text instead of staying in an owner-facing surface.
+- The dependency rules keep host browser launching in `platform/*` and owner-facing recovery surfaces in `app/*`, so the next task needed to stay in `app-desktop` and reuse `platform-browser-launch` rather than inventing a thicker desktop UI.
+
+Chosen task
+- Add a browser-backed desktop GBA failure surface and route `app-desktop` browse/open setup failures through it when possible.
+- Reason: this was the next smallest architecture-safe Gate D step that reduced terminal-only dead ends for both explicit `--open-*` launches and no-argument browse surface failures without changing the current HTML-backed client seam.
+
+Implementation
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_failure_surface.rs`:
+  - defines `AppDesktopGbaFailureSurfaceSpec`,
+  - writes `captures/app-desktop-gba-failure.html`,
+  - renders owner-facing failure details including the requested command, failure phase, attempted ROMs, attempted headless launch command when available, and repo catalog fallback cards.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_html_surface_support.rs`:
+  - centralizes repo-root discovery and HTML escaping for browser-backed app-desktop surfaces.
+- Updated `dolrus/source/app/app-desktop/src/main.rs`:
+  - argument parsing, launch target resolution, launch-plan build/execution, and browse-surface write/open errors now attempt to write and open the new failure surface,
+  - failure reporting now preserves the original error while augmenting it with failure-surface status,
+  - no new platform dependency was introduced; the existing browser launcher remains the only host handoff seam.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`:
+  - added text summaries for failure surfaces that were opened automatically or written for manual open.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_status_surface.rs`:
+  - switched repo-root discovery and HTML escaping to the new shared surface helper.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs` to export the new failure-surface writer/spec and formatter helpers.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_command.rs` help text so owner-facing CLI help matches the new failure-surface behavior.
+
+Behavior and structure learned
+- The existing browser-backed `app-desktop` seam is flexible enough to carry recovery surfaces as well as successful browse/status surfaces, which keeps Gate D moving without adding unsupported desktop widget architecture.
+- Centralizing the small HTML-surface helpers removed duplicated repo-root discovery and escaping logic without violating the file/module placement rules.
+- No ADR was needed. The change stayed within the existing app/platform split and did not introduce a new architectural direction.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new `app_desktop_gba_failure_surface` tests passed,
+  - the updated `app-desktop` library and binary tests passed,
+  - the full workspace remained green after the failure-surface routing change.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+- No ADR was needed.
+
+Next likely task
+- Continue Gate D by making the browser-backed browse surface itself more actionable for no-argument startup, but only if that can be done without adding unsupported UI architecture.
+- If that is still too large for one session, the next smallest step is to bring the interactive terminal browse/open path onto the same richer failure-context reporting instead of the current generic failure-surface fallback.
