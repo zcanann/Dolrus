@@ -1,0 +1,57 @@
+Session: 2026-04-08 18:15:09 -07:00
+Base commit: ea12bc9
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-18-09-36.txt.txt
+- session_logs/2026-04-08-17-54-32.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- Recent work in repo state was still concentrated in the Gate D `app-desktop` no-argument browse/open path and the newer browser-backed browse/failure surfaces.
+
+Current milestone context
+- README.md still keeps the immediate priority on the client-first GBA path, with Gate D focused on no-argument browse + open instead of deeper emulator-side churn.
+- The dependency rules kept this work safely inside `app/*`, because the remaining gap was owner-facing output guidance rather than a new runtime or platform seam.
+- The two most recent session logs had already made the browser-backed surfaces actionable, which left the terminal/output summaries as the next smallest mismatch in the owner-facing browse/open experience.
+
+Chosen task
+- Align `app-desktop` terminal-visible summaries with the richer browser-backed surfaces by printing the same copy-ready desktop commands and retry guidance from the existing formatter path.
+- Reason: this was the highest-leverage next Gate D step that improved the real owner-facing browse/open path without inventing new UI architecture or leaving the current browser-backed desktop seam.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs`:
+  - added copy-ready `desktop-browse` command output to the terminal browse catalog summary,
+  - added exact repo launch and two-console repo launch commands derived from the browse catalog when repo ROMs exist,
+  - added the same follow-up commands to the browser-backed browse-surface summary that is still printed to stdout,
+  - added `desktop-retry` guidance to failure-surface summaries,
+  - added `headless-launch` guidance to failure summaries when a launch plan was already built,
+  - reused the existing `app_desktop_gba_cli_command` helpers instead of inventing a second command formatter.
+- Updated `dolrus/source/app/app-desktop/src/main.rs` tests:
+  - asserted that the no-argument browse summary, browse-surface-open summary, and failure-surface summaries now expose the new copy-ready command lines end to end.
+
+Behavior and structure learned
+- The current Gate D browser-backed desktop seam is still sufficient as long as stdout carries the same actionable commands that the HTML surfaces show.
+- The tiny app-local command formatting helper introduced in the previous session was enough to unify terminal summaries and browser surfaces without adding any new layer crossings.
+- No ADR was needed. The work stayed within `app-desktop` and did not change the architecture direction.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - updated `app_desktop_output_formatter` tests passed,
+  - updated `app-desktop` binary tests passed,
+  - the full Rust workspace remained green after the owner-facing output-guidance change.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+- No ADR was needed.
+
+Next likely task
+- Continue Gate D by closing the remaining mismatch between terminal browse/open interaction and the browser-backed surfaces when selection input fails, but only if that can still reuse the current desktop CLI seam.
+- If that turns out too large for one session, the next smallest step is to tighten `app-desktop` help/output text so every owner-facing entry point advertises the same no-argument browse, exact repo launch, and retry flow.

@@ -470,6 +470,11 @@ mod tests {
 
         assert!(formatted_output.contains("Dolrus desktop GBA browse catalog."));
         assert!(formatted_output.contains("\ngba-rom-entry index=0 file=Golden Sun.gba save=missing"));
+        assert!(formatted_output.contains("\ncopy-ready-command label=desktop-browse command=cargo run -q -p app-desktop --"));
+        assert!(
+            formatted_output
+                .contains("\ncopy-ready-command label=exact-repo-launch command=cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\"")
+        );
         assert!(formatted_output.contains("\nNo GBA launch requested."));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -793,6 +798,11 @@ mod tests {
         assert!(formatted_output.contains("\nGBA ROMs: 1."));
         assert!(formatted_output.contains("\nhtml-browse-surface path="));
         assert!(formatted_output.contains("\nbrowse-surface-status opened-in-default-browser"));
+        assert!(formatted_output.contains("\ncopy-ready-command label=desktop-browse command=cargo run -q -p app-desktop --"));
+        assert!(
+            formatted_output
+                .contains("\ncopy-ready-command label=exact-repo-launch command=cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\"")
+        );
         assert!(formatted_output.ends_with("No GBA launch requested."));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -855,6 +865,7 @@ mod tests {
         assert!(formatted_output.contains("Dolrus desktop GBA failure surface opened."));
         assert!(formatted_output.contains("\nFailure phase: launch execution."));
         assert!(formatted_output.contains("\nfailure-surface-status opened-in-default-browser"));
+        assert!(formatted_output.contains("\ncopy-ready-command label=desktop-retry command=cargo run -q -p app-desktop -- --open-gba-rom-file"));
         assert!(
             error
                 .message()
@@ -932,6 +943,7 @@ mod tests {
         assert!(formatted_output.contains("Dolrus desktop GBA failure surface written."));
         assert!(formatted_output.contains("\nFailure phase: browse surface open."));
         assert!(formatted_output.contains("\nfailure-surface-status manual-open-required"));
+        assert!(formatted_output.contains("\ncopy-ready-command label=desktop-retry command=cargo run -q -p app-desktop --"));
         assert!(
             error
                 .message()
