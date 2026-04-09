@@ -1,6 +1,7 @@
 mod app_desktop_command;
 mod app_desktop_gba_browse_catalog;
 mod app_desktop_gba_browse_open_session;
+mod app_desktop_gba_browse_status_surface;
 mod app_desktop_gba_launch_plan;
 mod app_desktop_gba_launch_runner;
 mod app_desktop_gba_rom_file_path;
@@ -10,8 +11,9 @@ mod app_desktop_output_formatter;
 pub use app_desktop_command::{AppDesktopCommand, AppDesktopGbaOpenTarget, format_app_desktop_help_text};
 pub use app_desktop_gba_browse_catalog::{AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, load_gba_game_library_browse_catalog};
 pub use app_desktop_gba_browse_open_session::run_interactive_gba_browse_open_session;
+pub use app_desktop_gba_browse_status_surface::write_gba_browse_status_surface;
 pub use app_desktop_gba_launch_plan::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan};
 pub use app_desktop_gba_launch_runner::execute_gba_launch_plan_and_format_output;
 pub use app_desktop_gba_rom_file_path::resolve_direct_gba_rom_file_path;
 pub use app_desktop_headless_bridge::execute_gba_launch_plan_through_headless_bridge;
-pub use app_desktop_output_formatter::{format_gba_browse_catalog, format_gba_launch_execution};
+pub use app_desktop_output_formatter::{format_gba_browse_catalog, format_gba_browse_status_surface_opened, format_gba_launch_execution};

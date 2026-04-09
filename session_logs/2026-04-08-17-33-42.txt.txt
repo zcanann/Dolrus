@@ -1,0 +1,59 @@
+Session: 2026-04-08 17:33:42 -07:00
+Base commit: a2f6765
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-07-22-55-18.txt.txt
+- session_logs/2026-04-07-22-47-29.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- The active product seam remained the Gate D desktop no-argument browse/open path in `app-desktop` and `platform/*`.
+
+Current milestone context
+- README.md still keeps the near-term focus on the client-first GBA path.
+- Gate D remained the highest-leverage next seam in repo state: no-argument `app-desktop` already tried the native multi-file picker first, but non-terminal picker cancelation still ended in hidden text output instead of a visible owner-facing surface.
+- The dependency rules keep browser launching in `platform/*` and owner-facing launch orchestration in `app/*`, so the next step needed to stay in the existing browser-backed client path rather than inventing a thicker desktop UI.
+
+Chosen task
+- Add a lightweight browser-backed GBA browse status surface for the no-argument `app-desktop` path, and open it automatically when the native picker is canceled outside a terminal.
+- Reason: this was the smallest architecture-safe Gate D step that reduced the remaining terminal-only dependency without changing the existing HTML-backed session viewer seam or inventing unsupported GUI architecture.
+
+Implementation
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_status_surface.rs`:
+  - writes `captures/app-desktop-gba-browse.html`,
+  - renders a static browser-backed browse/status page from the repo GBA catalog,
+  - keeps the page owner-facing with ROM/save cards and concrete next-step launch guidance.
+- Updated `dolrus/source/app/app-desktop/src/main.rs`:
+  - no-argument startup still prefers the native multi-file picker,
+  - terminal cancelation still falls back to the existing text browse catalog,
+  - non-terminal cancelation now loads the repo browse catalog, writes the new HTML browse surface, opens it in the default browser, and reports that opened surface path instead of only `No GBA launch requested.`.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_output_formatter.rs` with a formatter for the opened browse surface summary.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs` to export the new browse-surface writer and formatter.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_command.rs` help text so the owner-facing behavior matches the new no-argument flow.
+
+Behavior and structure learned
+- The existing HTML/browser seam is flexible enough to carry a lightweight no-argument browse surface without adding a new platform dependency or desktop widget layer.
+- This keeps Gate D moving while preserving the current architecture split: `app-desktop` owns the owner-facing flow and browse-surface generation, while `platform-browser-launch` remains the host handoff seam.
+- No ADR was needed. The change stayed within existing app/platform boundaries and did not invent new cross-layer behavior.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new `app_desktop_gba_browse_status_surface` tests passed,
+  - the updated `app-desktop` library and binary tests passed,
+  - the full workspace remained green after the non-terminal browse-surface change.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+- No ADR was needed.
+
+Next likely task
+- Continue Gate D by making the no-argument browser-backed browse surface more actionable than a static catalog, but only if that can be done without inventing unsupported GUI/browser orchestration.
+- If that is still too large for one session, the next smallest step is to make launch failures and browser-open failures reuse the same owner-facing surface style instead of falling back to raw terminal-only error text.

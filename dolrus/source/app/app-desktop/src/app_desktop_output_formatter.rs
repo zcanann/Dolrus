@@ -67,13 +67,31 @@ pub fn format_gba_launch_execution(
     formatted_output
 }
 
+pub fn format_gba_browse_status_surface_opened(
+    browse_catalog: &AppDesktopGbaBrowseCatalog,
+    opened_html_surface_file_path: &Path,
+) -> String {
+    let present_save_count = browse_catalog
+        .rom_entries()
+        .iter()
+        .filter(|browse_entry| browse_entry.cartridge_save_file_exists())
+        .count();
+
+    format!(
+        "Dolrus desktop GBA browse surface opened.\nGBA ROMs: {}.\nSaves present: {}.\nhtml-browse-surface path={}\nbrowse-surface-status opened-in-default-browser\nNo GBA launch requested.",
+        browse_catalog.rom_entries().len(),
+        present_save_count,
+        opened_html_surface_file_path.display(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
     use crate::{
         AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, format_gba_browse_catalog,
-        format_gba_launch_execution,
+        format_gba_browse_status_surface_opened, format_gba_launch_execution,
     };
 
     #[test]
@@ -123,5 +141,34 @@ mod tests {
         assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
         assert!(formatted_output.contains("\nviewer-status opened-in-default-browser"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 1."));
+    }
+
+    #[test]
+    fn format_gba_browse_status_surface_opened_reports_the_browser_opened_status() {
+        let browse_catalog = AppDesktopGbaBrowseCatalog {
+            rom_entries: vec![
+                AppDesktopGbaBrowseEntry {
+                    cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+                    cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                    cartridge_save_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
+                    cartridge_save_file_exists: false,
+                },
+                AppDesktopGbaBrowseEntry {
+                    cartridge_rom_file_name: "Metroid Fusion.gba".to_owned(),
+                    cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
+                    cartridge_save_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.sav"),
+                    cartridge_save_file_exists: true,
+                },
+            ],
+        };
+
+        let formatted_output = format_gba_browse_status_surface_opened(&browse_catalog, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-browse.html"));
+
+        assert!(formatted_output.contains("Dolrus desktop GBA browse surface opened."));
+        assert!(formatted_output.contains("\nGBA ROMs: 2."));
+        assert!(formatted_output.contains("\nSaves present: 1."));
+        assert!(formatted_output.contains("\nhtml-browse-surface path=C:/Projects/Dolrus/captures/app-desktop-gba-browse.html"));
+        assert!(formatted_output.contains("\nbrowse-surface-status opened-in-default-browser"));
+        assert!(formatted_output.ends_with("No GBA launch requested."));
     }
 }
