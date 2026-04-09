@@ -1,0 +1,59 @@
+Session: 2026-04-08 19:20:03 -07:00
+Base commit: efbb738
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-19-03-45.txt.txt
+- session_logs/2026-04-08-18-42-48.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still keeps the immediate objective on a client-first GBA path, with Gate D requiring no-argument desktop startup to land in a lightweight native browser/viewer instead of stdout-driven browse guidance.
+- The two most recent logs had already removed browser-backed HTML from the desktop path and added a native bitmap viewer, which made the next highest-leverage task narrower: replace the remaining no-argument picker/stdout flow with a persistent native shell that reuses the current bitmap-capture seam.
+- Dependency rules kept the work inside `app/app-desktop` and `platform/platform-file-dialog`, with no need to invent new runtime or emulation architecture for this milestone step.
+
+Chosen task
+- Add a native no-argument `app-desktop` browse shell that lists repo GBA ROMs, launches the existing headless bridge from that shell, and renders the resulting bitmap capture in the same window.
+- Reason: this directly advances Gate D by turning no-arg desktop startup into a real native browse/open surface while preserving the current app-local bitmap bridge and keeping the work inside the app layer.
+
+Implementation
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Implemented an `eframe` browse shell that loads the repo GBA browse catalog, supports multi-selection, refresh/select-all/clear actions, and direct multi-file ROM picking.
+  - Added in-window launch orchestration that builds the existing GBA launch plan, runs the current `app-headless` bridge on a background thread, loads the generated bitmap capture, and renders it with nearest-neighbor scaling in the same window.
+  - Added tests for selection ordering, stale-selection cleanup after catalog refresh, status-line prioritization, and the launch-result seam that executes the headless bridge before loading the bitmap capture.
+- Updated `dolrus/source/app/app-desktop/src/main.rs`.
+  - Replaced the no-argument picker/stdout browse path with the new native browse shell.
+  - Kept explicit CLI open flows and internal bitmap-viewer mode intact.
+  - Simplified main-path tests to assert native browse shell startup and native browse shell failure reporting rather than the removed stdin-driven browse interaction.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs`.
+  - Registered and re-exported the new native browse shell module.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_command.rs`.
+  - Updated help text so the documented no-argument behavior matches the new native browse shell rather than the old picker/stdout fallback.
+
+Behavior and structure learned
+- The cleanest way to advance Gate D without inventing new architecture was to keep the existing `app-headless` bridge and bitmap capture seam, but move launch control plus capture presentation into one persistent `app-desktop` window.
+- Reusing the existing launch-plan and bitmap-decoding seams let the new shell stay app-local and thin, which matches the placement guardrails better than adding new runtime-facing orchestration for this milestone step.
+- The remaining desktop milestone gap is now narrower: no-arg startup reaches a real native browse/open/view path, so the next likely work is improving that shell experience or extending the same client model beyond the current GBA bitmap capture path.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-desktop`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test -p app-desktop` passed,
+  - `cargo test --workspace` passed,
+  - the new native browse shell tests passed,
+  - updated `app-desktop` library and binary tests passed,
+  - the full Rust workspace remained green after replacing the no-argument desktop browse path.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Improve the native browse shell from a launch-and-view bridge into a more complete in-window desktop flow, such as surfacing launch failures and session metadata more richly or tightening the same-shell path for repeated multi-device launches without reopening captures from disk.

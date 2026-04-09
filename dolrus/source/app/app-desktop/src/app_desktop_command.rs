@@ -123,7 +123,7 @@ pub fn format_app_desktop_help_text() -> String {
     help_text.push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-bitmap-file PATH]\n\n");
     help_text.push_str("Behavior:\n");
     help_text.push_str(
-        "  No arguments first opens a native multi-file GBA picker rooted at the repo game library when available, then falls back to the terminal browse catalog for browse indexes, a native 'pick' file-dialog action, or file=PATH entries when the picker is canceled in a terminal session. Outside a terminal, picker cancelation falls back to the same stdout browse guidance instead of generating extra browser-facing HTML surfaces.\n",
+        "  No arguments opens the native Dolrus desktop browse shell, which lists repo GBA ROMs in-window, supports multi-selection, allows direct ROM file picking, and renders the latest capture in that same native surface.\n",
     );
     help_text.push_str(
         "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through the current browser-free bitmap capture path, then spawns the native desktop bitmap viewer against that capture.\n",
