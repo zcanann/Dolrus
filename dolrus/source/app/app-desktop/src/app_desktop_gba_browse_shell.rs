@@ -34,6 +34,7 @@ use crate::{
 const BROWSE_SHELL_WINDOW_TITLE: &str = "Dolrus Desktop";
 const BROWSE_SHELL_DEFAULT_VIEWPORT_SIZE: [f32; 2] = [1280.0, 900.0];
 const BROWSE_SHELL_MIN_VIEWPORT_SIZE: [f32; 2] = [960.0, 720.0];
+const INCOMPLETE_LAUNCH_RESTORE_MESSAGE: &str = "The last GBA launch did not finish before the native browse shell closed. Retry the launch to continue.";
 
 pub fn show_gba_browse_shell_in_native_window(working_directory: &Path) -> Result<(), DolrusError> {
     let browse_catalog = load_gba_game_library_browse_catalog(working_directory)?;
@@ -67,6 +68,7 @@ struct AppDesktopGbaBrowseShellApp {
     selected_direct_rom_file_paths: Vec<PathBuf>,
     active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
     last_attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
+    last_incomplete_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     last_launch_result: Option<AppDesktopGbaBrowseShellLaunchResult>,
     last_failed_launch_record: Option<AppDesktopGbaBrowseShellPersistedFailedLaunchRecord>,
     last_error_message: Option<String>,
@@ -89,6 +91,7 @@ impl AppDesktopGbaBrowseShellApp {
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: None,
             last_attempted_launch_plan: None,
+            last_incomplete_launch_plan: None,
             last_launch_result: None,
             last_failed_launch_record: None,
             last_error_message: None,
@@ -131,6 +134,9 @@ impl AppDesktopGbaBrowseShellApp {
         if let Some(last_failed_launch_record) = persisted_state.last_failed_launch_record {
             self.restore_last_failed_launch_record(last_failed_launch_record);
         }
+        if let Some(last_incomplete_launch_plan) = persisted_state.last_incomplete_launch_plan {
+            self.restore_last_incomplete_launch_plan(last_incomplete_launch_plan);
+        }
     }
 
     fn build_persisted_state(&self) -> AppDesktopGbaBrowseShellPersistedState {
@@ -138,6 +144,7 @@ impl AppDesktopGbaBrowseShellApp {
             selected_repo_rom_file_paths: self.selected_repo_rom_file_paths.clone(),
             selected_direct_rom_file_paths: self.selected_direct_rom_file_paths.clone(),
             active_staged_selection_source: self.active_staged_selection_source(),
+            last_incomplete_launch_plan: self.last_incomplete_launch_plan.clone(),
             last_successful_launch_record: self
                 .last_launch_result
                 .as_ref()
@@ -184,6 +191,16 @@ impl AppDesktopGbaBrowseShellApp {
         self.last_attempted_launch_plan = Some(last_failed_launch_record.launch_plan.clone());
         self.last_error_message = Some(last_failed_launch_record.error_message.clone());
         self.last_failed_launch_record = Some(last_failed_launch_record);
+    }
+
+    fn restore_last_incomplete_launch_plan(
+        &mut self,
+        last_incomplete_launch_plan: AppDesktopGbaLaunchPlan,
+    ) {
+        self.last_attempted_launch_plan = Some(last_incomplete_launch_plan.clone());
+        self.last_incomplete_launch_plan = Some(last_incomplete_launch_plan);
+        self.last_failed_launch_record = None;
+        self.last_error_message = Some(INCOMPLETE_LAUNCH_RESTORE_MESSAGE.to_owned());
     }
 
     fn persist_current_state(&self) -> Result<(), DolrusError> {
@@ -361,6 +378,7 @@ impl AppDesktopGbaBrowseShellApp {
         };
 
         self.last_attempted_launch_plan = Some(launch_plan.clone());
+        self.last_incomplete_launch_plan = Some(launch_plan.clone());
         self.last_failed_launch_record = None;
         self.last_error_message = None;
         self.last_copied_command_label = None;
@@ -372,6 +390,7 @@ impl AppDesktopGbaBrowseShellApp {
             let _ = launch_result_sender.send(launch_result);
         });
         self.pending_launch_receiver = Some(launch_result_receiver);
+        self.persist_current_state_or_record_error();
     }
 
     fn poll_pending_launch_result(
@@ -384,6 +403,7 @@ impl AppDesktopGbaBrowseShellApp {
 
         match pending_launch_receiver.try_recv() {
             Ok(Ok(launch_result)) => {
+                self.last_incomplete_launch_plan = None;
                 self.last_failed_launch_record = None;
                 self.last_error_message = None;
                 self.last_launch_result = Some(launch_result);
@@ -393,16 +413,16 @@ impl AppDesktopGbaBrowseShellApp {
                 context.request_repaint();
             }
             Ok(Err(error)) => {
-                self.record_failed_launch_attempt(error.message().to_owned());
                 self.pending_launch_receiver = None;
+                self.record_failed_launch_attempt(error.message().to_owned());
                 context.request_repaint();
             }
             Err(TryRecvError::Empty) => {
                 context.request_repaint_after(Duration::from_millis(50));
             }
             Err(TryRecvError::Disconnected) => {
-                self.record_failed_launch_attempt("The native browse shell lost its background GBA launch worker.".to_owned());
                 self.pending_launch_receiver = None;
+                self.record_failed_launch_attempt("The native browse shell lost its background GBA launch worker.".to_owned());
                 context.request_repaint();
             }
         }
@@ -412,6 +432,7 @@ impl AppDesktopGbaBrowseShellApp {
         &mut self,
         error_message: String,
     ) {
+        self.last_incomplete_launch_plan = None;
         self.last_failed_launch_record = self
             .last_attempted_launch_plan
             .clone()

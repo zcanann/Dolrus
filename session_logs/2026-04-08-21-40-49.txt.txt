@@ -1,0 +1,59 @@
+Session: 2026-04-08 21:40:49 -07:00
+Base commit: 3a07782
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-21-33-03.txt.txt
+- session_logs/2026-04-08-21-25-45.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+- During the session, unrelated tracked edits appeared in `AGENTS.md` and `README.md`. They were left untouched because they were outside this coherent unit of work.
+
+Current milestone context
+- The recent sessions were still improving the no-argument `app-desktop` browse/open path, and the current repo state still had a continuity gap there.
+- The highest-leverage small fix in repo state was that a newly started desktop GBA launch was not persisted until the worker finished, so closing the shell mid-launch could restore older retry context instead of the newest attempt.
+- This remained an `app/app-desktop` task under `docs/architecture/dependency-rules.md`: it improves owner-visible launch continuity without pushing UI logic into emulation layers.
+
+Chosen task
+- Persist and restore incomplete desktop browse-shell launch attempts.
+- Reason: this removes a real reopen/retry friction point in the owner-facing no-arg desktop path and unblocks reliable launch recovery without inventing new architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added browse-shell state for the last incomplete launch plan plus a restore message for interrupted launches.
+  - Restored incomplete launch context after successful/failed history so the newest retry plan wins on reopen while any last successful capture remains visible.
+  - Persisted browse-shell state immediately after a launch starts so an interrupted close records the latest retry plan.
+  - Cleared incomplete-launch state on success or failure and reordered error/disconnect handling so failed launches no longer re-persist as incomplete.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_persistence.rs`.
+  - Extended the persisted browse-shell state model with `last_incomplete_launch_plan`.
+  - Kept the state file only when selections or launch history still exist, including incomplete launch state.
+  - Added persistence coverage for round-tripping incomplete launch data.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Added coverage that incomplete launch plans are included in persisted browse-shell state.
+  - Added restore coverage for the interrupted-launch-over-success case so the newest retry plan survives reopen without dropping the last successful capture.
+  - Updated existing persisted-state fixtures to include the new field explicitly.
+
+Behavior and structure learned
+- The interrupted-launch fix belongs in `app/app-desktop` because it is desktop workflow recovery, not deterministic emulation-core behavior.
+- Persisting the in-flight attempt at launch start is the key seam; restoring only completed success/failure history is not enough for real reopen continuity.
+- When both a previous successful capture and a newer interrupted attempt exist, the right UX is to keep the good pixels visible while making retry commands target the newer interrupted attempt.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new interrupted-launch persistence/restore tests passed,
+  - the full Rust workspace remained green after the browse-shell continuity change.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+- I did not modify the concurrent `AGENTS.md` and `README.md` edits that appeared during the session.
+
+Next likely task
+- Move off repeated browse-shell polish and choose the next highest-leverage owner-visible capability, likely deeper GBA bootability or frame-path work unless current repo state reveals another similarly blocking launch-path seam.

@@ -30,6 +30,7 @@ pub(crate) struct AppDesktopGbaBrowseShellPersistedState {
     pub(crate) selected_repo_rom_file_paths: Vec<PathBuf>,
     pub(crate) selected_direct_rom_file_paths: Vec<PathBuf>,
     pub(crate) active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    pub(crate) last_incomplete_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     pub(crate) last_successful_launch_record: Option<AppDesktopGbaBrowseShellPersistedLaunchRecord>,
     pub(crate) last_failed_launch_record: Option<AppDesktopGbaBrowseShellPersistedFailedLaunchRecord>,
 }
@@ -71,6 +72,7 @@ pub(crate) fn save_persisted_browse_shell_state(
     if persisted_state.selected_repo_rom_file_paths.is_empty()
         && persisted_state.selected_direct_rom_file_paths.is_empty()
         && persisted_state.active_staged_selection_source.is_none()
+        && persisted_state.last_incomplete_launch_plan.is_none()
         && persisted_state.last_successful_launch_record.is_none()
         && persisted_state.last_failed_launch_record.is_none()
     {
@@ -175,6 +177,7 @@ mod tests {
                     .join("Metroid Fusion.gba"),
             ],
             active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+            last_incomplete_launch_plan: Some(build_test_launch_plan(&temporary_repository_root)),
             last_successful_launch_record: Some(AppDesktopGbaBrowseShellPersistedLaunchRecord {
                 launch_plan: build_test_launch_plan(&temporary_repository_root),
                 headless_output: "Published frames: 2.".to_owned(),
@@ -211,6 +214,7 @@ mod tests {
             ],
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
+            last_incomplete_launch_plan: None,
             last_successful_launch_record: None,
             last_failed_launch_record: None,
         };
