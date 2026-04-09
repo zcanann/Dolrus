@@ -1,0 +1,61 @@
+Session: 2026-04-08 21:13:13 -07:00
+Base commit: 6d40112
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-21-04-24.txt.txt
+- session_logs/2026-04-08-20-57-10.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places near-term work on Gate D: the no-argument desktop browse/open path should remain a usable native client surface before deeper emulator work resumes.
+- The two most recent sessions improved browse-shell structure and explicit repo launch ordering for multi-console sessions.
+- The remaining high-leverage friction in current repo state was that staged browse selections did not survive a browse-shell refresh/reopen cycle, which forced users to rebuild multi-console staging by hand every time the native shell restarted.
+
+Chosen task
+- Persist the desktop GBA browse shell's staged repo selection, staged picked-file selection, and active staged source across refresh/reopen.
+- Reason: this is a small Gate D browse/open implementation task that directly improves repeated multi-console desktop use without inventing new core architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added persisted browse-shell state loading during app startup.
+  - Added persisted-state saves after repo selection, picked-file selection, active-source, clear, reorder, and refresh mutations.
+  - Kept persistence non-blocking for app startup by surfacing load/save problems through the existing error message line instead of refusing to open the browse shell.
+- Added `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_persistence.rs`.
+  - Added a small persisted-state model for repo selections, picked-file selections, and the active staged source.
+  - Stored browse-shell state in `repo-root/dolrus/target/app-desktop-gba-browse-shell-state.json` so it stays workspace-local and already lives under an ignored/generated area.
+  - Reused the existing repo-root discovery rule shape (`AGENTS.md` + `game_library/`) for locating the correct workspace target directory from nested working directories.
+  - Added persistence tests for path resolution, round-trip save/load, and empty-state cleanup.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_selection_state.rs`.
+  - Added serde support for the staged-source enum so it can round-trip through persisted browse-shell state.
+  - Added a helper to drop missing picked-file paths when restoring persisted state.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Added coverage for dropping stale picked-file paths.
+  - Added an integration-style restore test that proves startup sanitizes stale repo and direct selections while preserving the active staged source when valid.
+- Updated `dolrus/source/app/app-desktop/Cargo.toml` and `dolrus/Cargo.lock`.
+  - Added `serde` and `serde_json` for the browse-shell persisted-state file.
+
+Behavior and structure learned
+- Persisting browse/open staging fits cleanly inside `app/app-desktop` under the dependency rules because it is app UX state, not deterministic emulation behavior.
+- Writing the state into `dolrus/target/` is a practical stopgap that keeps the file workspace-local and untracked without forcing a broader app-configuration architecture decision early.
+- Restore-time sanitization is necessary for both repo and picked-file selections because stale desktop staging would otherwise make reopen behavior feel broken or surprising.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new browse-shell persistence tests passed,
+  - the full Rust workspace remained green after the Gate D browse/open changes.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Continue Gate D browse/open polish by making restored staged state more visible in the native shell itself, or by persisting additional browse-shell launch preferences that reduce repeated desktop setup work.

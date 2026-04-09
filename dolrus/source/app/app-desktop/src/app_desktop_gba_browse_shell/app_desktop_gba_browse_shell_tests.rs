@@ -13,10 +13,11 @@ use super::app_desktop_gba_browse_shell_command_preview::{
 use super::app_desktop_gba_browse_shell_launch_execution::{
     AppDesktopGbaBrowseShellLaunchResult, execute_gba_launch_plan_and_load_bitmap_capture_with_executor,
 };
+use super::app_desktop_gba_browse_shell_persistence::{AppDesktopGbaBrowseShellPersistedState, save_persisted_browse_shell_state};
 use super::app_desktop_gba_browse_shell_selection_state::{
     AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_toolbar_label, build_browse_shell_status_line, build_launch_button_label,
     build_selected_repo_rom_file_paths, build_selected_repo_rom_queries, build_staged_selection_activity_lines, resolve_active_staged_selection_source,
-    retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
+    retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
 use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
 
@@ -68,6 +69,30 @@ fn retain_selected_repo_rom_file_paths_in_catalog_drops_removed_entries_and_pres
             "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"
         )]
     );
+}
+
+#[test]
+fn retain_existing_direct_rom_file_paths_drops_missing_entries() {
+    let temporary_repository_root = create_temporary_repository_layout("retain-existing-direct-roms");
+    let existing_direct_rom_file_path = temporary_repository_root
+        .join("external-roms")
+        .join("Golden Sun.gba");
+    let missing_direct_rom_file_path = temporary_repository_root
+        .join("external-roms")
+        .join("Missing.gba");
+    let mut selected_direct_rom_file_paths = vec![
+        existing_direct_rom_file_path.clone(),
+        missing_direct_rom_file_path,
+    ];
+
+    fs::create_dir_all(existing_direct_rom_file_path.parent().unwrap()).unwrap();
+    fs::write(&existing_direct_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    retain_existing_direct_rom_file_paths(&mut selected_direct_rom_file_paths);
+
+    assert_eq!(selected_direct_rom_file_paths, vec![existing_direct_rom_file_path]);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]
@@ -307,6 +332,57 @@ fn move_selected_direct_rom_file_path_ignores_out_of_bounds_requests() {
         ]
     );
     assert_eq!(browse_shell_app.last_copied_command_label, Some("desktop-picked-files"));
+}
+
+#[test]
+fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-persisted-state");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let existing_repo_rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+    let stale_repo_rom_file_path = gba_game_library_directory.join("Missing.gba");
+    let external_rom_directory = temporary_repository_root.join("external-roms");
+    let existing_direct_rom_file_path = external_rom_directory.join("Metroid Fusion.gba");
+    let stale_direct_rom_file_path = external_rom_directory.join("Missing.gba");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-gba-browse-shell-state.json");
+    let browse_catalog = AppDesktopGbaBrowseCatalog {
+        rom_entries: vec![AppDesktopGbaBrowseEntry {
+            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_file_path: existing_repo_rom_file_path.clone(),
+            cartridge_save_file_path: existing_repo_rom_file_path.with_extension("sav"),
+            cartridge_save_file_exists: false,
+        }],
+    };
+
+    fs::write(&existing_repo_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::create_dir_all(&external_rom_directory).unwrap();
+    fs::write(&existing_direct_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    save_persisted_browse_shell_state(
+        &state_file_path,
+        &AppDesktopGbaBrowseShellPersistedState {
+            selected_repo_rom_file_paths: vec![stale_repo_rom_file_path, existing_repo_rom_file_path.clone()],
+            selected_direct_rom_file_paths: vec![
+                stale_direct_rom_file_path,
+                existing_direct_rom_file_path.clone(),
+            ],
+            active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+        },
+    )
+    .unwrap();
+
+    let browse_shell_app = AppDesktopGbaBrowseShellApp::new(nested_working_directory, browse_catalog);
+
+    assert_eq!(browse_shell_app.selected_repo_rom_file_paths, vec![existing_repo_rom_file_path]);
+    assert_eq!(browse_shell_app.selected_direct_rom_file_paths, vec![existing_direct_rom_file_path]);
+    assert_eq!(
+        browse_shell_app.active_staged_selection_source(),
+        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]

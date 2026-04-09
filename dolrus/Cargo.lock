@@ -177,6 +177,8 @@ dependencies = [
  "common-errors",
  "eframe",
  "platform-file-dialog",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

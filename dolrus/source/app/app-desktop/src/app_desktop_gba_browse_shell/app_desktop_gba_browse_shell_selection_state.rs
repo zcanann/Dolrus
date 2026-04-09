@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
 use crate::AppDesktopGbaBrowseCatalog;
 
 use super::app_desktop_gba_browse_shell_launch_execution::AppDesktopGbaBrowseShellLaunchResult;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) enum AppDesktopGbaBrowseShellStagedSelectionSource {
     RepoSelection,
     PickedFiles,
@@ -24,6 +26,10 @@ pub(crate) fn retain_selected_repo_rom_file_paths_in_catalog(
         .map(|browse_entry| browse_entry.cartridge_rom_file_path().to_path_buf())
         .collect::<Vec<_>>();
     selected_repo_rom_file_paths.retain(|selected_rom_file_path| current_catalog_rom_file_paths.contains(selected_rom_file_path));
+}
+
+pub(crate) fn retain_existing_direct_rom_file_paths(selected_direct_rom_file_paths: &mut Vec<PathBuf>) {
+    selected_direct_rom_file_paths.retain(|selected_rom_file_path| selected_rom_file_path.is_file());
 }
 
 pub(crate) fn build_selected_repo_rom_queries<'browse_catalog>(

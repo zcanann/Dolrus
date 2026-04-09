@@ -10,6 +10,8 @@ app-gba-game-library.workspace = true
 common-errors.workspace = true
 eframe = "0.31"
 platform-file-dialog.workspace = true
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 [[bin]]
 name = "app-desktop"

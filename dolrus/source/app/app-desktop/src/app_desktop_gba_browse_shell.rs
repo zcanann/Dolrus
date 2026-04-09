@@ -1,5 +1,6 @@
 mod app_desktop_gba_browse_shell_command_preview;
 mod app_desktop_gba_browse_shell_launch_execution;
+mod app_desktop_gba_browse_shell_persistence;
 mod app_desktop_gba_browse_shell_selection_state;
 #[cfg(test)]
 mod app_desktop_gba_browse_shell_tests;
@@ -16,9 +17,12 @@ use self::app_desktop_gba_browse_shell_command_preview::{
     build_browse_shell_command_lines, show_active_browse_shell_command_preview_section, show_browse_shell_command_line, show_browse_shell_selection_summary,
 };
 use self::app_desktop_gba_browse_shell_launch_execution::{AppDesktopGbaBrowseShellLaunchResult, execute_gba_launch_plan_and_load_bitmap_capture};
+use self::app_desktop_gba_browse_shell_persistence::{
+    AppDesktopGbaBrowseShellPersistedState, build_browse_shell_state_file_path, load_persisted_browse_shell_state, save_persisted_browse_shell_state,
+};
 use self::app_desktop_gba_browse_shell_selection_state::{
     AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_toolbar_label, build_browse_shell_status_line, build_launch_button_label,
-    build_selected_repo_rom_file_paths, build_staged_selection_activity_lines, resolve_active_staged_selection_source,
+    build_selected_repo_rom_file_paths, build_staged_selection_activity_lines, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
     retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
 use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan, load_gba_game_library_browse_catalog};
@@ -53,6 +57,7 @@ pub fn show_gba_browse_shell_in_native_window(working_directory: &Path) -> Resul
 
 struct AppDesktopGbaBrowseShellApp {
     working_directory: PathBuf,
+    browse_shell_state_file_path: Option<PathBuf>,
     browse_catalog: AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: Vec<PathBuf>,
     selected_direct_rom_file_paths: Vec<PathBuf>,
@@ -70,8 +75,10 @@ impl AppDesktopGbaBrowseShellApp {
         working_directory: PathBuf,
         browse_catalog: AppDesktopGbaBrowseCatalog,
     ) -> Self {
-        Self {
+        let browse_shell_state_file_path = build_browse_shell_state_file_path(&working_directory);
+        let mut browse_shell_app = Self {
             working_directory,
+            browse_shell_state_file_path,
             browse_catalog,
             selected_repo_rom_file_paths: Vec::new(),
             selected_direct_rom_file_paths: Vec::new(),
@@ -82,6 +89,57 @@ impl AppDesktopGbaBrowseShellApp {
             last_copied_command_label: None,
             pending_launch_receiver: None,
             texture: None,
+        };
+        if let Some(state_file_path) = browse_shell_app.browse_shell_state_file_path.clone() {
+            match load_persisted_browse_shell_state(&state_file_path) {
+                Ok(Some(persisted_state)) => {
+                    browse_shell_app.apply_persisted_state(persisted_state);
+                    if let Err(error) = browse_shell_app.persist_current_state() {
+                        browse_shell_app.last_error_message = Some(error.message().to_owned());
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => browse_shell_app.last_error_message = Some(error.message().to_owned()),
+            }
+        }
+
+        browse_shell_app
+    }
+
+    fn apply_persisted_state(
+        &mut self,
+        persisted_state: AppDesktopGbaBrowseShellPersistedState,
+    ) {
+        self.selected_repo_rom_file_paths = persisted_state.selected_repo_rom_file_paths;
+        retain_selected_repo_rom_file_paths_in_catalog(&mut self.selected_repo_rom_file_paths, &self.browse_catalog);
+        self.selected_direct_rom_file_paths = persisted_state.selected_direct_rom_file_paths;
+        retain_existing_direct_rom_file_paths(&mut self.selected_direct_rom_file_paths);
+        self.active_staged_selection_source = resolve_active_staged_selection_source(
+            persisted_state.active_staged_selection_source,
+            !self.selected_repo_rom_file_paths.is_empty(),
+            !self.selected_direct_rom_file_paths.is_empty(),
+        );
+    }
+
+    fn build_persisted_state(&self) -> AppDesktopGbaBrowseShellPersistedState {
+        AppDesktopGbaBrowseShellPersistedState {
+            selected_repo_rom_file_paths: self.selected_repo_rom_file_paths.clone(),
+            selected_direct_rom_file_paths: self.selected_direct_rom_file_paths.clone(),
+            active_staged_selection_source: self.active_staged_selection_source(),
+        }
+    }
+
+    fn persist_current_state(&self) -> Result<(), DolrusError> {
+        let Some(state_file_path) = self.browse_shell_state_file_path.as_deref() else {
+            return Ok(());
+        };
+
+        save_persisted_browse_shell_state(state_file_path, &self.build_persisted_state())
+    }
+
+    fn persist_current_state_or_record_error(&mut self) {
+        if let Err(error) = self.persist_current_state() {
+            self.last_error_message = Some(error.message().to_owned());
         }
     }
 
@@ -89,6 +147,7 @@ impl AppDesktopGbaBrowseShellApp {
         self.browse_catalog = load_gba_game_library_browse_catalog(&self.working_directory)?;
         retain_selected_repo_rom_file_paths_in_catalog(&mut self.selected_repo_rom_file_paths, &self.browse_catalog);
         self.refresh_active_staged_selection_source();
+        self.persist_current_state_or_record_error();
         Ok(())
     }
 
@@ -120,6 +179,7 @@ impl AppDesktopGbaBrowseShellApp {
         self.set_active_staged_selection_source(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection);
         self.last_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn remove_selected_repo_rom_file_path(
@@ -130,6 +190,7 @@ impl AppDesktopGbaBrowseShellApp {
             .retain(|selected_rom_file_path| selected_rom_file_path != removed_rom_file_path);
         self.refresh_active_staged_selection_source();
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn move_selected_repo_rom_file_path(
@@ -148,6 +209,7 @@ impl AppDesktopGbaBrowseShellApp {
         self.selected_repo_rom_file_paths
             .insert(destination_console_index, moved_rom_file_path);
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn pick_direct_rom_file_selection(&mut self) {
@@ -157,6 +219,7 @@ impl AppDesktopGbaBrowseShellApp {
                 self.set_active_staged_selection_source(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
                 self.last_error_message = None;
                 self.last_copied_command_label = None;
+                self.persist_current_state_or_record_error();
             }
             Ok(None) => {}
             Err(error) => self.last_error_message = Some(error.message().to_owned()),
@@ -181,6 +244,7 @@ impl AppDesktopGbaBrowseShellApp {
             .retain(|selected_rom_file_path| selected_rom_file_path != removed_rom_file_path);
         self.refresh_active_staged_selection_source();
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn move_selected_direct_rom_file_path(
@@ -199,6 +263,7 @@ impl AppDesktopGbaBrowseShellApp {
         self.selected_direct_rom_file_paths
             .insert(destination_console_index, moved_rom_file_path);
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn start_launch_for_selected_rom_file_paths(
@@ -298,6 +363,28 @@ impl AppDesktopGbaBrowseShellApp {
         );
     }
 
+    fn make_staged_selection_source_active(
+        &mut self,
+        staged_selection_source: AppDesktopGbaBrowseShellStagedSelectionSource,
+    ) {
+        self.set_active_staged_selection_source(staged_selection_source);
+        self.persist_current_state_or_record_error();
+    }
+
+    fn clear_selected_repo_roms(&mut self) {
+        self.selected_repo_rom_file_paths.clear();
+        self.refresh_active_staged_selection_source();
+        self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
+    }
+
+    fn clear_selected_direct_rom_files(&mut self) {
+        self.selected_direct_rom_file_paths.clear();
+        self.refresh_active_staged_selection_source();
+        self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
+    }
+
     fn select_all_repo_roms(&mut self) {
         self.selected_repo_rom_file_paths = self
             .browse_catalog
@@ -308,6 +395,7 @@ impl AppDesktopGbaBrowseShellApp {
         self.set_active_staged_selection_source(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection);
         self.last_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn texture_handle(
@@ -375,9 +463,7 @@ impl AppDesktopGbaBrowseShellApp {
                     .add_enabled(!launch_in_progress && repo_selection_is_staged, egui::Button::new("Clear Selection"))
                     .clicked()
                 {
-                    self.selected_repo_rom_file_paths.clear();
-                    self.refresh_active_staged_selection_source();
-                    self.last_copied_command_label = None;
+                    self.clear_selected_repo_roms();
                 }
 
                 if ui
@@ -393,7 +479,7 @@ impl AppDesktopGbaBrowseShellApp {
                     )
                     .clicked()
                 {
-                    self.set_active_staged_selection_source(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection);
+                    self.make_staged_selection_source_active(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection);
                 }
 
                 if ui
@@ -420,9 +506,7 @@ impl AppDesktopGbaBrowseShellApp {
                     .add_enabled(!launch_in_progress && picked_file_selection_is_staged, egui::Button::new("Clear Picked Files"))
                     .clicked()
                 {
-                    self.selected_direct_rom_file_paths.clear();
-                    self.refresh_active_staged_selection_source();
-                    self.last_copied_command_label = None;
+                    self.clear_selected_direct_rom_files();
                 }
 
                 if ui
@@ -438,7 +522,7 @@ impl AppDesktopGbaBrowseShellApp {
                     )
                     .clicked()
                 {
-                    self.set_active_staged_selection_source(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
+                    self.make_staged_selection_source_active(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
                 }
 
                 if ui
