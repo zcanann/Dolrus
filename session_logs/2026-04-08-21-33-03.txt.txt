@@ -1,0 +1,56 @@
+Session: 2026-04-08 21:33:03 -07:00
+Base commit: a3d9d7c
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-21-25-45.txt.txt
+- session_logs/2026-04-08-21-18-52.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still keeps near-term work on Gate D: the no-argument desktop browse/open path should remain a usable native client surface before deeper emulator work resumes.
+- The last two sessions already made staged selections and successful launches survive browse-shell reopen.
+- The remaining high-friction gap in current repo state was failed launch recovery: after a native browse-shell launch failed, reopening the shell lost the retry plan and failure context even though the current UI already exposes retry commands for the most recent attempt.
+
+Chosen task
+- Persist and restore the last failed desktop browse-shell launch attempt.
+- Reason: this is a small Gate D `app-desktop` change that makes failure recovery survive reopen without crossing dependency rules or inventing new emulation architecture.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added browse-shell state for the last failed launch attempt.
+  - Restored persisted failed launch context on startup after restoring any last successful capture.
+  - Cleared stale failed-launch state when a new launch begins or a launch later succeeds.
+  - Persisted failed launch attempts when the background headless worker returns an error or disconnects.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_persistence.rs`.
+  - Added a persisted failed-launch record model with the attempted `AppDesktopGbaLaunchPlan` plus its error message.
+  - Extended empty-state cleanup logic so the state file is only removed when neither successful nor failed launch context remains.
+  - Extended persistence coverage to round-trip failed launch state.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Added coverage that failed launch state is included in persisted browse-shell state.
+  - Added startup restore tests for a failed-only launch history.
+  - Added startup restore tests that keep the previous successful capture visible while restoring a newer failed retry attempt for copy-ready retry commands.
+
+Behavior and structure learned
+- Failed launch persistence belongs in `app/app-desktop` under `dependency-rules.md` because it is native browse/open recovery UX, not deterministic emulation-core state.
+- Keeping both the last successful capture and the most recent failed retry attempt matches the existing browse-shell behavior: the user can still see the last good pixels while also getting the latest failure message and retry command after restart.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new failed-launch persistence and restore tests passed,
+  - the full Rust workspace remained green after the Gate D browse-shell recovery changes.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Continue Gate D browse/open polish by surfacing the restored failed-launch retry state more explicitly in the native shell UI itself, or by persisting in-progress launch state so interrupted launches do not fall back to older retry context after reopen.

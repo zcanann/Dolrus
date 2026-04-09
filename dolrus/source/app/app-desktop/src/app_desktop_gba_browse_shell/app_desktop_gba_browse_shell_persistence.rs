@@ -19,12 +19,19 @@ pub(crate) struct AppDesktopGbaBrowseShellPersistedLaunchRecord {
     pub(crate) headless_output: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct AppDesktopGbaBrowseShellPersistedFailedLaunchRecord {
+    pub(crate) launch_plan: AppDesktopGbaLaunchPlan,
+    pub(crate) error_message: String,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct AppDesktopGbaBrowseShellPersistedState {
     pub(crate) selected_repo_rom_file_paths: Vec<PathBuf>,
     pub(crate) selected_direct_rom_file_paths: Vec<PathBuf>,
     pub(crate) active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
     pub(crate) last_successful_launch_record: Option<AppDesktopGbaBrowseShellPersistedLaunchRecord>,
+    pub(crate) last_failed_launch_record: Option<AppDesktopGbaBrowseShellPersistedFailedLaunchRecord>,
 }
 
 pub(crate) fn build_browse_shell_state_file_path(working_directory: &Path) -> Option<PathBuf> {
@@ -65,6 +72,7 @@ pub(crate) fn save_persisted_browse_shell_state(
         && persisted_state.selected_direct_rom_file_paths.is_empty()
         && persisted_state.active_staged_selection_source.is_none()
         && persisted_state.last_successful_launch_record.is_none()
+        && persisted_state.last_failed_launch_record.is_none()
     {
         if state_file_path.is_file() {
             fs::remove_file(state_file_path).map_err(|error| {
@@ -123,8 +131,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
-        AppDesktopGbaBrowseShellPersistedLaunchRecord, AppDesktopGbaBrowseShellPersistedState, build_browse_shell_state_file_path,
-        load_persisted_browse_shell_state, save_persisted_browse_shell_state,
+        AppDesktopGbaBrowseShellPersistedFailedLaunchRecord, AppDesktopGbaBrowseShellPersistedLaunchRecord, AppDesktopGbaBrowseShellPersistedState,
+        build_browse_shell_state_file_path, load_persisted_browse_shell_state, save_persisted_browse_shell_state,
     };
     use crate::app_desktop_gba_browse_shell::app_desktop_gba_browse_shell_selection_state::AppDesktopGbaBrowseShellStagedSelectionSource;
     use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
@@ -171,6 +179,10 @@ mod tests {
                 launch_plan: build_test_launch_plan(&temporary_repository_root),
                 headless_output: "Published frames: 2.".to_owned(),
             }),
+            last_failed_launch_record: Some(AppDesktopGbaBrowseShellPersistedFailedLaunchRecord {
+                launch_plan: build_test_launch_plan(&temporary_repository_root),
+                error_message: "headless bridge failed".to_owned(),
+            }),
         };
 
         save_persisted_browse_shell_state(&state_file_path, &persisted_state).unwrap();
@@ -200,6 +212,7 @@ mod tests {
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
             last_successful_launch_record: None,
+            last_failed_launch_record: None,
         };
 
         save_persisted_browse_shell_state(&state_file_path, &persisted_state).unwrap();
