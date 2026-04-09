@@ -9,6 +9,8 @@ use crate::gba_vram_access_policy;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_FFFF;
+const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
+const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_GAME_PAK_ROM2_EX_START_ADDRESS: u32 = 0x0D00_0000;
 const GBA_GAME_PAK_ROM2_EX_END_ADDRESS: u32 = 0x0DFF_FFFF;
 const GBA_GAME_PAK_SAVE_START_ADDRESS: u32 = 0x0E00_0000;
@@ -45,6 +47,9 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         if is_vram_address(address) && gba_vram_access_policy::vram_reads_as_zero(address, self.display_control)? {
             return Ok(0);
         }
+        if is_unmapped_low_memory_address(address) {
+            return Ok(0);
+        }
 
         self.detached_bus.read_u8(address)
     }
@@ -56,6 +61,9 @@ impl<'memory> GbaDmaMemoryView<'memory> {
     ) -> Result<(), DolrusError> {
         if is_io_address(address) {
             return Err(detached_io_access_error(address));
+        }
+        if is_bios_address(address) || is_unmapped_low_memory_address(address) {
+            return Ok(());
         }
 
         self.detached_bus.write_u8(address, value)
@@ -274,6 +282,14 @@ fn detached_io_access_error(address: u32) -> DolrusError {
 
 fn is_io_address(address: u32) -> bool {
     (GBA_IO_START_ADDRESS..=GBA_IO_END_ADDRESS).contains(&address)
+}
+
+const fn is_bios_address(address: u32) -> bool {
+    address <= GBA_BIOS_END_ADDRESS
+}
+
+const fn is_unmapped_low_memory_address(address: u32) -> bool {
+    address > GBA_BIOS_END_ADDRESS && address < GBA_EWRAM_START_ADDRESS
 }
 
 fn is_game_pak_save_address(address: u32) -> bool {

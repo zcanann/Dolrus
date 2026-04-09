@@ -1,0 +1,63 @@
+Session: 2026-04-08 23:28:21 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-08-23-10-00.txt.txt`
+- `session_logs/2026-04-08-22-24-26.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current milestone still prioritized a usable owner-facing launch path plus real GBA bootability progress through `app-headless`.
+
+Current milestone context
+- The previous session fixed the no-BIOS HLE BIOS-shadow prefetch pattern and moved the `Mario & Luigi - Superstar Saga (USA).gba` skip-BIOS repro forward from an unmapped bogus store target to a raw `gba firmware BIOS is read-only at local address 0x00000000`.
+- That raw firmware error was notable because it was not decorated with ARM7TDMI execution diagnostics, which made a non-CPU memory path the highest-leverage suspect.
+- This session stayed on Track 2: GBA core bring-up, because clearing that owner-ROM blocker directly advances real bootability and visible launch progress more than more app-shell or meta work.
+
+Chosen task
+- Align detached DMA memory writes with the main GBA memory-map BIOS and low-memory semantics.
+- Reason: the detached DMA memory view used by the DMA service still wrote straight through to the firmware bus device, bypassing the memory-map guard that already ignored CPU-side BIOS-window stores. That matched the exact raw firmware write error the owner-ROM repro was still emitting.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_dma_memory_view.rs`.
+  - Added BIOS-window and unmapped-low-memory guards to the detached DMA memory view.
+  - Detached DMA reads from unmapped low memory now return zero, matching the main memory map.
+  - Detached DMA writes to the BIOS window or unmapped low memory are now ignored instead of reaching the firmware device or unmapped bus path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added `detached_dma_memory_view_ignores_bios_and_unmapped_low_memory_stores` to lock the detached-view semantics against the existing memory-map behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-dma/src/gba_dma_controller_tests.rs`.
+  - Added `immediate_dma_ignores_bios_window_destinations_instead_of_failing` so the real DMA-controller path now proves a transfer to `0x00000000` completes, leaves BIOS bytes unchanged, and disables the channel normally.
+
+Behavior and structure learned
+- The raw `gba firmware BIOS is read-only ...` owner-ROM failure was coming from the detached DMA path, not from normal CPU execution or HLE helper writes.
+- `GbaMemoryMap` already had the intended BIOS-store behavior for CPU-visible accesses, but `GbaDmaMemoryView` had drifted from that contract.
+- Keeping the fix inside `emulation-gba-memory` preserved the existing layering: deterministic hardware memory semantics stayed in the emulation layer, and no new cross-crate dependencies were introduced.
+
+Owner-facing repro impact
+- Before this session:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+  - failed with `gba firmware BIOS is read-only at local address 0x00000000`
+- After this session, the same repro progressed past that blocker and now fails later with:
+  - `gba machine ARM7TDMI does not yet support Arm opcode 0x00007FFF at instruction address 0x02840080`
+- That new failure is in a later EWRAM execution path, which confirms the DMA/BIOS write blocker itself is cleared.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-gba-memory detached_dma_memory_view_ignores_bios_and_unmapped_low_memory_stores`
+- From `dolrus/`: `cargo test -p emulation-gba-dma immediate_dma_ignores_bios_window_destinations_instead_of_failing`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+- Owner-facing real-media check:
+  - From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+  - Result: no longer fails on the BIOS write; now fails later on unsupported `Arm opcode 0x00007FFF` at `0x02840080`, with decorated execution diagnostics showing the new control-transfer path.
+
+Why no ADR
+- No architecture decision changed.
+- This was a local emulation-memory behavior correction so detached DMA writes obey the same machine-visible contract already used by the main GBA memory map.
+
+Next likely task
+- Stay on the same owner-ROM bring-up seam and inspect why execution reaches `Arm 0x02840080` with opcode `0x00007FFF`.
+- The current diagnostics point at a later transfer/control-flow path after `Thumb 0x0819A5D0 -> Arm 0x0300117C -> Arm 0x0281A660`, so the next concrete step is to determine whether the bad `0x02840080` target comes from an incorrect copy/decompression result, a callback table issue, or another still-missing hardware behavior in the same skip-BIOS run.

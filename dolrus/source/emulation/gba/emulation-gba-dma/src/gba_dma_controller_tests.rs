@@ -7,6 +7,8 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaController, GbaDmaTransferTiming, GbaDmaTransferWidth};
 
+const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
+
 #[test]
 fn masks_dma_source_and_destination_addresses_by_channel() {
     let mut controller = GbaDmaController::new();
@@ -141,6 +143,48 @@ fn immediate_dma_copies_halfwords_and_disables_on_completion() {
             .unwrap(),
         0x3344
     );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_DMA0CNT_HI_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(controller.pending_channel(), None);
+}
+
+#[test]
+fn immediate_dma_ignores_bios_window_destinations_instead_of_failing() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let mut bios_bytes = [0u8; GBA_BIOS_BYTE_COUNT];
+
+    bios_bytes[0x0000] = 0x7F;
+    bios_bytes[0x0001] = 0x18;
+    memory_map.load_bios_bytes(&bios_bytes).unwrap();
+    memory_map
+        .store(0x0200_0000, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_A5A5)
+        .unwrap();
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0200_0000)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0000_0000)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma0, 1)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma0, 0x8000)
+        .unwrap();
+
+    let outcomes = service_until_idle(&mut controller, &mut register_bank, &mut memory_map);
+
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].destination_address(), 0x0000_0000);
+    assert_eq!(memory_map.read_u8(0x0000_0000).unwrap(), 0x7F);
+    assert_eq!(memory_map.read_u8(0x0000_0001).unwrap(), 0x18);
     assert_eq!(
         register_bank
             .read_halfword(u32::from(GBA_IO_REGISTER_DMA0CNT_HI_OFFSET))

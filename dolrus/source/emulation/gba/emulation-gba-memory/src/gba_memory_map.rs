@@ -1905,6 +1905,32 @@ mod tests {
     }
 
     #[test]
+    fn detached_dma_memory_view_ignores_bios_and_unmapped_low_memory_stores() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];
+
+        bios_bytes[0x0000..0x0004].copy_from_slice(&GBA_OFFICIAL_BIOS_CHECKSUM.to_le_bytes());
+        memory_map.load_bios_bytes(&bios_bytes).unwrap();
+
+        memory_map
+            .with_io_register_bank_and_non_io_memory_mut(|_register_bank, memory| {
+                memory.store(0x0000_0000, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)?;
+                memory.store(0x0000_4000, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)?;
+                Ok(())
+            })
+            .unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0000_0000).unwrap(), 0x7F);
+        assert_eq!(memory_map.read_u8(0x0000_0001).unwrap(), 0x18);
+        assert_eq!(
+            memory_map
+                .load(0x0000_4000, Arm7tdmiMemoryAccessWidth::Word)
+                .unwrap(),
+            0x0000_0000
+        );
+    }
+
+    #[test]
     fn detached_dma_memory_view_matches_bitmap_mode_vram_upper_mirror_rules() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
 
