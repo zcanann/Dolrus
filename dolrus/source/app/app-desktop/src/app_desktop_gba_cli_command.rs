@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use crate::AppDesktopGbaLaunchPlan;
 use crate::app_desktop_command_line::build_command_line_from_tokens;
 
@@ -17,6 +19,16 @@ pub fn build_repo_gba_multi_open_command_line(rom_queries: &[&str]) -> String {
     }
 
     build_app_desktop_cargo_command_line_from_tokens(command_arguments.into_iter())
+}
+
+pub fn build_direct_gba_multi_open_command_line(rom_file_paths: &[PathBuf]) -> String {
+    let mut command_arguments = Vec::with_capacity(rom_file_paths.len() * 2);
+    for rom_file_path in rom_file_paths {
+        command_arguments.push("--open-gba-rom-file".to_owned());
+        command_arguments.push(rom_file_path.display().to_string());
+    }
+
+    build_app_desktop_cargo_command_line(&command_arguments)
 }
 
 pub(crate) fn build_gba_launch_plan_retry_command_line(launch_plan: &AppDesktopGbaLaunchPlan) -> String {
@@ -52,8 +64,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        build_app_desktop_cargo_command_line, build_gba_launch_plan_retry_command_line, build_repo_gba_multi_open_command_line,
-        build_repo_gba_open_command_line,
+        build_app_desktop_cargo_command_line, build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line,
+        build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line,
     };
     use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
 
@@ -84,6 +96,22 @@ mod tests {
         assert_eq!(
             command_line,
             "cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\" --open-game-library-gba-rom \"Metroid Fusion.gba\""
+        );
+    }
+
+    #[test]
+    fn build_direct_gba_multi_open_command_line_repeats_exact_file_paths_for_each_console() {
+        let first_rom_file_path = PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba");
+        let second_rom_file_path = PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba");
+        let command_line = build_direct_gba_multi_open_command_line(&[first_rom_file_path.clone(), second_rom_file_path.clone()]);
+
+        assert_eq!(
+            command_line,
+            format!(
+                "cargo run -q -p app-desktop -- --open-gba-rom-file \"{}\" --open-gba-rom-file \"{}\"",
+                first_rom_file_path.display(),
+                second_rom_file_path.display()
+            )
         );
     }
 

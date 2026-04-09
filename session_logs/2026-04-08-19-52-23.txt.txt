@@ -1,0 +1,55 @@
+Session: 2026-04-08 19:52:23 -07:00
+Base commit: fa5f95b
+
+Context reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-08-19-45-35.txt.txt
+- session_logs/2026-04-08-19-39-06.txt.txt
+
+Workspace state at session start
+- The tracked worktree was clean at session start.
+
+Current milestone context
+- README.md still places active work on Gate D: the no-argument desktop browse/open flow should be a real native surface that remains useful for repeated launches and recovery.
+- The two most recent session logs had already added pre-launch command previews for repo selections and retry/headless commands for the last launch attempt.
+- The remaining browse/open reproducibility gap was the direct ROM file picker path: it launched immediately, which meant non-repo selections had no visible pending selection state and no pre-launch command preview surface.
+- Dependency rules kept this work inside `app/app-desktop`; this was browse-shell orchestration and command-surface work rather than runtime or emulation-core behavior.
+
+Chosen task
+- Stage direct ROM file picker selections inside the native desktop browse shell and surface copy-ready desktop/headless commands before launch.
+- Reason: this was the next smallest Gate D enabler from repo state and recent logs, and it closes the same reproducibility gap for non-repo media that repo selections had just gained.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Added browse-shell state for pending direct ROM file selections instead of launching them immediately after the picker returns.
+  - Split the direct-file flow into pick, clear, and explicit launch actions so the no-arg desktop path now mirrors the repo-selection flow more closely.
+  - Added a visible "Picked ROM Files" section that shows staged direct ROM paths and their derived save outputs.
+  - Added pre-launch command previews for staged direct ROM selections, including copy-ready `app-desktop` and `app-headless` commands.
+  - Added focused tests for direct-file preview success and failure cases while preserving the earlier repo-selection preview tests.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_cli_command.rs`.
+  - Added a helper to build exact `app-desktop` direct-file multi-open commands from staged ROM file paths.
+  - Added tests covering multi-console direct-file command generation.
+
+Behavior and structure learned
+- The browse shell already had the right seam for direct-file reproducibility: storing selected file paths and reusing `build_gba_open_launch_plan` is enough to derive both desktop and headless previews without introducing a new model layer.
+- Keeping both repo and direct selection previews in `app-desktop` matches the dependency guardrails because this is native launch orchestration, not deterministic emulation behavior.
+- The command-line formatter deliberately quotes Windows-style paths consistently, so direct-file preview tests should assert against formatter output rather than assume minimal quoting.
+
+Verification
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result:
+  - formatting completed successfully,
+  - `cargo test --workspace` passed,
+  - the new direct-file browse-shell preview tests passed,
+  - the new direct-file command builder test passed,
+  - the full Rust workspace remained green.
+
+Notes
+- I stopped after this one coherent execution-runbook unit.
+
+Next likely task
+- Add lightweight in-window summaries for whichever launch source is currently staged so the desktop browse shell communicates repo and direct-file launch intent even more clearly before command copying or launch.

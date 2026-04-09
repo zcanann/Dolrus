@@ -7,7 +7,9 @@ use common_errors::DolrusError;
 use eframe::egui::{self, ColorImage, RichText, TextureHandle, Vec2};
 use platform_file_dialog::pick_gba_rom_file_paths;
 
-use crate::app_desktop_gba_cli_command::{build_gba_launch_plan_retry_command_line, build_repo_gba_multi_open_command_line};
+use crate::app_desktop_gba_cli_command::{
+    build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line, build_repo_gba_multi_open_command_line,
+};
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
 use crate::{
     AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan,
@@ -65,6 +67,7 @@ struct AppDesktopGbaBrowseShellApp {
     working_directory: PathBuf,
     browse_catalog: AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: BTreeSet<PathBuf>,
+    selected_direct_rom_file_paths: Vec<PathBuf>,
     last_attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     last_launch_result: Option<AppDesktopGbaBrowseShellLaunchResult>,
     last_error_message: Option<String>,
@@ -82,6 +85,7 @@ impl AppDesktopGbaBrowseShellApp {
             working_directory,
             browse_catalog,
             selected_repo_rom_file_paths: BTreeSet::new(),
+            selected_direct_rom_file_paths: Vec::new(),
             last_attempted_launch_plan: None,
             last_launch_result: None,
             last_error_message: None,
@@ -107,12 +111,25 @@ impl AppDesktopGbaBrowseShellApp {
         self.start_launch_for_selected_rom_file_paths(selected_rom_file_paths);
     }
 
-    fn launch_direct_rom_file_picker_selection(&mut self) {
+    fn pick_direct_rom_file_selection(&mut self) {
         match pick_gba_rom_file_paths(&self.working_directory) {
-            Ok(Some(selected_rom_file_paths)) => self.start_launch_for_selected_rom_file_paths(selected_rom_file_paths),
+            Ok(Some(selected_rom_file_paths)) => {
+                self.selected_direct_rom_file_paths = selected_rom_file_paths;
+                self.last_error_message = None;
+                self.last_copied_command_label = None;
+            }
             Ok(None) => {}
             Err(error) => self.last_error_message = Some(error.message().to_owned()),
         }
+    }
+
+    fn launch_selected_direct_rom_files(&mut self) {
+        if self.selected_direct_rom_file_paths.is_empty() {
+            self.last_error_message = Some("Pick at least one direct GBA ROM file before launching.".to_owned());
+            return;
+        }
+
+        self.start_launch_for_selected_rom_file_paths(self.selected_direct_rom_file_paths.clone());
     }
 
     fn start_launch_for_selected_rom_file_paths(
@@ -220,7 +237,9 @@ impl AppDesktopGbaBrowseShellApp {
                 ui.separator();
                 ui.label(format!("Repo ROMs: {}", self.browse_catalog.rom_entries().len()));
                 ui.separator();
-                ui.label(format!("Selected: {}", self.selected_repo_rom_file_paths.len()));
+                ui.label(format!("Repo selected: {}", self.selected_repo_rom_file_paths.len()));
+                ui.separator();
+                ui.label(format!("Picked files: {}", self.selected_direct_rom_file_paths.len()));
             });
 
             ui.horizontal_wrapped(|ui| {
@@ -269,10 +288,30 @@ impl AppDesktopGbaBrowseShellApp {
                 }
 
                 if ui
-                    .add_enabled(!launch_in_progress, egui::Button::new("Open ROM Files"))
+                    .add_enabled(!launch_in_progress, egui::Button::new("Pick ROM Files"))
                     .clicked()
                 {
-                    self.launch_direct_rom_file_picker_selection();
+                    self.pick_direct_rom_file_selection();
+                }
+
+                if ui
+                    .add_enabled(
+                        !launch_in_progress && !self.selected_direct_rom_file_paths.is_empty(),
+                        egui::Button::new("Clear Picked Files"),
+                    )
+                    .clicked()
+                {
+                    self.selected_direct_rom_file_paths.clear();
+                }
+
+                if ui
+                    .add_enabled(
+                        !launch_in_progress && !self.selected_direct_rom_file_paths.is_empty(),
+                        egui::Button::new("Open Picked Files"),
+                    )
+                    .clicked()
+                {
+                    self.launch_selected_direct_rom_files();
                 }
             });
 
@@ -292,30 +331,47 @@ impl AppDesktopGbaBrowseShellApp {
 
                 if self.browse_catalog.rom_entries().is_empty() {
                     ui.label("No repo GBA ROMs are currently available.");
-                    ui.label("Use 'Open ROM Files' to launch ROMs outside the game library.");
+                    ui.label("Use 'Pick ROM Files' to stage ROMs outside the game library.");
+                } else {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for browse_entry in self.browse_catalog.rom_entries() {
+                            let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
+                            let mut selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
+                            ui.group(|ui| {
+                                if ui
+                                    .checkbox(&mut selected, browse_entry.cartridge_rom_file_name())
+                                    .changed()
+                                {
+                                    if selected {
+                                        self.selected_repo_rom_file_paths.insert(rom_file_path.clone());
+                                    } else {
+                                        self.selected_repo_rom_file_paths.remove(&rom_file_path);
+                                    }
+                                }
+
+                                let save_status = if browse_entry.cartridge_save_file_exists() { "present" } else { "missing" };
+                                ui.small(format!("Save: {save_status}"));
+                                ui.monospace(browse_entry.cartridge_rom_file_path().display().to_string());
+                                ui.monospace(browse_entry.cartridge_save_file_path().display().to_string());
+                            });
+                        }
+                    });
+                }
+
+                ui.separator();
+                ui.heading("Picked ROM Files");
+
+                if self.selected_direct_rom_file_paths.is_empty() {
+                    ui.label("No direct GBA ROM files are currently staged.");
+                    ui.label("Use 'Pick ROM Files' to select ROMs outside the repo game library.");
                     return;
                 }
 
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    for browse_entry in self.browse_catalog.rom_entries() {
-                        let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
-                        let mut selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
+                    for rom_file_path in &self.selected_direct_rom_file_paths {
                         ui.group(|ui| {
-                            if ui
-                                .checkbox(&mut selected, browse_entry.cartridge_rom_file_name())
-                                .changed()
-                            {
-                                if selected {
-                                    self.selected_repo_rom_file_paths.insert(rom_file_path.clone());
-                                } else {
-                                    self.selected_repo_rom_file_paths.remove(&rom_file_path);
-                                }
-                            }
-
-                            let save_status = if browse_entry.cartridge_save_file_exists() { "present" } else { "missing" };
-                            ui.small(format!("Save: {save_status}"));
-                            ui.monospace(browse_entry.cartridge_rom_file_path().display().to_string());
-                            ui.monospace(browse_entry.cartridge_save_file_path().display().to_string());
+                            ui.monospace(rom_file_path.display().to_string());
+                            ui.small(format!("Save output: {}", rom_file_path.with_extension("sav").display()));
                         });
                     }
                 });
@@ -331,7 +387,7 @@ impl AppDesktopGbaBrowseShellApp {
                 ui.centered_and_justified(|ui| {
                     ui.vertical_centered(|ui| {
                         ui.heading("No Capture Yet");
-                        ui.label("Select repo ROMs or open ROM files to launch a GBA session.");
+                        ui.label("Select repo ROMs or pick ROM files to launch a GBA session.");
                         ui.label("The latest published bitmap capture will appear here after the headless bridge completes.");
                     });
                 });
@@ -385,9 +441,28 @@ impl AppDesktopGbaBrowseShellApp {
                     ui.small(preview_message);
                 }
 
+                let selected_direct_command_preview =
+                    build_selected_direct_rom_file_command_preview(&self.working_directory, &self.selected_direct_rom_file_paths);
+                if !selected_direct_command_preview.command_lines.is_empty() {
+                    if !selected_repo_command_preview.command_lines.is_empty() || selected_repo_command_preview.preview_message.is_some() {
+                        ui.separator();
+                    }
+                    ui.label("Copy-ready commands for the current picked-file selection.");
+                    for command_line in &selected_direct_command_preview.command_lines {
+                        show_browse_shell_command_line(ui, context, command_line, &mut self.last_copied_command_label);
+                    }
+                }
+                if let Some(preview_message) = &selected_direct_command_preview.preview_message {
+                    ui.small(preview_message);
+                }
+
                 let command_lines = build_browse_shell_command_lines(self.last_attempted_launch_plan.as_ref());
                 if !command_lines.is_empty() {
-                    if !selected_repo_command_preview.command_lines.is_empty() || selected_repo_command_preview.preview_message.is_some() {
+                    if !selected_repo_command_preview.command_lines.is_empty()
+                        || selected_repo_command_preview.preview_message.is_some()
+                        || !selected_direct_command_preview.command_lines.is_empty()
+                        || selected_direct_command_preview.preview_message.is_some()
+                    {
                         ui.separator();
                     }
                     ui.label("Copy-ready commands for the most recent launch attempt.");
@@ -500,7 +575,7 @@ fn build_browse_shell_status_line(
         );
     }
 
-    "Select repo ROMs or open ROM files to launch a GBA session.".to_owned()
+    "Select repo ROMs or pick ROM files to launch a GBA session.".to_owned()
 }
 
 fn execute_gba_launch_plan_and_load_bitmap_capture(
@@ -570,6 +645,38 @@ fn build_selected_repo_command_preview(
     }
 }
 
+fn build_selected_direct_rom_file_command_preview(
+    working_directory: &Path,
+    selected_direct_rom_file_paths: &[PathBuf],
+) -> AppDesktopGbaBrowseShellCommandPreview {
+    if selected_direct_rom_file_paths.is_empty() {
+        return AppDesktopGbaBrowseShellCommandPreview {
+            command_lines: Vec::new(),
+            preview_message: None,
+        };
+    }
+
+    let mut command_lines = vec![AppDesktopGbaBrowseShellCommandLine {
+        label: "desktop-picked-files",
+        command_line: build_direct_gba_multi_open_command_line(selected_direct_rom_file_paths),
+    }];
+    let preview_message = match build_gba_open_launch_plan(working_directory, selected_direct_rom_file_paths, None) {
+        Ok(launch_plan) => {
+            command_lines.push(AppDesktopGbaBrowseShellCommandLine {
+                label: "headless-picked-files",
+                command_line: build_gba_headless_bridge_command_line(&launch_plan),
+            });
+            None
+        }
+        Err(error) => Some(format!("Current picked-file headless preview unavailable: {}", error.message())),
+    };
+
+    AppDesktopGbaBrowseShellCommandPreview {
+        command_lines,
+        preview_message,
+    }
+}
+
 fn build_browse_shell_command_lines(last_attempted_launch_plan: Option<&AppDesktopGbaLaunchPlan>) -> Vec<AppDesktopGbaBrowseShellCommandLine> {
     let Some(last_attempted_launch_plan) = last_attempted_launch_plan else {
         return Vec::new();
@@ -627,9 +734,9 @@ mod tests {
     use common_errors::DolrusError;
 
     use super::{
-        AppDesktopGbaBrowseShellLaunchResult, build_browse_shell_command_lines, build_browse_shell_status_line, build_selected_repo_command_preview,
-        build_selected_repo_rom_file_paths, build_selected_repo_rom_queries, execute_gba_launch_plan_and_load_bitmap_capture_with_executor,
-        retain_selected_repo_rom_file_paths_in_catalog,
+        AppDesktopGbaBrowseShellLaunchResult, build_browse_shell_command_lines, build_browse_shell_status_line, build_selected_direct_rom_file_command_preview,
+        build_selected_repo_command_preview, build_selected_repo_rom_file_paths, build_selected_repo_rom_queries,
+        execute_gba_launch_plan_and_load_bitmap_capture_with_executor, retain_selected_repo_rom_file_paths_in_catalog,
     };
     use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
 
@@ -761,6 +868,64 @@ mod tests {
             command_preview.preview_message,
             Some(format!(
                 "Current selection headless preview unavailable: app-headless could not find the repo root while resolving --open-gba-rom-file from '{}'",
+                isolated_working_directory.display()
+            ),)
+        );
+    }
+
+    #[test]
+    fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_commands_for_picked_files() {
+        let temporary_repository_root = create_temporary_repository_layout("direct-command-preview");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let external_rom_directory = temporary_repository_root.join("external-roms");
+        let first_rom_file_path = external_rom_directory.join("Golden Sun.gba");
+        let second_rom_file_path = external_rom_directory.join("Mario & Luigi.gba");
+
+        fs::create_dir_all(&external_rom_directory).unwrap();
+        fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let command_preview =
+            build_selected_direct_rom_file_command_preview(&nested_working_directory, &[first_rom_file_path.clone(), second_rom_file_path.clone()]);
+
+        assert_eq!(command_preview.command_lines.len(), 2);
+        assert_eq!(command_preview.command_lines[0].label, "desktop-picked-files");
+        assert_eq!(
+            command_preview.command_lines[0].command_line,
+            format!(
+                "cargo run -q -p app-desktop -- --open-gba-rom-file \"{}\" --open-gba-rom-file \"{}\"",
+                first_rom_file_path.display(),
+                second_rom_file_path.display()
+            )
+        );
+        assert_eq!(command_preview.command_lines[1].label, "headless-picked-files");
+        assert!(
+            command_preview.command_lines[1]
+                .command_line
+                .contains("cargo run -q -p app-headless -- gba-linked-run --gba-count 2")
+        );
+        assert!(command_preview.preview_message.is_none());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_selected_direct_rom_file_command_preview_reports_headless_preview_failures_without_hiding_the_desktop_command() {
+        let selected_direct_rom_file_paths = vec![PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba")];
+        let isolated_working_directory = std::env::temp_dir().join("dolrus-app-desktop-direct-preview-missing-root");
+
+        let command_preview = build_selected_direct_rom_file_command_preview(&isolated_working_directory, &selected_direct_rom_file_paths);
+
+        assert_eq!(command_preview.command_lines.len(), 1);
+        assert_eq!(command_preview.command_lines[0].label, "desktop-picked-files");
+        assert_eq!(
+            command_preview.command_lines[0].command_line,
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Golden Sun.gba\""
+        );
+        assert_eq!(
+            command_preview.preview_message,
+            Some(format!(
+                "Current picked-file headless preview unavailable: app-headless could not find the repo root while resolving --open-gba-rom-file from '{}'",
                 isolated_working_directory.display()
             ),)
         );
