@@ -455,9 +455,9 @@ impl AppDesktopMainWindowState {
 
     fn open_active_staged_selection_button_label(active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>) -> &'static str {
         match active_staged_selection_source {
-            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => "Open Active Repo Selection",
-            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => "Open Active Picked Files",
-            None => "Open Active Selection",
+            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => "Launch Game Library Queue",
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => "Launch Picked Files Queue",
+            None => "Launch Current Queue",
         }
     }
 
@@ -467,16 +467,16 @@ impl AppDesktopMainWindowState {
     ) -> String {
         match active_staged_selection_source {
             Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => format!(
-                "Active launch target: repo selection in its current console order ({} GBA console{}).",
+                "Current queue: Game Library ({} game{}).",
                 self.selected_repo_rom_file_paths.len(),
                 plural_suffix(self.selected_repo_rom_file_paths.len()),
             ),
             Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => format!(
-                "Active launch target: picked-file selection in its current console order ({} GBA console{}).",
+                "Current queue: Picked Files ({} game{}).",
                 self.selected_direct_rom_file_paths.len(),
                 plural_suffix(self.selected_direct_rom_file_paths.len()),
             ),
-            None => "Stage repo ROMs or picked files to enable one-click active launch.".to_owned(),
+            None => "Current queue: none.".to_owned(),
         }
     }
 
@@ -487,29 +487,23 @@ impl AppDesktopMainWindowState {
         match active_staged_selection_source {
             Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => vec![
                 format!(
-                    "Active staged source: repo selection ({} GBA console{}).",
+                    "Current queue: Game Library ({} game{}).",
                     self.selected_repo_rom_file_paths.len(),
                     plural_suffix(self.selected_repo_rom_file_paths.len()),
                 ),
-                format!(
-                    "Use '{}' to launch the active repo selection.",
-                    build_launch_button_label(AppDesktopMainWindowStagedSelectionSource::RepoSelection, active_staged_selection_source)
-                ),
+                "Browse the Game Library and click entries to add or remove them from the queue.".to_owned(),
             ],
             Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => vec![
                 format!(
-                    "Active staged source: picked-file selection ({} GBA console{}).",
+                    "Current queue: Picked Files ({} game{}).",
                     self.selected_direct_rom_file_paths.len(),
                     plural_suffix(self.selected_direct_rom_file_paths.len()),
                 ),
-                format!(
-                    "Use '{}' to launch the active picked-file selection.",
-                    build_launch_button_label(AppDesktopMainWindowStagedSelectionSource::PickedFiles, active_staged_selection_source)
-                ),
+                "Use Browse For ROM Files to add games outside the repo library.".to_owned(),
             ],
             None => vec![
-                "No GBA selection is currently staged for launch.".to_owned(),
-                "Select repo ROMs or pick ROM files to prepare a launch.".to_owned(),
+                "No games are queued yet.".to_owned(),
+                "Add games from Game Library or Browse For ROM Files.".to_owned(),
             ],
         }
     }
@@ -855,7 +849,7 @@ impl AppDesktopMainWindowState {
 
         let browse_entries = self.browse_catalog.rom_entries().to_vec();
         egui::ScrollArea::vertical().show(user_interface, |user_interface| {
-            user_interface.spacing_mut().item_spacing.y = 0.0;
+            user_interface.spacing_mut().item_spacing.y = 4.0;
 
             for browse_entry in browse_entries {
                 let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
@@ -899,12 +893,11 @@ impl AppDesktopMainWindowState {
         &mut self,
         user_interface: &mut egui::Ui,
     ) {
-        user_interface.label(RichText::new("Repo Library Launch Order").strong());
-        user_interface.label(RichText::new("Selected repo ROMs launch in the order shown here.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
-        user_interface.add_space(6.0);
+        show_workspace_section_header(user_interface, "Game Library Queue", "Games selected from the repo library.");
+        user_interface.add_space(8.0);
 
         if self.selected_repo_rom_file_paths.is_empty() {
-            user_interface.label(RichText::new("No repo GBA ROMs are currently selected.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
+            user_interface.label(RichText::new("No games are queued from Game Library.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
         } else {
             let selected_repo_rom_file_paths = self.selected_repo_rom_file_paths.clone();
             let mut removed_repo_rom_file_path = None;
@@ -972,14 +965,13 @@ impl AppDesktopMainWindowState {
         }
 
         user_interface.add_space(12.0);
-        user_interface.label(RichText::new("Picked File Launch Order").strong());
-        user_interface.label(RichText::new("Picked ROM files launch in the order shown here.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
-        user_interface.add_space(6.0);
+        show_workspace_section_header(user_interface, "Picked Files Queue", "Games added from outside the repo library.");
+        user_interface.add_space(8.0);
 
         if self.selected_direct_rom_file_paths.is_empty() {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
-            user_interface.label(RichText::new("No direct GBA ROM files are currently staged.").color(workspace_theme.foreground_preview));
-            user_interface.label(RichText::new("Use Pick ROM Files to select ROMs outside the repo game library.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("No picked files are queued.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("Use Browse For ROM Files to add games outside the repo library.").color(workspace_theme.foreground_preview));
             return;
         }
 
@@ -1064,49 +1056,60 @@ impl AppDesktopMainWindowState {
         context: &egui::Context,
     ) {
         let active_staged_selection_source = self.active_staged_selection_source();
+        let workspace_theme = AppDesktopWorkspaceTheme::default();
 
-        if let Some(error_message) = &self.last_error_message {
-            let workspace_theme = AppDesktopWorkspaceTheme::default();
-            Frame::new()
-                .fill(user_interface.visuals().faint_bg_color)
-                .stroke(Stroke::new(1.0, workspace_theme.danger))
-                .corner_radius(CornerRadius::same(6))
-                .inner_margin(Margin::same(10))
-                .show(user_interface, |user_interface| {
-                    user_interface.colored_label(workspace_theme.danger, RichText::new(error_message).strong());
-                });
-        }
-
-        show_main_window_selection_summary(user_interface, &self.staged_selection_activity_lines(active_staged_selection_source));
-
-        let rendered_preview_section = show_active_main_window_command_preview_section(
-            user_interface,
-            context,
-            active_staged_selection_source,
-            &self.working_directory,
-            &self.browse_catalog,
-            &self.selected_repo_rom_file_paths,
-            &self.selected_direct_rom_file_paths,
-            &mut self.last_copied_command_label,
-        );
-
-        let command_lines = build_main_window_command_lines(self.last_attempted_launch_plan.as_ref());
-        if !command_lines.is_empty() {
-            if rendered_preview_section {
-                user_interface.separator();
-            }
-            user_interface.label("Copy-ready commands for the most recent launch attempt.");
-            for command_line in command_lines {
-                show_main_window_command_line(user_interface, context, &command_line, &mut self.last_copied_command_label);
-            }
-        }
-
-        if let Some(last_copied_command_label) = self.last_copied_command_label {
-            user_interface.label(
-                RichText::new(format!("Copied {last_copied_command_label} to the system clipboard."))
-                    .color(AppDesktopWorkspaceTheme::default().foreground_preview),
+        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+            show_workspace_section_header(
+                user_interface,
+                "Current Queue",
+                &self.active_staged_selection_summary_line(active_staged_selection_source),
             );
-        }
+            user_interface.add_space(8.0);
+
+            if let Some(error_message) = &self.last_error_message {
+                Frame::new()
+                    .fill(user_interface.visuals().faint_bg_color)
+                    .stroke(Stroke::new(1.0, workspace_theme.danger))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(10))
+                    .show(user_interface, |user_interface| {
+                        user_interface.colored_label(workspace_theme.danger, RichText::new(error_message).strong());
+                    });
+                user_interface.add_space(8.0);
+            }
+
+            show_main_window_selection_summary(user_interface, &self.staged_selection_activity_lines(active_staged_selection_source));
+
+            let rendered_preview_section = show_active_main_window_command_preview_section(
+                user_interface,
+                context,
+                active_staged_selection_source,
+                &self.working_directory,
+                &self.browse_catalog,
+                &self.selected_repo_rom_file_paths,
+                &self.selected_direct_rom_file_paths,
+                &mut self.last_copied_command_label,
+            );
+
+            let command_lines = build_main_window_command_lines(self.last_attempted_launch_plan.as_ref());
+            if !command_lines.is_empty() {
+                if rendered_preview_section {
+                    user_interface.separator();
+                }
+                show_workspace_section_header(user_interface, "Launch Commands", "Commands for the most recent launch.");
+                user_interface.add_space(8.0);
+                for command_line in command_lines {
+                    show_main_window_command_line(user_interface, context, &command_line, &mut self.last_copied_command_label);
+                }
+            }
+
+            if let Some(last_copied_command_label) = self.last_copied_command_label {
+                user_interface.label(
+                    RichText::new(format!("Copied {last_copied_command_label} to the system clipboard."))
+                        .color(AppDesktopWorkspaceTheme::default().foreground_preview),
+                );
+            }
+        });
     }
 
     pub(crate) fn show_launch_output_contents(
@@ -1440,6 +1443,23 @@ impl WorkspaceDetailRowResponse {
             .iter()
             .any(|clicked_button| clicked_button == label)
     }
+}
+
+fn show_workspace_section_header(
+    user_interface: &mut egui::Ui,
+    title: &str,
+    subtitle: &str,
+) {
+    let workspace_theme = AppDesktopWorkspaceTheme::default();
+    Frame::new()
+        .fill(workspace_theme.background_primary)
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::ZERO)
+        .inner_margin(Margin::same(8))
+        .show(user_interface, |user_interface| {
+            user_interface.label(RichText::new(title).strong().color(workspace_theme.foreground));
+            user_interface.label(RichText::new(subtitle).color(workspace_theme.foreground_preview));
+        });
 }
 
 fn draw_workspace_action_button(

@@ -49,7 +49,7 @@ impl MainWindowView {
             app_context.clone(),
             dock_view_data.clone(),
             AppDesktopStagedSessionsView::new(main_window_state.clone()),
-            Rc::new("Staging".to_string()),
+            Rc::new("Queue".to_string()),
             Rc::new(AppDesktopStagedSessionsView::WINDOW_ID.to_string()),
         );
 
@@ -57,7 +57,7 @@ impl MainWindowView {
             app_context.clone(),
             dock_view_data.clone(),
             AppDesktopCaptureView::new(main_window_state.clone()),
-            Rc::new("Capture Viewer".to_string()),
+            Rc::new("Screen".to_string()),
             Rc::new(AppDesktopCaptureView::WINDOW_ID.to_string()),
         );
 
@@ -65,7 +65,7 @@ impl MainWindowView {
             app_context.clone(),
             dock_view_data.clone(),
             AppDesktopLaunchPlanView::new(main_window_state.clone()),
-            Rc::new("Launch Plan".to_string()),
+            Rc::new("Launch".to_string()),
             Rc::new(AppDesktopLaunchPlanView::WINDOW_ID.to_string()),
         );
 

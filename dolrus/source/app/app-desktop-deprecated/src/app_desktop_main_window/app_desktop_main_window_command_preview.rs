@@ -38,7 +38,7 @@ pub(crate) fn build_selected_repo_command_preview(
     }
 
     let mut selection_summary_lines = build_selection_source_summary_lines(
-        "Current repo selection",
+        "Game Library Queue",
         &selected_repo_rom_queries
             .iter()
             .map(|rom_query| (*rom_query).to_owned())
@@ -51,7 +51,7 @@ pub(crate) fn build_selected_repo_command_preview(
     let selected_repo_rom_paths = selected_repo_rom_file_paths.to_vec();
     let preview_message = match build_gba_open_launch_plan(working_directory, &selected_repo_rom_paths, None) {
         Ok(launch_plan) => {
-            selection_summary_lines = build_launch_plan_selection_summary_lines("Current repo selection", &launch_plan);
+            selection_summary_lines = build_launch_plan_selection_summary_lines("Game Library Queue", &launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
                 label: "headless-selection",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
@@ -81,7 +81,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
     }
 
     let mut selection_summary_lines = build_selection_source_summary_lines(
-        "Current picked-file selection",
+        "Picked Files Queue",
         &selected_direct_rom_file_paths
             .iter()
             .map(|rom_file_path| rom_file_path.display().to_string())
@@ -93,7 +93,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
     }];
     let preview_message = match build_gba_open_launch_plan(working_directory, selected_direct_rom_file_paths, None) {
         Ok(launch_plan) => {
-            selection_summary_lines = build_launch_plan_selection_summary_lines("Current picked-file selection", &launch_plan);
+            selection_summary_lines = build_launch_plan_selection_summary_lines("Picked Files Queue", &launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
                 label: "headless-picked-files",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
@@ -115,7 +115,7 @@ pub(crate) fn build_selection_source_summary_lines(
     selected_sources: &[String],
 ) -> Vec<String> {
     let mut selection_summary_lines = vec![format!(
-        "{selection_label} spans {} GBA console{}.",
+        "{selection_label}: {} game{}.",
         selected_sources.len(),
         plural_suffix(selected_sources.len()),
     )];
@@ -123,7 +123,7 @@ pub(crate) fn build_selection_source_summary_lines(
         selected_sources
             .iter()
             .enumerate()
-            .map(|(console_index, selected_source)| format!("Console {console_index} source: {selected_source}")),
+            .map(|(console_index, selected_source)| format!("{}. {}", console_index + 1, selected_source)),
     );
 
     selection_summary_lines
@@ -134,7 +134,7 @@ pub(crate) fn build_launch_plan_selection_summary_lines(
     launch_plan: &AppDesktopGbaLaunchPlan,
 ) -> Vec<String> {
     let mut selection_summary_lines = vec![format!(
-        "{selection_label} spans {} GBA console{}.",
+        "{selection_label}: {} game{}.",
         launch_plan.console_launch_plans().len(),
         plural_suffix(launch_plan.console_launch_plans().len()),
     )];
@@ -144,14 +144,13 @@ pub(crate) fn build_launch_plan_selection_summary_lines(
             .iter()
             .map(|console_launch_plan| {
                 format!(
-                    "Console {}: {} -> {}",
-                    console_launch_plan.console_index(),
+                    "{}. {}",
+                    console_launch_plan.console_index() + 1,
                     console_launch_plan.cartridge_rom_file_path().display(),
-                    console_launch_plan.cartridge_save_output_file_path().display(),
                 )
             }),
     );
-    selection_summary_lines.push(format!("Bitmap output: {}", launch_plan.bitmap_output_file_path().display()));
+    selection_summary_lines.push(format!("Bitmap: {}", launch_plan.bitmap_output_file_path().display()));
 
     selection_summary_lines
 }
@@ -248,15 +247,15 @@ pub(crate) fn show_main_window_selection_summary(
 
 pub(crate) fn build_active_command_preview_section_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
-        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Active repo selection.",
-        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Active picked-file selection.",
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Game Library Queue",
+        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Picked Files Queue",
     }
 }
 
 pub(crate) fn build_active_command_preview_commands_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
-        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Copy-ready commands for the active repo selection.",
-        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Copy-ready commands for the active picked-file selection.",
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Queue Commands",
+        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Queue Commands",
     }
 }
 
@@ -286,13 +285,13 @@ pub(crate) fn show_active_main_window_command_preview_section(
         return false;
     }
 
-    ui.label(build_active_command_preview_section_heading(active_staged_selection_source));
+    ui.label(RichText::new(build_active_command_preview_section_heading(active_staged_selection_source)).strong());
 
     if !command_preview.selection_summary_lines.is_empty() {
         show_main_window_selection_summary(ui, &command_preview.selection_summary_lines);
     }
     if !command_preview.command_lines.is_empty() {
-        ui.label(build_active_command_preview_commands_heading(active_staged_selection_source));
+        ui.label(RichText::new(build_active_command_preview_commands_heading(active_staged_selection_source)).strong());
         for command_line in &command_preview.command_lines {
             show_main_window_command_line(ui, context, command_line, last_copied_command_label);
         }

@@ -526,11 +526,11 @@ fn build_active_staged_selection_rom_file_paths_returns_only_the_active_selectio
 fn active_command_preview_headings_match_the_active_source_only() {
     assert_eq!(
         build_active_command_preview_section_heading(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
-        "Active repo selection."
+        "Game Library Queue"
     );
     assert_eq!(
         build_active_command_preview_commands_heading(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-        "Copy-ready commands for the active picked-file selection."
+        "Queue Commands"
     );
 }
 
@@ -552,7 +552,7 @@ fn build_active_staged_selection_command_preview_returns_only_the_active_source_
 
     assert_eq!(
         active_command_preview.selection_summary_lines[0],
-        "Current picked-file selection spans 1 GBA console."
+        "Picked Files Queue: 1 game."
     );
     assert!(active_command_preview.selection_summary_lines[1].contains("C:/Projects/Dolrus/external-roms/Golden Sun.gba"));
     assert_eq!(active_command_preview.command_lines.len(), 2);
@@ -579,19 +579,11 @@ fn build_selected_repo_command_preview_returns_desktop_and_headless_commands_for
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
-            "Current repo selection spans 2 GBA consoles.".to_owned(),
+            "Game Library Queue: 2 games.".to_owned(),
+            format!("1. {}", second_rom_file_path.display()),
+            format!("2. {}", first_rom_file_path.display()),
             format!(
-                "Console 0: {} -> {}",
-                second_rom_file_path.display(),
-                second_rom_file_path.with_extension("sav").display()
-            ),
-            format!(
-                "Console 1: {} -> {}",
-                first_rom_file_path.display(),
-                first_rom_file_path.with_extension("sav").display()
-            ),
-            format!(
-                "Bitmap output: {}",
+                "Bitmap: {}",
                 temporary_repository_root
                     .join("captures")
                     .join("app-desktop-gba-session.bmp")
@@ -629,8 +621,8 @@ fn build_selected_repo_command_preview_reports_headless_preview_failures_without
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
-            "Current repo selection spans 1 GBA console.".to_owned(),
-            "Console 0 source: Golden Sun.gba".to_owned(),
+            "Game Library Queue: 1 game.".to_owned(),
+            "1. Golden Sun.gba".to_owned(),
         ]
     );
     assert_eq!(command_preview.command_lines.len(), 1);
@@ -666,19 +658,11 @@ fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_c
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
-            "Current picked-file selection spans 2 GBA consoles.".to_owned(),
+            "Picked Files Queue: 2 games.".to_owned(),
+            format!("1. {}", first_rom_file_path.display()),
+            format!("2. {}", second_rom_file_path.display()),
             format!(
-                "Console 0: {} -> {}",
-                first_rom_file_path.display(),
-                first_rom_file_path.with_extension("sav").display()
-            ),
-            format!(
-                "Console 1: {} -> {}",
-                second_rom_file_path.display(),
-                second_rom_file_path.with_extension("sav").display()
-            ),
-            format!(
-                "Bitmap output: {}",
+                "Bitmap: {}",
                 temporary_repository_root
                     .join("captures")
                     .join("app-desktop-gba-session.bmp")
@@ -717,8 +701,8 @@ fn build_selected_direct_rom_file_command_preview_reports_headless_preview_failu
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
-            "Current picked-file selection spans 1 GBA console.".to_owned(),
-            "Console 0 source: C:/Projects/Dolrus/external-roms/Golden Sun.gba".to_owned(),
+            "Picked Files Queue: 1 game.".to_owned(),
+            "1. C:/Projects/Dolrus/external-roms/Golden Sun.gba".to_owned(),
         ]
     );
     assert_eq!(command_preview.command_lines.len(), 1);
@@ -765,9 +749,9 @@ fn build_selection_source_summary_lines_use_console_ordered_source_entries() {
     assert_eq!(
         selection_summary_lines,
         vec![
-            "Current repo selection spans 2 GBA consoles.".to_owned(),
-            "Console 0 source: Golden Sun.gba".to_owned(),
-            "Console 1 source: Metroid Fusion.gba".to_owned(),
+            "Current repo selection: 2 games.".to_owned(),
+            "1. Golden Sun.gba".to_owned(),
+            "2. Metroid Fusion.gba".to_owned(),
         ]
     );
 }
@@ -779,10 +763,10 @@ fn build_launch_plan_selection_summary_lines_include_save_and_bitmap_outputs() {
     assert_eq!(
         selection_summary_lines,
         vec![
-            "Current picked-file selection spans 2 GBA consoles.".to_owned(),
-            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba -> C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".to_owned(),
-            "Console 1: C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba -> C:/Projects/Dolrus/game_library/gba/Metroid Fusion.sav".to_owned(),
-            "Bitmap output: C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+            "Current picked-file selection: 2 games.".to_owned(),
+            "1. C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "2. C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
+            "Bitmap: C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
         ]
     );
 }

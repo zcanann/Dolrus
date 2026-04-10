@@ -1,0 +1,25 @@
+Session focus:
+- Simplify the desktop UI language and reduce confusing workflow surface area.
+
+What changed:
+- Renamed major docked panes in the active desktop shell to match the actual workflow:
+  - `Staging` -> `Queue`
+  - `Capture Viewer` -> `Screen`
+  - `Launch Plan` -> `Launch`
+- Simplified the main toolbar menu model toward a more Dolphin-like shape:
+  - `File` for refresh / browse / exit
+  - `View` for layout reset and pane visibility
+  - `Launch` for queue selection, queue clearing, and launch actions
+- Removed most user-facing `selection` jargon from the mounted Dolrus pane copy and replaced it with `queue` language.
+- Reworked the launch pane to read as status + commands instead of exposing internal “selection” terminology.
+- Added section-header bars for queue panes so the empty-state and queue information no longer blur together into one long paragraph.
+- Kept queue rows readable with taller entries and normal text sizing instead of tiny weak-text blocks.
+- Updated the desktop tests that asserted the old wording so the workspace stays green with the simplified UX copy.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- direct launch probe of `target/debug/app-desktop.exe` stayed running
+
+Notes:
+- This pass was intentionally focused on wording, pane naming, and layout readability. It did not try to redesign the broader shell architecture.

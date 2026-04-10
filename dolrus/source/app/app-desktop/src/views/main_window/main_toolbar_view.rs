@@ -25,13 +25,13 @@ impl MainToolbarView {
     pub const ACTION_ID_REFRESH_LIBRARY: &'static str = "refresh_library";
     pub const ACTION_ID_PICK_ROM_FILES: &'static str = "pick_rom_files";
     pub const ACTION_ID_RESET_LAYOUT: &'static str = "layout_reset";
-    pub const ACTION_ID_SET_REPO_ACTIVE: &'static str = "selection_repo_active";
-    pub const ACTION_ID_SET_PICKED_ACTIVE: &'static str = "selection_picked_active";
-    pub const ACTION_ID_SELECT_ALL_REPO_ROMS: &'static str = "selection_select_all_repo_roms";
-    pub const ACTION_ID_CLEAR_REPO_SELECTION: &'static str = "selection_clear_repo";
-    pub const ACTION_ID_CLEAR_PICKED_FILES: &'static str = "selection_clear_picked";
-    pub const ACTION_ID_OPEN_ACTIVE_SELECTION: &'static str = "launch_active_selection";
-    pub const ACTION_ID_OPEN_REPO_SELECTION: &'static str = "launch_repo_selection";
+    pub const ACTION_ID_SET_REPO_ACTIVE: &'static str = "queue_repo_active";
+    pub const ACTION_ID_SET_PICKED_ACTIVE: &'static str = "queue_picked_active";
+    pub const ACTION_ID_SELECT_ALL_REPO_ROMS: &'static str = "queue_select_all_repo_roms";
+    pub const ACTION_ID_CLEAR_REPO_SELECTION: &'static str = "queue_clear_repo";
+    pub const ACTION_ID_CLEAR_PICKED_FILES: &'static str = "queue_clear_picked";
+    pub const ACTION_ID_OPEN_ACTIVE_SELECTION: &'static str = "launch_active_queue";
+    pub const ACTION_ID_OPEN_REPO_SELECTION: &'static str = "launch_repo_queue";
     pub const ACTION_ID_OPEN_PICKED_FILES: &'static str = "launch_picked_files";
 
     pub fn new(
@@ -48,35 +48,16 @@ impl MainToolbarView {
             ToolbarHeaderItemData {
                 header: "File".into(),
                 items: vec![
-                    ToolbarMenuItemData::new(Self::ACTION_ID_REFRESH_LIBRARY, "Refresh Library", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM_FILES, "Pick ROM Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_REFRESH_LIBRARY, "Refresh Game Library", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM_FILES, "Browse For ROM Files", None),
                     ToolbarMenuItemData::new(Self::ACTION_ID_EXIT, "Exit Dolrus", None).with_separator(),
                 ]
                 .into(),
             },
             ToolbarHeaderItemData {
-                header: "Layout".into(),
-                items: vec![ToolbarMenuItemData::new(
-                    Self::ACTION_ID_RESET_LAYOUT,
-                    "Reset Layout",
-                    None,
-                )]
-                .into(),
-            },
-            ToolbarHeaderItemData {
-                header: "Selection".into(),
+                header: "View".into(),
                 items: vec![
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_REPO_ACTIVE, "Select Repo As Active", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_PICKED_ACTIVE, "Select Picked Files As Active", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SELECT_ALL_REPO_ROMS, "Select All Repo ROMs", None).with_separator(),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_REPO_SELECTION, "Clear Repo Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_PICKED_FILES, "Clear Picked Files", None),
-                ]
-                .into(),
-            },
-            ToolbarHeaderItemData {
-                header: "Windows".into(),
-                items: vec![
+                    ToolbarMenuItemData::new(Self::ACTION_ID_RESET_LAYOUT, "Reset Layout", None).with_separator(),
                     ToolbarMenuItemData::new(
                         AppDesktopGameLibraryView::WINDOW_ID,
                         "Game Library",
@@ -92,7 +73,7 @@ impl MainToolbarView {
                     ),
                     ToolbarMenuItemData::new(
                         AppDesktopStagedSessionsView::WINDOW_ID,
-                        "Staging",
+                        "Queue",
                         Some(Box::new(move || {
                             if let Ok(docking_manager) = docking_manager_for_staging.read() {
                                 if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopStagedSessionsView::WINDOW_ID) {
@@ -105,7 +86,7 @@ impl MainToolbarView {
                     ),
                     ToolbarMenuItemData::new(
                         AppDesktopCaptureView::WINDOW_ID,
-                        "Capture Viewer",
+                        "Screen",
                         Some(Box::new(move || {
                             if let Ok(docking_manager) = docking_manager_for_capture.read() {
                                 if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopCaptureView::WINDOW_ID) {
@@ -118,7 +99,7 @@ impl MainToolbarView {
                     ),
                     ToolbarMenuItemData::new(
                         AppDesktopLaunchPlanView::WINDOW_ID,
-                        "Launch Plan",
+                        "Launch",
                         Some(Box::new(move || {
                             if let Ok(docking_manager) = docking_manager_for_launch_plan.read() {
                                 if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopLaunchPlanView::WINDOW_ID) {
@@ -148,9 +129,14 @@ impl MainToolbarView {
             ToolbarHeaderItemData {
                 header: "Launch".into(),
                 items: vec![
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_ACTIVE_SELECTION, "Open Active Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_REPO_SELECTION, "Open Repo Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_PICKED_FILES, "Open Picked Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_REPO_ACTIVE, "Use Game Library Queue", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_PICKED_ACTIVE, "Use Picked Files Queue", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_SELECT_ALL_REPO_ROMS, "Queue All Game Library ROMs", None).with_separator(),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_REPO_SELECTION, "Clear Game Library Queue", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_PICKED_FILES, "Clear Picked Files Queue", None).with_separator(),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_ACTIVE_SELECTION, "Launch Current Queue", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_REPO_SELECTION, "Launch Game Library Queue", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_PICKED_FILES, "Launch Picked Files Queue", None),
                 ]
                 .into(),
             },
