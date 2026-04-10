@@ -1,0 +1,14 @@
+Updated the README so the app split and TAS flow are explicit.
+
+What changed:
+- Reframed the near-term status text around the deliberate split between `app-desktop`, `app-tas-studio`, and `app-headless`.
+- Added an `Application Entry Points` section explaining:
+  - `app-desktop` is the normal end-user browse/open launcher,
+  - `app-tas-studio` is the TAS authoring and integrated playback workspace,
+  - `app-headless` remains the non-GUI execution surface and should support headless TAS/session playback.
+- Clarified that `app-tas-studio` should output TAS/session files that `app-headless` can execute directly.
+- Extended the GUI reference rules so both desktop apps follow the `squalr_workspace` shell model.
+- Updated the app-layer crate descriptions and delivery priorities to reflect the split.
+
+Verification:
+- Docs-only change; no Rust verification run.

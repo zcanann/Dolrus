@@ -1,7 +1,7 @@
 # Dolrus
 Dolrus is a Rust emulator project targeting GameCube, Wii, and tightly integrated GBA support, with automation-first goals around TASing, save states, and embeddable library APIs.
 
-Current status: the repository is still in early scaffold and architecture bring-up, but the immediate push is no longer abstract bring-up for its own sake. The near-term priority is end-to-end GBA from app entry to visible pixels in a real client surface, then scaling that client path to N devices before resuming deeper multi-device correctness work.
+Current status: the repository is still in early scaffold and architecture bring-up, but the immediate push is no longer abstract bring-up for its own sake. The near-term priority is end-to-end GBA from app entry to visible pixels in a real client surface, while keeping the app split honest: `app-desktop` for normal browse/open use, `app-tas-studio` for TAS authoring/playback, and `app-headless` for non-GUI execution.
 
 ## Aims and Ambitions
 
@@ -57,8 +57,17 @@ However, avoiding this altogether would substantially cut down on code complexit
 
 At the current milestone, the Rust workspace is still in bring-up. The documented Rust verification target confirms workspace health and core validation progress, not a fully playable emulator yet.
 
-### Current End-to-End GBA Client Path
-Today the owner-facing app path is `app-headless`, and the fastest real-client bridge is a standalone HTML viewer generated from actual captured GBA frame publications.
+### Application Entry Points
+The app split is intentional:
+
+- `app-desktop` is the end-user frontend. It should let a normal user browse for a game, launch it, and see output without having to think about TAS workflows.
+- `app-tas-studio` is the desktop workspace for TAS and lab-style workflows. It is where TAS sessions are authored, inspected, and played back interactively.
+- `app-headless` is the non-GUI execution surface. It should continue to support fully headless TAS playback by accepting TAS/session inputs and running them without a desktop UI.
+
+The output of `app-tas-studio` should be a TAS/session file format that `app-headless` can execute directly, in addition to `app-tas-studio` supporting integrated playback itself.
+
+### Current End-to-End GBA Headless Path
+Today the fastest fully working real-client bridge is still a standalone HTML viewer generated from actual captured GBA frame publications.
 
 Example:
 
@@ -135,10 +144,12 @@ A reference project `squalr_workspace` (gitignored) is included in the repo and 
 
 Frontend rules:
 - `app-desktop` should follow the `squalr_workspace` shell structure and visual language by default.
+- `app-tas-studio` should also follow the `squalr_workspace` shell structure and visual language by default.
 - Reuse the reference app's docking model, theming direction, panel organization, and general interaction patterns wherever they fit.
 - Do not build ad-hoc one-off desktop UI shells when the same behavior can live inside the reference-style docked workspace.
 - If a frontend task intentionally deviates from the reference app, the session log must explain why the deviation is necessary.
 - Frontend work should still keep app logic thin and reusable, but the visible shell should feel like it belongs to the same family as the reference workspace.
+- Keep the responsibilities separate: `app-desktop` is the user-facing launcher, while `app-tas-studio` is the advanced TAS/lab workspace.
 
 ## [READONLY] Coding Conventions
 - Variable names must be coherent and specific. `i`, `idx`, and generic `index` are forbidden. Use names like `entity_index`, `range_index`, `scan_result_index`, etc. You are a systems programmer, not an academic.
@@ -410,8 +421,8 @@ dolrus/
 |   |   |-- [CRATE] app-cheats/                                        # Specific cheat formats that can be adapted into generic memory patches. Again, TAS nor emulators should not really rely on proprietary formats, but rather raw memory patches, so this is lifted to a higher level.
 |   |   |-- [CRATE] app-configuration/                                 # Config for input devices, memory cards, etc. Storage layer for app configurations that persist to ini files, which TAS does not use.
 |   |   |-- [CRATE] app-desktop/                                       # End-user GUI frontend. Keep browse/open and launch flow practical.
-|   |   |-- [CRATE] app-tas-studio/                                    # TAS/lab-oriented desktop workspace fork for advanced orchestration UI.
-|   |   `-- [CRATE] app-headless/                                      # CLI runner, CI harness, TAS batch/agent workflows.
+|   |   |-- [CRATE] app-tas-studio/                                    # TAS/lab-oriented desktop workspace. Authors TAS/session files and supports integrated playback.
+|   |   `-- [CRATE] app-headless/                                      # CLI runner and non-GUI execution surface, including headless TAS/session playback.
 |   |
 |   |-- tools/
 |   |   |-- reference-comparison/                                      # Shared tooling for validating Dolrus behavior against external emulator references.
@@ -472,6 +483,7 @@ This project should not be treated as a strict gate ladder. The priorities below
 Primary owner-facing objective:
 1. Keep at least one app path that lets the repo owner browse for a game, launch it, and see output.
 2. In the near term, it is acceptable if GBA is the first platform that works well through that path, but the owner-facing goal is browse/open usability rather than a GBA-only launcher.
+3. Keep TAS tooling on its own path: `app-tas-studio` for authoring/playback and `app-headless` for non-GUI execution of those TAS/session files.
 
 Working priorities:
 1. Keep the workspace healthy: `cargo test --workspace` should stay green and layering should stay sane.
@@ -484,10 +496,15 @@ Working priorities:
 Meaningful progress usually falls into one of these tracks:
 
 **Track 1: Usable Launch Path**
-1. Keep `app-headless` and/or `app-desktop` capable of launching media from a real app entry point.
+1. Keep `app-desktop` capable of launching media from a real end-user app entry point.
 2. Make the owner-visible browse/open, launch, and debug loop practical, reproducible, and easy to inspect.
 3. UI work is justified when it removes real launch friction, improves debug visibility, or exposes a capability that already exists underneath.
 4. For `app-desktop`, prefer extending the docked `squalr_workspace`-style shell over inventing isolated windows or throwaway UI flows.
+
+**Track 1B: TAS Authoring And Headless Playback**
+1. Keep `app-tas-studio` as the desktop authoring and integrated-playback surface for TAS/session files.
+2. Keep `app-headless` able to execute those TAS/session files without any GUI.
+3. Do not force end-user launcher concerns and TAS tooling concerns back into one desktop app unless there is a very strong reason.
 
 **Track 2: GBA Core Bring-up**
 1. Improve CPU, memory, MMIO, timers, interrupts, input, rendering, and related hardware behavior that materially pushes bootability forward.
