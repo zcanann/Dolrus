@@ -229,7 +229,7 @@ impl Widget for ProjectHierarchyView {
                 match take_over_state {
                     ProjectHierarchyTakeOverState::None => {
                         ScrollArea::vertical()
-                            .id_salt("project_hierarchy")
+                            .id_salt(user_interface.id().with("project_hierarchy"))
                             .auto_shrink([false, false])
                             .show(user_interface, |user_interface| {
                                 for tree_entry in &tree_entries {
@@ -315,7 +315,7 @@ impl Widget for ProjectHierarchyView {
                         user_interface.label("Confirm deletion of selected project item(s).");
 
                         ScrollArea::vertical()
-                            .id_salt("project_hierarchy_delete_confirmation")
+                            .id_salt(user_interface.id().with("project_hierarchy_delete_confirmation"))
                             .max_height(160.0)
                             .auto_shrink([false, false])
                             .show(user_interface, |user_interface| {

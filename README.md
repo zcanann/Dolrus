@@ -409,7 +409,8 @@ dolrus/
 |   |-- app/                                                           # End-user application related crates.
 |   |   |-- [CRATE] app-cheats/                                        # Specific cheat formats that can be adapted into generic memory patches. Again, TAS nor emulators should not really rely on proprietary formats, but rather raw memory patches, so this is lifted to a higher level.
 |   |   |-- [CRATE] app-configuration/                                 # Config for input devices, memory cards, etc. Storage layer for app configurations that persist to ini files, which TAS does not use.
-|   |   |-- [CRATE] app-desktop/                                       # GUI frontend. Egui based, very lightweight, should interact with configs. No heavy logic.
+|   |   |-- [CRATE] app-desktop/                                       # End-user GUI frontend. Keep browse/open and launch flow practical.
+|   |   |-- [CRATE] app-tas-studio/                                    # TAS/lab-oriented desktop workspace fork for advanced orchestration UI.
 |   |   `-- [CRATE] app-headless/                                      # CLI runner, CI harness, TAS batch/agent workflows.
 |   |
 |   |-- tools/

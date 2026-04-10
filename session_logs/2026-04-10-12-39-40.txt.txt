@@ -1,0 +1,16 @@
+Split the current desktop workspace toward a separate TAS-oriented app fork and fixed the egui scroll ID collisions that were causing runtime warnings.
+
+What changed:
+- Reworked the copied Squalr-side scroll areas in `app-desktop` to derive their `ScrollArea` IDs from the parent `Ui` ID instead of hard-coded global strings.
+- Added a new workspace member at `dolrus/source/app/app-tas-studio` as a hard fork of the current `app-desktop` crate.
+- Renamed the new fork's package and binary to `app-tas-studio` so it can coexist in the workspace cleanly.
+- Updated the new TAS fork's top-level binary/app messages to identify itself as `app-tas-studio` / `Dolrus TAS Studio`.
+- Updated the README app-crate list so the split is visible in repo docs.
+
+Verification:
+- cargo fmt --all
+- cargo test --workspace
+
+Notes:
+- This is intentionally a hard fork scaffold, not a behavioral cleanup of the TAS app yet.
+- The deeper reused GBA bridge/state surface still carries old `app-desktop` naming internally for now.

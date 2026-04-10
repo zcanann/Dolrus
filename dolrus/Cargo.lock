@@ -241,6 +241,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-tas-studio"
+version = "0.1.0"
+dependencies = [
+ "app-desktop-deprecated",
+ "app-gba-game-library",
+ "common-errors",
+ "eframe",
+ "epaint",
+ "image",
+ "log",
+ "serde",
+ "serde_json",
+ "smallvec",
+]
+
+[[package]]
 name = "arbitrary"
 version = "1.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -54,7 +54,7 @@ impl Widget for ProjectSelectorView {
                 user_interface.add(self.project_selector_toolbar_view);
 
                 ScrollArea::vertical()
-                    .id_salt("project_selector")
+                    .id_salt(user_interface.id().with("project_selector"))
                     .auto_shrink([false, false])
                     .show(&mut user_interface, |user_interface| {
                         for project_entry in &project_selector_view_data.project_list {

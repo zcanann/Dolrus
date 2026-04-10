@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "source/app/app-desktop",
+    "source/app/app-tas-studio",
     "source/app/app-gba-game-library",
     "source/platform/platform-browser-launch",
     "source/platform/platform-file-dialog",

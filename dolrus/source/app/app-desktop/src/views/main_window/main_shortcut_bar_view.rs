@@ -139,6 +139,7 @@ impl Widget for MainShortcutBarView {
 
                     ScrollArea::vertical()
                         .id_salt((
+                            user_interface.id(),
                             "main_shortcut_bar_process_select_dropdown_scroll",
                             process_selector_view_data.shortcut_dropdown_refresh_nonce,
                         ))

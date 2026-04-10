@@ -65,7 +65,7 @@ impl Widget for ProcessSelectorView {
 
                 if !is_awaiting_active_process_list {
                     ScrollArea::vertical()
-                        .id_salt("process_selector")
+                        .id_salt(user_interface.id().with("process_selector"))
                         .auto_shrink([false, false])
                         .show(&mut user_interface, |inner_user_interface| {
                             for process in active_process_list {

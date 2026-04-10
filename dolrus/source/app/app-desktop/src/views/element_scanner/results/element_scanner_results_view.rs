@@ -269,7 +269,7 @@ impl Widget for ElementScannerResultsView {
 
                 // Result entries.
                 ScrollArea::vertical()
-                    .id_salt("element_scanner_result_entries")
+                    .id_salt(user_interface.id().with("element_scanner_result_entries"))
                     .max_height(content_height)
                     .auto_shrink([false, false])
                     .show(&mut user_interface, |user_interface| {

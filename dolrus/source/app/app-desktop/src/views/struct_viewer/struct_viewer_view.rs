@@ -77,7 +77,7 @@ impl Widget for StructViewerView {
 
                 // Rows
                 ScrollArea::vertical()
-                    .id_salt("struct_viewer")
+                    .id_salt(user_interface.id().with("struct_viewer"))
                     .auto_shrink([false, false])
                     .show(&mut user_interface, |inner_ui| {
                         if let Some(struct_under_view) = struct_viewer_view_data.struct_under_view.as_ref() {
