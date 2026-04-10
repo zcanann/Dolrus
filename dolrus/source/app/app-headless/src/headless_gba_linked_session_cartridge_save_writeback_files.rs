@@ -329,7 +329,8 @@ mod tests {
                             Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
                             Some(cartridge_rom_file_path.display().to_string()),
                         )
-                        .with_display_state(run_outcome.final_machine_media_views()[0].machine_display_state()),
+                        .with_display_state(run_outcome.final_machine_media_views()[0].machine_display_state())
+                        .with_runtime_state(run_outcome.final_machine_media_views()[0].machine_runtime_state()),
                         cartridge_save_output_file_path.display().to_string(),
                         0x0000_8000,
                     )]
@@ -442,7 +443,8 @@ mod tests {
                             Some(HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided),
                             None,
                         )
-                        .with_display_state(run_outcome.final_machine_media_views()[0].machine_display_state()),
+                        .with_display_state(run_outcome.final_machine_media_views()[0].machine_display_state())
+                        .with_runtime_state(run_outcome.final_machine_media_views()[0].machine_runtime_state()),
                         cartridge_save_output_file_path.display().to_string(),
                         0x0000_8000,
                     )]

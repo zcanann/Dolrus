@@ -22,6 +22,12 @@ pub(crate) fn collect_machine_media_snapshot(
             .machine(console_index)?
             .display_state()?,
     ))
+    .with_runtime_state(Some(
+        linked_session_driver
+            .linked_session()
+            .machine(console_index)?
+            .runtime_state()?,
+    ))
     .with_cartridge_hardware_snapshot(collect_machine_cartridge_hardware_snapshot(linked_session_driver, console_index)?))
 }
 

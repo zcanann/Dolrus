@@ -291,6 +291,8 @@ mod tests {
             )
         );
         assert!(formatted_output.contains("display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0x0000,dispstat=0x0000,vcount=0)"));
+        assert!(formatted_output.contains("cpu(exec=0,pc=none,mode=Arm,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)"));
+        assert!(formatted_output.contains("irq(ime=0x0000,ie=0x0000,if=0x0000,postflg=0x00)"));
     }
 
     #[test]

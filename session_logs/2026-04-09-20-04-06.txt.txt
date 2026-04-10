@@ -1,0 +1,113 @@
+Session: 2026-04-09 20:04:06 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-19-32-50.txt.txt`
+- `session_logs/2026-04-09-19-06-55.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current base commit was `6936951f463fa904374736ceee36ef262ed9f3c4`.
+- README priorities still emphasized owner-visible GBA launchability, usable diagnostics, and browse/open progress rather than abstract parity work.
+
+Current milestone context
+- The previous session added bounded `gba-linked-run --max-session-steps`, then used display-state reporting to prove that the real Mario & Luigi owner-ROM path still ends on a forced-blank white screen.
+- That left the next highest-leverage task as turning the owner-facing final-media report into a more actionable core-state snapshot instead of guessing blindly from frame digests and display registers alone.
+- `dependency-rules.md` still required raw machine inspection to live in emulation crates and text formatting/presentation to stay in app crates.
+
+Chosen task
+- Add final runtime-state diagnostics for the GBA machine to the owner-facing headless reporting path.
+- Reason: this is the smallest enabling task that can distinguish active execution, IRQ masking, and low-power waiting on the real-ROM path without inventing new architecture.
+
+Implementation
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_runtime_state.rs`.
+  - Introduced `GbaMachineRuntimeState` and `GbaMachineLowPowerState` as public machine snapshot types.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/runtime_state.rs`.
+  - Implemented `GbaMachine::runtime_state()` to capture:
+    - execution enabled state
+    - current instruction address
+    - ARM/Thumb execution mode
+    - privilege mode
+    - IRQ disable state
+    - low-power state
+    - pending no-BIOS `IntrWait` interrupt mask
+    - IME, IE, IF, and POSTFLG
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Wired in the new runtime-state machine module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`.
+  - Re-exported the runtime-state snapshot types.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_display_input_integration_tests.rs`.
+  - Added coverage that runtime-state snapshots reflect live CPU mode, privilege, IRQ, interrupt-register, and low-power state.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`.
+  - Added optional runtime-state storage to final machine media snapshots.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`.
+  - Collected runtime-state snapshots from live machines into final media.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Added compact final-media formatting for:
+    - `cpu(exec=...,pc=...,mode=...,priv=...,irq_disabled=...,low_power=...,pending_intr_wait=...)`
+    - `irq(ime=...,ie=...,if=...,postflg=...)`
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Extended detailed-output coverage to assert the new runtime fragments.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Fixed exact expected final-media snapshots after adding the new runtime-state field.
+
+Owner-ROM evidence gathered after the change
+- Rebuilt the current `app-headless` release binary and reran the bounded owner-facing Mario & Luigi probe with:
+  - `--completed-frame-publications 20`
+  - `--max-session-steps 29`
+  - existing EEPROM save data
+- BIOS boot final media:
+  - `display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0xFFFF,dispstat=0x0008,vcount=80)`
+  - `cpu(exec=1,pc=0x00001774,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)`
+  - `irq(ime=0x0000,ie=0x0001,if=0x0001,postflg=0x01)`
+- Skip-BIOS boot final media:
+  - `display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0x7FFF,dispstat=0x0008,vcount=80)`
+  - `cpu(exec=1,pc=0x030000B0,mode=Arm,priv=Supervisor,irq_disabled=1,low_power=none,pending_intr_wait=none)`
+  - `irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01)`
+
+What this changed
+- The owner-ROM path is still active CPU execution rather than a halted or sleeping `IntrWait` path.
+- Both bounded runs still end in forced blank with every BG layer disabled, so display state remains part of the problem.
+- The new runtime split narrows the next porting seam:
+  - BIOS boot is running with master IRQs disabled at the end of the bounded run.
+  - Skip-BIOS boot is executing from IWRAM in supervisor mode with IRQs enabled but still forced blank.
+- That is materially more actionable than the earlier white-screen-only evidence.
+
+Behavior and structure learned
+- The right layering stayed intact:
+  - emulation crate owns runtime-state capture
+  - app crate owns human-readable owner-facing reporting
+- No ADR was needed because this did not change crate boundaries or establish a new architectural policy.
+
+Why this helps
+- This improves the README milestone directly by making the real GBA launch path more inspectable with owner-facing tooling.
+- The next session can focus on the smallest real seam exposed by these results:
+  - BIOS-side interrupt enabling / handoff behavior near `0x00001774`
+  - skip-BIOS startup behavior around `0x030000B0`
+  - forced-blank clearing and layer enable sequencing once those execution paths are understood
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- From `C:\Projects\Dolrus\dolrus`: `cargo build --release -p app-headless`
+- Result: all passed.
+
+Diff footprint before writing this log
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_display_input_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/runtime_state.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_runtime_state.rs`
+
+Next likely task
+- Use the new bounded final-media runtime diagnostics to choose one concrete core follow-up:
+  - inspect the BIOS-side path around `0x00001774` and the conditions under which IME remains cleared
+  - or inspect the skip-BIOS IWRAM startup path around `0x030000B0` to explain why forced blank and disabled layers persist despite active execution

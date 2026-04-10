@@ -1,17 +1,20 @@
 use common_types::FrameIndex;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
     GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG2PB_OFFSET, GBA_IO_REGISTER_BG2VOFS_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET,
     GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET, GBA_IO_REGISTER_BLDY_OFFSET,
-    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_WIN1H_OFFSET,
-    GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaBackgroundId,
-    GbaBackgroundOffsetAxis, GbaBlendEffect, GbaColorEffectTarget, GbaWindowAxis, GbaWindowControlRegion, GbaWindowId,
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
+    GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_WIN1H_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent,
+    GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaColorEffectTarget, GbaWindowAxis, GbaWindowControlRegion,
+    GbaWindowId,
 };
 use emulation_gba_ppu::{GbaPpuColor, GbaPpuScanlineOutput};
 
 use super::super::GbaMachine;
+use super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use super::machine_test_support::{
     GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, GBA_PPU_SCANLINE_CYCLE_COUNT, configure_mode_3_identity_background, read_io_halfword,
 };
@@ -378,6 +381,49 @@ fn machine_display_state_reports_current_display_registers_and_backdrop_color() 
     assert!(display_state.window_0_enabled());
     assert!(!display_state.window_1_enabled());
     assert!(display_state.object_window_enabled());
+}
+
+#[test]
+fn machine_runtime_state_reports_current_cpu_and_irq_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+    machine.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
+    machine.pending_no_bios_intr_wait_interrupt_mask = Some(GbaInterruptKind::VBlank.bit_mask());
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            program_status_register.set_irq_disabled(true);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0104)
+        })
+        .unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::VBlank.bit_mask())?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_POSTFLG_OFFSET), 1)
+        })
+        .unwrap();
+
+    let runtime_state = machine.runtime_state().unwrap();
+
+    assert!(runtime_state.execution_enabled());
+    assert_eq!(runtime_state.current_instruction_address(), Some(0x0800_0100));
+    assert_eq!(runtime_state.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(format!("{:?}", runtime_state.privilege_mode()), "System");
+    assert!(runtime_state.irq_disabled());
+    assert_eq!(format!("{:?}", runtime_state.low_power_state()), "Some(Halt)");
+    assert_eq!(
+        runtime_state.pending_no_bios_intr_wait_interrupt_mask(),
+        Some(GbaInterruptKind::VBlank.bit_mask())
+    );
+    assert_eq!(runtime_state.master_interrupt_enable_raw_value(), 1);
+    assert_eq!(runtime_state.interrupt_enable_raw_value(), GbaInterruptKind::VBlank.bit_mask());
+    assert_eq!(runtime_state.interrupt_request_raw_value(), GbaInterruptKind::Timer0.bit_mask());
+    assert_eq!(runtime_state.post_boot_flag(), 1);
 }
 
 #[test]

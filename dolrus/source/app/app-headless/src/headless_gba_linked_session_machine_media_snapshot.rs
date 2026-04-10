@@ -1,5 +1,5 @@
 use emulation_gba_loader::GbaProgramLoadReport;
-use emulation_gba_machine::GbaMachineDisplayState;
+use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineRuntimeState};
 
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
@@ -197,6 +197,7 @@ pub struct HeadlessGbaLinkedSessionMachineMediaSnapshot {
     machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
     cartridge_rom_source_path: Option<String>,
     machine_display_state: Option<GbaMachineDisplayState>,
+    machine_runtime_state: Option<GbaMachineRuntimeState>,
     machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
 }
 
@@ -211,6 +212,7 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
             machine_media_provenance,
             cartridge_rom_source_path,
             machine_display_state: None,
+            machine_runtime_state: None,
             machine_cartridge_hardware_snapshot: None,
         }
     }
@@ -220,6 +222,14 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
         machine_display_state: Option<GbaMachineDisplayState>,
     ) -> Self {
         self.machine_display_state = machine_display_state;
+        self
+    }
+
+    pub(crate) const fn with_runtime_state(
+        mut self,
+        machine_runtime_state: Option<GbaMachineRuntimeState>,
+    ) -> Self {
+        self.machine_runtime_state = machine_runtime_state;
         self
     }
 
@@ -245,6 +255,10 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
 
     pub const fn machine_display_state(&self) -> Option<GbaMachineDisplayState> {
         self.machine_display_state
+    }
+
+    pub const fn machine_runtime_state(&self) -> Option<GbaMachineRuntimeState> {
+        self.machine_runtime_state
     }
 
     pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
@@ -287,6 +301,10 @@ impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
 
     pub const fn machine_display_state(&self) -> Option<GbaMachineDisplayState> {
         self.machine_media_snapshot.machine_display_state()
+    }
+
+    pub const fn machine_runtime_state(&self) -> Option<GbaMachineRuntimeState> {
+        self.machine_media_snapshot.machine_runtime_state()
     }
 
     pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {

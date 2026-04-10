@@ -1,0 +1,53 @@
+use common_errors::DolrusError;
+use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
+
+use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
+use crate::{GbaMachineLowPowerState, GbaMachineRuntimeState};
+
+impl GbaMachine {
+    pub fn runtime_state(&self) -> Result<GbaMachineRuntimeState, DolrusError> {
+        let program_status_register = self.arm7tdmi_register_file().program_status_register();
+        let execution_mode = program_status_register.execution_mode();
+        let privilege_mode = program_status_register.try_privilege_mode()?;
+        let current_instruction_address = if self.arm7tdmi_execution_enabled {
+            Some(
+                self.arm7tdmi_register_file()
+                    .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?
+                    .wrapping_sub(execution_mode.instruction_width_bytes().wrapping_mul(2)),
+            )
+        } else {
+            None
+        };
+        let (master_interrupt_enable_raw_value, interrupt_enable_raw_value, interrupt_request_raw_value, post_boot_flag) =
+            self.memory_map.with_io_register_bank(|register_bank| {
+                Ok((
+                    register_bank.master_interrupt_enable(),
+                    register_bank.interrupt_enable(),
+                    register_bank.interrupt_request(),
+                    register_bank.post_boot_flag(),
+                ))
+            })?;
+
+        Ok(GbaMachineRuntimeState::new(
+            self.arm7tdmi_execution_enabled,
+            current_instruction_address,
+            execution_mode,
+            privilege_mode,
+            program_status_register.irq_disabled(),
+            map_low_power_state(self.arm7tdmi_low_power_state),
+            self.pending_no_bios_intr_wait_interrupt_mask,
+            master_interrupt_enable_raw_value,
+            interrupt_enable_raw_value,
+            interrupt_request_raw_value,
+            post_boot_flag,
+        ))
+    }
+}
+
+const fn map_low_power_state(low_power_state: Option<GbaMachineArm7tdmiLowPowerState>) -> Option<GbaMachineLowPowerState> {
+    match low_power_state {
+        Some(GbaMachineArm7tdmiLowPowerState::Halt) => Some(GbaMachineLowPowerState::Halt),
+        Some(GbaMachineArm7tdmiLowPowerState::Stop) => Some(GbaMachineLowPowerState::Stop),
+        None => None,
+    }
+}

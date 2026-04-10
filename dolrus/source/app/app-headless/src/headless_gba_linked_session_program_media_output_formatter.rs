@@ -1,5 +1,5 @@
 use emulation_gba_loader::{GbaCartridgeHardwareFeature, GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
-use emulation_gba_machine::GbaMachineDisplayState;
+use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRuntimeState};
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
@@ -52,13 +52,14 @@ pub(crate) fn format_final_machine_media_line(
     final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
 ) -> String {
     format!(
-        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}{}",
+        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}{}{}",
         session_id.0,
         final_machine_media_view.console_index(),
         format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
         format_optional_program_media_provenance_field(final_machine_media_view.machine_media_provenance()),
         format_optional_cartridge_rom_source_path_field(final_machine_media_view.cartridge_rom_source_path()),
         format_final_machine_display_fragment(final_machine_media_view.machine_display_state()),
+        format_final_machine_runtime_fragment(final_machine_media_view.machine_runtime_state()),
         format_final_machine_cartridge_hardware_fragment(final_machine_media_view),
     )
 }
@@ -306,6 +307,45 @@ fn format_final_machine_display_fragment(machine_display_state: Option<GbaMachin
         machine_display_state.display_status_raw_value(),
         machine_display_state.vertical_count(),
     )
+}
+
+fn format_final_machine_runtime_fragment(machine_runtime_state: Option<GbaMachineRuntimeState>) -> String {
+    let Some(machine_runtime_state) = machine_runtime_state else {
+        return String::new();
+    };
+
+    let current_instruction_address = machine_runtime_state.current_instruction_address().map_or_else(
+        || "none".to_owned(),
+        |current_instruction_address| format!("0x{current_instruction_address:08X}"),
+    );
+    let low_power_state = machine_runtime_state
+        .low_power_state()
+        .map_or("none", format_low_power_state);
+    let pending_intr_wait_mask = machine_runtime_state
+        .pending_no_bios_intr_wait_interrupt_mask()
+        .map_or_else(|| "none".to_owned(), |pending_intr_wait_mask| format!("0x{pending_intr_wait_mask:04X}"));
+
+    format!(
+        " cpu(exec={},pc={},mode={:?},priv={:?},irq_disabled={},low_power={},pending_intr_wait={}) irq(ime=0x{:04X},ie=0x{:04X},if=0x{:04X},postflg=0x{:02X})",
+        enabled_to_binary_digit(machine_runtime_state.execution_enabled()),
+        current_instruction_address,
+        machine_runtime_state.execution_mode(),
+        machine_runtime_state.privilege_mode(),
+        enabled_to_binary_digit(machine_runtime_state.irq_disabled()),
+        low_power_state,
+        pending_intr_wait_mask,
+        machine_runtime_state.master_interrupt_enable_raw_value(),
+        machine_runtime_state.interrupt_enable_raw_value(),
+        machine_runtime_state.interrupt_request_raw_value(),
+        machine_runtime_state.post_boot_flag(),
+    )
+}
+
+fn format_low_power_state(low_power_state: GbaMachineLowPowerState) -> &'static str {
+    match low_power_state {
+        GbaMachineLowPowerState::Halt => "Halt",
+        GbaMachineLowPowerState::Stop => "Stop",
+    }
 }
 
 fn format_machine_cartridge_hardware_fragment(machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>) -> String {
@@ -776,6 +816,18 @@ mod tests {
         assert!(formatted_line.contains("source=none"));
         assert!(formatted_line.contains("cartridge-source-path=none"));
         assert!(formatted_line.ends_with("display(dispcnt=0xB595,mode=5,frame=1,blank=1,bg=1010,obj=1,win=101,backdrop=0x7FFF,dispstat=0x0336,vcount=44)"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_live_runtime_state() {
+        let machine = emulation_gba_machine::GbaMachine::new().unwrap();
+        let machine_media_snapshot =
+            HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_runtime_state(Some(machine.runtime_state().unwrap()));
+
+        let formatted_line = format_final_machine_media_line(SessionId(222), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("cpu(exec=0,pc=none,mode=Arm,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)"));
+        assert!(formatted_line.ends_with("irq(ime=0x0000,ie=0x0000,if=0x0000,postflg=0x00)"));
     }
 
     #[test]
