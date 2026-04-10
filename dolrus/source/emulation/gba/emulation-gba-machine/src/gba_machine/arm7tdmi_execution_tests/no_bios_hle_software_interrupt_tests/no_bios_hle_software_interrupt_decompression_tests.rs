@@ -224,6 +224,74 @@ fn arm_skip_bios_lz77_uncomp_wram_copies_uncompressed_bytes_and_keeps_arm_fallth
 }
 
 #[test]
+fn arm_skip_bios_lz77_uncomp_wram_decodes_compressed_block_bytes_in_bios_order() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_LZ77_UNCOMP_WRAM_OPCODE.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&ARM_FALLTHROUGH_MOV_R4_OPCODE.to_le_bytes());
+    rom_bytes[0x0100..0x0104].copy_from_slice(&0x0000_1510u32.to_le_bytes());
+    rom_bytes[0x0104] = 0x00;
+    rom_bytes[0x0105] = 0x41;
+    rom_bytes[0x0106] = 0x42;
+    rom_bytes[0x0107] = 0x43;
+    rom_bytes[0x0108] = 0x44;
+    rom_bytes[0x0109] = 0x45;
+    rom_bytes[0x010A] = 0x46;
+    rom_bytes[0x010B] = 0x47;
+    rom_bytes[0x010C] = 0x48;
+    rom_bytes[0x010D] = 0x00;
+    rom_bytes[0x010E] = 0x49;
+    rom_bytes[0x010F] = 0x4A;
+    rom_bytes[0x0110] = 0x4B;
+    rom_bytes[0x0111] = 0x4C;
+    rom_bytes[0x0112] = 0x4D;
+    rom_bytes[0x0113] = 0x4E;
+    rom_bytes[0x0114] = 0x4F;
+    rom_bytes[0x0115] = 0x50;
+    rom_bytes[0x0116] = 0x40;
+    rom_bytes[0x0117] = 0x51;
+    rom_bytes[0x0118] = 0x10;
+    rom_bytes[0x0119] = 0x00;
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0800_0100)?;
+            register_file.write_register(1, 0x0200_0120)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), ARM_LZ77_UNCOMP_WRAM_OPCODE);
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::Lz77UnCompWram {
+            source_address: 0x0800_0100,
+            destination_address: 0x0200_0120,
+        })
+    );
+    assert_eq!(machine.memory_map.read_u8(0x0200_0120).unwrap(), 0x41);
+    assert_eq!(machine.memory_map.read_u8(0x0200_012F).unwrap(), 0x50);
+    assert_eq!(machine.memory_map.read_u8(0x0200_0130).unwrap(), 0x51);
+    assert_eq!(machine.memory_map.read_u8(0x0200_0131).unwrap(), 0x51);
+    assert_eq!(machine.memory_map.read_u8(0x0200_0132).unwrap(), 0x51);
+    assert_eq!(machine.memory_map.read_u8(0x0200_0133).unwrap(), 0x51);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0800_011A);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x0200_0135);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0x0000_0000);
+
+    let fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(fallthrough_step.instruction_address(), 0x0800_0004);
+    assert_eq!(fallthrough_step.opcode_bits(), ARM_FALLTHROUGH_MOV_R4_OPCODE);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 9);
+}
+
+#[test]
 fn arm_skip_bios_huff_uncomp_expands_eight_bit_symbols_and_keeps_arm_fallthrough_execution() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_HUFF_UNCOMP_OPCODE.to_le_bytes());

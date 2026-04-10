@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_gba_memory::GbaMemoryMap;
 
 use super::{
     super::GbaMachine,
@@ -185,7 +186,7 @@ impl GbaMachine {
             }
 
             if block_header & 0x80 != 0 {
-                let compressed_block = read_little_endian_halfword(&self.memory_map, source_address)?;
+                let compressed_block = read_big_endian_lz77_block(&self.memory_map, source_address)?;
                 source_address = checked_transfer_address(source_address, 2, "Lz77 source")?;
                 let displacement = u32::from(compressed_block & 0x0FFF) + 1;
                 let mut copied_byte_count = u32::from((compressed_block >> 12) & 0x000F) + 3;
@@ -339,4 +340,13 @@ const fn huffman_node_left_is_terminal(node: u8) -> bool {
 
 const fn huffman_node_right_is_terminal(node: u8) -> bool {
     node & GBA_HUFFMAN_NODE_RIGHT_TERMINAL_FLAG != 0
+}
+
+fn read_big_endian_lz77_block(
+    memory_map: &GbaMemoryMap,
+    address: u32,
+) -> Result<u16, DolrusError> {
+    let high_byte = u16::from(memory_map.read_u8(address)?);
+    let low_byte = u16::from(memory_map.read_u8(checked_transfer_address(address, 1, "Lz77 source")?)?);
+    Ok((high_byte << 8) | low_byte)
 }

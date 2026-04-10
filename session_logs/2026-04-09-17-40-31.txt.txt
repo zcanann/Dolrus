@@ -1,0 +1,61 @@
+Session: 2026-04-09 17:40:31 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-08-23-28-21.txt.txt`
+- `session_logs/2026-04-08-23-10-00.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current milestone still prioritized a usable owner-facing launch path plus real GBA bootability progress through `app-headless`.
+
+Current milestone context
+- The previous two sessions cleared skip-BIOS shadow-prefetch and detached-DMA blockers for `Mario & Luigi - Superstar Saga (USA).gba`, moving the owner-facing repro from bogus BIOS writes to an unsupported ARM opcode at mirrored EWRAM address `0x02840080`.
+- README priorities still favored emulator-core work that materially improves launchability and visible output over more browse-shell polish.
+- This session stayed on Track 2: GBA core bring-up, because the highest-leverage next step was to fix the real-title no-BIOS execution path that was still preventing sustained frame production.
+
+Chosen task
+- Correct the HLE `Lz77UnCompWram` compressed-block byte order and add a regression that covers actual back-reference decoding instead of literal-only output.
+- Reason: reproducing the owner ROM showed the earlier IWRAM trampoline at `0x0300117C` was populated with corrupted bytes, and independently decoding the ROM's `Lz77UnCompWram` source stream at `0x0819A4AC` showed the compressed 2-byte back-reference tokens are encoded in BIOS order (high byte first), while the HLE helper was reading them as little-endian halfwords.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`.
+  - Switched `apply_lz77_uncomp` from little-endian halfword decoding to a dedicated big-endian LZ77 token reader for compressed back-reference blocks.
+  - Kept the rest of the WRAM/VRAM byte emission flow intact, so only the compressed token interpretation changed.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`.
+  - Added `arm_skip_bios_lz77_uncomp_wram_decodes_compressed_block_bytes_in_bios_order`.
+  - The new test uses a token whose big-endian BIOS interpretation produces repeated trailing `0x51` bytes, while the old little-endian decoding would have copied a different earlier literal span instead.
+
+Behavior and structure learned
+- The owner-ROM failure was not a missing ARM interpreter opcode.
+- The bad branch to mirrored EWRAM came from corrupted IWRAM trampoline bytes produced by HLE LZ77 decompression.
+- Existing LZ77 HLE tests only covered literal-only streams, so a token-endianness bug in compressed blocks could survive while the workspace still stayed green.
+- Keeping the fix inside `emulation-gba-machine` preserved the current layering: this is no-BIOS HLE firmware behavior at the machine seam, not a memory-layer or runtime-layer concern.
+
+Owner-facing repro impact
+- Before this session:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+  - failed with `gba machine ARM7TDMI does not yet support Arm opcode 0x00007FFF at instruction address 0x02840080`
+- After this session:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 20 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+  - completed successfully and published 20 frames.
+  - The same `200`-frame command no longer failed quickly at the old corrupted-code path; it ran long enough to exceed the local 124-second tool timeout instead of tripping the prior ARM opcode error.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-gba-machine arm_skip_bios_lz77_uncomp_wram_decodes_compressed_block_bytes_in_bios_order`
+- From `dolrus/`: `cargo test -p emulation-gba-machine arm_skip_bios_lz77_uncomp_wram_copies_uncompressed_bytes_and_keeps_arm_fallthrough_execution`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 20 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Why no ADR
+- No architecture decision changed.
+- This was a local correction to the existing no-BIOS HLE decompression behavior inside the established GBA machine seam.
+
+Next likely task
+- Stay on the same owner-ROM bring-up path and extend the real-title validation past the short successful run, preferably by inspecting the next concrete blocker if longer `Mario & Luigi` runs still stall or fail after the repaired LZ77 stage.
+- If no new near-term emulator blocker appears, the next enabling task is to tighten no-BIOS HLE validation around other compressed-data helpers that still only have literal-only or narrow regression coverage.
