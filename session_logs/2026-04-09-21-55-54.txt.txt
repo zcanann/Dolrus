@@ -1,0 +1,59 @@
+Session date: 2026-04-09 21:55:54
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-09-21-24-59.txt.txt
+- session_logs/2026-04-09-21-09-11.txt.txt
+
+Chosen task:
+- Prove or disprove the Mario & Luigi startup EEPROM seam by adding a machine-level DMA3 EEPROM round-trip integration test that matches the game's observed helper traffic shape.
+
+Why this was the highest-leverage next task:
+- README priorities still favored GBA bootability and owner-visible startup progress over more shell polish.
+- Re-running the current owner-path Mario & Luigi repro still ended in forced blank with recent HLE history dominated by `Thumb@0x081DA69C:CpuSet`, so the next useful step was to validate the concrete runtime seam around that helper instead of adding another speculative HLE stub.
+- Disassembling the active ROM helper region showed DMA3 programming against `0x040000D4`..`0x040000DC` with transfers involving `0x0D000000`, which is consistent with EEPROM access.
+- The loaded cartridge metadata reports EEPROM save hardware, so validating end-to-end EEPROM DMA behavior at the machine boundary was the smallest useful unblocker.
+
+Implementation:
+- Added `services_dma3_driven_eeprom_write_and_read_round_trips_through_the_machine` to the machine DMA integration tests.
+- The new test builds a minimal valid cartridge ROM with an `EEPROM_V` signature, loads it into `GbaMachine`, and drives EEPROM write/read traffic through DMA3 using halfword streams aimed at `0x0D000000`.
+- Verified the write command, read command, and `0x44`-halfword DMA readback shape that the owner-path ROM helper appears to use.
+- Added focused test helpers in the same test module for:
+  - minimal cartridge ROM construction,
+  - header complement generation,
+  - EEPROM write/read command bitstream construction,
+  - response block decoding from DMA-read halfwords.
+- Corrected the assertion model after the first draft by removing an extra trailing-bit expectation that is not part of the machine-visible `0x44`-halfword DMA response.
+
+Files changed for this unit:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs
+
+Inherited workspace state kept:
+- An unrelated uncommitted desktop browse-shell change was already present in `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+- I kept it rather than reverting it because it aligns with the README/runbook desktop direction and the full workspace test pass below succeeded with it present.
+
+Verification:
+- Passed:
+  - `cargo test -p emulation-gba-machine services_dma3_driven_eeprom_write_and_read_round_trips_through_the_machine -- --nocapture`
+  - `cargo fmt --all`
+- Passed from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test --workspace`
+
+Owner-path investigation performed during task selection:
+- Re-ran:
+  - `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 2 --max-session-steps 30 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result:
+  - final media still showed forced blank,
+  - recent HLE history remained dominated by `Thumb@0x081DA69C:CpuSet`,
+  - final PC was around `0x081DA82C`.
+- Short skip-BIOS and BIOS step-batch comparisons still produced the same blank frame digests at low step counts, so "still blank" by itself was not enough evidence to blame EEPROM.
+
+Outcome:
+- The machine-level DMA3 EEPROM path now has direct coverage for the same class of traffic the Mario startup helper appears to use.
+- This reduces uncertainty around save-hardware plumbing and suggests the next startup blocker is more likely elsewhere in the boot path than basic EEPROM DMA transfer handling.
+
+Next likely task:
+- Continue tracing the Mario startup helper path after the repeated `CpuSet` activity and identify the next concrete runtime seam that prevents visible progress after forced blank.

@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 use common_errors::DolrusError;
-use eframe::egui::{self, Color32, ColorImage, CornerRadius, Frame, Margin, RichText, Stroke, TextureHandle, Vec2};
+use eframe::egui::{self, Color32, ColorImage, CornerRadius, Frame, Id, Margin, Rect, Response, RichText, Sense, Stroke, TextureHandle, Vec2, pos2};
 use platform_file_dialog::pick_gba_rom_file_paths;
 
 use self::app_desktop_gba_browse_shell_command_preview::{
@@ -111,7 +111,9 @@ pub fn show_gba_browse_shell_in_native_window(working_directory: &Path) -> Resul
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size(BROWSE_SHELL_DEFAULT_VIEWPORT_SIZE)
-            .with_min_inner_size(BROWSE_SHELL_MIN_VIEWPORT_SIZE),
+            .with_min_inner_size(BROWSE_SHELL_MIN_VIEWPORT_SIZE)
+            .with_decorations(false)
+            .with_transparent(true),
         ..Default::default()
     };
 
@@ -484,14 +486,6 @@ impl AppDesktopGbaBrowseShellApp {
         )
     }
 
-    fn active_staged_selection_toolbar_label(active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>) -> &'static str {
-        match active_staged_selection_source {
-            Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => "Active staged: repo selection",
-            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => "Active staged: picked-file selection",
-            None => "Active staged: none",
-        }
-    }
-
     fn open_active_staged_selection_button_label(active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>) -> &'static str {
         match active_staged_selection_source {
             Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => "Open Active Repo Selection",
@@ -636,31 +630,90 @@ impl AppDesktopGbaBrowseShellApp {
         user_interface: &mut egui::Ui,
         workspace_theme: AppDesktopWorkspaceTheme,
     ) {
-        Frame::new()
-            .fill(workspace_theme.background_primary)
-            .stroke(Stroke::new(1.0, workspace_theme.border_blue))
-            .inner_margin(Margin::same(8))
-            .show(user_interface, |user_interface| {
-                let active_staged_selection_source = self.active_staged_selection_source();
-                user_interface.horizontal_wrapped(|user_interface| {
-                    user_interface.label(
-                        RichText::new("Dolrus Workspace")
-                            .strong()
-                            .size(18.0)
-                            .color(workspace_theme.foreground),
-                    );
-                    user_interface.separator();
-                    user_interface.small(RichText::new("Squalr-style docked shell").color(workspace_theme.foreground_preview));
-                    user_interface.separator();
-                    user_interface.small(format!("Repo ROMs: {}", self.browse_catalog.rom_entries().len()));
-                    user_interface.separator();
-                    user_interface.small(format!("Repo selected: {}", self.selected_repo_rom_file_paths.len()));
-                    user_interface.separator();
-                    user_interface.small(format!("Picked files: {}", self.selected_direct_rom_file_paths.len()));
-                    user_interface.separator();
-                    user_interface.small(Self::active_staged_selection_toolbar_label(active_staged_selection_source));
-                });
-            });
+        let (allocated_rectangle, response) =
+            user_interface.allocate_exact_size(egui::vec2(user_interface.available_width(), BROWSE_SHELL_TITLE_BAR_HEIGHT), Sense::empty());
+
+        user_interface.painter().rect_filled(
+            allocated_rectangle,
+            CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 },
+            workspace_theme.background_primary,
+        );
+
+        let builder = egui::UiBuilder::new()
+            .max_rect(allocated_rectangle)
+            .layout(egui::Layout::left_to_right(egui::Align::Center));
+        let mut child_user_interface = user_interface.new_child(builder);
+        let context = user_interface.ctx().clone();
+        let mut buttons_rectangle: Option<Rect> = None;
+
+        child_user_interface.set_clip_rect(allocated_rectangle);
+        child_user_interface.add_space(8.0);
+        child_user_interface.label(
+            RichText::new("Dolrus")
+                .strong()
+                .size(18.0)
+                .color(workspace_theme.foreground),
+        );
+        child_user_interface.add_space(8.0);
+        child_user_interface.small(RichText::new("Workspace").color(workspace_theme.foreground_preview));
+        child_user_interface.add_space(child_user_interface.available_width());
+
+        child_user_interface.with_layout(egui::Layout::right_to_left(egui::Align::Center), |user_interface| {
+            let button_size = egui::vec2(36.0, 32.0);
+
+            let close_button = user_interface.add_sized(
+                button_size,
+                egui::Button::new(RichText::new("×").size(16.0))
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::NONE),
+            );
+            if close_button.clicked() {
+                context.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+
+            let maximize_button = user_interface.add_sized(
+                button_size,
+                egui::Button::new(RichText::new("□").size(13.0))
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::NONE),
+            );
+            if maximize_button.clicked() {
+                let is_maximized = context.input(|input_state| input_state.viewport().maximized.unwrap_or(false));
+                context.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_maximized));
+            }
+
+            let minimize_button = user_interface.add_sized(
+                button_size,
+                egui::Button::new(RichText::new("—").size(14.0))
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::NONE),
+            );
+            if minimize_button.clicked() {
+                context.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
+
+            buttons_rectangle = Some(
+                close_button
+                    .rect
+                    .union(maximize_button.rect)
+                    .union(minimize_button.rect),
+            );
+        });
+
+        let right_edge = buttons_rectangle
+            .map(|rectangle| rectangle.min.x)
+            .unwrap_or(allocated_rectangle.max.x);
+        let drag_rectangle = Rect::from_min_max(allocated_rectangle.min, pos2(right_edge, allocated_rectangle.max.y));
+        let drag_response = user_interface.interact(drag_rectangle, Id::new("dolrus_workspace_titlebar"), Sense::click_and_drag());
+        if drag_response.drag_started() {
+            context.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        }
+        if drag_response.double_clicked() {
+            let is_maximized = context.input(|input_state| input_state.viewport().maximized.unwrap_or(false));
+            context.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_maximized));
+        }
+
+        let _ = response;
     }
 
     fn show_toolbar_contents(
@@ -1055,6 +1108,122 @@ impl AppDesktopGbaBrowseShellApp {
         });
     }
 
+    fn add_resize_handles(
+        context: &egui::Context,
+        user_interface: &mut egui::Ui,
+    ) {
+        let resize_thickness = 4.0;
+        let rectangle = user_interface.max_rect();
+
+        Self::handle_resize(
+            context,
+            user_interface,
+            Rect::from_min_max(rectangle.min, pos2(rectangle.min.x + resize_thickness, rectangle.min.y + resize_thickness)),
+            "dolrus_resize_top_left",
+            egui::ResizeDirection::NorthWest,
+        );
+        Self::handle_resize(
+            context,
+            user_interface,
+            Rect::from_min_max(
+                pos2(rectangle.max.x - resize_thickness, rectangle.min.y),
+                pos2(rectangle.max.x, rectangle.min.y + resize_thickness),
+            ),
+            "dolrus_resize_top_right",
+            egui::ResizeDirection::NorthEast,
+        );
+        Self::handle_resize(
+            context,
+            user_interface,
+            Rect::from_min_max(
+                pos2(rectangle.min.x, rectangle.max.y - resize_thickness),
+                pos2(rectangle.min.x + resize_thickness, rectangle.max.y),
+            ),
+            "dolrus_resize_bottom_left",
+            egui::ResizeDirection::SouthWest,
+        );
+        Self::handle_resize(
+            context,
+            user_interface,
+            Rect::from_min_max(pos2(rectangle.max.x - resize_thickness, rectangle.max.y - resize_thickness), rectangle.max),
+            "dolrus_resize_bottom_right",
+            egui::ResizeDirection::SouthEast,
+        );
+        Self::handle_resize(
+            context,
+            user_interface,
+            Rect::from_min_max(
+                pos2(rectangle.min.x, rectangle.min.y + resize_thickness),
+                pos2(rectangle.min.x + resize_thickness, rectangle.max.y - resize_thickness),
+            ),
+            "dolrus_resize_left",
+            egui::ResizeDirection::West,
+        );
+        Self::handle_resize(
+            context,
+            user_interface,
+            Rect::from_min_max(
+                pos2(rectangle.max.x - resize_thickness, rectangle.min.y + resize_thickness),
+                pos2(rectangle.max.x, rectangle.max.y - resize_thickness),
+            ),
+            "dolrus_resize_right",
+            egui::ResizeDirection::East,
+        );
+        Self::handle_resize(
+            context,
+            user_interface,
+            Rect::from_min_max(
+                pos2(rectangle.min.x + resize_thickness, rectangle.min.y),
+                pos2(rectangle.max.x - resize_thickness, rectangle.min.y + resize_thickness),
+            ),
+            "dolrus_resize_top",
+            egui::ResizeDirection::North,
+        );
+        Self::handle_resize(
+            context,
+            user_interface,
+            Rect::from_min_max(
+                pos2(rectangle.min.x + resize_thickness, rectangle.max.y - resize_thickness),
+                pos2(rectangle.max.x - resize_thickness, rectangle.max.y),
+            ),
+            "dolrus_resize_bottom",
+            egui::ResizeDirection::South,
+        );
+    }
+
+    fn handle_resize(
+        context: &egui::Context,
+        user_interface: &mut egui::Ui,
+        rectangle: Rect,
+        id: &str,
+        resize_direction: egui::ResizeDirection,
+    ) {
+        let response: Response = user_interface.interact(rectangle, Id::new(id), Sense::click_and_drag());
+
+        match resize_direction {
+            egui::ResizeDirection::North | egui::ResizeDirection::South => {
+                response
+                    .clone()
+                    .on_hover_cursor(egui::CursorIcon::ResizeVertical);
+            }
+            egui::ResizeDirection::East | egui::ResizeDirection::West => {
+                response
+                    .clone()
+                    .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+            }
+            egui::ResizeDirection::NorthEast | egui::ResizeDirection::SouthWest => {
+                response.clone().on_hover_cursor(egui::CursorIcon::ResizeNeSw);
+            }
+            egui::ResizeDirection::NorthWest | egui::ResizeDirection::SouthEast => {
+                response.clone().on_hover_cursor(egui::CursorIcon::ResizeNwSe);
+            }
+        }
+
+        if response.drag_started() {
+            context.send_viewport_cmd(egui::ViewportCommand::BeginResize(resize_direction));
+        }
+    }
+
     fn show_workspace_shell(
         &mut self,
         context: &egui::Context,
@@ -1064,14 +1233,12 @@ impl AppDesktopGbaBrowseShellApp {
         egui::CentralPanel::default()
             .frame(
                 Frame::new()
-                    .fill(workspace_theme.background_primary)
                     .stroke(Stroke::new(1.0, workspace_theme.border_blue))
                     .outer_margin(2.0)
-                    .inner_margin(Margin::same(6))
                     .corner_radius(CornerRadius::same(8)),
             )
             .show(context, |user_interface| {
-                user_interface.style_mut().spacing.item_spacing = egui::vec2(6.0, 6.0);
+                user_interface.style_mut().spacing.item_spacing = egui::vec2(0.0, 0.0);
 
                 egui::TopBottomPanel::top("gba-browse-shell-title-bar")
                     .exact_height(BROWSE_SHELL_TITLE_BAR_HEIGHT)
@@ -1088,19 +1255,22 @@ impl AppDesktopGbaBrowseShellApp {
                 egui::TopBottomPanel::bottom("gba-browse-shell-footer")
                     .exact_height(BROWSE_SHELL_FOOTER_HEIGHT)
                     .show_inside(user_interface, |user_interface| {
-                        Frame::new()
-                            .fill(workspace_theme.border_blue)
-                            .inner_margin(Margin::same(6))
-                            .show(user_interface, |user_interface| {
-                                user_interface.horizontal_wrapped(|user_interface| {
-                                    user_interface.small(RichText::new(self.status_line()).color(workspace_theme.foreground));
-                                    user_interface.separator();
-                                    user_interface.small(
-                                        RichText::new(self.active_staged_selection_summary_line(self.active_staged_selection_source()))
-                                            .color(workspace_theme.foreground),
-                                    );
-                                });
-                            });
+                        let (allocated_rectangle, _) =
+                            user_interface.allocate_exact_size(egui::vec2(user_interface.available_width(), BROWSE_SHELL_FOOTER_HEIGHT), Sense::empty());
+                        user_interface
+                            .painter()
+                            .rect_filled(allocated_rectangle, CornerRadius { nw: 0, ne: 0, sw: 8, se: 8 }, workspace_theme.border_blue);
+
+                        let builder = egui::UiBuilder::new()
+                            .max_rect(allocated_rectangle)
+                            .layout(egui::Layout::left_to_right(egui::Align::Center));
+                        let mut child_user_interface = user_interface.new_child(builder);
+                        child_user_interface.add_space(6.0);
+                        child_user_interface.small(RichText::new(self.status_line()).color(workspace_theme.foreground));
+                        child_user_interface.separator();
+                        child_user_interface.small(
+                            RichText::new(self.active_staged_selection_summary_line(self.active_staged_selection_source())).color(workspace_theme.foreground),
+                        );
                     });
 
                 egui::TopBottomPanel::bottom("gba-browse-shell-bottom-dock")
@@ -1178,11 +1348,20 @@ impl AppDesktopGbaBrowseShellApp {
                             self.show_capture_panel_contents(user_interface, context);
                         });
                 });
+
+                Self::add_resize_handles(context, user_interface);
             });
     }
 }
 
 impl eframe::App for AppDesktopGbaBrowseShellApp {
+    fn clear_color(
+        &self,
+        _visuals: &eframe::egui::Visuals,
+    ) -> [f32; 4] {
+        [0.0, 0.0, 0.0, 0.0]
+    }
+
     fn update(
         &mut self,
         context: &egui::Context,

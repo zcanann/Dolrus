@@ -55,6 +55,84 @@ fn services_immediate_dma_transfers_through_the_machine_memory_map() {
 }
 
 #[test]
+fn services_dma3_driven_eeprom_write_and_read_round_trips_through_the_machine() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    let expected_block_bytes = [0xCA, 0xFE, 0xBA, 0xBE, 0x12, 0x34, 0x56, 0x78];
+    let block_index = 0x0040;
+    let address_bit_count = 10;
+    let write_command_source_address = 0x0200_0200;
+    let read_command_source_address = 0x0200_0400;
+    let read_response_destination_address = 0x0200_0600;
+
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    for (command_bit_index, command_bit) in eeprom_write_command_bits(block_index, address_bit_count, expected_block_bytes)
+        .into_iter()
+        .enumerate()
+    {
+        write_halfword(&mut machine, write_command_source_address + ((command_bit_index as u32) * 2), command_bit);
+    }
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma3,
+        write_command_source_address,
+        0x0D00_0000,
+        (2 + address_bit_count + 64 + 1) as u16,
+        0x8000,
+    );
+
+    let write_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(write_summary.serviced_transfer_count(), 77);
+    assert!(write_summary.audio_mmio_timed_replay_safe());
+    assert_no_pending_dma(&machine);
+
+    for (command_bit_index, command_bit) in eeprom_read_command_bits(block_index, address_bit_count)
+        .into_iter()
+        .enumerate()
+    {
+        write_halfword(&mut machine, read_command_source_address + ((command_bit_index as u32) * 2), command_bit);
+    }
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma3,
+        read_command_source_address,
+        0x0D00_0000,
+        (2 + address_bit_count + 1) as u16,
+        0x8000,
+    );
+
+    let read_command_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(read_command_summary.serviced_transfer_count(), 13);
+    assert!(read_command_summary.audio_mmio_timed_replay_safe());
+    assert_no_pending_dma(&machine);
+
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma3, 0x0D00_0000, read_response_destination_address, 68, 0x8000);
+
+    let read_response_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(read_response_summary.serviced_transfer_count(), 68);
+    assert!(read_response_summary.audio_mmio_timed_replay_safe());
+    for padding_bit_index in 0..4u32 {
+        assert_eq!(read_halfword(&machine, read_response_destination_address + (padding_bit_index * 2)), 0);
+    }
+    assert_eq!(
+        read_dma_eeprom_response_block_bytes(&machine, read_response_destination_address),
+        expected_block_bytes
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn non_io_memory_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
     let mut machine = GbaMachine::new().unwrap();
     let source_address = 0x0200_0010;
@@ -957,4 +1035,87 @@ fn dma_control_rewrites_are_reported_as_audio_replay_safe_dma_work() {
     assert!(service_summary.audio_mmio_timed_replay_safe());
     assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], Some(dma_channel_id));
     assert_no_pending_dma(&machine);
+}
+
+fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+    let mut rom_bytes = vec![0xFF; rom_byte_count];
+
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+    rom_bytes[0x00B2] = 0x96;
+    rom_bytes[0x00B3] = 0x00;
+    rom_bytes[0x00B4] = 0x00;
+    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+    rom_bytes[0x00BC] = 3;
+    rom_bytes[0x00BD] = compute_header_complement_check(&rom_bytes);
+
+    rom_bytes
+}
+
+fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
+    let header_sum = rom_bytes[0x00A0..=0x00BC]
+        .iter()
+        .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
+
+    0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+}
+
+fn eeprom_write_command_bits(
+    block_index: u16,
+    address_bit_count: u16,
+    block_bytes: [u8; 8],
+) -> Vec<u16> {
+    let mut command_bits = Vec::with_capacity(2 + usize::from(address_bit_count) + 64 + 1);
+    command_bits.extend_from_slice(&[1, 0]);
+
+    for address_bit_index in (0..address_bit_count).rev() {
+        command_bits.push(((u32::from(block_index) >> address_bit_index) & 0x1) as u16);
+    }
+
+    for block_byte in block_bytes {
+        for bit_index in (0..8).rev() {
+            command_bits.push(u16::from((block_byte >> bit_index) & 0x1));
+        }
+    }
+
+    command_bits.push(0);
+    command_bits
+}
+
+fn eeprom_read_command_bits(
+    block_index: u16,
+    address_bit_count: u16,
+) -> Vec<u16> {
+    let mut command_bits = Vec::with_capacity(2 + usize::from(address_bit_count) + 1);
+    command_bits.extend_from_slice(&[1, 1]);
+
+    for address_bit_index in (0..address_bit_count).rev() {
+        command_bits.push(((u32::from(block_index) >> address_bit_index) & 0x1) as u16);
+    }
+
+    command_bits.push(0);
+    command_bits
+}
+
+fn read_dma_eeprom_response_block_bytes(
+    machine: &GbaMachine,
+    response_start_address: u32,
+) -> [u8; 8] {
+    let mut block_bytes = [0; 8];
+    let mut response_address = response_start_address + 8;
+
+    for block_byte in &mut block_bytes {
+        let mut assembled_byte = 0u8;
+        for _bit_index in 0..8 {
+            assembled_byte <<= 1;
+            assembled_byte |= (read_halfword(machine, response_address) & 0x1) as u8;
+            response_address += 2;
+        }
+
+        *block_byte = assembled_byte;
+    }
+
+    block_bytes
 }
