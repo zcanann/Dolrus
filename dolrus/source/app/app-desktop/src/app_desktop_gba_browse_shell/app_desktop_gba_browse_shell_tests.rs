@@ -14,8 +14,7 @@ use super::app_desktop_gba_browse_shell_launch_execution::{
     AppDesktopGbaBrowseShellLaunchResult, execute_gba_launch_plan_and_load_bitmap_capture_with_executor,
 };
 use super::app_desktop_gba_browse_shell_persistence::{
-    AppDesktopGbaBrowseShellPersistedFailedLaunchRecord, AppDesktopGbaBrowseShellPersistedLaunchRecord, AppDesktopGbaBrowseShellPersistedState,
-    save_persisted_browse_shell_state,
+    AppDesktopGbaBrowseShellPersistedLaunchRecord, AppDesktopGbaBrowseShellPersistedState, save_persisted_browse_shell_state,
 };
 use super::app_desktop_gba_browse_shell_selection_state::{
     AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_browse_shell_status_line, build_launch_button_label,
@@ -347,9 +346,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
                 existing_direct_rom_file_path.clone(),
             ],
             active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
-            last_incomplete_launch_plan: None,
             last_successful_launch_record: None,
-            last_failed_launch_record: None,
         },
     )
     .unwrap();
@@ -367,18 +364,6 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
 }
 
 #[test]
-fn build_persisted_state_includes_the_last_incomplete_launch_plan() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    let last_incomplete_launch_plan = build_test_launch_plan();
-    browse_shell_app.last_attempted_launch_plan = Some(last_incomplete_launch_plan.clone());
-    browse_shell_app.last_incomplete_launch_plan = Some(last_incomplete_launch_plan.clone());
-
-    let persisted_state = browse_shell_app.build_persisted_state();
-
-    assert_eq!(persisted_state.last_incomplete_launch_plan, Some(last_incomplete_launch_plan));
-}
-
-#[test]
 fn build_persisted_state_includes_the_last_successful_launch_record() {
     let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
     let last_launch_result = build_test_launch_result();
@@ -391,28 +376,6 @@ fn build_persisted_state_includes_the_last_successful_launch_record() {
         Some(AppDesktopGbaBrowseShellPersistedLaunchRecord {
             launch_plan: last_launch_result.launch_plan,
             headless_output: last_launch_result.headless_output,
-        })
-    );
-}
-
-#[test]
-fn build_persisted_state_includes_the_last_failed_launch_record() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    let last_attempted_launch_plan = build_test_launch_plan();
-    browse_shell_app.last_attempted_launch_plan = Some(last_attempted_launch_plan.clone());
-    browse_shell_app.last_failed_launch_record = Some(AppDesktopGbaBrowseShellPersistedFailedLaunchRecord {
-        launch_plan: last_attempted_launch_plan.clone(),
-        error_message: "headless bridge failed".to_owned(),
-    });
-    browse_shell_app.last_error_message = Some("headless bridge failed".to_owned());
-
-    let persisted_state = browse_shell_app.build_persisted_state();
-
-    assert_eq!(
-        persisted_state.last_failed_launch_record,
-        Some(AppDesktopGbaBrowseShellPersistedFailedLaunchRecord {
-            launch_plan: last_attempted_launch_plan,
-            error_message: "headless bridge failed".to_owned(),
         })
     );
 }
@@ -463,12 +426,10 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
             selected_repo_rom_file_paths: vec![rom_file_path.clone()],
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
-            last_incomplete_launch_plan: None,
             last_successful_launch_record: Some(AppDesktopGbaBrowseShellPersistedLaunchRecord {
                 launch_plan: expected_launch_plan.clone(),
                 headless_output: "Published frames: 1.".to_owned(),
             }),
-            last_failed_launch_record: None,
         },
     )
     .unwrap();
@@ -482,246 +443,6 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     assert_eq!(restored_launch_result.bitmap_capture.width(), 2);
     assert_eq!(restored_launch_result.bitmap_capture.height(), 1);
     assert_eq!(browse_shell_app.last_error_message, None);
-
-    fs::remove_dir_all(&temporary_repository_root).unwrap();
-}
-
-#[test]
-fn app_new_restores_the_last_failed_launch_attempt_from_persisted_state() {
-    let temporary_repository_root = create_temporary_repository_layout("restore-last-failed-launch");
-    let nested_working_directory = temporary_repository_root.join("dolrus");
-    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
-    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
-    let expected_launch_plan = AppDesktopGbaLaunchPlan {
-        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
-            console_index: 0,
-            bios_file_path: temporary_repository_root
-                .join("game_library")
-                .join("gba_bios.bin"),
-            cartridge_rom_file_path: rom_file_path.clone(),
-            cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
-        }],
-        bitmap_output_file_path: temporary_repository_root
-            .join("captures")
-            .join("missing-app-desktop-gba-session.bmp"),
-    };
-    let state_file_path = temporary_repository_root
-        .join("dolrus")
-        .join("target")
-        .join("app-desktop-gba-browse-shell-state.json");
-    let browse_catalog = AppDesktopGbaBrowseCatalog {
-        rom_entries: vec![AppDesktopGbaBrowseEntry {
-            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
-            cartridge_rom_file_path: rom_file_path.clone(),
-            cartridge_save_file_path: rom_file_path.with_extension("sav"),
-            cartridge_save_file_exists: false,
-        }],
-    };
-
-    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
-    save_persisted_browse_shell_state(
-        &state_file_path,
-        &AppDesktopGbaBrowseShellPersistedState {
-            selected_repo_rom_file_paths: vec![rom_file_path.clone()],
-            selected_direct_rom_file_paths: Vec::new(),
-            active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
-            last_incomplete_launch_plan: None,
-            last_successful_launch_record: None,
-            last_failed_launch_record: Some(AppDesktopGbaBrowseShellPersistedFailedLaunchRecord {
-                launch_plan: expected_launch_plan.clone(),
-                error_message: "headless bridge failed".to_owned(),
-            }),
-        },
-    )
-    .unwrap();
-
-    let browse_shell_app = AppDesktopGbaBrowseShellApp::new(nested_working_directory, browse_catalog);
-
-    assert_eq!(browse_shell_app.last_attempted_launch_plan, Some(expected_launch_plan.clone()));
-    assert_eq!(browse_shell_app.last_launch_result, None);
-    assert_eq!(browse_shell_app.last_error_message, Some("headless bridge failed".to_owned()));
-    assert_eq!(
-        browse_shell_app.last_failed_launch_record,
-        Some(AppDesktopGbaBrowseShellPersistedFailedLaunchRecord {
-            launch_plan: expected_launch_plan,
-            error_message: "headless bridge failed".to_owned(),
-        })
-    );
-
-    fs::remove_dir_all(&temporary_repository_root).unwrap();
-}
-
-#[test]
-fn app_new_restores_an_incomplete_launch_attempt_without_dropping_the_last_successful_capture() {
-    let temporary_repository_root = create_temporary_repository_layout("restore-incomplete-over-success");
-    let nested_working_directory = temporary_repository_root.join("dolrus");
-    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
-    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
-    let successful_bitmap_file_path = temporary_repository_root
-        .join("captures")
-        .join("app-desktop-gba-session.bmp");
-    let successful_launch_plan = AppDesktopGbaLaunchPlan {
-        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
-            console_index: 0,
-            bios_file_path: temporary_repository_root
-                .join("game_library")
-                .join("gba_bios.bin"),
-            cartridge_rom_file_path: rom_file_path.clone(),
-            cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
-        }],
-        bitmap_output_file_path: successful_bitmap_file_path.clone(),
-    };
-    let incomplete_launch_plan = AppDesktopGbaLaunchPlan {
-        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
-            console_index: 0,
-            bios_file_path: temporary_repository_root
-                .join("game_library")
-                .join("gba_bios.bin"),
-            cartridge_rom_file_path: rom_file_path.clone(),
-            cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
-        }],
-        bitmap_output_file_path: temporary_repository_root
-            .join("captures")
-            .join("incomplete-app-desktop-gba-session.bmp"),
-    };
-    let state_file_path = temporary_repository_root
-        .join("dolrus")
-        .join("target")
-        .join("app-desktop-gba-browse-shell-state.json");
-    let browse_catalog = AppDesktopGbaBrowseCatalog {
-        rom_entries: vec![AppDesktopGbaBrowseEntry {
-            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
-            cartridge_rom_file_path: rom_file_path.clone(),
-            cartridge_save_file_path: rom_file_path.with_extension("sav"),
-            cartridge_save_file_exists: false,
-        }],
-    };
-
-    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
-    fs::create_dir_all(successful_bitmap_file_path.parent().unwrap()).unwrap();
-    fs::write(
-        &successful_bitmap_file_path,
-        build_test_bitmap_bytes(2, 1, true, &[[0x01, 0x02, 0x03, 0xFF], [0x04, 0x05, 0x06, 0xFF]]),
-    )
-    .unwrap();
-    save_persisted_browse_shell_state(
-        &state_file_path,
-        &AppDesktopGbaBrowseShellPersistedState {
-            selected_repo_rom_file_paths: vec![rom_file_path.clone()],
-            selected_direct_rom_file_paths: Vec::new(),
-            active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
-            last_incomplete_launch_plan: Some(incomplete_launch_plan.clone()),
-            last_successful_launch_record: Some(AppDesktopGbaBrowseShellPersistedLaunchRecord {
-                launch_plan: successful_launch_plan.clone(),
-                headless_output: "Published frames: 1.".to_owned(),
-            }),
-            last_failed_launch_record: None,
-        },
-    )
-    .unwrap();
-
-    let browse_shell_app = AppDesktopGbaBrowseShellApp::new(nested_working_directory, browse_catalog);
-    let restored_launch_result = browse_shell_app.last_launch_result.as_ref().unwrap();
-
-    assert_eq!(browse_shell_app.last_attempted_launch_plan, Some(incomplete_launch_plan.clone()));
-    assert_eq!(browse_shell_app.last_incomplete_launch_plan, Some(incomplete_launch_plan));
-    assert_eq!(
-        browse_shell_app.last_error_message,
-        Some("The last GBA launch did not finish before the native browse shell closed. Retry the launch to continue.".to_owned())
-    );
-    assert_eq!(restored_launch_result.launch_plan, successful_launch_plan);
-    assert_eq!(restored_launch_result.bitmap_capture.file_path(), successful_bitmap_file_path.as_path());
-    assert_eq!(browse_shell_app.last_failed_launch_record, None);
-
-    fs::remove_dir_all(&temporary_repository_root).unwrap();
-}
-
-#[test]
-fn app_new_restores_failed_retry_context_without_dropping_the_last_successful_capture() {
-    let temporary_repository_root = create_temporary_repository_layout("restore-failed-over-success");
-    let nested_working_directory = temporary_repository_root.join("dolrus");
-    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
-    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
-    let successful_bitmap_file_path = temporary_repository_root
-        .join("captures")
-        .join("app-desktop-gba-session.bmp");
-    let successful_launch_plan = AppDesktopGbaLaunchPlan {
-        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
-            console_index: 0,
-            bios_file_path: temporary_repository_root
-                .join("game_library")
-                .join("gba_bios.bin"),
-            cartridge_rom_file_path: rom_file_path.clone(),
-            cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
-        }],
-        bitmap_output_file_path: successful_bitmap_file_path.clone(),
-    };
-    let failed_launch_plan = AppDesktopGbaLaunchPlan {
-        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
-            console_index: 0,
-            bios_file_path: temporary_repository_root
-                .join("game_library")
-                .join("gba_bios.bin"),
-            cartridge_rom_file_path: rom_file_path.clone(),
-            cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
-        }],
-        bitmap_output_file_path: temporary_repository_root
-            .join("captures")
-            .join("missing-app-desktop-gba-session.bmp"),
-    };
-    let state_file_path = temporary_repository_root
-        .join("dolrus")
-        .join("target")
-        .join("app-desktop-gba-browse-shell-state.json");
-    let browse_catalog = AppDesktopGbaBrowseCatalog {
-        rom_entries: vec![AppDesktopGbaBrowseEntry {
-            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
-            cartridge_rom_file_path: rom_file_path.clone(),
-            cartridge_save_file_path: rom_file_path.with_extension("sav"),
-            cartridge_save_file_exists: false,
-        }],
-    };
-
-    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
-    fs::create_dir_all(successful_bitmap_file_path.parent().unwrap()).unwrap();
-    fs::write(
-        &successful_bitmap_file_path,
-        build_test_bitmap_bytes(2, 1, true, &[[0x01, 0x02, 0x03, 0xFF], [0x04, 0x05, 0x06, 0xFF]]),
-    )
-    .unwrap();
-    save_persisted_browse_shell_state(
-        &state_file_path,
-        &AppDesktopGbaBrowseShellPersistedState {
-            selected_repo_rom_file_paths: vec![rom_file_path.clone()],
-            selected_direct_rom_file_paths: Vec::new(),
-            active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
-            last_incomplete_launch_plan: None,
-            last_successful_launch_record: Some(AppDesktopGbaBrowseShellPersistedLaunchRecord {
-                launch_plan: successful_launch_plan.clone(),
-                headless_output: "Published frames: 1.".to_owned(),
-            }),
-            last_failed_launch_record: Some(AppDesktopGbaBrowseShellPersistedFailedLaunchRecord {
-                launch_plan: failed_launch_plan.clone(),
-                error_message: "latest retry failed".to_owned(),
-            }),
-        },
-    )
-    .unwrap();
-
-    let browse_shell_app = AppDesktopGbaBrowseShellApp::new(nested_working_directory, browse_catalog);
-    let restored_launch_result = browse_shell_app.last_launch_result.as_ref().unwrap();
-
-    assert_eq!(browse_shell_app.last_attempted_launch_plan, Some(failed_launch_plan.clone()));
-    assert_eq!(browse_shell_app.last_error_message, Some("latest retry failed".to_owned()));
-    assert_eq!(restored_launch_result.launch_plan, successful_launch_plan);
-    assert_eq!(restored_launch_result.bitmap_capture.file_path(), successful_bitmap_file_path.as_path());
-    assert_eq!(
-        browse_shell_app.last_failed_launch_record,
-        Some(AppDesktopGbaBrowseShellPersistedFailedLaunchRecord {
-            launch_plan: failed_launch_plan,
-            error_message: "latest retry failed".to_owned(),
-        })
-    );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }

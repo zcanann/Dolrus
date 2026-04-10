@@ -1,0 +1,103 @@
+Session: 2026-04-09 19:06:55 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-18-42-38.txt.txt`
+- `session_logs/2026-04-09-18-28-49.txt.txt`
+
+Workspace state at session start
+- The current base commit was `b7f95aeb03b832a29389c004eb46b4b4f66e454b`.
+- The worktree was not clean:
+  - prior desktop browse-shell cleanup files were still modified
+  - `session_logs/2026-04-09-18-42-38.txt.txt` was still untracked
+- I treated those changes as intentional carry-forward work from the immediately previous session and kept them.
+
+Current milestone context
+- The README still points to `app-headless` plus generated HTML/bitmap artifacts as the live owner-facing path.
+- Recent emulator-core sessions had already pushed the skip-BIOS GBA HLE surface much further, and the most recent owner-ROM validation no longer exposed a fresh deterministic emulator failure before the local tool timeout.
+- That left the current highest-leverage blocker as launch-path inspectability: long real-title `gba-linked-run` executions could still hang until an external timeout killed them, which made future emulator-core validation less practical even when the underlying run was still progressing.
+
+Chosen task
+- Add a bounded partial-result stop condition to `app-headless gba-linked-run` so long owner-facing runs can return deterministic partial output instead of depending on external timeouts.
+- Reason: this advances the current usable launch/debug loop without inventing new architecture, and it directly unblocks future real-title bring-up passes now that the previous obvious emulator-core seam is no longer surfacing a deterministic crash boundary on its own.
+
+Implementation
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added optional `max_session_step_count` to the run configuration.
+  - Added a builder for `with_max_session_step_count`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Taught frame-target runs to stop early when the optional step cap is reached.
+  - Returned explicit termination reasons from the run loop instead of only implicit counts.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Added `HeadlessGbaLinkedSessionRunTermination`.
+  - Stored the actual termination reason in the run outcome.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_summary_view.rs`.
+  - Surfaced the run termination reason into the summary view.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added `Completion target reached: yes|no` to the owner-facing summary line so capped runs are explicit instead of ambiguous.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`.
+  - Added `--max-session-steps N` for `gba-linked-run`.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_help.rs`.
+  - Documented the new flag in CLI usage/help text.
+- Updated tests in:
+  - `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_summary_view.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+
+Behavior and structure learned
+- The current owner-facing GBA run path did not need another blind long validation pass as the next session unit; it needed a bounded way to return partial progress first.
+- `app-headless` already had the right layering for this change:
+  - run configuration in `app-headless`
+  - step loop in `app-headless`
+  - summary/report formatting in `app-headless`
+- No dependency or placement rules changed because the work stayed entirely inside `app/*` and did not move deterministic emulation behavior out of `emulation/*`.
+
+Why this helps
+- This advances Track 1: Usable Launch Path.
+- It makes the documented owner-facing `gba-linked-run` path inspectable under slow boots or long bring-up runs.
+- It also gives future emulator-core sessions a practical way to gather partial frame/output evidence from real titles without relying on external timeout behavior to terminate the run.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: passed.
+- Owner-facing bounded run check:
+  - Command:
+    - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --max-session-steps 1 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+  - Result:
+    - returned successfully in a few seconds
+    - reported `Completion target reached: no`
+    - reported `Published frames: 1`
+    - reported `Session steps: 1`
+
+Why no ADR
+- No architecture decision changed.
+- This was a local owner-facing launch-path improvement inside the existing `app-headless` surface.
+
+Diff footprint before writing this log
+- Prior carried-forward desktop cleanup:
+  - `M dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`
+  - `M dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_persistence.rs`
+  - `M dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`
+- This session:
+  - `M dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+  - `M dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+  - `M dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+  - `M dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+  - `M dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+  - `M dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+  - `M dolrus/source/app/app-headless/src/headless_gba_linked_session_run_summary_view.rs`
+  - `M dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`
+  - `M dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+  - `M dolrus/source/app/app-headless/src/main.rs`
+  - `?? session_logs/2026-04-09-18-42-38.txt.txt`
+
+Next likely task
+- Use the new bounded `gba-linked-run --max-session-steps` path with owner ROMs and rendered artifacts to gather partial real-title evidence at progressively larger step caps until a concrete emulator-core failure boundary reappears.
+- Once that boundary is visible again, switch back to the smallest deterministic GBA seam directly on that path instead of continuing app-layer work.

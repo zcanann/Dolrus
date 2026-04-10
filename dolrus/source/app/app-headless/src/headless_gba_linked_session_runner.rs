@@ -61,6 +61,7 @@ pub struct HeadlessGbaLinkedSessionRunConfiguration {
     machine_count: usize,
     elapsed_cycles_per_step: u32,
     run_mode: HeadlessGbaLinkedSessionRunMode,
+    max_session_step_count: Option<usize>,
 }
 
 impl Default for HeadlessGbaLinkedSessionRunConfiguration {
@@ -72,6 +73,7 @@ impl Default for HeadlessGbaLinkedSessionRunConfiguration {
             run_mode: HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount {
                 target_completed_frame_publication_count: 1,
             },
+            max_session_step_count: None,
         }
     }
 }
@@ -91,6 +93,10 @@ impl HeadlessGbaLinkedSessionRunConfiguration {
 
     pub const fn run_mode(&self) -> HeadlessGbaLinkedSessionRunMode {
         self.run_mode
+    }
+
+    pub const fn max_session_step_count(&self) -> Option<usize> {
+        self.max_session_step_count
     }
 
     pub const fn with_session_id(
@@ -113,6 +119,16 @@ impl HeadlessGbaLinkedSessionRunConfiguration {
     ) -> Self {
         Self {
             elapsed_cycles_per_step,
+            ..self
+        }
+    }
+
+    pub const fn with_max_session_step_count(
+        self,
+        max_session_step_count: usize,
+    ) -> Self {
+        Self {
+            max_session_step_count: Some(max_session_step_count),
             ..self
         }
     }

@@ -309,12 +309,31 @@ mod tests {
             .unwrap()
             .unwrap();
 
+        assert!(formatted_output.contains("Completion target reached: yes."));
         assert!(formatted_output.contains("Published frames: 1."));
         assert!(formatted_output.contains("\nframe-publication-batch session=0 step=0 completed-frame-publications=1 consoles=1 digest=0x"));
         assert!(
             formatted_output
                 .contains("\nframe-publication session=0 step=0 console=0 kind=GameBoyAdvance handoffs=1 frame=0 scanlines=160 digest=0x9D9C62FF4FAB0445")
         );
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_reports_when_a_frame_target_stops_at_the_session_step_limit() {
+        let formatted_output = run_headless_app_with_arguments(&[
+            "gba-linked-run".to_owned(),
+            "--completed-frame-publications".to_owned(),
+            "2".to_owned(),
+            "--max-session-steps".to_owned(),
+            "1".to_owned(),
+        ])
+        .unwrap()
+        .unwrap();
+
+        assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+        assert!(formatted_output.contains("Completion target reached: no."));
+        assert!(formatted_output.contains("Published frames: 1."));
+        assert!(formatted_output.contains("Session steps: 1."));
     }
 
     #[test]

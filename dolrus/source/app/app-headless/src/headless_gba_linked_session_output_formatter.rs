@@ -9,6 +9,7 @@ use crate::headless_gba_linked_session_joybus_output_formatter::{
 use crate::headless_gba_linked_session_program_media_output_formatter::{
     format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_media_line, format_machine_load_report_line,
 };
+use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome};
 
 pub fn format_gba_linked_session_run_output(
@@ -42,10 +43,12 @@ fn format_run_summary(
         HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { .. } => "Dolrus headless linked-session step batch completed",
         HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWorkBatchCount { .. } => "Dolrus headless linked-session JoyBus host-work wait completed",
     };
+    let completion_target_reached = summary_view.termination() != HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached;
 
     format!(
-        "{}. GBA consoles: {}. Program load reports: {}. Applied program updates: {}. Applied input updates: {}. Applied JoyBus mode updates: {}. Applied JoyBus host transfer updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}. Cartridge save write-backs: {}.",
+        "{}. Completion target reached: {}. GBA consoles: {}. Program load reports: {}. Applied program updates: {}. Applied input updates: {}. Applied JoyBus mode updates: {}. Applied JoyBus host transfer updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}. Cartridge save write-backs: {}.",
         run_label,
+        if completion_target_reached { "yes" } else { "no" },
         summary_view.attached_console_count(),
         summary_view.program_load_report_count(),
         summary_view.applied_program_update_count(),
@@ -209,6 +212,7 @@ mod tests {
     use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
     use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
     use crate::headless_gba_linked_session_program_update_script::{HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript};
+    use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
     use crate::headless_gba_linked_session_runner::{
         HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
         run_gba_linked_session_driver_on_emulation_thread, run_gba_linked_session_driver_on_emulation_thread_with_input_script,
@@ -1452,6 +1456,7 @@ mod tests {
             vec![None; attached_console_count],
             HeadlessGbaLinkedSessionOwnerStepResults::default(),
             run_report,
+            HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
         )
     }
 

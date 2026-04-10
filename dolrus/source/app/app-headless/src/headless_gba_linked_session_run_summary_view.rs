@@ -1,4 +1,4 @@
-use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunOutcome;
+use crate::headless_gba_linked_session_run_outcome::{HeadlessGbaLinkedSessionRunOutcome, HeadlessGbaLinkedSessionRunTermination};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct HeadlessGbaLinkedSessionRunSummaryView {
@@ -16,6 +16,7 @@ pub(crate) struct HeadlessGbaLinkedSessionRunSummaryView {
     first_frame_index: Option<u64>,
     last_frame_index: Option<u64>,
     first_frame_captured_scanline_count: Option<u16>,
+    termination: HeadlessGbaLinkedSessionRunTermination,
 }
 
 impl HeadlessGbaLinkedSessionRunSummaryView {
@@ -39,6 +40,7 @@ impl HeadlessGbaLinkedSessionRunSummaryView {
             first_frame_index: run_outcome.first_frame_index(),
             last_frame_index: run_outcome.last_frame_index(),
             first_frame_captured_scanline_count: run_outcome.first_frame_captured_scanline_count(),
+            termination: run_outcome.termination(),
         }
     }
 
@@ -97,6 +99,10 @@ impl HeadlessGbaLinkedSessionRunSummaryView {
     pub(crate) const fn first_frame_captured_scanline_count(&self) -> Option<u16> {
         self.first_frame_captured_scanline_count
     }
+
+    pub(crate) const fn termination(&self) -> HeadlessGbaLinkedSessionRunTermination {
+        self.termination
+    }
 }
 
 #[cfg(test)]
@@ -120,7 +126,7 @@ mod tests {
     use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
     use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
-    use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunOutcome;
+    use crate::headless_gba_linked_session_run_outcome::{HeadlessGbaLinkedSessionRunOutcome, HeadlessGbaLinkedSessionRunTermination};
 
     #[test]
     fn summary_view_aggregates_serviced_joybus_counts_and_frame_identity() {
@@ -160,6 +166,7 @@ mod tests {
                 ..HeadlessGbaLinkedSessionOwnerStepResults::default()
             },
             run_report,
+            HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
         );
 
         let summary_view = HeadlessGbaLinkedSessionRunSummaryView::from_run_outcome(&run_outcome);
@@ -178,6 +185,7 @@ mod tests {
         assert_eq!(summary_view.first_frame_index(), Some(0));
         assert_eq!(summary_view.last_frame_index(), Some(0));
         assert_eq!(summary_view.first_frame_captured_scanline_count(), Some(0));
+        assert_eq!(summary_view.termination(), HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached);
     }
 
     fn build_blocked_joybus_host_work_batch(

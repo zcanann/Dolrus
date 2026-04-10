@@ -314,6 +314,15 @@ fn parse_gba_linked_command_arguments(
                 )?);
                 argument_index += 2;
             }
+            "--max-session-steps" if target_argument_kind == TargetArgumentKind::CompletedFramePublications => {
+                configuration = configuration.with_max_session_step_count(parse_usize_argument(
+                    arguments,
+                    value_index,
+                    "maximum session step count",
+                    "--max-session-steps",
+                )?);
+                argument_index += 2;
+            }
             "--session-steps" if target_argument_kind == TargetArgumentKind::SessionSteps => {
                 configuration =
                     configuration.with_target_session_step_count(parse_usize_argument(arguments, value_index, "session step count", "--session-steps")?);

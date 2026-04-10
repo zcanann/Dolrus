@@ -17,6 +17,14 @@ use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLink
 use crate::headless_gba_linked_session_run_summary_view::HeadlessGbaLinkedSessionRunSummaryView;
 use crate::headless_gba_linked_session_session_step_view::HeadlessGbaLinkedSessionSessionStepViewIter;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum HeadlessGbaLinkedSessionRunTermination {
+    CompletedFrameTargetReached,
+    SessionStepTargetReached,
+    JoybusHostWorkTargetReached,
+    MaxSessionStepCountReached,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionRunOutcome {
     session_id: SessionId,
@@ -31,6 +39,7 @@ pub struct HeadlessGbaLinkedSessionRunOutcome {
     applied_joybus_host_transfer_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
     applied_joybus_packet_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
     run_report: HeadlessGbaLinkedSessionRunReport,
+    termination: HeadlessGbaLinkedSessionRunTermination,
 }
 
 impl HeadlessGbaLinkedSessionRunOutcome {
@@ -42,6 +51,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
         owner_step_results: HeadlessGbaLinkedSessionOwnerStepResults,
         run_report: HeadlessGbaLinkedSessionRunReport,
+        termination: HeadlessGbaLinkedSessionRunTermination,
     ) -> Self {
         let HeadlessGbaLinkedSessionOwnerStepResults {
             applied_program_updates,
@@ -64,6 +74,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             applied_joybus_host_transfer_updates,
             applied_joybus_packet_updates,
             run_report,
+            termination,
         }
     }
 
@@ -242,6 +253,10 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.run_report.session_step_count()
     }
 
+    pub(crate) const fn termination(&self) -> HeadlessGbaLinkedSessionRunTermination {
+        self.termination
+    }
+
     pub(crate) fn summary_view(&self) -> HeadlessGbaLinkedSessionRunSummaryView {
         HeadlessGbaLinkedSessionRunSummaryView::from_run_outcome(self)
     }
@@ -295,7 +310,7 @@ mod tests {
     use emulation_gba_machine::GbaMachineBootPath;
     use emulation_session_types::SessionId;
 
-    use super::HeadlessGbaLinkedSessionRunOutcome;
+    use super::{HeadlessGbaLinkedSessionRunOutcome, HeadlessGbaLinkedSessionRunTermination};
     use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
     use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
@@ -318,6 +333,7 @@ mod tests {
             vec![None],
             HeadlessGbaLinkedSessionOwnerStepResults::default(),
             HeadlessGbaLinkedSessionRunReport::default(),
+            HeadlessGbaLinkedSessionRunTermination::CompletedFrameTargetReached,
         );
 
         assert_eq!(run_outcome.initial_machine_media_provenance(0), None);
@@ -341,6 +357,7 @@ mod tests {
             vec![None],
             HeadlessGbaLinkedSessionOwnerStepResults::default(),
             HeadlessGbaLinkedSessionRunReport::default(),
+            HeadlessGbaLinkedSessionRunTermination::CompletedFrameTargetReached,
         );
 
         assert_eq!(

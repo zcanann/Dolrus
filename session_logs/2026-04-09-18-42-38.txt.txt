@@ -1,0 +1,69 @@
+Session: 2026-04-09 18:42:38 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-18-28-49.txt.txt`
+- `session_logs/2026-04-09-18-12-40.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current base commit was `b7f95aeb03b832a29389c004eb46b4b4f66e454b`.
+- The current milestone still prioritized a usable owner-facing launch path while keeping emulator-core work focused on real GBA bring-up.
+
+Current milestone context
+- The two most recent sessions stayed in the GBA no-BIOS decompression path and tightened emulator-core regressions after longer owner-ROM runs stopped surfacing new deterministic failures before local timeouts.
+- Recent repo history also showed several app-desktop browse-shell persistence additions for failed and interrupted launches.
+- The README currently documents `app-headless` plus generated HTML/bitmap capture viewing as the live owner-facing path. That made cross-restart desktop retry recovery look like low-value app-layer state instead of leverage for current GBA bring-up.
+
+Chosen task
+- Remove persisted failed and incomplete desktop browse-shell launch recovery state while keeping staged selection persistence and last successful capture restore.
+- Reason: under the CONTROLLED BURN runbook, this was unnecessary app-layer behavior that had grown quickly, added a large test surface, and was not improving the current owner-visible launch path or unblocking emulator-core porting.
+
+Implementation
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`.
+  - Removed persisted failed-launch and incomplete-launch recovery state from the browse shell app model.
+  - Kept in-window `last_attempted_launch_plan` command preview behavior for the current session.
+  - Kept restoration of the last successful bitmap capture from persisted state.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_persistence.rs`.
+  - Removed `AppDesktopGbaBrowseShellPersistedFailedLaunchRecord`.
+  - Removed persisted fields for incomplete launches and failed launches.
+  - Shrank the empty-state cleanup condition to only the still-supported persisted state.
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`.
+  - Deleted tests that only existed to preserve failed/incomplete cross-restart recovery behavior.
+  - Kept coverage for staged selection persistence and last successful capture restoration.
+
+Behavior and structure learned
+- The desktop browse shell can stay aligned with the README’s current milestone by persisting only durable browse/open state:
+  - staged repo selections
+  - staged direct-file selections
+  - active staged source
+  - last successful capture
+- Failed or interrupted launch recovery across restarts was not needed to preserve the current owner-facing capability and was inflating app-layer complexity.
+- This removal stayed inside `app/*` and did not conflict with dependency or placement rules.
+
+Why this helps
+- This advances Track 1: Usable Launch Path.
+- It trims a low-value desktop feature that had started to accumulate more code and tests than the current milestone justified.
+- It reduces app-layer churn so future sessions can spend more attention on emulator-core blockers and real launch-path capability instead of maintaining retry bookkeeping.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: passed.
+
+Why no ADR
+- No architecture decision changed.
+- This was a local removal of unnecessary app-layer persistence behavior, not a new dependency or crate-boundary decision.
+
+Diff footprint before writing this log
+- `M dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell.rs`
+- `M dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_persistence.rs`
+- `M dolrus/source/app/app-desktop/src/app_desktop_gba_browse_shell/app_desktop_gba_browse_shell_tests.rs`
+
+Next likely task
+- Return to emulator-core bring-up and either:
+  - resume a longer owner-ROM validation run to surface the next deterministic GBA blocker, or
+  - choose the next smallest enabling GBA hardware seam if a concrete failure boundary appears immediately.

@@ -139,6 +139,8 @@ fn parse_gba_linked_run_command_accepts_explicit_configuration() {
         "4096".to_owned(),
         "--completed-frame-publications".to_owned(),
         "3".to_owned(),
+        "--max-session-steps".to_owned(),
+        "12".to_owned(),
         "--detailed-report".to_owned(),
     ];
 
@@ -151,7 +153,8 @@ fn parse_gba_linked_run_command_accepts_explicit_configuration() {
                 .with_session_id(SessionId(9))
                 .with_machine_count(2)
                 .with_elapsed_cycles_per_step(4096)
-                .with_target_completed_frame_publication_count(3),
+                .with_target_completed_frame_publication_count(3)
+                .with_max_session_step_count(12),
             output_detail: HeadlessAppOutputDetail::DetailedReport,
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
@@ -164,6 +167,30 @@ fn parse_gba_linked_run_command_accepts_explicit_configuration() {
             joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
         }
     );
+}
+
+#[test]
+fn parse_gba_linked_run_command_accepts_a_maximum_session_step_limit() {
+    let command = HeadlessAppCommand::parse(&[
+        "gba-linked-run".to_owned(),
+        "--completed-frame-publications".to_owned(),
+        "4".to_owned(),
+        "--max-session-steps".to_owned(),
+        "25".to_owned(),
+    ])
+    .unwrap();
+
+    match command {
+        HeadlessAppCommand::RunGbaLinkedSession { configuration, .. } => {
+            assert_eq!(
+                configuration,
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_target_completed_frame_publication_count(4)
+                    .with_max_session_step_count(25)
+            );
+        }
+        other_command => panic!("expected a linked-session run command, received {other_command:?}"),
+    }
 }
 
 #[test]
