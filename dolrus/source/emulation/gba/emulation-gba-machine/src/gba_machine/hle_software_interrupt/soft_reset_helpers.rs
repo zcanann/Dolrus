@@ -1,7 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{
-    ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode,
-    ArmRegisterFile,
+    ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile,
 };
 
 use super::super::GbaMachine;

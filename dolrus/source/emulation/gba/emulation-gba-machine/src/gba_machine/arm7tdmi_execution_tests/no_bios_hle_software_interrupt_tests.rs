@@ -5,4 +5,5 @@ mod no_bios_hle_software_interrupt_interrupt_wait_tests;
 mod no_bios_hle_software_interrupt_memory_transfer_tests;
 mod no_bios_hle_software_interrupt_register_reset_tests;
 mod no_bios_hle_software_interrupt_soft_reset_tests;
+mod no_bios_hle_software_interrupt_sound_tests;
 mod no_bios_hle_software_interrupt_test_support;

@@ -21,6 +21,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     RegisterRamReset,
     RlUnCompVram,
     RlUnCompWram,
+    SoundBias,
     SoftReset,
     Sqrt,
     VBlankIntrWait,
@@ -66,6 +67,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x14 => Some(Self::RlUnCompWram),
             0x15 => Some(Self::RlUnCompVram),
             0x01 => Some(Self::RegisterRamReset),
+            0x19 => Some(Self::SoundBias),
             0x00 => Some(Self::SoftReset),
             0x08 => Some(Self::Sqrt),
             0x05 => Some(Self::VBlankIntrWait),
@@ -223,6 +225,18 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF10),
             Some(GbaFirmwareHleSoftwareInterrupt::BitUnPack)
+        );
+    }
+
+    #[test]
+    fn decodes_sound_bias_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0019),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundBias)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF19),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundBias)
         );
     }
 

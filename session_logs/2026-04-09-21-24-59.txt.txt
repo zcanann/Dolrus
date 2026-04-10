@@ -1,0 +1,67 @@
+Session date: 2026-04-09 21:24:59
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-09-21-09-11.txt.txt
+- session_logs/2026-04-09-20-51-01.txt.txt
+
+Chosen task:
+- Add no-BIOS HLE support for GBA SWI 0x19 (SoundBias) and cover it with focused firmware/machine tests.
+
+Why this was the highest-leverage next task:
+- README priorities still favored GBA bootability and owner-visible launch progress over more shell work.
+- Re-running the current owner-path Mario & Luigi skip-BIOS repro showed the old reset loop was gone, but the machine still stayed in forced blank after 40 published frames with recent HLE history dominated by CpuSet wrappers.
+- Inspecting the ROM bytes around the active startup helper region at 0x081DA680 showed the game’s local BIOS-wrapper table includes SWIs for ArcTan2, BgAffineSet, CpuFastSet, CpuSet, IntrWait, ObjAffineSet, RegisterRamReset, SoundBias, and VBlankIntrWait.
+- Among those wrappers, SoundBias was the only obvious no-BIOS HLE gap left in the current firmware decode surface.
+- mGBA’s bundled HLE BIOS treats SoundBias as a no-op return, so adding the same behavior fits the existing firmware/machine split cleanly and removes a plausible startup seam without inventing new architecture.
+
+Implementation:
+- Added SoundBias to firmware HLE SWI decoding for both ARM and Thumb opcodes.
+- Added a machine-owned HLE SoundBias variant carrying the incoming bias level from r0 for diagnostics and future extension.
+- Wired the new variant through machine SWI mapping, dispatch, and recent-HLE labeling.
+- Added a small `sound_helpers.rs` helper that implements the current no-BIOS SoundBias behavior as a no-op return, matching mGBA’s HLE BIOS.
+- Added focused ARM and Thumb no-BIOS SoundBias tests that verify:
+  - SWI decoding reaches the HLE path without a BIOS loaded,
+  - register state falls through cleanly to the next instruction,
+  - the existing SOUNDBIAS MMIO value is left unchanged by the no-op helper.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_sound_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/sound_helpers.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs
+- Formatting-only fallout from `cargo fmt --all`:
+  - dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_soft_reset_tests.rs
+  - dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/soft_reset_helpers.rs
+
+Verification:
+- Passed:
+  - cargo test -p emulation-gba-firmware decodes_sound_bias_from_arm_and_thumb_software_interrupts -- --nocapture
+  - cargo test -p emulation-gba-machine sound_bias_uses_hle_no_op -- --nocapture
+- Passed from C:\Projects\Dolrus\dolrus:
+  - cargo test --workspace
+
+Owner-path investigation performed during task selection:
+- Re-ran:
+  - cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 40 --max-session-steps 80 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"
+- Result before this SoundBias change:
+  - reset churn remained fixed,
+  - final media still showed forced blank (`dispcnt=0x0080`) after 40 published frames,
+  - recent HLE history remained dominated by `Thumb@0x081DA69C:CpuSet`.
+- I did not rerun the owner-path after this SoundBias change because this unit was a narrow latent no-BIOS seam fix rather than a directly observable visible-output change, and the required workspace verification already passed.
+
+Outcome:
+- This session removed the last obvious missing no-BIOS BIOS-wrapper seam in the Mario startup helper table without expanding architecture scope.
+- The change advances GBA bootability by ensuring future startup/audio-init paths do not fall out of the no-BIOS HLE surface when SWI 0x19 is reached.
+
+Next likely task:
+- Continue from the current skip-BIOS owner-path state and identify why startup remains in forced blank with repeated CpuSet activity.
+- The highest-value next seam now looks like a concrete boot-progress issue after the wrapper layer, not another obvious missing BIOS helper.

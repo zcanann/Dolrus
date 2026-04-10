@@ -86,6 +86,9 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         destination_address: u32,
         source_address: u32,
     },
+    SoundBias {
+        bias_level: u32,
+    },
     SoftReset,
     Sqrt {
         input: u32,

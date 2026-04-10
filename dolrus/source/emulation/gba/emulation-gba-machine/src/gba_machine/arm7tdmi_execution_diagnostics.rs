@@ -1471,6 +1471,7 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
         GbaMachineHleSoftwareInterrupt::MidiKey2Freq { .. } => "MidiKey2Freq",
         GbaMachineHleSoftwareInterrupt::ObjAffineSet { .. } => "ObjAffineSet",
         GbaMachineHleSoftwareInterrupt::RegisterRamReset { .. } => "RegisterRamReset",
+        GbaMachineHleSoftwareInterrupt::SoundBias { .. } => "SoundBias",
         GbaMachineHleSoftwareInterrupt::RlUnCompVram { .. } => "RlUnCompVram",
         GbaMachineHleSoftwareInterrupt::RlUnCompWram { .. } => "RlUnCompWram",
         GbaMachineHleSoftwareInterrupt::SoftReset => "SoftReset",

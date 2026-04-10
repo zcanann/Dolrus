@@ -10,7 +10,10 @@ fn thumb_soft_reset_uses_hle_and_restarts_at_rom_entry_with_fresh_system_state()
     write_halfword(&mut machine, instruction_address, THUMB_SOFT_RESET_OPCODE);
     machine.memory_map.write_u8(0x0300_7E00, 0xAA).unwrap();
     machine.memory_map.write_u8(0x0300_7FFF, 0xBB).unwrap();
-    machine.memory_map.write_u8(GBA_SOFT_RESET_REENTRY_FLAG_ADDRESS, 0).unwrap();
+    machine
+        .memory_map
+        .write_u8(GBA_SOFT_RESET_REENTRY_FLAG_ADDRESS, 0)
+        .unwrap();
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             let mut program_status_register = register_file.program_status_register();
@@ -35,7 +38,10 @@ fn thumb_soft_reset_uses_hle_and_restarts_at_rom_entry_with_fresh_system_state()
         GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::SoftReset)
     );
     assert_eq!(
-        machine.arm7tdmi_register_file().program_status_register().execution_mode(),
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
         ArmExecutionMode::Arm
     );
     assert_eq!(
@@ -46,7 +52,12 @@ fn thumb_soft_reset_uses_hle_and_restarts_at_rom_entry_with_fresh_system_state()
             .unwrap(),
         ArmPrivilegeMode::System
     );
-    assert!(!machine.arm7tdmi_register_file().program_status_register().irq_disabled());
+    assert!(
+        !machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .irq_disabled()
+    );
     assert_eq!(
         machine
             .arm7tdmi_register_file()
@@ -94,7 +105,10 @@ fn arm_soft_reset_uses_the_reentry_flag_before_clearing_it() {
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.memory_map.write_u8(0x0300_7E10, 0xCC).unwrap();
-    machine.memory_map.write_u8(GBA_SOFT_RESET_REENTRY_FLAG_ADDRESS, 0x5A).unwrap();
+    machine
+        .memory_map
+        .write_u8(GBA_SOFT_RESET_REENTRY_FLAG_ADDRESS, 0x5A)
+        .unwrap();
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(3, 0x3333_3333)?;
@@ -126,5 +140,11 @@ fn arm_soft_reset_uses_the_reentry_flag_before_clearing_it() {
         0x0200_0000
     );
     assert_eq!(machine.memory_map.read_u8(0x0300_7E10).unwrap(), 0);
-    assert_eq!(machine.memory_map.read_u8(GBA_SOFT_RESET_REENTRY_FLAG_ADDRESS).unwrap(), 0);
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(GBA_SOFT_RESET_REENTRY_FLAG_ADDRESS)
+            .unwrap(),
+        0
+    );
 }
