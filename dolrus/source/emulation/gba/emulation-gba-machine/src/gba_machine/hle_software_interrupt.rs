@@ -6,6 +6,7 @@ mod decompression_helpers;
 mod memory_access_helpers;
 mod memory_transfer_helpers;
 mod register_reset_helpers;
+mod soft_reset_helpers;
 
 use super::GbaMachine;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
@@ -137,6 +138,7 @@ impl GbaMachine {
                 destination_address,
                 source_address,
             } => self.apply_rl_uncomp(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Byte),
+            GbaMachineHleSoftwareInterrupt::SoftReset => self.apply_soft_reset(),
             GbaMachineHleSoftwareInterrupt::Sqrt { input } => self.apply_sqrt(input),
             GbaMachineHleSoftwareInterrupt::VBlankIntrWait => self.apply_vblank_intr_wait(),
         }?;

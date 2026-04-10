@@ -1,0 +1,60 @@
+Session date: 2026-04-09 21:09:11
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-09-20-51-01.txt.txt
+- session_logs/2026-04-09-20-31-53.txt.txt
+
+Chosen task:
+- Implement no-BIOS HLE handling for GBA SWI 0 (SoftReset) and cover it with focused machine tests.
+
+Why this was the highest-leverage next task:
+- README priorities favor owner-visible GBA launchability, bootability, and real output over meta-work.
+- Recent logs narrowed the current Mario & Luigi no-BIOS startup failure to repeated VBlankIntrWait and RegisterRamReset behavior.
+- Reproducing the path showed execution reaching ROM code at 0x081DA6D8 where Thumb code issues SWI 1 (RegisterRamReset) followed immediately by SWI 0 (SoftReset).
+- RegisterRamReset was already HLE-backed. SoftReset was not, so the machine could not complete the common reset/reentry path used by the game startup sequence.
+- Adding SoftReset support unblocks further boot progress without inventing new architecture outside the existing firmware/machine HLE split.
+
+Implementation:
+- Added SoftReset to firmware HLE software interrupt decoding.
+- Added SoftReset to the machine HLE software interrupt enum, decode path, diagnostics labeling, and dispatch.
+- Implemented a no-BIOS SoftReset helper that:
+  - reads the reentry flag at 0x03FF_FFFA,
+  - chooses ROM entry (0x08000000) or WRAM entry (0x02000000),
+  - clears the top 0x200 bytes of IWRAM (0x03007E00..0x03008000),
+  - restores expected system/IRQ/supervisor stack pointers,
+  - restarts execution in ARM/System mode with the expected pipeline-biased PC,
+  - clears transient CPU runtime state tied to interrupt wait / low power / queued fetch state.
+- Added focused ARM and Thumb no-BIOS SoftReset tests.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_soft_reset_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/soft_reset_helpers.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs
+
+Verification:
+- Passed:
+  - cargo test -p emulation-gba-firmware decodes_register_ram_reset_from_arm_and_thumb_software_interrupts -- --nocapture
+  - cargo test -p emulation-gba-machine thumb_soft_reset_uses_hle_and_restarts_at_rom_entry_with_fresh_system_state -- --nocapture
+  - cargo test -p emulation-gba-machine arm_soft_reset_uses_the_reentry_flag_before_clearing_it -- --nocapture
+- Passed from C:\Projects\Dolrus\dolrus:
+  - cargo test --workspace
+
+Owner-visible repro result:
+- Re-ran:
+  - cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --max-session-steps 29 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"
+- Before this change, the final report showed the machine stuck in a RegisterRamReset-heavy loop with VBlankIntrWait present and execution parked around 0x030000D4.
+- After this change, the same run no longer ends in the RegisterRamReset -> SoftReset loop. Final media now shows execution back in ROM code at pc=0x081DA7E2 in Thumb/System mode, with the last HLE event being CpuSet rather than reset churn.
+
+Outcome:
+- This session removed a concrete no-BIOS startup blocker in the current GBA milestone and advanced real boot progress on an owner-visible game path.
+- The next follow-up should continue from the new post-reset execution state and identify the next launch-path blocker rather than revisiting the old reset loop.

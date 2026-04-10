@@ -1,5 +1,5 @@
 pub(super) use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-pub(super) use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+pub(super) use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 pub(super) use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD, GBA_OFFICIAL_BIOS_CHECKSUM};
 pub(super) use emulation_gba_interrupts::GbaInterruptKind;
 pub(super) use emulation_gba_io::{
@@ -15,6 +15,7 @@ pub(super) use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiI
 pub(super) use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 pub(super) const ARM_REGISTER_RAM_RESET_OPCODE: u32 = 0xEF00_0001;
+pub(super) const ARM_SOFT_RESET_OPCODE: u32 = 0xEF00_0000;
 pub(super) const ARM_BG_AFFINE_SET_OPCODE: u32 = 0xEF00_000E;
 pub(super) const ARM_BIT_UNPACK_OPCODE: u32 = 0xEF00_0010;
 pub(super) const ARM_CPU_SET_OPCODE: u32 = 0xEF00_000B;
@@ -29,6 +30,7 @@ pub(super) const ARM_ARC_TAN2_OPCODE: u32 = 0xEF00_000A;
 pub(super) const ARM_RL_UNCOMP_WRAM_OPCODE: u32 = 0xEF00_0014;
 pub(super) const ARM_SQRT_OPCODE: u32 = 0xEF00_0008;
 pub(super) const THUMB_REGISTER_RAM_RESET_OPCODE: u16 = 0xDF01;
+pub(super) const THUMB_SOFT_RESET_OPCODE: u16 = 0xDF00;
 pub(super) const THUMB_ARC_TAN_OPCODE: u16 = 0xDF09;
 pub(super) const THUMB_BIT_UNPACK_OPCODE: u16 = 0xDF10;
 pub(super) const THUMB_CPU_FAST_SET_OPCODE: u16 = 0xDF0C;

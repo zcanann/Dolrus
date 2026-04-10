@@ -1473,6 +1473,7 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
         GbaMachineHleSoftwareInterrupt::RegisterRamReset { .. } => "RegisterRamReset",
         GbaMachineHleSoftwareInterrupt::RlUnCompVram { .. } => "RlUnCompVram",
         GbaMachineHleSoftwareInterrupt::RlUnCompWram { .. } => "RlUnCompWram",
+        GbaMachineHleSoftwareInterrupt::SoftReset => "SoftReset",
         GbaMachineHleSoftwareInterrupt::Sqrt { .. } => "Sqrt",
         GbaMachineHleSoftwareInterrupt::VBlankIntrWait => "VBlankIntrWait",
     }

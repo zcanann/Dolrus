@@ -363,6 +363,7 @@ fn map_firmware_hle_software_interrupt(
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
         },
+        GbaFirmwareHleSoftwareInterrupt::SoftReset => GbaMachineHleSoftwareInterrupt::SoftReset,
         GbaFirmwareHleSoftwareInterrupt::Sqrt => GbaMachineHleSoftwareInterrupt::Sqrt {
             input: register_file.read_register(0).unwrap_or(0),
         },

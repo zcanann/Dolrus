@@ -21,6 +21,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     RegisterRamReset,
     RlUnCompVram,
     RlUnCompWram,
+    SoftReset,
     Sqrt,
     VBlankIntrWait,
 }
@@ -65,6 +66,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x14 => Some(Self::RlUnCompWram),
             0x15 => Some(Self::RlUnCompVram),
             0x01 => Some(Self::RegisterRamReset),
+            0x00 => Some(Self::SoftReset),
             0x08 => Some(Self::Sqrt),
             0x05 => Some(Self::VBlankIntrWait),
             _ => None,
@@ -85,6 +87,14 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF01),
             Some(GbaFirmwareHleSoftwareInterrupt::RegisterRamReset)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0000),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoftReset)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF00),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoftReset)
         );
     }
 
