@@ -197,7 +197,13 @@ impl GbaMachine {
                 })?;
 
                 while copied_byte_count != 0 && remaining_byte_count != 0 {
-                    let copied_byte = read_decompressed_byte(&self.memory_map, copy_source_address, destination_access_width)?;
+                    let copied_byte = read_lz77_decompressed_byte(
+                        &self.memory_map,
+                        copy_source_address,
+                        destination_access_width,
+                        destination_address,
+                        pending_halfword_low_byte,
+                    )?;
                     write_decompressed_byte(self, destination_address, destination_access_width, copied_byte, &mut pending_halfword_low_byte)?;
                     copy_source_address = checked_transfer_address(copy_source_address, 1, "Lz77 copy source")?;
                     destination_address = checked_transfer_address(destination_address, 1, "Lz77 destination")?;
@@ -349,4 +355,23 @@ fn read_big_endian_lz77_block(
     let high_byte = u16::from(memory_map.read_u8(address)?);
     let low_byte = u16::from(memory_map.read_u8(checked_transfer_address(address, 1, "Lz77 source")?)?);
     Ok((high_byte << 8) | low_byte)
+}
+
+fn read_lz77_decompressed_byte(
+    memory_map: &GbaMemoryMap,
+    address: u32,
+    destination_access_width: Arm7tdmiMemoryAccessWidth,
+    destination_address: u32,
+    pending_halfword_low_byte: Option<u8>,
+) -> Result<u8, DolrusError> {
+    if destination_access_width == Arm7tdmiMemoryAccessWidth::Halfword {
+        if let Some(pending_low_byte) = pending_halfword_low_byte {
+            let pending_halfword_address = destination_address & !0x1;
+            if address == pending_halfword_address {
+                return Ok(pending_low_byte);
+            }
+        }
+    }
+
+    read_decompressed_byte(memory_map, address, destination_access_width)
 }

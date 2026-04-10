@@ -1,0 +1,56 @@
+Session: 2026-04-09 18:00:28 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-17-40-31.txt.txt`
+- `session_logs/2026-04-08-23-28-21.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current milestone still prioritized a usable owner-facing launch path plus real GBA bootability progress through `app-headless`.
+
+Current milestone context
+- The previous session fixed no-BIOS `Lz77UnCompWram` token byte order and moved the owner ROM from an immediate corrupted-IWRAM failure to sustained frame publication.
+- Re-running the owner-facing path with `Mario & Luigi - Superstar Saga (USA).gba` no longer reproduced the old `Arm opcode 0x00007FFF at 0x02840080` failure within a short run window.
+- That made the highest-leverage next unit a narrow regression pass on the same shared HLE decompression seam, focused on the VRAM-visible path rather than broader new architecture work.
+
+Chosen task
+- Add a no-BIOS regression for compressed-block `Lz77UnCompVram` decoding and fix any shared halfword-packed overlap bug it exposes.
+- Reason: the recent owner-ROM progress came from the shared LZ77 helper, but the existing tests only locked the new compressed-block behavior on the WRAM path. Visible pixels depend on the VRAM path, and the current milestone explicitly prioritizes app-entry-to-pixels progress.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`.
+  - Added `thumb_skip_bios_lz77_uncomp_vram_decodes_compressed_block_bytes_in_bios_order`.
+  - The new test covers compressed-block token decoding on the VRAM path, verifies halfword-packed output, and exercises overlapping back-reference copies that extend a repeated trailing byte sequence.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`.
+  - Fixed `apply_lz77_uncomp` for halfword-packed overlap copies by teaching the LZ77 read path to observe a logically produced pending low byte before it has been flushed to memory.
+  - Kept the fix local to the existing machine-layer HLE helper so layering stayed inside deterministic emulation code.
+
+Behavior and structure learned
+- The new VRAM regression did not just validate the earlier fix; it exposed a real bug.
+- Shared LZ77 decompression for halfword destinations could mis-handle overlap copies because `read_decompressed_byte` only consulted committed memory, while `write_decompressed_byte` may still have the just-produced low byte buffered.
+- That bug affects the VRAM-visible path directly, so protecting it is higher leverage than spending another session on browse-shell polish.
+
+Owner-facing repro impact
+- From `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 20 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result: completed successfully and published 20 frames after the LZ77 overlap fix.
+
+Verification
+- From `dolrus/`: `cargo test -p emulation-gba-machine thumb_skip_bios_lz77_uncomp_vram_decodes_compressed_block_bytes_in_bios_order`
+- From `dolrus/`: `cargo test -p emulation-gba-machine arm_skip_bios_lz77_uncomp_wram_decodes_compressed_block_bytes_in_bios_order`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 20 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result: passed.
+
+Why no ADR
+- No architecture decision changed.
+- This was a local correction and regression expansion inside the established GBA machine HLE seam.
+
+Next likely task
+- Stay on the same owner-ROM bring-up seam and extend the real-title validation window again to find the next concrete emulator blocker once a longer run stops on a specific failure instead of just taking time.
+- If longer real-title runs remain stable enough for now, the next smallest enabling task is to harden other no-BIOS decompression helpers where coverage still only exercises narrow literal-only cases.
