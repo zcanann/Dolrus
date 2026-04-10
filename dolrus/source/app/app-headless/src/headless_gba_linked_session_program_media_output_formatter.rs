@@ -1,5 +1,5 @@
 use emulation_gba_loader::{GbaCartridgeHardwareFeature, GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
-use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRuntimeState};
+use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRecentHleSoftwareInterruptState, GbaMachineRuntimeState};
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
@@ -52,7 +52,7 @@ pub(crate) fn format_final_machine_media_line(
     final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
 ) -> String {
     format!(
-        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}{}{}",
+        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}{}{}{}",
         session_id.0,
         final_machine_media_view.console_index(),
         format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
@@ -60,6 +60,7 @@ pub(crate) fn format_final_machine_media_line(
         format_optional_cartridge_rom_source_path_field(final_machine_media_view.cartridge_rom_source_path()),
         format_final_machine_display_fragment(final_machine_media_view.machine_display_state()),
         format_final_machine_runtime_fragment(final_machine_media_view.machine_runtime_state()),
+        format_final_machine_recent_hle_software_interrupt_fragment(final_machine_media_view.machine_recent_hle_software_interrupt_state()),
         format_final_machine_cartridge_hardware_fragment(final_machine_media_view),
     )
 }
@@ -341,6 +342,39 @@ fn format_final_machine_runtime_fragment(machine_runtime_state: Option<GbaMachin
     )
 }
 
+fn format_final_machine_recent_hle_software_interrupt_fragment(
+    machine_recent_hle_software_interrupt_state: Option<&GbaMachineRecentHleSoftwareInterruptState>
+) -> String {
+    let Some(machine_recent_hle_software_interrupt_state) = machine_recent_hle_software_interrupt_state else {
+        return String::new();
+    };
+    if machine_recent_hle_software_interrupt_state.is_empty() {
+        return " hle=none".to_owned();
+    }
+
+    let recent_hle_entries = machine_recent_hle_software_interrupt_state
+        .entries()
+        .iter()
+        .map(|recent_hle_entry| {
+            let repeat_suffix = if recent_hle_entry.repeat_count() == 1 {
+                String::new()
+            } else {
+                format!("(x{})", recent_hle_entry.repeat_count())
+            };
+            format!(
+                "{:?}@0x{:08X}:{}{}",
+                recent_hle_entry.execution_mode(),
+                recent_hle_entry.instruction_address(),
+                recent_hle_entry.software_interrupt_label(),
+                repeat_suffix,
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("|");
+
+    format!(" hle={recent_hle_entries}")
+}
+
 fn format_low_power_state(low_power_state: GbaMachineLowPowerState) -> &'static str {
     match low_power_state {
         GbaMachineLowPowerState::Halt => "Halt",
@@ -592,8 +626,9 @@ fn format_e_reader_scan_card_fragment(cartridge_metadata: &GbaCartridgeLoadMetad
 
 #[cfg(test)]
 mod tests {
+    use emulation_arm_core::ArmExecutionMode;
     use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
-    use emulation_gba_machine::GbaMachineDisplayState;
+    use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineRecentHleSoftwareInterruptState};
     use emulation_session_types::SessionId;
 
     use super::{format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_media_line, format_machine_load_report_line};
@@ -828,6 +863,20 @@ mod tests {
 
         assert!(formatted_line.contains("cpu(exec=0,pc=none,mode=Arm,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)"));
         assert!(formatted_line.ends_with("irq(ime=0x0000,ie=0x0000,if=0x0000,postflg=0x00)"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_recent_hle_software_interrupt_history() {
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_recent_hle_software_interrupt_state(Some(
+            GbaMachineRecentHleSoftwareInterruptState::new(vec![
+                emulation_gba_machine::GbaMachineRecentHleSoftwareInterruptEntry::new(ArmExecutionMode::Arm, 0x0300_00CC, 3, "VBlankIntrWait"),
+                emulation_gba_machine::GbaMachineRecentHleSoftwareInterruptEntry::new(ArmExecutionMode::Thumb, 0x0300_00D0, 1, "RegisterRamReset"),
+            ]),
+        ));
+
+        let formatted_line = format_final_machine_media_line(SessionId(223), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("hle=Arm@0x030000CC:VBlankIntrWait(x3)|Thumb@0x030000D0:RegisterRamReset"));
     }
 
     #[test]

@@ -8,6 +8,7 @@ pub(crate) fn collect_machine_media_snapshot(
     console_index: usize,
 ) -> Result<HeadlessGbaLinkedSessionMachineMediaSnapshot, DolrusError> {
     let machine = linked_session_driver.linked_session().machine(console_index)?;
+    let recent_hle_software_interrupt_state = machine.recent_hle_software_interrupt_state()?;
 
     Ok(HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
         linked_session_driver.current_machine_load_report(console_index)?,
@@ -18,5 +19,6 @@ pub(crate) fn collect_machine_media_snapshot(
     )
     .with_display_state(Some(machine.display_state()?))
     .with_runtime_state(Some(machine.runtime_state()?))
+    .with_recent_hle_software_interrupt_state((!recent_hle_software_interrupt_state.is_empty()).then_some(recent_hle_software_interrupt_state))
     .with_cartridge_hardware_snapshot(machine.cartridge_hardware_state()?))
 }

@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Dolrus Desktop Browse Shell",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/dolrus/target/debug/app-desktop.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}/dolrus",
+      "preLaunchTask": "cargo build -p app-desktop",
+      "console": "integratedTerminal",
+      "stopAtEntry": false
+    }
+  ]
+}

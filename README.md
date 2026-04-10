@@ -131,7 +131,14 @@ Notes:
 Games are kept in game_library/, and this folder is gitignored deliberately. If a specific game is required for an experiment or test, please leave a REQUESTS FROM REPO OWNER in Agents.md.
 
 ## GUI Reference
-A reference project squalr_workspace (gitignored) is included in the repo to show an example of how to do a front end. We should effectively steal everything that is stealable from this for the GUI client.
+A reference project `squalr_workspace` (gitignored) is included in the repo and should be treated as the default frontend reference, not a loose suggestion.
+
+Frontend rules:
+- `app-desktop` should follow the `squalr_workspace` shell structure and visual language by default.
+- Reuse the reference app's docking model, theming direction, panel organization, and general interaction patterns wherever they fit.
+- Do not build ad-hoc one-off desktop UI shells when the same behavior can live inside the reference-style docked workspace.
+- If a frontend task intentionally deviates from the reference app, the session log must explain why the deviation is necessary.
+- Frontend work should still keep app logic thin and reusable, but the visible shell should feel like it belongs to the same family as the reference workspace.
 
 ## [READONLY] Coding Conventions
 - Variable names must be coherent and specific. `i`, `idx`, and generic `index` are forbidden. Use names like `entity_index`, `range_index`, `scan_result_index`, etc. You are a systems programmer, not an academic.
@@ -479,6 +486,7 @@ Meaningful progress usually falls into one of these tracks:
 1. Keep `app-headless` and/or `app-desktop` capable of launching media from a real app entry point.
 2. Make the owner-visible browse/open, launch, and debug loop practical, reproducible, and easy to inspect.
 3. UI work is justified when it removes real launch friction, improves debug visibility, or exposes a capability that already exists underneath.
+4. For `app-desktop`, prefer extending the docked `squalr_workspace`-style shell over inventing isolated windows or throwaway UI flows.
 
 **Track 2: GBA Core Bring-up**
 1. Improve CPU, memory, MMIO, timers, interrupts, input, rendering, and related hardware behavior that materially pushes bootability forward.

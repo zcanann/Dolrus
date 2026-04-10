@@ -21,6 +21,7 @@ mod mmio_addressing;
 mod mmio_ownership;
 mod mmio_store;
 mod no_bios_interrupt_wait;
+mod recent_hle_software_interrupt_state;
 mod runtime_state;
 mod scanline_output;
 mod serial;

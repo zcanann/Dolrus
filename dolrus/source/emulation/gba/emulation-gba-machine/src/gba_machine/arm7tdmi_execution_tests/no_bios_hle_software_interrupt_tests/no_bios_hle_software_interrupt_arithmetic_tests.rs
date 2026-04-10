@@ -412,6 +412,40 @@ fn thumb_skip_bios_midi_key_2_freq_uses_fractional_pitch_and_keeps_thumb_fallthr
 }
 
 #[test]
+fn recent_hle_software_interrupt_state_coalesces_repeated_identical_entries() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_DIV_OPCODE.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 42)?;
+            register_file.write_register(1, 5)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let _first_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 42)?;
+            register_file.write_register(1, 5)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+    let _second_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    let recent_hle_software_interrupt_state = machine.recent_hle_software_interrupt_state().unwrap();
+
+    assert_eq!(recent_hle_software_interrupt_state.entries().len(), 1);
+    assert_eq!(
+        recent_hle_software_interrupt_state.entries()[0],
+        crate::GbaMachineRecentHleSoftwareInterruptEntry::new(ArmExecutionMode::Arm, 0x0800_0000, 2, "Div")
+    );
+}
+
+#[test]
 fn arm_skip_bios_hle_software_interrupt_populates_supervisor_lr_and_spsr() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_DIV_OPCODE.to_le_bytes());

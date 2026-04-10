@@ -195,6 +195,7 @@ dependencies = [
  "app-gba-game-library",
  "common-errors",
  "common-logging",
+ "emulation-arm-core",
  "emulation-gba-link",
  "emulation-gba-loader",
  "emulation-gba-machine",

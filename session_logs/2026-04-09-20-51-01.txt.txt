@@ -1,0 +1,92 @@
+Session: 2026-04-09 20:51:01 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-20-31-53.txt.txt`
+- `session_logs/2026-04-09-20-23-49.txt.txt`
+
+Workspace state at session start
+- The worktree was not clean.
+- The current base commit was `f481c633ebd45ed9f5ce6bbdf5a446904f2e441c`.
+- I found carried-forward workspace changes outside the new emulator task:
+  - `AGENTS.md` and `README.md` tightened the `squalr_workspace` frontend-reference guidance
+  - `.vscode/launch.json` and `.vscode/tasks.json` added local desktop build/debug helpers
+- I kept those changes rather than reverting them because the execution runbook explicitly says to decide whether prior iteration changes should be kept and to commit the workspace state rather than strand it.
+
+Current milestone context
+- README priorities still favored owner-visible GBA launchability, visible output, and bootability over more shell polish.
+- The two most recent session logs had already moved machine-owned media inspection into `emulation-gba-machine` and fixed one `RegisterRamReset` display-runtime desync.
+- The owner-visible skip-BIOS path was still publishing mostly white / forced-blank frames, so the next highest-leverage task was to expose the concrete no-BIOS startup helper path instead of adding another generic report surface.
+
+Chosen task
+- Add machine-owned recent no-BIOS HLE software-interrupt history and surface it in `app-headless` final-media output.
+- Reason:
+  - this stayed inside the existing architecture boundary from `dependency-rules.md`
+  - it produced owner-visible startup evidence through the real launch path
+  - it was the smallest enabling task for the next no-BIOS startup fix without inventing new architecture
+
+Implementation
+- Added machine-owned recent HLE software-interrupt snapshot types:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_recent_hle_software_interrupt_state.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/recent_hle_software_interrupt_state.rs`
+- Updated `emulation-gba-machine` exports and machine wiring:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- Extended execution diagnostics so the machine can snapshot recent HLE history with coalesced repeated entries:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- Surfaced that machine-owned snapshot through the headless media path:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+- Added test coverage:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+- Added `emulation-arm-core` as an `app-headless` dev-dependency in `dolrus/source/app/app-headless/Cargo.toml` for the formatter test fixture.
+
+Behavior and structure learned
+- The real owner-path repro now exposes the startup loop directly instead of only showing CPU/display register state.
+- Running:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --max-session-steps 29 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Produced final media ending with:
+  - `hle=Thumb@0x081DA69C:CpuSet|Thumb@0x081DA69C:CpuSet|Thumb@0x081DA69C:CpuSet|Thumb@0x081DA698:CpuFastSet|Thumb@0x0819A440:Lz77UnCompWram(x2)|Thumb@0x081DA69C:CpuSet|Thumb@0x081DA6C2:VBlankIntrWait|Thumb@0x081DA6D8:RegisterRamReset(x17582)`
+- That makes the next startup seam much narrower:
+  - the machine is not just “blank”
+  - it is repeatedly reaching no-BIOS helper code and ending in a heavy `RegisterRamReset` loop after `VBlankIntrWait`
+
+Why this helps
+- This advances the README bootability / visible-output track through the real launch path instead of more detached diagnostics.
+- It keeps deterministic emulator-state inspection in `emulation-gba-machine`, which matches `dependency-rules.md`.
+- It gives the next session concrete evidence for where to inspect the no-BIOS startup path: helper semantics around `VBlankIntrWait`, `RegisterRamReset`, and the surrounding IRQ/trampoline behavior.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine recent_hle_software_interrupt_state_coalesces_repeated_identical_entries -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless final_machine_media_formatter_reports_recent_hle_software_interrupt_history -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: passed.
+- Additional owner-path verification:
+  - the `app-headless` `gba-linked-run` repro above completed successfully and emitted the new `hle=...` fragment in `final-media`
+
+Diff footprint before writing this log
+- `M AGENTS.md`
+- `M README.md`
+- `M dolrus/Cargo.lock`
+- `M dolrus/source/app/app-headless/Cargo.toml`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`
+- `?? .vscode/launch.json`
+- `?? .vscode/tasks.json`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/recent_hle_software_interrupt_state.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_recent_hle_software_interrupt_state.rs`
+
+Next likely task
+- Inspect the no-BIOS startup path around the newly exposed helper loop rather than adding more reporting.
+- The highest-value next seam is to determine why startup reaches `VBlankIntrWait` and then falls into repeated `RegisterRamReset` calls while display enable never leaves forced blank.

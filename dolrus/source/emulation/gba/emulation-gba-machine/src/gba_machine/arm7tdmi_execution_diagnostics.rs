@@ -31,7 +31,9 @@ use self::work_ram_history::{
 };
 
 use super::GbaMachine;
-use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
+use crate::{
+    GbaMachineRecentHleSoftwareInterruptEntry, GbaMachineRecentHleSoftwareInterruptState, gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt,
+};
 
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT;
@@ -401,6 +403,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.tracked_work_ram_write_history
             .record_machine_write(machine_write_context, access_width, address, value);
     }
+
+    pub(crate) fn recent_hle_software_interrupt_state(&self) -> GbaMachineRecentHleSoftwareInterruptState {
+        self.recent_hle_software_interrupt_history.snapshot_state()
+    }
 }
 
 pub(crate) struct GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
@@ -699,6 +705,22 @@ impl GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory {
         }
 
         formatted_history
+    }
+
+    fn snapshot_state(&self) -> GbaMachineRecentHleSoftwareInterruptState {
+        GbaMachineRecentHleSoftwareInterruptState::new(
+            self.entries
+                .iter()
+                .map(|software_interrupt| {
+                    GbaMachineRecentHleSoftwareInterruptEntry::new(
+                        software_interrupt.execution_mode,
+                        software_interrupt.instruction_address,
+                        software_interrupt.repeat_count,
+                        hle_software_interrupt_label(software_interrupt.software_interrupt),
+                    )
+                })
+                .collect(),
+        )
     }
 }
 

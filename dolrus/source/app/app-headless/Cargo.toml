@@ -16,6 +16,7 @@ emulation-session-orchestrator.workspace = true
 emulation-session-types.workspace = true
 
 [dev-dependencies]
+emulation-arm-core.workspace = true
 
 [[bin]]
 name = "app-headless"
