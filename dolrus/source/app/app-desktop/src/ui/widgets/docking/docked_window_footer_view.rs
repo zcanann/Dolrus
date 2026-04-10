@@ -1,7 +1,7 @@
 use crate::{
     app_context::AppContext,
     models::docking::{drag_drop::dock_tab_drop_target::DockTabDropTarget, hierarchy::types::dock_tab_insertion_direction::DockTabInsertionDirection},
-    ui::widgets::docking::dock_root_view_data::DockRootViewData,
+    ui::widgets::{controls::button::Button, docking::dock_root_view_data::DockRootViewData},
 };
 use eframe::egui::{Align, Align2, CursorIcon, Layout, Response, Sense, Ui, UiBuilder, Widget};
 use epaint::{Color32, CornerRadius, Pos2, Rect, pos2, vec2};
@@ -67,38 +67,45 @@ impl Widget for DockedWindowFooterView {
         // Background.
         user_interface
             .painter()
-            .rect_filled(available_size_rect, CornerRadius::ZERO, theme.background_primary);
+            .rect_filled(available_size_rect, CornerRadius::ZERO, theme.background_control_secondary_dark);
+        user_interface.painter().line_segment(
+            [
+                pos2(available_size_rect.min.x, available_size_rect.min.y + 0.5),
+                pos2(available_size_rect.max.x, available_size_rect.min.y + 0.5),
+            ],
+            (1.0, theme.submenu_border),
+        );
 
         let builder = UiBuilder::new()
             .max_rect(available_size_rect)
             .layout(Layout::left_to_right(Align::Center));
         let mut child_user_interface = user_interface.new_child(builder);
+        child_user_interface.add_space(6.0);
         let mut selected_tab_id = None;
         let mut drag_start_request = None;
         let mut hovered_tab_drop_target = None;
 
         for sibling_id in sibling_ids {
-            let mut button_background_color = theme.background_control_secondary;
-            let mut button_border_color = theme.submenu_border;
-            let button_border_width = 1.0;
+            let mut button = Button::new_from_theme(theme)
+                .background_color(theme.background_control_secondary_dark)
+                .border_color(theme.submenu_border)
+                .border_width(1.0);
 
             if sibling_id == active_tab_id {
-                button_background_color = theme.background_control_primary;
-                button_border_color = theme.background_control_primary_light;
+                button.backgorund_color = theme.background_control_primary;
+                button.border_color = theme.background_control_primary_light;
             }
 
             if active_dragged_window_identifier.as_deref() == Some(sibling_id.as_str()) {
-                button_background_color = theme.selected_background;
-                button_border_color = theme.selected_border;
+                button.backgorund_color = theme.selected_background;
+                button.border_color = theme.selected_border;
             }
 
             let response = child_user_interface
                 .add_sized(
                     vec2(128.0, available_size_rect.height()),
-                    eframe::egui::Button::new("")
-                        .fill(button_background_color)
-                        .stroke(eframe::egui::Stroke::new(button_border_width, button_border_color))
-                        .corner_radius(CornerRadius::ZERO)
+                    button
+                        .corner_radius(CornerRadius::same(4))
                         .sense(Sense::click_and_drag()),
                 )
                 .on_hover_cursor(CursorIcon::Grab);
@@ -110,7 +117,7 @@ impl Widget for DockedWindowFooterView {
                             response.rect.center(),
                             Align2::CENTER_CENTER,
                             window.get_title(),
-                            eframe::egui::FontId::proportional(14.0),
+                            theme.font_library.font_noto_sans.font_normal.clone(),
                             theme.foreground,
                         );
 
@@ -168,6 +175,8 @@ impl Widget for DockedWindowFooterView {
                 docking_manager.select_tab_by_window_id(&selected_tab_id);
             }
         }
+
+        child_user_interface.add_space(6.0);
 
         response
     }

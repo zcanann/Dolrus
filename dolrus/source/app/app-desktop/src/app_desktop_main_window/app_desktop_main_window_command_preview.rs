@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use eframe::egui;
+use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, Stroke};
+use epaint::CornerRadius;
 
 use super::app_desktop_main_window_selection_state::{AppDesktopMainWindowStagedSelectionSource, build_selected_repo_rom_queries, plural_suffix};
 use crate::app_desktop_gba_cli_command::{
@@ -199,16 +200,26 @@ pub(crate) fn show_main_window_command_line(
     command_line: &AppDesktopMainWindowCommandLine,
     last_copied_command_label: &mut Option<&'static str>,
 ) {
-    ui.group(|ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(command_line.label);
-            if ui.button("Copy").clicked() {
-                context.copy_text(command_line.command_line.clone());
-                *last_copied_command_label = Some(command_line.label);
-            }
+    let visuals = ui.visuals().clone();
+
+    Frame::new()
+        .fill(visuals.extreme_bg_color)
+        .stroke(Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::same(10))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(command_line.label).strong());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("Copy").clicked() {
+                        context.copy_text(command_line.command_line.clone());
+                        *last_copied_command_label = Some(command_line.label);
+                    }
+                });
+            });
+            ui.add_space(4.0);
+            ui.monospace(&command_line.command_line);
         });
-        ui.monospace(&command_line.command_line);
-    });
 }
 
 pub(crate) fn show_main_window_selection_summary(
@@ -219,12 +230,20 @@ pub(crate) fn show_main_window_selection_summary(
         return;
     };
 
-    ui.group(|ui| {
-        ui.label(lead_line);
-        for detail_line in detail_lines {
-            ui.monospace(detail_line);
-        }
-    });
+    let visuals = ui.visuals().clone();
+
+    Frame::new()
+        .fill(visuals.faint_bg_color)
+        .stroke(Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::same(10))
+        .show(ui, |ui| {
+            ui.label(RichText::new(lead_line).strong());
+            ui.add_space(4.0);
+            for detail_line in detail_lines {
+                ui.monospace(detail_line);
+            }
+        });
 }
 
 pub(crate) fn build_active_command_preview_section_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
@@ -279,7 +298,7 @@ pub(crate) fn show_active_main_window_command_preview_section(
         }
     }
     if let Some(preview_message) = &command_preview.preview_message {
-        ui.small(preview_message);
+        ui.small(RichText::new(preview_message).color(ui.visuals().weak_text_color()));
     }
 
     true

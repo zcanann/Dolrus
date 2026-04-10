@@ -1,0 +1,73 @@
+Session date: 2026-04-10 09:26:15
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- Existing `app-desktop` docked main-window rewrite already on `master`
+- Owner-provided visual audit comparing Dolrus (left) against Squalr (right)
+- Relevant desktop files:
+  - `dolrus/source/app/app-desktop/src/app.rs`
+  - `dolrus/source/app/app-desktop/src/ui/theme.rs`
+  - `dolrus/source/app/app-desktop/src/ui/widgets/docking/*`
+  - `dolrus/source/app/app-desktop/src/app_desktop_main_window_state.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs`
+
+Chosen task:
+- Address the owner-reported visual deficiencies in `app-desktop` by improving hierarchy, spacing, panel/header separation, tab styling, and content presentation without changing launch behavior.
+
+Why this was the highest-leverage next task:
+- The desktop app was already launchable, but the owner explicitly reported that the UI still looked flat, inconsistent, and obviously worse than the Squalr reference.
+- The gap was no longer “missing Squalr icons” but rather a broader polish problem:
+  - too-uniform dark surfaces,
+  - weak panel containment,
+  - raw egui-looking list/content widgets,
+  - under-styled output/empty states.
+- Fixing those issues directly was more useful than continuing emulator-facing work while the owner path still looked unacceptable.
+
+Implementation:
+- Rebalanced the shared desktop palette in `ui/theme.rs` to increase contrast between shell, panel, control, and selected states.
+- Tightened the global egui style application in `app.rs`:
+  - stronger noninteractive/inactive/hovered/active widget separation,
+  - consistent corner radii,
+  - better weak-fill usage for buttons and containers,
+  - slightly improved button padding rhythm.
+- Improved dock container presentation:
+  - `docked_window_view.rs` now paints a clearer panel surface and border around each docked window and adds content inset padding,
+  - `docked_window_title_bar_view.rs` now uses a darker header bar with a bottom divider and stronger header typography,
+  - `docked_window_footer_view.rs` now styles tab strips as integrated dock tabs instead of flat generic buttons,
+  - `app_desktop_main_window_footer_view.rs` now uses the Squalr font set and cleaner footer separation.
+- Reworked the main content renderers in `app_desktop_main_window_state.rs`:
+  - game-library entries now render as framed selectable cards with clear ROM/save metadata,
+  - staged repo/picked sessions now render as structured cards with better action grouping,
+  - capture empty state and capture metadata now use intentional framed layouts,
+  - launch-plan errors and command-copy areas now have stronger framing,
+  - launch output now uses a more terminal-like framed output block with a separate metadata header.
+- Reworked command preview blocks in `app_desktop_main_window_command_preview.rs` so summaries and copy-ready commands no longer render as plain `group` blocks.
+
+Files changed for this unit:
+- `dolrus/source/app/app-desktop/src/app.rs`
+- `dolrus/source/app/app-desktop/src/ui/theme.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/docking/docked_window_footer_view.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/docking/docked_window_title_bar_view.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/docking/docked_window_view.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/app_desktop_main_window_footer_view.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs`
+
+Verification:
+- Passed from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test -p app-desktop`
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Passed launch probe:
+  - started `target/debug/app-desktop.exe`,
+  - waited 3 seconds,
+  - process remained running,
+  - then stopped it cleanly.
+
+Outcome:
+- The desktop workspace now has stronger visual hierarchy and clearer panel containment.
+- The library/staging/output panes no longer look like raw debug-era egui content.
+- The remaining quality gap, if any, is now more likely in exact visual matching / layout tuning rather than the broad “flat, lifeless, unfinished” problems called out by the owner audit.
+
+Next likely task:
+- Compare the updated workspace against a fresh Squalr screenshot and tighten any remaining mismatches in exact spacing, title-bar sizing, dock proportions, or tab/header metrics.

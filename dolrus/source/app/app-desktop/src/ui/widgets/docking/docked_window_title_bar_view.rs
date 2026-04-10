@@ -42,14 +42,21 @@ impl Widget for DockedWindowTitleBarView {
             if docking_manager.active_dragged_window_id() == Some(self.identifier.as_ref()) {
                 theme.selected_background
             } else {
-                theme.background_primary
+                theme.background_control_secondary_dark
             }
         } else {
-            theme.background_primary
+            theme.background_control_secondary_dark
         };
         user_interface
             .painter()
             .rect_filled(allocated_size_rectangle, CornerRadius::ZERO, background);
+        user_interface.painter().line_segment(
+            [
+                pos2(allocated_size_rectangle.min.x, allocated_size_rectangle.max.y - 0.5),
+                pos2(allocated_size_rectangle.max.x, allocated_size_rectangle.max.y - 0.5),
+            ],
+            (1.0, theme.submenu_border),
+        );
 
         let builder = UiBuilder::new()
             .max_rect(allocated_size_rectangle)
@@ -61,7 +68,7 @@ impl Widget for DockedWindowTitleBarView {
         child_user_interface.label(
             RichText::new(self.title.as_ref())
                 .color(theme.foreground)
-                .font(theme.font_library.font_noto_sans.font_window_title.clone()),
+                .font(theme.font_library.font_noto_sans.font_header.clone()),
         );
         child_user_interface.add_space(child_user_interface.available_width());
 
