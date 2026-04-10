@@ -330,12 +330,12 @@ impl AppDesktopMainWindowState {
             &self.selected_repo_rom_file_paths,
             &self.selected_direct_rom_file_paths,
         ) else {
-            self.last_error_message = Some("Stage repo ROMs or pick ROM files before launching the active selection.".to_owned());
+            self.last_error_message = Some("Choose a game in Game Library or browse for a ROM file before launching.".to_owned());
             return;
         };
 
         let Some(active_staged_selection_source) = active_staged_selection_source else {
-            self.last_error_message = Some("Stage repo ROMs or pick ROM files before launching the active selection.".to_owned());
+            self.last_error_message = Some("Choose a game in Game Library or browse for a ROM file before launching.".to_owned());
             return;
         };
 
@@ -455,9 +455,9 @@ impl AppDesktopMainWindowState {
 
     fn open_active_staged_selection_button_label(active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>) -> &'static str {
         match active_staged_selection_source {
-            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => "Launch Game Library Queue",
-            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => "Launch Picked Files Queue",
-            None => "Launch Current Queue",
+            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => "Launch Game Library Selection",
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => "Launch Picked Files",
+            None => "Launch Current Selection",
         }
     }
 
@@ -467,16 +467,16 @@ impl AppDesktopMainWindowState {
     ) -> String {
         match active_staged_selection_source {
             Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => format!(
-                "Current queue: Game Library ({} game{}).",
+                "Current selection: Game Library ({} game{}).",
                 self.selected_repo_rom_file_paths.len(),
                 plural_suffix(self.selected_repo_rom_file_paths.len()),
             ),
             Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => format!(
-                "Current queue: Picked Files ({} game{}).",
+                "Current selection: Picked Files ({} game{}).",
                 self.selected_direct_rom_file_paths.len(),
                 plural_suffix(self.selected_direct_rom_file_paths.len()),
             ),
-            None => "Current queue: none.".to_owned(),
+            None => "Current selection: none.".to_owned(),
         }
     }
 
@@ -487,23 +487,23 @@ impl AppDesktopMainWindowState {
         match active_staged_selection_source {
             Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => vec![
                 format!(
-                    "Current queue: Game Library ({} game{}).",
+                    "Current selection: Game Library ({} game{}).",
                     self.selected_repo_rom_file_paths.len(),
                     plural_suffix(self.selected_repo_rom_file_paths.len()),
                 ),
-                "Browse the Game Library and click entries to add or remove them from the queue.".to_owned(),
+                "Choose games in Game Library to launch from the repo.".to_owned(),
             ],
             Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => vec![
                 format!(
-                    "Current queue: Picked Files ({} game{}).",
+                    "Current selection: Picked Files ({} game{}).",
                     self.selected_direct_rom_file_paths.len(),
                     plural_suffix(self.selected_direct_rom_file_paths.len()),
                 ),
-                "Use Browse For ROM Files to add games outside the repo library.".to_owned(),
+                "Use Browse For ROM Files to launch a ROM outside the repo library.".to_owned(),
             ],
             None => vec![
-                "No games are queued yet.".to_owned(),
-                "Add games from Game Library or Browse For ROM Files.".to_owned(),
+                "No game selected yet.".to_owned(),
+                "Choose a game from Game Library or Browse For ROM Files.".to_owned(),
             ],
         }
     }
@@ -754,7 +754,7 @@ impl AppDesktopMainWindowState {
 
             if draw_workspace_action_button(
                 user_interface,
-                "Make Repo Active",
+                "Use Game Library",
                 !launch_in_progress
                     && should_show_make_active_button(
                         AppDesktopMainWindowStagedSelectionSource::RepoSelection,
@@ -797,7 +797,7 @@ impl AppDesktopMainWindowState {
 
             if draw_workspace_action_button(
                 user_interface,
-                "Make Picked Files Active",
+                "Use Picked Files",
                 !launch_in_progress
                     && should_show_make_active_button(
                         AppDesktopMainWindowStagedSelectionSource::PickedFiles,
@@ -833,7 +833,7 @@ impl AppDesktopMainWindowState {
         user_interface: &mut egui::Ui,
     ) {
         user_interface.selectable_value(&mut self.active_left_dock_tab, AppDesktopMainWindowLeftDockTab::GameLibrary, "Game Library");
-        user_interface.selectable_value(&mut self.active_left_dock_tab, AppDesktopMainWindowLeftDockTab::StagedSessions, "Staging");
+        user_interface.selectable_value(&mut self.active_left_dock_tab, AppDesktopMainWindowLeftDockTab::StagedSessions, "Selection");
     }
 
     pub(crate) fn show_game_library_contents(
@@ -843,7 +843,7 @@ impl AppDesktopMainWindowState {
         if self.browse_catalog.rom_entries().is_empty() {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
             user_interface.label(RichText::new("No repo GBA ROMs are currently available.").color(workspace_theme.foreground_preview));
-            user_interface.label(RichText::new("Use Pick ROM Files to stage ROMs outside the game library.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("Use Pick ROM Files to open ROMs outside the game library.").color(workspace_theme.foreground_preview));
             return;
         }
 
@@ -893,20 +893,20 @@ impl AppDesktopMainWindowState {
         &mut self,
         user_interface: &mut egui::Ui,
     ) {
-        show_workspace_section_header(user_interface, "Game Library Queue", "Games selected from the repo library.");
+        show_workspace_section_header(user_interface, "Game Library Selection", "Games currently selected from the repo library.");
         user_interface.add_space(8.0);
 
         if self.selected_repo_rom_file_paths.is_empty() {
-            user_interface.label(RichText::new("No games are queued from Game Library.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
+            user_interface
+                .label(RichText::new("No games are currently selected in Game Library.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
         } else {
             let selected_repo_rom_file_paths = self.selected_repo_rom_file_paths.clone();
             let mut removed_repo_rom_file_path = None;
-            let mut moved_repo_rom_file = None;
 
             egui::ScrollArea::vertical().show(user_interface, |user_interface| {
                 user_interface.spacing_mut().item_spacing.y = 6.0;
 
-                for (console_index, rom_file_path) in selected_repo_rom_file_paths.iter().enumerate() {
+                for rom_file_path in &selected_repo_rom_file_paths {
                     let browse_entry = self
                         .browse_catalog
                         .rom_entries()
@@ -925,14 +925,10 @@ impl AppDesktopMainWindowState {
                         .unwrap_or_else(|| rom_file_path.display().to_string());
                     let display_trailing_text = if save_status { "Save present" } else { "Save missing" };
 
-                    let actions = [
-                        WorkspaceActionButton::new("Move Up", console_index > 0, false),
-                        WorkspaceActionButton::new("Move Down", console_index + 1 < selected_repo_rom_file_paths.len(), false),
-                        WorkspaceActionButton::new("Remove", true, true),
-                    ];
+                    let actions = [WorkspaceActionButton::new("Remove", true, true)];
                     let row_response = draw_workspace_detail_row(
                         user_interface,
-                        &format!("{}. {display_title}", console_index + 1),
+                        &display_title,
                         &display_subtitle,
                         save_file_path
                             .as_ref()
@@ -944,12 +940,6 @@ impl AppDesktopMainWindowState {
                         &actions,
                     );
 
-                    if row_response.button_clicked("Move Up") {
-                        moved_repo_rom_file = Some((console_index, console_index - 1));
-                    }
-                    if row_response.button_clicked("Move Down") {
-                        moved_repo_rom_file = Some((console_index, console_index + 1));
-                    }
                     if row_response.button_clicked("Remove") {
                         removed_repo_rom_file_path = Some(rom_file_path.clone());
                     }
@@ -959,43 +949,31 @@ impl AppDesktopMainWindowState {
             if let Some(removed_repo_rom_file_path) = removed_repo_rom_file_path {
                 self.remove_selected_repo_rom_file_path(&removed_repo_rom_file_path);
             }
-            if let Some((source_console_index, destination_console_index)) = moved_repo_rom_file {
-                self.move_selected_repo_rom_file_path(source_console_index, destination_console_index);
-            }
         }
 
         user_interface.add_space(12.0);
-        show_workspace_section_header(user_interface, "Picked Files Queue", "Games added from outside the repo library.");
+        show_workspace_section_header(user_interface, "Picked Files", "ROM files chosen outside the repo library.");
         user_interface.add_space(8.0);
 
         if self.selected_direct_rom_file_paths.is_empty() {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
-            user_interface.label(RichText::new("No picked files are queued.").color(workspace_theme.foreground_preview));
-            user_interface.label(RichText::new("Use Browse For ROM Files to add games outside the repo library.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("No ROM files have been picked yet.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("Use Browse For ROM Files to choose a ROM outside the game library.").color(workspace_theme.foreground_preview));
             return;
         }
 
         let mut removed_rom_file_path = None;
-        let mut moved_direct_rom_file = None;
         egui::ScrollArea::vertical().show(user_interface, |user_interface| {
             user_interface.spacing_mut().item_spacing.y = 6.0;
 
-            for (console_index, rom_file_path) in self.selected_direct_rom_file_paths.iter().enumerate() {
-                let actions = [
-                    WorkspaceActionButton::new("Move Up", console_index > 0, false),
-                    WorkspaceActionButton::new("Move Down", console_index + 1 < self.selected_direct_rom_file_paths.len(), false),
-                    WorkspaceActionButton::new("Remove", true, true),
-                ];
+            for rom_file_path in &self.selected_direct_rom_file_paths {
+                let actions = [WorkspaceActionButton::new("Remove", true, true)];
                 let row_response = draw_workspace_detail_row(
                     user_interface,
-                    &format!(
-                        "{}. {}",
-                        console_index + 1,
-                        rom_file_path
-                            .file_name()
-                            .and_then(|file_name| file_name.to_str())
-                            .unwrap_or("Unnamed ROM")
-                    ),
+                    rom_file_path
+                        .file_name()
+                        .and_then(|file_name| file_name.to_str())
+                        .unwrap_or("Unnamed ROM"),
                     &format!("ROM: {}", rom_file_path.display()),
                     Some(&format!("Save output: {}", rom_file_path.with_extension("sav").display())),
                     "Picked",
@@ -1004,12 +982,6 @@ impl AppDesktopMainWindowState {
                     &actions,
                 );
 
-                if row_response.button_clicked("Move Up") {
-                    moved_direct_rom_file = Some((console_index, console_index - 1));
-                }
-                if row_response.button_clicked("Move Down") {
-                    moved_direct_rom_file = Some((console_index, console_index + 1));
-                }
                 if row_response.button_clicked("Remove") {
                     removed_rom_file_path = Some(rom_file_path.clone());
                 }
@@ -1017,9 +989,6 @@ impl AppDesktopMainWindowState {
         });
         if let Some(removed_rom_file_path) = removed_rom_file_path {
             self.remove_selected_direct_rom_file_path(&removed_rom_file_path);
-        }
-        if let Some((source_console_index, destination_console_index)) = moved_direct_rom_file {
-            self.move_selected_direct_rom_file_path(source_console_index, destination_console_index);
         }
     }
 
@@ -1061,7 +1030,7 @@ impl AppDesktopMainWindowState {
         egui::ScrollArea::vertical().show(user_interface, |user_interface| {
             show_workspace_section_header(
                 user_interface,
-                "Current Queue",
+                "Current Selection",
                 &self.active_staged_selection_summary_line(active_staged_selection_source),
             );
             user_interface.add_space(8.0);

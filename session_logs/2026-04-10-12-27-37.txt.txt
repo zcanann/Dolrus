@@ -1,0 +1,12 @@
+Updated the desktop UI wording to stop framing normal user flow like a QA batch queue.
+
+What changed:
+- Renamed the docked `Queue` pane to `Selection`.
+- Reworded launch menus and status text around `selection` / `picked files` instead of `queue`.
+- Removed visible reorder controls (`Move Up` / `Move Down`) and numbered ordering from the selection pane rows.
+- Flattened command preview selection summaries so they no longer present an explicit launch order list.
+- Kept the existing underlying selection behavior intact while making the UI read like a normal emulator frontend.
+
+Verification:
+- cargo fmt --all
+- cargo test --workspace

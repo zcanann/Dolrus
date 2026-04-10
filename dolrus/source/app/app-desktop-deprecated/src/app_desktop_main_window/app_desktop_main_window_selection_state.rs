@@ -66,7 +66,7 @@ pub(crate) fn build_main_window_status_line(
         );
     }
 
-    "Select repo ROMs or pick ROM files to launch a GBA session.".to_owned()
+    "Choose a game in Game Library or browse for a ROM file to launch a GBA session.".to_owned()
 }
 
 pub(crate) fn resolve_active_staged_selection_source(
@@ -87,10 +87,14 @@ pub(crate) fn build_launch_button_label(
     active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
 ) -> &'static str {
     match (launch_source, active_staged_selection_source) {
-        (AppDesktopMainWindowStagedSelectionSource::RepoSelection, Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)) => "Open Selected (Active)",
-        (AppDesktopMainWindowStagedSelectionSource::RepoSelection, _) => "Open Selected",
-        (AppDesktopMainWindowStagedSelectionSource::PickedFiles, Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)) => "Open Picked Files (Active)",
-        (AppDesktopMainWindowStagedSelectionSource::PickedFiles, _) => "Open Picked Files",
+        (AppDesktopMainWindowStagedSelectionSource::RepoSelection, Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)) => {
+            "Launch Game Library (Active)"
+        }
+        (AppDesktopMainWindowStagedSelectionSource::RepoSelection, _) => "Launch Game Library",
+        (AppDesktopMainWindowStagedSelectionSource::PickedFiles, Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)) => {
+            "Launch Picked Files (Active)"
+        }
+        (AppDesktopMainWindowStagedSelectionSource::PickedFiles, _) => "Launch Picked Files",
     }
 }
 

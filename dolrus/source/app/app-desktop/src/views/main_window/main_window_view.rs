@@ -49,7 +49,7 @@ impl MainWindowView {
             app_context.clone(),
             dock_view_data.clone(),
             AppDesktopStagedSessionsView::new(main_window_state.clone()),
-            Rc::new("Queue".to_string()),
+            Rc::new("Selection".to_string()),
             Rc::new(AppDesktopStagedSessionsView::WINDOW_ID.to_string()),
         );
 

@@ -452,21 +452,21 @@ fn build_launch_button_label_marks_only_the_active_staged_source() {
             AppDesktopMainWindowStagedSelectionSource::RepoSelection,
             Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
         ),
-        "Open Selected (Active)"
+        "Launch Game Library (Active)"
     );
     assert_eq!(
         build_launch_button_label(
             AppDesktopMainWindowStagedSelectionSource::RepoSelection,
             Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         ),
-        "Open Selected"
+        "Launch Game Library"
     );
     assert_eq!(
         build_launch_button_label(
             AppDesktopMainWindowStagedSelectionSource::PickedFiles,
             Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         ),
-        "Open Picked Files (Active)"
+        "Launch Picked Files (Active)"
     );
 }
 
@@ -526,11 +526,11 @@ fn build_active_staged_selection_rom_file_paths_returns_only_the_active_selectio
 fn active_command_preview_headings_match_the_active_source_only() {
     assert_eq!(
         build_active_command_preview_section_heading(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
-        "Game Library Queue"
+        "Game Library"
     );
     assert_eq!(
         build_active_command_preview_commands_heading(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-        "Queue Commands"
+        "Launch Commands"
     );
 }
 
@@ -550,10 +550,7 @@ fn build_active_staged_selection_command_preview_returns_only_the_active_source_
     )
     .unwrap();
 
-    assert_eq!(
-        active_command_preview.selection_summary_lines[0],
-        "Picked Files Queue: 1 game."
-    );
+    assert_eq!(active_command_preview.selection_summary_lines[0], "Picked Files: 1 game.");
     assert!(active_command_preview.selection_summary_lines[1].contains("C:/Projects/Dolrus/external-roms/Golden Sun.gba"));
     assert_eq!(active_command_preview.command_lines.len(), 2);
     assert_eq!(active_command_preview.command_lines[0].label, "desktop-picked-files");
@@ -579,9 +576,9 @@ fn build_selected_repo_command_preview_returns_desktop_and_headless_commands_for
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
-            "Game Library Queue: 2 games.".to_owned(),
-            format!("1. {}", second_rom_file_path.display()),
-            format!("2. {}", first_rom_file_path.display()),
+            "Game Library Selection: 2 games.".to_owned(),
+            second_rom_file_path.display().to_string(),
+            first_rom_file_path.display().to_string(),
             format!(
                 "Bitmap: {}",
                 temporary_repository_root
@@ -621,8 +618,8 @@ fn build_selected_repo_command_preview_reports_headless_preview_failures_without
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
-            "Game Library Queue: 1 game.".to_owned(),
-            "1. Golden Sun.gba".to_owned(),
+            "Game Library Selection: 1 game.".to_owned(),
+            "Golden Sun.gba".to_owned(),
         ]
     );
     assert_eq!(command_preview.command_lines.len(), 1);
@@ -658,9 +655,9 @@ fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_c
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
-            "Picked Files Queue: 2 games.".to_owned(),
-            format!("1. {}", first_rom_file_path.display()),
-            format!("2. {}", second_rom_file_path.display()),
+            "Picked Files: 2 games.".to_owned(),
+            first_rom_file_path.display().to_string(),
+            second_rom_file_path.display().to_string(),
             format!(
                 "Bitmap: {}",
                 temporary_repository_root
@@ -701,8 +698,8 @@ fn build_selected_direct_rom_file_command_preview_reports_headless_preview_failu
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
-            "Picked Files Queue: 1 game.".to_owned(),
-            "1. C:/Projects/Dolrus/external-roms/Golden Sun.gba".to_owned(),
+            "Picked Files: 1 game.".to_owned(),
+            "C:/Projects/Dolrus/external-roms/Golden Sun.gba".to_owned(),
         ]
     );
     assert_eq!(command_preview.command_lines.len(), 1);
@@ -750,8 +747,8 @@ fn build_selection_source_summary_lines_use_console_ordered_source_entries() {
         selection_summary_lines,
         vec![
             "Current repo selection: 2 games.".to_owned(),
-            "1. Golden Sun.gba".to_owned(),
-            "2. Metroid Fusion.gba".to_owned(),
+            "Golden Sun.gba".to_owned(),
+            "Metroid Fusion.gba".to_owned(),
         ]
     );
 }
@@ -764,8 +761,8 @@ fn build_launch_plan_selection_summary_lines_include_save_and_bitmap_outputs() {
         selection_summary_lines,
         vec![
             "Current picked-file selection: 2 games.".to_owned(),
-            "1. C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
-            "2. C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
+            "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
             "Bitmap: C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
         ]
     );

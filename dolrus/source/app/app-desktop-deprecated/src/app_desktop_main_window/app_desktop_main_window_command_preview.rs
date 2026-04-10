@@ -38,7 +38,7 @@ pub(crate) fn build_selected_repo_command_preview(
     }
 
     let mut selection_summary_lines = build_selection_source_summary_lines(
-        "Game Library Queue",
+        "Game Library Selection",
         &selected_repo_rom_queries
             .iter()
             .map(|rom_query| (*rom_query).to_owned())
@@ -51,7 +51,7 @@ pub(crate) fn build_selected_repo_command_preview(
     let selected_repo_rom_paths = selected_repo_rom_file_paths.to_vec();
     let preview_message = match build_gba_open_launch_plan(working_directory, &selected_repo_rom_paths, None) {
         Ok(launch_plan) => {
-            selection_summary_lines = build_launch_plan_selection_summary_lines("Game Library Queue", &launch_plan);
+            selection_summary_lines = build_launch_plan_selection_summary_lines("Game Library Selection", &launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
                 label: "headless-selection",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
@@ -81,7 +81,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
     }
 
     let mut selection_summary_lines = build_selection_source_summary_lines(
-        "Picked Files Queue",
+        "Picked Files",
         &selected_direct_rom_file_paths
             .iter()
             .map(|rom_file_path| rom_file_path.display().to_string())
@@ -93,7 +93,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
     }];
     let preview_message = match build_gba_open_launch_plan(working_directory, selected_direct_rom_file_paths, None) {
         Ok(launch_plan) => {
-            selection_summary_lines = build_launch_plan_selection_summary_lines("Picked Files Queue", &launch_plan);
+            selection_summary_lines = build_launch_plan_selection_summary_lines("Picked Files", &launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
                 label: "headless-picked-files",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
@@ -122,8 +122,7 @@ pub(crate) fn build_selection_source_summary_lines(
     selection_summary_lines.extend(
         selected_sources
             .iter()
-            .enumerate()
-            .map(|(console_index, selected_source)| format!("{}. {}", console_index + 1, selected_source)),
+            .map(|selected_source| selected_source.to_owned()),
     );
 
     selection_summary_lines
@@ -143,11 +142,10 @@ pub(crate) fn build_launch_plan_selection_summary_lines(
             .console_launch_plans()
             .iter()
             .map(|console_launch_plan| {
-                format!(
-                    "{}. {}",
-                    console_launch_plan.console_index() + 1,
-                    console_launch_plan.cartridge_rom_file_path().display(),
-                )
+                console_launch_plan
+                    .cartridge_rom_file_path()
+                    .display()
+                    .to_string()
             }),
     );
     selection_summary_lines.push(format!("Bitmap: {}", launch_plan.bitmap_output_file_path().display()));
@@ -247,15 +245,15 @@ pub(crate) fn show_main_window_selection_summary(
 
 pub(crate) fn build_active_command_preview_section_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
-        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Game Library Queue",
-        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Picked Files Queue",
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Game Library",
+        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Picked Files",
     }
 }
 
 pub(crate) fn build_active_command_preview_commands_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
-        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Queue Commands",
-        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Queue Commands",
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Launch Commands",
+        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Launch Commands",
     }
 }
 
