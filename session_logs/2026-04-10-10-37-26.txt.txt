@@ -1,0 +1,19 @@
+Session focus:
+- Clean up the first-wave Squalr-shell migration regressions in the mounted Dolrus panes.
+
+What changed:
+- Removed visible dock resize-bar painting in `app-desktop` so the resize hit areas stay interactive without drawing the ugly tray over docked windows.
+- Clipped docked pane content to the content rect so pane rows no longer bleed outside their container.
+- Reworked the deprecated mounted pane renderer in `app-desktop-deprecated` to stop drawing bespoke card stacks inside the Squalr shell.
+- Converted the game library and staged launch order views to flatter selectable list rows with path details moved to hover text instead of always-on multiline path dumps.
+- Replaced pane-level action buttons with the repo button widget instead of default egui buttons.
+- Simplified capture/output empty states and flattened launch output into a plain scrollable text view so the pane title bar owns the chrome instead of the content rendering.
+- Swapped lingering pane-local weak/error text styling over to explicit workspace theme colors.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- direct launch probe of `target/debug/app-desktop.exe` stayed running
+
+Notes:
+- This pass intentionally stayed narrow. It did not try to restyle the main shell again; it just removed the leftover pane-local UI that was fighting the copied Squalr scaffolding.
