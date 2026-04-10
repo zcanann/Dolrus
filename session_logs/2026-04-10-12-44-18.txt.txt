@@ -1,0 +1,13 @@
+Added VS Code launch support for both desktop binaries.
+
+What changed:
+- Renamed the existing VS Code launch entry from the old browse-shell wording to `Dolrus Desktop`.
+- Added a second VS Code launch entry for `Dolrus TAS Studio`.
+- Added a matching build task for `cargo build -p app-tas-studio`.
+
+Files:
+- `.vscode/launch.json`
+- `.vscode/tasks.json`
+
+Verification:
+- JSON edited to point each launch config at the matching built executable under `dolrus/target/debug`.

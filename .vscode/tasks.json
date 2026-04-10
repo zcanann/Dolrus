@@ -20,6 +20,22 @@
         "kind": "build",
         "isDefault": true
       }
+    },
+    {
+      "label": "cargo build -p app-tas-studio",
+      "type": "shell",
+      "command": "cargo",
+      "args": [
+        "build",
+        "-p",
+        "app-tas-studio"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/dolrus"
+      },
+      "problemMatcher": [
+        "$rustc"
+      ]
     }
   ]
 }
