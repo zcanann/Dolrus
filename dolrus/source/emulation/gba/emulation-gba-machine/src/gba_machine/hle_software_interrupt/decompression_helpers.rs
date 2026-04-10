@@ -238,7 +238,7 @@ impl GbaMachine {
         let mut destination_address = destination_address;
         let header = read_little_endian_word(&self.memory_map, source_address & !0x3)?;
         let mut remaining_byte_count = header >> 8;
-        let mut trailing_padding_byte_count = (4 - remaining_byte_count) & 0x3;
+        let mut trailing_padding_byte_count = 4u32.wrapping_sub(remaining_byte_count) & 0x3;
         source_address = checked_transfer_address(source_address, 4, "Rl source")?;
         let mut pending_halfword_low_byte = None;
 

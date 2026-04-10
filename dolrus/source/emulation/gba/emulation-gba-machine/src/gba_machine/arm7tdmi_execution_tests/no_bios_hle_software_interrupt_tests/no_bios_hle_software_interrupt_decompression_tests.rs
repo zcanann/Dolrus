@@ -740,3 +740,76 @@ fn thumb_skip_bios_rl_uncomp_vram_zero_pads_to_a_word_boundary_and_keeps_thumb_f
     assert_eq!(fallthrough_step.opcode_bits(), u32::from(THUMB_FALLTHROUGH_MOVS_R1_OPCODE));
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
 }
+
+#[test]
+fn thumb_skip_bios_rl_uncomp_vram_mixes_literal_and_repeated_blocks_before_word_padding() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let compressed_source_address = 0x0200_0080;
+    let destination_address = 0x0600_0040;
+    write_halfword(&mut machine, instruction_address, THUMB_RL_UNCOMP_VRAM_OPCODE);
+    write_halfword(&mut machine, instruction_address + 2, THUMB_FALLTHROUGH_MOVS_R4_OPCODE);
+    write_word(&mut machine, compressed_source_address, 0x0000_0630);
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 4, 0x01)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 5, 0x11)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 6, 0x22)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 7, 0x81)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 8, 0x33)
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, compressed_source_address)?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), u32::from(THUMB_RL_UNCOMP_VRAM_OPCODE));
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::RlUnCompVram {
+            source_address: compressed_source_address,
+            destination_address,
+        })
+    );
+    assert_eq!(read_halfword(&mut machine, destination_address), 0x2211);
+    assert_eq!(read_halfword(&mut machine, destination_address + 2), 0x3333);
+    assert_eq!(read_halfword(&mut machine, destination_address + 4), 0x3333);
+    assert_eq!(read_halfword(&mut machine, destination_address + 6), 0x0000);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), compressed_source_address + 9);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), destination_address + 8);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 6
+    );
+
+    let fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(fallthrough_step.instruction_address(), instruction_address + 2);
+    assert_eq!(fallthrough_step.opcode_bits(), u32::from(THUMB_FALLTHROUGH_MOVS_R4_OPCODE));
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 6);
+}

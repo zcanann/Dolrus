@@ -1,0 +1,67 @@
+Session: 2026-04-09 18:12:40 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-18-00-28.txt.txt`
+- `session_logs/2026-04-09-17-40-31.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current base commit was `eb22c1ee5c4249d3863332ee798ceec938af2724`.
+- The current milestone still prioritized a usable owner-facing launch path plus real GBA bootability progress through `app-headless`.
+
+Current milestone context
+- The two most recent sessions repaired no-BIOS `Lz77UnComp*` behavior enough for `Mario & Luigi - Superstar Saga (USA).gba` to publish short frame batches instead of failing quickly on corrupted code.
+- I re-ran the owner-facing path from `C:\Projects\Dolrus\dolrus` with:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result: no new emulator failure surfaced before the local command timeout. The run exceeded the 244 second tool limit instead of tripping a new deterministic crash boundary.
+- Because the owner ROM did not expose a fresh blocker, the next smallest enabling task from repo state and the recent logs was to harden another still-narrow no-BIOS decompression seam that directly feeds visible output.
+
+Chosen task
+- Add a no-BIOS regression for mixed-block `RlUnCompVram` output and fix any bug it exposes in the shared VRAM-targeted run-length decompression helper.
+- Reason: `RLUnCompVram` is still part of the boot-visible asset path, and the existing coverage only locked a narrow literal-only VRAM padding case. The README priorities favored emulator-core work that protects frame production over more app-shell work once no new launch-path failure boundary appeared.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`.
+  - Added `thumb_skip_bios_rl_uncomp_vram_mixes_literal_and_repeated_blocks_before_word_padding`.
+  - The new regression covers:
+    - a literal block followed by a repeated block
+    - VRAM halfword packing
+    - trailing zero padding to the next word boundary
+    - normal Thumb fallthrough execution after the HLE SWI
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`.
+  - Fixed `apply_rl_uncomp` to compute trailing word-alignment padding with wrapping subtraction instead of debug-only unsigned underflow.
+
+Behavior and structure learned
+- The new regression immediately exposed a real bug instead of just extending coverage.
+- `apply_rl_uncomp` computed `trailing_padding_byte_count` as `(4 - remaining_byte_count) & 0x3` using `u32`.
+- For valid RL payloads whose expanded byte count is greater than four and not already word-aligned, that subtraction underflowed in debug builds before decompression completed.
+- This stayed within the existing deterministic GBA machine HLE seam, so no placement or dependency rules changed.
+
+Why this helps
+- This advances Track 2: GBA core bring-up.
+- `RLUnCompVram` stages boot-visible data into VRAM, so protecting mixed compressed/literal output directly reduces skip-BIOS corruption risk on the visible path.
+- The new regression also hardens a shared helper shape that future real-title bring-up work can trust when longer owner-ROM runs do expose the next blocker.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine thumb_skip_bios_rl_uncomp_vram_zero_pads_to_a_word_boundary_and_keeps_thumb_fallthrough_execution`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine thumb_skip_bios_rl_uncomp_vram_mixes_literal_and_repeated_blocks_before_word_padding`
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: all passed.
+
+Why no ADR
+- No architecture decision changed.
+- This was a local correctness fix plus regression expansion inside an established GBA machine HLE helper.
+
+Diff footprint before writing this log
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`
+
+Next likely task
+- Resume the same owner-ROM bring-up path and either:
+  - run a longer real-title validation window again until a new deterministic failure boundary appears, or
+  - continue tightening the remaining narrow no-BIOS compressed-data helpers if the owner path still stays stable enough to outrun the local timeout.
