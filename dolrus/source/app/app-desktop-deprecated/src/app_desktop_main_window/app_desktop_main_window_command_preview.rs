@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, Stroke};
+use eframe::egui::{self, Align, Frame, Label, Layout, Margin, RichText, Stroke};
 use epaint::CornerRadius;
 
 use super::app_desktop_main_window_selection_state::{AppDesktopMainWindowStagedSelectionSource, build_selected_repo_rom_queries, plural_suffix};
@@ -205,8 +205,8 @@ pub(crate) fn show_main_window_command_line(
     Frame::new()
         .fill(visuals.extreme_bg_color)
         .stroke(Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color))
-        .corner_radius(CornerRadius::same(6))
-        .inner_margin(Margin::same(10))
+        .corner_radius(CornerRadius::ZERO)
+        .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(command_line.label).strong());
@@ -218,7 +218,7 @@ pub(crate) fn show_main_window_command_line(
                 });
             });
             ui.add_space(4.0);
-            ui.monospace(&command_line.command_line);
+            ui.add(Label::new(RichText::new(&command_line.command_line).monospace()).wrap());
         });
 }
 
@@ -235,13 +235,13 @@ pub(crate) fn show_main_window_selection_summary(
     Frame::new()
         .fill(visuals.faint_bg_color)
         .stroke(Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color))
-        .corner_radius(CornerRadius::same(6))
-        .inner_margin(Margin::same(10))
+        .corner_radius(CornerRadius::ZERO)
+        .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             ui.label(RichText::new(lead_line).strong());
             ui.add_space(4.0);
             for detail_line in detail_lines {
-                ui.monospace(detail_line);
+                ui.add(Label::new(RichText::new(detail_line).color(ui.visuals().text_color())).wrap());
             }
         });
 }
@@ -298,7 +298,7 @@ pub(crate) fn show_active_main_window_command_preview_section(
         }
     }
     if let Some(preview_message) = &command_preview.preview_message {
-        ui.small(RichText::new(preview_message).color(ui.visuals().weak_text_color()));
+        ui.label(RichText::new(preview_message).color(ui.visuals().text_color()));
     }
 
     true

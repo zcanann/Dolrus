@@ -76,10 +76,17 @@ impl<W: Widget> Widget for DockedWindowView<W> {
             .allocate_ui_with_layout(user_interface.available_size(), Layout::top_down(Align::Min), |user_interface| {
                 // Reserve the full outer rect.
                 let outer_rectangle = user_interface.available_rect_before_wrap();
+                let theme = &self.app_context.theme;
                 let docking_manager = &self.app_context.docking_manager;
                 let allocate_resize_bar = |resize_rectangle: Rect, id_suffix: &str| -> Response {
                     let id = user_interface.id().with(&self.identifier).with(id_suffix);
-                    user_interface.interact(resize_rectangle, id, Sense::drag())
+                    let response = user_interface.interact(resize_rectangle, id, Sense::drag());
+
+                    user_interface
+                        .painter()
+                        .rect_filled(resize_rectangle, 0.0, theme.background_control);
+
+                    response
                 };
 
                 // Top bar.
@@ -166,7 +173,6 @@ impl<W: Widget> Widget for DockedWindowView<W> {
                         .max_rect(content_response.rect)
                         .layout(Layout::left_to_right(Align::Min)),
                 );
-                content_user_interface.set_clip_rect(content_response.rect);
 
                 content_user_interface.add(self.widget);
 

@@ -1,0 +1,21 @@
+Session focus:
+- Fix desktop workspace regressions after the prior pane cleanup pass.
+
+What changed:
+- Restored dock panel divider rendering in `app-desktop` so the splitters are visible again.
+- Hardened persisted main-window state loading in `app-desktop-deprecated`:
+  - invalid JSON no longer surfaces as a blocking decode error in the window
+  - corrupt state files are quarantined and ignored
+  - state saves now write to a temporary file and rename into place to avoid partial-write corruption
+- Flattened the launch-plan preview cards so they no longer use rounded-corner mini-panels inside the square dock pane.
+- Switched command/summary text in the launch-plan pane to wrapping labels instead of overflowing monospace-only blocks.
+- Reworked game-library rows to use taller two-line entries so file name, path, and save status fit the dock width better.
+- Reworked staging rows into stacked detail rows with reserved button space so content stays clipped inside the pane and uses normal readable foreground text.
+- Removed more `small()` text usage in the affected panes and promoted the affected content back to normal readable body text.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Notes:
+- I did not keep the attempted invisible-divider change; the dock splitters were restored to the prior visible behavior.

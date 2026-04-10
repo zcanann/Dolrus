@@ -47,12 +47,18 @@ pub(crate) fn load_persisted_main_window_state(state_file_path: &Path) -> Result
             state_file_path.display()
         ))
     })?;
-    let persisted_state = serde_json::from_slice(&state_bytes).map_err(|error| {
-        DolrusError::new(format!(
-            "app-desktop could not decode the persisted main window state from '{}': {error}",
-            state_file_path.display()
-        ))
-    })?;
+    let persisted_state = match serde_json::from_slice(&state_bytes) {
+        Ok(persisted_state) => persisted_state,
+        Err(error) => {
+            quarantine_invalid_state_file(state_file_path);
+            log::warn!(
+                "app-desktop ignored an invalid persisted main window state at '{}': {}",
+                state_file_path.display(),
+                error
+            );
+            return Ok(None);
+        }
+    };
 
     Ok(Some(persisted_state))
 }
@@ -96,12 +102,30 @@ pub(crate) fn save_persisted_main_window_state(
             state_file_path.display()
         ))
     })?;
-    fs::write(state_file_path, state_bytes).map_err(|error| {
+    let temporary_state_file_path = state_file_path.with_extension("json.tmp");
+    fs::write(&temporary_state_file_path, state_bytes).map_err(|error| {
         DolrusError::new(format!(
             "app-desktop could not write the persisted main window state to '{}': {error}",
+            temporary_state_file_path.display()
+        ))
+    })?;
+    fs::rename(&temporary_state_file_path, state_file_path).map_err(|error| {
+        DolrusError::new(format!(
+            "app-desktop could not finalize the persisted main window state at '{}': {error}",
             state_file_path.display()
         ))
     })
+}
+
+fn quarantine_invalid_state_file(state_file_path: &Path) {
+    let invalid_state_file_path = state_file_path.with_extension("json.invalid");
+    if invalid_state_file_path.exists() {
+        let _ = fs::remove_file(&invalid_state_file_path);
+    }
+
+    if fs::rename(state_file_path, &invalid_state_file_path).is_err() {
+        let _ = fs::remove_file(state_file_path);
+    }
 }
 
 fn discover_repository_root(working_directory: &Path) -> Option<PathBuf> {

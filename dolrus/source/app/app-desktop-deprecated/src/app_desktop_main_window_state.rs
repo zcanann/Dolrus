@@ -849,7 +849,7 @@ impl AppDesktopMainWindowState {
         if self.browse_catalog.rom_entries().is_empty() {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
             user_interface.label(RichText::new("No repo GBA ROMs are currently available.").color(workspace_theme.foreground_preview));
-            user_interface.small(RichText::new("Use Pick ROM Files to stage ROMs outside the game library.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("Use Pick ROM Files to stage ROMs outside the game library.").color(workspace_theme.foreground_preview));
             return;
         }
 
@@ -900,16 +900,15 @@ impl AppDesktopMainWindowState {
         user_interface: &mut egui::Ui,
     ) {
         user_interface.label(RichText::new("Repo Library Launch Order").strong());
-        user_interface.small(RichText::new("Selected repo ROMs launch in the order shown here.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
+        user_interface.label(RichText::new("Selected repo ROMs launch in the order shown here.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
         user_interface.add_space(6.0);
 
         if self.selected_repo_rom_file_paths.is_empty() {
-            user_interface.small(RichText::new("No repo GBA ROMs are currently selected.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
+            user_interface.label(RichText::new("No repo GBA ROMs are currently selected.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
         } else {
             let selected_repo_rom_file_paths = self.selected_repo_rom_file_paths.clone();
             let mut removed_repo_rom_file_path = None;
             let mut moved_repo_rom_file = None;
-            let workspace_theme = AppDesktopWorkspaceTheme::default();
 
             egui::ScrollArea::vertical().show(user_interface, |user_interface| {
                 user_interface.spacing_mut().item_spacing.y = 6.0;
@@ -921,47 +920,46 @@ impl AppDesktopMainWindowState {
                         .iter()
                         .find(|browse_entry| browse_entry.cartridge_rom_file_path() == rom_file_path.as_path());
 
-                    user_interface.horizontal(|user_interface| {
-                        user_interface.label(RichText::new(format!("{}. ", console_index + 1)).color(workspace_theme.foreground_preview));
+                    let save_file_path = browse_entry.map(|entry| entry.cartridge_save_file_path().to_path_buf());
+                    let save_status = browse_entry
+                        .map(|entry| entry.cartridge_save_file_exists())
+                        .unwrap_or(false);
+                    let display_title = browse_entry
+                        .map(|entry| entry.cartridge_rom_file_name().to_owned())
+                        .unwrap_or_else(|| rom_file_path.display().to_string());
+                    let display_subtitle = browse_entry
+                        .map(|entry| entry.cartridge_rom_file_path().display().to_string())
+                        .unwrap_or_else(|| rom_file_path.display().to_string());
+                    let display_trailing_text = if save_status { "Save present" } else { "Save missing" };
 
-                        if let Some(browse_entry) = browse_entry {
-                            let save_status = if browse_entry.cartridge_save_file_exists() {
-                                "Save present"
-                            } else {
-                                "Save missing"
-                            };
-                            let _ = draw_workspace_list_row(
-                                user_interface,
-                                browse_entry.cartridge_rom_file_name(),
-                                &browse_entry
-                                    .cartridge_rom_file_path()
-                                    .parent()
-                                    .unwrap_or_else(|| Path::new(""))
-                                    .display()
-                                    .to_string(),
-                                save_status,
-                                false,
-                                browse_entry.cartridge_save_file_exists(),
-                            )
-                            .on_hover_text(format!(
-                                "ROM: {}\nSave: {}",
-                                browse_entry.cartridge_rom_file_path().display(),
-                                browse_entry.cartridge_save_file_path().display()
-                            ));
-                        } else {
-                            let _ = draw_workspace_list_row(user_interface, &rom_file_path.display().to_string(), "", "Missing", false, false);
-                        }
+                    let actions = [
+                        WorkspaceActionButton::new("Move Up", console_index > 0, false),
+                        WorkspaceActionButton::new("Move Down", console_index + 1 < selected_repo_rom_file_paths.len(), false),
+                        WorkspaceActionButton::new("Remove", true, true),
+                    ];
+                    let row_response = draw_workspace_detail_row(
+                        user_interface,
+                        &format!("{}. {display_title}", console_index + 1),
+                        &display_subtitle,
+                        save_file_path
+                            .as_ref()
+                            .map(|path| format!("Save: {}", path.display()))
+                            .as_deref(),
+                        display_trailing_text,
+                        false,
+                        save_status,
+                        &actions,
+                    );
 
-                        if draw_workspace_action_button(user_interface, "Move Up", console_index > 0, false).clicked() {
-                            moved_repo_rom_file = Some((console_index, console_index - 1));
-                        }
-                        if draw_workspace_action_button(user_interface, "Move Down", console_index + 1 < selected_repo_rom_file_paths.len(), false).clicked() {
-                            moved_repo_rom_file = Some((console_index, console_index + 1));
-                        }
-                        if draw_workspace_action_button(user_interface, "Remove", true, false).clicked() {
-                            removed_repo_rom_file_path = Some(rom_file_path.clone());
-                        }
-                    });
+                    if row_response.button_clicked("Move Up") {
+                        moved_repo_rom_file = Some((console_index, console_index - 1));
+                    }
+                    if row_response.button_clicked("Move Down") {
+                        moved_repo_rom_file = Some((console_index, console_index + 1));
+                    }
+                    if row_response.button_clicked("Remove") {
+                        removed_repo_rom_file_path = Some(rom_file_path.clone());
+                    }
                 }
             });
 
@@ -975,64 +973,54 @@ impl AppDesktopMainWindowState {
 
         user_interface.add_space(12.0);
         user_interface.label(RichText::new("Picked File Launch Order").strong());
-        user_interface.small(RichText::new("Picked ROM files launch in the order shown here.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
+        user_interface.label(RichText::new("Picked ROM files launch in the order shown here.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
         user_interface.add_space(6.0);
 
         if self.selected_direct_rom_file_paths.is_empty() {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
-            user_interface.small(RichText::new("No direct GBA ROM files are currently staged.").color(workspace_theme.foreground_preview));
-            user_interface.small(RichText::new("Use Pick ROM Files to select ROMs outside the repo game library.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("No direct GBA ROM files are currently staged.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("Use Pick ROM Files to select ROMs outside the repo game library.").color(workspace_theme.foreground_preview));
             return;
         }
 
         let mut removed_rom_file_path = None;
         let mut moved_direct_rom_file = None;
-        let workspace_theme = AppDesktopWorkspaceTheme::default();
         egui::ScrollArea::vertical().show(user_interface, |user_interface| {
             user_interface.spacing_mut().item_spacing.y = 6.0;
 
             for (console_index, rom_file_path) in self.selected_direct_rom_file_paths.iter().enumerate() {
-                user_interface.horizontal(|user_interface| {
-                    user_interface.label(RichText::new(format!("{}. ", console_index + 1)).color(workspace_theme.foreground_preview));
-
-                    let _ = draw_workspace_list_row(
-                        user_interface,
+                let actions = [
+                    WorkspaceActionButton::new("Move Up", console_index > 0, false),
+                    WorkspaceActionButton::new("Move Down", console_index + 1 < self.selected_direct_rom_file_paths.len(), false),
+                    WorkspaceActionButton::new("Remove", true, true),
+                ];
+                let row_response = draw_workspace_detail_row(
+                    user_interface,
+                    &format!(
+                        "{}. {}",
+                        console_index + 1,
                         rom_file_path
                             .file_name()
                             .and_then(|file_name| file_name.to_str())
-                            .unwrap_or("Unnamed ROM"),
-                        &rom_file_path
-                            .parent()
-                            .unwrap_or_else(|| Path::new(""))
-                            .display()
-                            .to_string(),
-                        "Picked",
-                        false,
-                        true,
-                    )
-                    .on_hover_text(format!(
-                        "ROM: {}\nSave output: {}",
-                        rom_file_path.display(),
-                        rom_file_path.with_extension("sav").display()
-                    ));
+                            .unwrap_or("Unnamed ROM")
+                    ),
+                    &format!("ROM: {}", rom_file_path.display()),
+                    Some(&format!("Save output: {}", rom_file_path.with_extension("sav").display())),
+                    "Picked",
+                    false,
+                    true,
+                    &actions,
+                );
 
-                    if draw_workspace_action_button(user_interface, "Move Up", console_index > 0, false).clicked() {
-                        moved_direct_rom_file = Some((console_index, console_index - 1));
-                    }
-                    if draw_workspace_action_button(
-                        user_interface,
-                        "Move Down",
-                        console_index + 1 < self.selected_direct_rom_file_paths.len(),
-                        false,
-                    )
-                    .clicked()
-                    {
-                        moved_direct_rom_file = Some((console_index, console_index + 1));
-                    }
-                    if draw_workspace_action_button(user_interface, "Remove", true, false).clicked() {
-                        removed_rom_file_path = Some(rom_file_path.clone());
-                    }
-                });
+                if row_response.button_clicked("Move Up") {
+                    moved_direct_rom_file = Some((console_index, console_index - 1));
+                }
+                if row_response.button_clicked("Move Down") {
+                    moved_direct_rom_file = Some((console_index, console_index + 1));
+                }
+                if row_response.button_clicked("Remove") {
+                    removed_rom_file_path = Some(rom_file_path.clone());
+                }
             }
         });
         if let Some(removed_rom_file_path) = removed_rom_file_path {
@@ -1051,7 +1039,7 @@ impl AppDesktopMainWindowState {
         let Some(texture_handle) = self.texture_handle(context).cloned() else {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
             user_interface.add_space(8.0);
-            user_interface.small(RichText::new("No capture published yet.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("No capture published yet.").color(workspace_theme.foreground_preview));
             return;
         };
 
@@ -1114,7 +1102,7 @@ impl AppDesktopMainWindowState {
         }
 
         if let Some(last_copied_command_label) = self.last_copied_command_label {
-            user_interface.small(
+            user_interface.label(
                 RichText::new(format!("Copied {last_copied_command_label} to the system clipboard."))
                     .color(AppDesktopWorkspaceTheme::default().foreground_preview),
             );
@@ -1148,7 +1136,7 @@ impl AppDesktopMainWindowState {
             .stick_to_bottom(true)
             .show(&mut inner_user_interface, |inner_user_interface| {
                 if let Some(message) = message {
-                    inner_user_interface.label(RichText::new(message).color(workspace_theme.foreground_preview));
+                    inner_user_interface.label(RichText::new(message).color(workspace_theme.foreground));
                 } else if let Some(last_launch_result) = &self.last_launch_result {
                     inner_user_interface.scope(|inner_user_interface| {
                         inner_user_interface.visuals_mut().override_text_color = Some(workspace_theme.foreground);
@@ -1422,6 +1410,38 @@ impl eframe::App for AppDesktopMainWindowState {
     }
 }
 
+#[derive(Clone, Copy)]
+struct WorkspaceActionButton<'a> {
+    label: &'a str,
+    enabled: bool,
+    emphasized: bool,
+}
+
+impl<'a> WorkspaceActionButton<'a> {
+    fn new(
+        label: &'a str,
+        enabled: bool,
+        emphasized: bool,
+    ) -> Self {
+        Self { label, enabled, emphasized }
+    }
+}
+
+struct WorkspaceDetailRowResponse {
+    clicked_buttons: Vec<String>,
+}
+
+impl WorkspaceDetailRowResponse {
+    fn button_clicked(
+        &self,
+        label: &str,
+    ) -> bool {
+        self.clicked_buttons
+            .iter()
+            .any(|clicked_button| clicked_button == label)
+    }
+}
+
 fn draw_workspace_action_button(
     user_interface: &mut egui::Ui,
     label: &str,
@@ -1467,6 +1487,78 @@ fn draw_workspace_action_button(
     response
 }
 
+fn draw_workspace_detail_row(
+    user_interface: &mut egui::Ui,
+    title: &str,
+    primary_detail: &str,
+    secondary_detail: Option<&str>,
+    trailing_text: &str,
+    selected: bool,
+    is_ok: bool,
+    actions: &[WorkspaceActionButton<'_>],
+) -> WorkspaceDetailRowResponse {
+    let workspace_theme = AppDesktopWorkspaceTheme::default();
+    let row_height = if secondary_detail.is_some() { 92.0 } else { 72.0 };
+    let (rect, response) = user_interface.allocate_exact_size(vec2(user_interface.available_width(), row_height), Sense::hover());
+
+    let fill = if selected {
+        workspace_theme.selected_background
+    } else if response.hovered() {
+        workspace_theme.background_control_secondary_dark
+    } else {
+        workspace_theme.background_panel
+    };
+    user_interface
+        .painter()
+        .rect_filled(rect, CornerRadius::ZERO, fill);
+    user_interface.painter().rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(
+            1.0,
+            if selected {
+                workspace_theme.selected_border
+            } else {
+                workspace_theme.background_control_secondary_dark
+            },
+        ),
+        StrokeKind::Inside,
+    );
+
+    let inner_rect = rect.shrink2(vec2(8.0, 8.0));
+    let mut inner_user_interface = user_interface.new_child(
+        UiBuilder::new()
+            .max_rect(inner_rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    inner_user_interface.set_clip_rect(inner_rect);
+
+    let mut clicked_buttons = Vec::new();
+    inner_user_interface.horizontal(|user_interface| {
+        user_interface.vertical(|user_interface| {
+            user_interface.label(RichText::new(title).strong().color(workspace_theme.foreground));
+            user_interface.label(RichText::new(trailing_text).color(if is_ok { workspace_theme.foreground } else { workspace_theme.danger }));
+        });
+        user_interface.add_space(user_interface.available_width());
+        user_interface.with_layout(Layout::right_to_left(Align::Center), |user_interface| {
+            for action in actions.iter().rev() {
+                if draw_workspace_action_button(user_interface, action.label, action.enabled, action.emphasized).clicked() {
+                    clicked_buttons.push(action.label.to_owned());
+                }
+            }
+        });
+    });
+
+    inner_user_interface.add_space(6.0);
+    inner_user_interface.label(RichText::new(primary_detail).color(workspace_theme.foreground));
+    if let Some(secondary_detail) = secondary_detail {
+        inner_user_interface.add_space(2.0);
+        inner_user_interface.label(RichText::new(secondary_detail).color(workspace_theme.foreground));
+    }
+
+    WorkspaceDetailRowResponse { clicked_buttons }
+}
+
 fn draw_workspace_list_row(
     user_interface: &mut egui::Ui,
     title: &str,
@@ -1476,7 +1568,7 @@ fn draw_workspace_list_row(
     is_ok: bool,
 ) -> Response {
     let workspace_theme = AppDesktopWorkspaceTheme::default();
-    let row_height = 32.0;
+    let row_height = 54.0;
     let (rect, response) = user_interface.allocate_exact_size(vec2(user_interface.available_width(), row_height), Sense::click());
     if selected {
         user_interface
@@ -1503,7 +1595,7 @@ fn draw_workspace_list_row(
     }
     .ui(user_interface);
 
-    let inner_rect = rect.shrink2(vec2(8.0, 4.0));
+    let inner_rect = rect.shrink2(vec2(8.0, 6.0));
     let mut inner_user_interface = user_interface.new_child(
         UiBuilder::new()
             .max_rect(inner_rect)
@@ -1511,14 +1603,15 @@ fn draw_workspace_list_row(
     );
     inner_user_interface.set_clip_rect(inner_rect);
 
-    inner_user_interface.label(RichText::new(title).strong().color(workspace_theme.foreground));
-    if !subtitle.is_empty() {
-        inner_user_interface.add_space(8.0);
-        inner_user_interface.small(RichText::new(subtitle).color(workspace_theme.foreground_preview));
-    }
+    inner_user_interface.vertical(|user_interface| {
+        user_interface.label(RichText::new(title).strong().color(workspace_theme.foreground));
+        if !subtitle.is_empty() {
+            user_interface.label(RichText::new(subtitle).color(workspace_theme.foreground));
+        }
+    });
 
     inner_user_interface.with_layout(egui::Layout::right_to_left(egui::Align::Center), |user_interface| {
-        user_interface.small(RichText::new(trailing_text).color(if is_ok { workspace_theme.foreground_preview } else { workspace_theme.danger }));
+        user_interface.label(RichText::new(trailing_text).color(if is_ok { workspace_theme.foreground } else { workspace_theme.danger }));
     });
 
     response
