@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 use common_errors::DolrusError;
-use eframe::egui::{self, ColorImage, RichText, TextureHandle, Vec2};
+use eframe::egui::{self, Color32, ColorImage, CornerRadius, Frame, Margin, RichText, Stroke, TextureHandle, Vec2};
 use platform_file_dialog::pick_gba_rom_file_paths;
 
 use self::app_desktop_gba_browse_shell_command_preview::{
@@ -33,6 +33,76 @@ use crate::{
 const BROWSE_SHELL_WINDOW_TITLE: &str = "Dolrus Desktop";
 const BROWSE_SHELL_DEFAULT_VIEWPORT_SIZE: [f32; 2] = [1280.0, 900.0];
 const BROWSE_SHELL_MIN_VIEWPORT_SIZE: [f32; 2] = [960.0, 720.0];
+const BROWSE_SHELL_TITLE_BAR_HEIGHT: f32 = 34.0;
+const BROWSE_SHELL_TOOLBAR_HEIGHT: f32 = 114.0;
+const BROWSE_SHELL_FOOTER_HEIGHT: f32 = 24.0;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum AppDesktopGbaBrowseShellLeftDockTab {
+    GameLibrary,
+    StagedSessions,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum AppDesktopGbaBrowseShellBottomDockTab {
+    LaunchPlan,
+    LaunchOutput,
+}
+
+#[derive(Clone, Copy)]
+struct AppDesktopWorkspaceTheme {
+    border_blue: Color32,
+    background_primary: Color32,
+    background_panel: Color32,
+    background_control: Color32,
+    foreground: Color32,
+    foreground_preview: Color32,
+    selected_background: Color32,
+    selected_border: Color32,
+    danger: Color32,
+}
+
+impl Default for AppDesktopWorkspaceTheme {
+    fn default() -> Self {
+        Self {
+            border_blue: Color32::from_rgb(0x00, 0x7A, 0xCC),
+            background_primary: Color32::from_rgb(0x33, 0x33, 0x33),
+            background_panel: Color32::from_rgb(0x27, 0x27, 0x27),
+            background_control: Color32::from_rgb(0x44, 0x44, 0x44),
+            foreground: Color32::WHITE,
+            foreground_preview: Color32::from_rgb(0xAF, 0xAF, 0xAF),
+            selected_background: Color32::from_rgba_unmultiplied(0x26, 0xA0, 0xDA, 0x3D),
+            selected_border: Color32::from_rgb(0x26, 0xA0, 0xDA),
+            danger: Color32::from_rgb(0xE7, 0x20, 0x20),
+        }
+    }
+}
+
+fn apply_workspace_theme(context: &egui::Context) {
+    let workspace_theme = AppDesktopWorkspaceTheme::default();
+    let mut style = (*context.style()).clone();
+    style.visuals = egui::Visuals::dark();
+    style.visuals.override_text_color = Some(workspace_theme.foreground);
+    style.visuals.panel_fill = workspace_theme.background_primary;
+    style.visuals.faint_bg_color = workspace_theme.background_panel;
+    style.visuals.extreme_bg_color = workspace_theme.background_panel;
+    style.visuals.window_fill = workspace_theme.background_primary;
+    style.visuals.window_stroke = Stroke::new(1.0, workspace_theme.border_blue);
+    style.visuals.selection.bg_fill = workspace_theme.selected_background;
+    style.visuals.selection.stroke = Stroke::new(1.0, workspace_theme.selected_border);
+    style.visuals.widgets.noninteractive.bg_fill = workspace_theme.background_panel;
+    style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, workspace_theme.border_blue);
+    style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, workspace_theme.foreground_preview);
+    style.visuals.widgets.inactive.bg_fill = workspace_theme.background_control;
+    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, workspace_theme.background_control);
+    style.visuals.widgets.hovered.bg_fill = workspace_theme.selected_background;
+    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, workspace_theme.selected_border);
+    style.visuals.widgets.active.bg_fill = workspace_theme.border_blue;
+    style.visuals.widgets.active.bg_stroke = Stroke::new(1.0, workspace_theme.selected_border);
+    style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+    style.spacing.button_padding = egui::vec2(10.0, 6.0);
+    context.set_style(style);
+}
 
 pub fn show_gba_browse_shell_in_native_window(working_directory: &Path) -> Result<(), DolrusError> {
     let browse_catalog = load_gba_game_library_browse_catalog(working_directory)?;
@@ -48,7 +118,10 @@ pub fn show_gba_browse_shell_in_native_window(working_directory: &Path) -> Resul
     eframe::run_native(
         BROWSE_SHELL_WINDOW_TITLE,
         native_options,
-        Box::new(move |_creation_context| Ok(Box::new(AppDesktopGbaBrowseShellApp::new(working_directory_for_app, browse_catalog)))),
+        Box::new(move |creation_context| {
+            apply_workspace_theme(&creation_context.egui_ctx);
+            Ok(Box::new(AppDesktopGbaBrowseShellApp::new(working_directory_for_app, browse_catalog)))
+        }),
     )
     .map_err(|error| {
         DolrusError::new(format!(
@@ -71,6 +144,8 @@ struct AppDesktopGbaBrowseShellApp {
     last_copied_command_label: Option<&'static str>,
     pending_launch_receiver: Option<Receiver<Result<AppDesktopGbaBrowseShellLaunchResult, DolrusError>>>,
     texture: Option<TextureHandle>,
+    active_left_dock_tab: AppDesktopGbaBrowseShellLeftDockTab,
+    active_bottom_dock_tab: AppDesktopGbaBrowseShellBottomDockTab,
 }
 
 impl AppDesktopGbaBrowseShellApp {
@@ -92,6 +167,8 @@ impl AppDesktopGbaBrowseShellApp {
             last_copied_command_label: None,
             pending_launch_receiver: None,
             texture: None,
+            active_left_dock_tab: AppDesktopGbaBrowseShellLeftDockTab::GameLibrary,
+            active_bottom_dock_tab: AppDesktopGbaBrowseShellBottomDockTab::LaunchPlan,
         };
         if let Some(state_file_path) = browse_shell_app.browse_shell_state_file_path.clone() {
             match load_persisted_browse_shell_state(&state_file_path) {
@@ -554,397 +631,552 @@ impl AppDesktopGbaBrowseShellApp {
         self.texture.as_ref()
     }
 
-    fn show_toolbar(
-        &mut self,
-        context: &egui::Context,
+    fn show_workspace_title_bar(
+        &self,
+        user_interface: &mut egui::Ui,
+        workspace_theme: AppDesktopWorkspaceTheme,
     ) {
-        egui::TopBottomPanel::top("gba-browse-shell-toolbar").show(context, |ui| {
-            let active_staged_selection_source = self.active_staged_selection_source();
-            let repo_selection_is_staged = !self.selected_repo_rom_file_paths.is_empty();
-            let picked_file_selection_is_staged = !self.selected_direct_rom_file_paths.is_empty();
-            ui.horizontal_wrapped(|ui| {
-                ui.heading("Dolrus GBA Desktop");
-                ui.separator();
-                ui.label(format!("Repo ROMs: {}", self.browse_catalog.rom_entries().len()));
-                ui.separator();
-                ui.label(format!("Repo selected: {}", self.selected_repo_rom_file_paths.len()));
-                ui.separator();
-                ui.label(format!("Picked files: {}", self.selected_direct_rom_file_paths.len()));
-                ui.separator();
-                ui.label(Self::active_staged_selection_toolbar_label(active_staged_selection_source));
+        Frame::new()
+            .fill(workspace_theme.background_primary)
+            .stroke(Stroke::new(1.0, workspace_theme.border_blue))
+            .inner_margin(Margin::same(8))
+            .show(user_interface, |user_interface| {
+                let active_staged_selection_source = self.active_staged_selection_source();
+                user_interface.horizontal_wrapped(|user_interface| {
+                    user_interface.label(
+                        RichText::new("Dolrus Workspace")
+                            .strong()
+                            .size(18.0)
+                            .color(workspace_theme.foreground),
+                    );
+                    user_interface.separator();
+                    user_interface.small(RichText::new("Squalr-style docked shell").color(workspace_theme.foreground_preview));
+                    user_interface.separator();
+                    user_interface.small(format!("Repo ROMs: {}", self.browse_catalog.rom_entries().len()));
+                    user_interface.separator();
+                    user_interface.small(format!("Repo selected: {}", self.selected_repo_rom_file_paths.len()));
+                    user_interface.separator();
+                    user_interface.small(format!("Picked files: {}", self.selected_direct_rom_file_paths.len()));
+                    user_interface.separator();
+                    user_interface.small(Self::active_staged_selection_toolbar_label(active_staged_selection_source));
+                });
             });
+    }
 
-            ui.horizontal_wrapped(|ui| {
-                let launch_in_progress = self.pending_launch_receiver.is_some();
-                let active_selection_is_staged = active_staged_selection_source.is_some();
+    fn show_toolbar_contents(
+        &mut self,
+        user_interface: &mut egui::Ui,
+        workspace_theme: AppDesktopWorkspaceTheme,
+    ) {
+        let active_staged_selection_source = self.active_staged_selection_source();
+        let repo_selection_is_staged = !self.selected_repo_rom_file_paths.is_empty();
+        let picked_file_selection_is_staged = !self.selected_direct_rom_file_paths.is_empty();
+        let launch_in_progress = self.pending_launch_receiver.is_some();
+        let active_selection_is_staged = active_staged_selection_source.is_some();
 
-                if ui
-                    .add_enabled(
-                        !launch_in_progress && active_selection_is_staged,
-                        egui::Button::new(Self::open_active_staged_selection_button_label(active_staged_selection_source)),
-                    )
-                    .clicked()
-                {
-                    self.launch_active_staged_selection();
-                }
-
-                if ui
-                    .add_enabled(
-                        !launch_in_progress && !self.browse_catalog.rom_entries().is_empty(),
-                        egui::Button::new("Refresh Library"),
-                    )
-                    .clicked()
-                {
-                    if let Err(error) = self.refresh_browse_catalog() {
-                        self.last_error_message = Some(error.message().to_owned());
+        Frame::new()
+            .fill(workspace_theme.background_panel)
+            .stroke(Stroke::new(1.0, workspace_theme.border_blue))
+            .inner_margin(Margin::same(8))
+            .show(user_interface, |user_interface| {
+                user_interface.horizontal_wrapped(|user_interface| {
+                    if user_interface
+                        .add_enabled(
+                            !launch_in_progress && active_selection_is_staged,
+                            egui::Button::new(Self::open_active_staged_selection_button_label(active_staged_selection_source)),
+                        )
+                        .clicked()
+                    {
+                        self.launch_active_staged_selection();
                     }
-                }
 
-                if ui
-                    .add_enabled(
-                        !launch_in_progress && !self.browse_catalog.rom_entries().is_empty(),
-                        egui::Button::new("Select All"),
-                    )
-                    .clicked()
-                {
-                    self.select_all_repo_roms();
-                }
+                    if user_interface
+                        .add_enabled(
+                            !launch_in_progress && !self.browse_catalog.rom_entries().is_empty(),
+                            egui::Button::new("Refresh Library"),
+                        )
+                        .clicked()
+                    {
+                        if let Err(error) = self.refresh_browse_catalog() {
+                            self.last_error_message = Some(error.message().to_owned());
+                        }
+                    }
 
-                if ui
-                    .add_enabled(!launch_in_progress && repo_selection_is_staged, egui::Button::new("Clear Selection"))
-                    .clicked()
-                {
-                    self.clear_selected_repo_roms();
-                }
+                    if user_interface
+                        .add_enabled(
+                            !launch_in_progress && !self.browse_catalog.rom_entries().is_empty(),
+                            egui::Button::new("Select All"),
+                        )
+                        .clicked()
+                    {
+                        self.select_all_repo_roms();
+                    }
 
-                if ui
-                    .add_enabled(
-                        !launch_in_progress
-                            && should_show_make_active_button(
+                    if user_interface
+                        .add_enabled(!launch_in_progress && repo_selection_is_staged, egui::Button::new("Clear Selection"))
+                        .clicked()
+                    {
+                        self.clear_selected_repo_roms();
+                    }
+
+                    if user_interface
+                        .add_enabled(
+                            !launch_in_progress
+                                && should_show_make_active_button(
+                                    AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection,
+                                    active_staged_selection_source,
+                                    repo_selection_is_staged,
+                                    picked_file_selection_is_staged,
+                                ),
+                            egui::Button::new("Make Repo Active"),
+                        )
+                        .clicked()
+                    {
+                        self.make_staged_selection_source_active(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection);
+                    }
+
+                    if user_interface
+                        .add_enabled(
+                            !launch_in_progress && repo_selection_is_staged,
+                            egui::Button::new(build_launch_button_label(
                                 AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection,
                                 active_staged_selection_source,
-                                repo_selection_is_staged,
-                                picked_file_selection_is_staged,
-                            ),
-                        egui::Button::new("Make Repo Active"),
-                    )
-                    .clicked()
-                {
-                    self.make_staged_selection_source_active(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection);
-                }
+                            )),
+                        )
+                        .clicked()
+                    {
+                        self.launch_selected_repo_roms();
+                    }
 
-                if ui
-                    .add_enabled(
-                        !launch_in_progress && repo_selection_is_staged,
-                        egui::Button::new(build_launch_button_label(
-                            AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection,
-                            active_staged_selection_source,
-                        )),
-                    )
-                    .clicked()
-                {
-                    self.launch_selected_repo_roms();
-                }
+                    if user_interface
+                        .add_enabled(!launch_in_progress, egui::Button::new("Pick ROM Files"))
+                        .clicked()
+                    {
+                        self.pick_direct_rom_file_selection();
+                    }
 
-                if ui
-                    .add_enabled(!launch_in_progress, egui::Button::new("Pick ROM Files"))
-                    .clicked()
-                {
-                    self.pick_direct_rom_file_selection();
-                }
+                    if user_interface
+                        .add_enabled(!launch_in_progress && picked_file_selection_is_staged, egui::Button::new("Clear Picked Files"))
+                        .clicked()
+                    {
+                        self.clear_selected_direct_rom_files();
+                    }
 
-                if ui
-                    .add_enabled(!launch_in_progress && picked_file_selection_is_staged, egui::Button::new("Clear Picked Files"))
-                    .clicked()
-                {
-                    self.clear_selected_direct_rom_files();
-                }
+                    if user_interface
+                        .add_enabled(
+                            !launch_in_progress
+                                && should_show_make_active_button(
+                                    AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles,
+                                    active_staged_selection_source,
+                                    repo_selection_is_staged,
+                                    picked_file_selection_is_staged,
+                                ),
+                            egui::Button::new("Make Picked Files Active"),
+                        )
+                        .clicked()
+                    {
+                        self.make_staged_selection_source_active(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
+                    }
 
-                if ui
-                    .add_enabled(
-                        !launch_in_progress
-                            && should_show_make_active_button(
+                    if user_interface
+                        .add_enabled(
+                            !launch_in_progress && picked_file_selection_is_staged,
+                            egui::Button::new(build_launch_button_label(
                                 AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles,
                                 active_staged_selection_source,
-                                repo_selection_is_staged,
-                                picked_file_selection_is_staged,
-                            ),
-                        egui::Button::new("Make Picked Files Active"),
-                    )
-                    .clicked()
-                {
-                    self.make_staged_selection_source_active(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
-                }
+                            )),
+                        )
+                        .clicked()
+                    {
+                        self.launch_selected_direct_rom_files();
+                    }
+                });
 
-                if ui
-                    .add_enabled(
-                        !launch_in_progress && picked_file_selection_is_staged,
-                        egui::Button::new(build_launch_button_label(
-                            AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles,
-                            active_staged_selection_source,
-                        )),
-                    )
-                    .clicked()
-                {
-                    self.launch_selected_direct_rom_files();
-                }
+                user_interface.small(self.active_staged_selection_summary_line(active_staged_selection_source));
+                user_interface.small(RichText::new(self.status_line()).color(workspace_theme.foreground_preview));
             });
+    }
 
-            ui.small(self.active_staged_selection_summary_line(active_staged_selection_source));
-            ui.label(self.status_line());
+    fn show_left_dock_tabs(
+        &mut self,
+        user_interface: &mut egui::Ui,
+    ) {
+        user_interface.selectable_value(&mut self.active_left_dock_tab, AppDesktopGbaBrowseShellLeftDockTab::GameLibrary, "Game Library");
+        user_interface.selectable_value(&mut self.active_left_dock_tab, AppDesktopGbaBrowseShellLeftDockTab::StagedSessions, "Staging");
+    }
+
+    fn show_game_library_contents(
+        &mut self,
+        user_interface: &mut egui::Ui,
+    ) {
+        if self.browse_catalog.rom_entries().is_empty() {
+            user_interface.label("No repo GBA ROMs are currently available.");
+            user_interface.label("Use 'Pick ROM Files' to stage ROMs outside the game library.");
+            return;
+        }
+
+        let browse_entries = self.browse_catalog.rom_entries().to_vec();
+        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+            for browse_entry in browse_entries {
+                let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
+                let mut selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
+                user_interface.group(|user_interface| {
+                    if user_interface
+                        .checkbox(&mut selected, browse_entry.cartridge_rom_file_name())
+                        .changed()
+                    {
+                        if selected {
+                            self.add_selected_repo_rom_file_path(&rom_file_path);
+                        } else {
+                            self.remove_selected_repo_rom_file_path(&rom_file_path);
+                        }
+                    }
+
+                    let save_status = if browse_entry.cartridge_save_file_exists() { "present" } else { "missing" };
+                    user_interface.small(format!("Save: {save_status}"));
+                    user_interface.monospace(browse_entry.cartridge_rom_file_path().display().to_string());
+                    user_interface.monospace(browse_entry.cartridge_save_file_path().display().to_string());
+                });
+            }
         });
     }
 
-    fn show_browse_catalog(
+    fn show_staged_session_contents(
         &mut self,
-        context: &egui::Context,
+        user_interface: &mut egui::Ui,
     ) {
-        egui::SidePanel::left("gba-browse-shell-library")
-            .default_width(360.0)
-            .resizable(true)
-            .show(context, |ui| {
-                ui.heading("Game Library");
+        user_interface.label("Selected repo ROMs launch in the order shown here.");
 
-                if self.browse_catalog.rom_entries().is_empty() {
-                    ui.label("No repo GBA ROMs are currently available.");
-                    ui.label("Use 'Pick ROM Files' to stage ROMs outside the game library.");
-                } else {
-                    let browse_entries = self.browse_catalog.rom_entries().to_vec();
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        for browse_entry in browse_entries {
-                            let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
-                            let mut selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
-                            ui.group(|ui| {
-                                if ui
-                                    .checkbox(&mut selected, browse_entry.cartridge_rom_file_name())
-                                    .changed()
-                                {
-                                    if selected {
-                                        self.add_selected_repo_rom_file_path(&rom_file_path);
-                                    } else {
-                                        self.remove_selected_repo_rom_file_path(&rom_file_path);
-                                    }
-                                }
+        if self.selected_repo_rom_file_paths.is_empty() {
+            user_interface.label("No repo GBA ROMs are currently selected.");
+        } else {
+            let selected_repo_rom_file_paths = self.selected_repo_rom_file_paths.clone();
+            let mut removed_repo_rom_file_path = None;
+            let mut moved_repo_rom_file = None;
 
-                                let save_status = if browse_entry.cartridge_save_file_exists() { "present" } else { "missing" };
-                                ui.small(format!("Save: {save_status}"));
-                                ui.monospace(browse_entry.cartridge_rom_file_path().display().to_string());
-                                ui.monospace(browse_entry.cartridge_save_file_path().display().to_string());
-                            });
-                        }
-                    });
-                }
+            egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+                for (console_index, rom_file_path) in selected_repo_rom_file_paths.iter().enumerate() {
+                    let browse_entry = self
+                        .browse_catalog
+                        .rom_entries()
+                        .iter()
+                        .find(|browse_entry| browse_entry.cartridge_rom_file_path() == rom_file_path.as_path());
 
-                ui.separator();
-                ui.heading("Selected Repo Launch Order");
-                ui.small("Selected repo ROMs launch in the order shown here. Adjust this list to control console assignment.");
-
-                if self.selected_repo_rom_file_paths.is_empty() {
-                    ui.label("No repo GBA ROMs are currently selected.");
-                } else {
-                    let selected_repo_rom_file_paths = self.selected_repo_rom_file_paths.clone();
-                    let mut removed_repo_rom_file_path = None;
-                    let mut moved_repo_rom_file = None;
-
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        for (console_index, rom_file_path) in selected_repo_rom_file_paths.iter().enumerate() {
-                            let browse_entry = self
-                                .browse_catalog
-                                .rom_entries()
-                                .iter()
-                                .find(|browse_entry| browse_entry.cartridge_rom_file_path() == rom_file_path.as_path());
-
-                            ui.group(|ui| {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.strong(format!("Console {console_index}"));
-                                    if ui
-                                        .add_enabled(console_index > 0, egui::Button::new("Move Up"))
-                                        .clicked()
-                                    {
-                                        moved_repo_rom_file = Some((console_index, console_index - 1));
-                                    }
-                                    if ui
-                                        .add_enabled(console_index + 1 < selected_repo_rom_file_paths.len(), egui::Button::new("Move Down"))
-                                        .clicked()
-                                    {
-                                        moved_repo_rom_file = Some((console_index, console_index + 1));
-                                    }
-                                    if ui.small_button("Remove").clicked() {
-                                        removed_repo_rom_file_path = Some(rom_file_path.clone());
-                                    }
-                                });
-
-                                if let Some(browse_entry) = browse_entry {
-                                    let save_status = if browse_entry.cartridge_save_file_exists() { "present" } else { "missing" };
-                                    ui.label(browse_entry.cartridge_rom_file_name());
-                                    ui.small(format!("Save: {save_status}"));
-                                    ui.monospace(browse_entry.cartridge_rom_file_path().display().to_string());
-                                    ui.monospace(browse_entry.cartridge_save_file_path().display().to_string());
-                                } else {
-                                    ui.monospace(rom_file_path.display().to_string());
-                                }
-                            });
-                        }
-                    });
-
-                    if let Some(removed_repo_rom_file_path) = removed_repo_rom_file_path {
-                        self.remove_selected_repo_rom_file_path(&removed_repo_rom_file_path);
-                    }
-                    if let Some((source_console_index, destination_console_index)) = moved_repo_rom_file {
-                        self.move_selected_repo_rom_file_path(source_console_index, destination_console_index);
-                    }
-                }
-
-                ui.separator();
-                ui.heading("Picked ROM Files");
-                ui.small("Console order here becomes the multi-console launch order for picked-file sessions.");
-
-                if self.selected_direct_rom_file_paths.is_empty() {
-                    ui.label("No direct GBA ROM files are currently staged.");
-                    ui.label("Use 'Pick ROM Files' to select ROMs outside the repo game library.");
-                    return;
-                }
-
-                let mut removed_rom_file_path = None;
-                let mut moved_direct_rom_file = None;
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for (console_index, rom_file_path) in self.selected_direct_rom_file_paths.iter().enumerate() {
-                        ui.group(|ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.strong(format!("Console {console_index}"));
-                                if ui
-                                    .add_enabled(console_index > 0, egui::Button::new("Move Up"))
-                                    .clicked()
-                                {
-                                    moved_direct_rom_file = Some((console_index, console_index - 1));
-                                }
-                                if ui
-                                    .add_enabled(console_index + 1 < self.selected_direct_rom_file_paths.len(), egui::Button::new("Move Down"))
-                                    .clicked()
-                                {
-                                    moved_direct_rom_file = Some((console_index, console_index + 1));
-                                }
-                                if ui.small_button("Remove").clicked() {
-                                    removed_rom_file_path = Some(rom_file_path.clone());
-                                }
-                            });
-                            ui.monospace(rom_file_path.display().to_string());
-                            ui.small(format!("Save output: {}", rom_file_path.with_extension("sav").display()));
+                    user_interface.group(|user_interface| {
+                        user_interface.horizontal_wrapped(|user_interface| {
+                            user_interface.strong(format!("Console {console_index}"));
+                            if user_interface
+                                .add_enabled(console_index > 0, egui::Button::new("Move Up"))
+                                .clicked()
+                            {
+                                moved_repo_rom_file = Some((console_index, console_index - 1));
+                            }
+                            if user_interface
+                                .add_enabled(console_index + 1 < selected_repo_rom_file_paths.len(), egui::Button::new("Move Down"))
+                                .clicked()
+                            {
+                                moved_repo_rom_file = Some((console_index, console_index + 1));
+                            }
+                            if user_interface.small_button("Remove").clicked() {
+                                removed_repo_rom_file_path = Some(rom_file_path.clone());
+                            }
                         });
-                    }
-                });
-                if let Some(removed_rom_file_path) = removed_rom_file_path {
-                    self.remove_selected_direct_rom_file_path(&removed_rom_file_path);
-                }
-                if let Some((source_console_index, destination_console_index)) = moved_direct_rom_file {
-                    self.move_selected_direct_rom_file_path(source_console_index, destination_console_index);
+
+                        if let Some(browse_entry) = browse_entry {
+                            let save_status = if browse_entry.cartridge_save_file_exists() { "present" } else { "missing" };
+                            user_interface.label(browse_entry.cartridge_rom_file_name());
+                            user_interface.small(format!("Save: {save_status}"));
+                            user_interface.monospace(browse_entry.cartridge_rom_file_path().display().to_string());
+                            user_interface.monospace(browse_entry.cartridge_save_file_path().display().to_string());
+                        } else {
+                            user_interface.monospace(rom_file_path.display().to_string());
+                        }
+                    });
                 }
             });
+
+            if let Some(removed_repo_rom_file_path) = removed_repo_rom_file_path {
+                self.remove_selected_repo_rom_file_path(&removed_repo_rom_file_path);
+            }
+            if let Some((source_console_index, destination_console_index)) = moved_repo_rom_file {
+                self.move_selected_repo_rom_file_path(source_console_index, destination_console_index);
+            }
+        }
+
+        user_interface.separator();
+        user_interface.label("Picked ROM files launch in the order shown here.");
+
+        if self.selected_direct_rom_file_paths.is_empty() {
+            user_interface.label("No direct GBA ROM files are currently staged.");
+            user_interface.label("Use 'Pick ROM Files' to select ROMs outside the repo game library.");
+            return;
+        }
+
+        let mut removed_rom_file_path = None;
+        let mut moved_direct_rom_file = None;
+        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+            for (console_index, rom_file_path) in self.selected_direct_rom_file_paths.iter().enumerate() {
+                user_interface.group(|user_interface| {
+                    user_interface.horizontal_wrapped(|user_interface| {
+                        user_interface.strong(format!("Console {console_index}"));
+                        if user_interface
+                            .add_enabled(console_index > 0, egui::Button::new("Move Up"))
+                            .clicked()
+                        {
+                            moved_direct_rom_file = Some((console_index, console_index - 1));
+                        }
+                        if user_interface
+                            .add_enabled(console_index + 1 < self.selected_direct_rom_file_paths.len(), egui::Button::new("Move Down"))
+                            .clicked()
+                        {
+                            moved_direct_rom_file = Some((console_index, console_index + 1));
+                        }
+                        if user_interface.small_button("Remove").clicked() {
+                            removed_rom_file_path = Some(rom_file_path.clone());
+                        }
+                    });
+                    user_interface.monospace(rom_file_path.display().to_string());
+                    user_interface.small(format!("Save output: {}", rom_file_path.with_extension("sav").display()));
+                });
+            }
+        });
+        if let Some(removed_rom_file_path) = removed_rom_file_path {
+            self.remove_selected_direct_rom_file_path(&removed_rom_file_path);
+        }
+        if let Some((source_console_index, destination_console_index)) = moved_direct_rom_file {
+            self.move_selected_direct_rom_file_path(source_console_index, destination_console_index);
+        }
     }
 
-    fn show_capture_panel(
+    fn show_capture_panel_contents(
         &mut self,
+        user_interface: &mut egui::Ui,
         context: &egui::Context,
     ) {
-        egui::CentralPanel::default().show(context, |ui| {
-            let Some(texture_handle) = self.texture_handle(context).cloned() else {
-                ui.centered_and_justified(|ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.heading("No Capture Yet");
-                        ui.label("Select repo ROMs or pick ROM files to launch a GBA session.");
-                        ui.label("The latest published bitmap capture will appear here after the headless bridge completes.");
-                    });
+        let Some(texture_handle) = self.texture_handle(context).cloned() else {
+            user_interface.centered_and_justified(|user_interface| {
+                user_interface.vertical_centered(|user_interface| {
+                    user_interface.heading("No Capture Yet");
+                    user_interface.label("Browse for a game, stage it in the workspace, and launch it.");
+                    user_interface.label("The latest published bitmap capture will appear here after the headless bridge completes.");
                 });
-                return;
-            };
-
-            let bitmap_capture = &self
-                .last_launch_result
-                .as_ref()
-                .expect("bitmap texture should only exist when a launch result exists")
-                .bitmap_capture;
-            ui.heading("Latest Capture");
-            ui.label(format!("{} x {} pixels", bitmap_capture.width(), bitmap_capture.height()));
-            ui.monospace(bitmap_capture.file_path().display().to_string());
-            ui.separator();
-
-            let available_size = ui.available_size();
-            let bitmap_size = fit_bitmap_into_available_space(available_size, bitmap_capture.width(), bitmap_capture.height());
-            let sized_texture = egui::load::SizedTexture::from_handle(&texture_handle);
-            let image = egui::Image::from_texture(sized_texture).fit_to_exact_size(bitmap_size);
-
-            ui.centered_and_justified(|ui| {
-                ui.add(image);
             });
+            return;
+        };
+
+        let bitmap_capture = &self
+            .last_launch_result
+            .as_ref()
+            .expect("bitmap texture should only exist when a launch result exists")
+            .bitmap_capture;
+        user_interface.label(RichText::new("Latest Capture").strong());
+        user_interface.small(format!("{} x {} pixels", bitmap_capture.width(), bitmap_capture.height()));
+        user_interface.monospace(bitmap_capture.file_path().display().to_string());
+        user_interface.separator();
+
+        let available_size = user_interface.available_size();
+        let bitmap_size = fit_bitmap_into_available_space(available_size, bitmap_capture.width(), bitmap_capture.height());
+        let sized_texture = egui::load::SizedTexture::from_handle(&texture_handle);
+        let image = egui::Image::from_texture(sized_texture).fit_to_exact_size(bitmap_size);
+
+        user_interface.centered_and_justified(|user_interface| {
+            user_interface.add(image);
         });
     }
 
-    fn show_launch_details(
+    fn show_launch_plan_contents(
+        &mut self,
+        user_interface: &mut egui::Ui,
+        context: &egui::Context,
+        workspace_theme: AppDesktopWorkspaceTheme,
+    ) {
+        let active_staged_selection_source = self.active_staged_selection_source();
+
+        if let Some(error_message) = &self.last_error_message {
+            user_interface.colored_label(workspace_theme.danger, RichText::new(error_message));
+        }
+
+        show_browse_shell_selection_summary(user_interface, &self.staged_selection_activity_lines(active_staged_selection_source));
+
+        let rendered_preview_section = show_active_browse_shell_command_preview_section(
+            user_interface,
+            context,
+            active_staged_selection_source,
+            &self.working_directory,
+            &self.browse_catalog,
+            &self.selected_repo_rom_file_paths,
+            &self.selected_direct_rom_file_paths,
+            &mut self.last_copied_command_label,
+        );
+
+        let command_lines = build_browse_shell_command_lines(self.last_attempted_launch_plan.as_ref());
+        if !command_lines.is_empty() {
+            if rendered_preview_section {
+                user_interface.separator();
+            }
+            user_interface.label("Copy-ready commands for the most recent launch attempt.");
+            for command_line in command_lines {
+                show_browse_shell_command_line(user_interface, context, &command_line, &mut self.last_copied_command_label);
+            }
+        }
+
+        if let Some(last_copied_command_label) = self.last_copied_command_label {
+            user_interface.small(format!("Copied {last_copied_command_label} to the system clipboard."));
+        }
+    }
+
+    fn show_launch_output_contents(
+        &self,
+        user_interface: &mut egui::Ui,
+    ) {
+        let Some(last_launch_result) = &self.last_launch_result else {
+            if self.last_attempted_launch_plan.is_some() {
+                user_interface.label("The most recent GBA launch attempt did not produce a capture in this window.");
+                return;
+            }
+            user_interface.label("No completed GBA launch has been recorded in this window yet.");
+            return;
+        };
+
+        user_interface.label(format!("GBA consoles: {}.", last_launch_result.launch_plan.console_launch_plans().len()));
+        user_interface.monospace(
+            last_launch_result
+                .bitmap_capture
+                .file_path()
+                .display()
+                .to_string(),
+        );
+        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+            if last_launch_result.headless_output.is_empty() {
+                user_interface.label("The headless bridge completed without stdout output.");
+            } else {
+                user_interface.monospace(&last_launch_result.headless_output);
+            }
+        });
+    }
+
+    fn show_workspace_shell(
         &mut self,
         context: &egui::Context,
     ) {
-        egui::TopBottomPanel::bottom("gba-browse-shell-launch-details")
-            .resizable(true)
-            .default_height(190.0)
-            .show(context, |ui| {
-                let active_staged_selection_source = self.active_staged_selection_source();
-                ui.heading("Launch Details");
+        let workspace_theme = AppDesktopWorkspaceTheme::default();
 
-                if let Some(error_message) = &self.last_error_message {
-                    ui.colored_label(ui.visuals().error_fg_color, RichText::new(error_message));
-                }
+        egui::CentralPanel::default()
+            .frame(
+                Frame::new()
+                    .fill(workspace_theme.background_primary)
+                    .stroke(Stroke::new(1.0, workspace_theme.border_blue))
+                    .outer_margin(2.0)
+                    .inner_margin(Margin::same(6))
+                    .corner_radius(CornerRadius::same(8)),
+            )
+            .show(context, |user_interface| {
+                user_interface.style_mut().spacing.item_spacing = egui::vec2(6.0, 6.0);
 
-                show_browse_shell_selection_summary(ui, &self.staged_selection_activity_lines(active_staged_selection_source));
+                egui::TopBottomPanel::top("gba-browse-shell-title-bar")
+                    .exact_height(BROWSE_SHELL_TITLE_BAR_HEIGHT)
+                    .show_inside(user_interface, |user_interface| {
+                        self.show_workspace_title_bar(user_interface, workspace_theme);
+                    });
 
-                let rendered_preview_section = show_active_browse_shell_command_preview_section(
-                    ui,
-                    context,
-                    active_staged_selection_source,
-                    &self.working_directory,
-                    &self.browse_catalog,
-                    &self.selected_repo_rom_file_paths,
-                    &self.selected_direct_rom_file_paths,
-                    &mut self.last_copied_command_label,
-                );
+                egui::TopBottomPanel::top("gba-browse-shell-toolbar")
+                    .exact_height(BROWSE_SHELL_TOOLBAR_HEIGHT)
+                    .show_inside(user_interface, |user_interface| {
+                        self.show_toolbar_contents(user_interface, workspace_theme);
+                    });
 
-                let command_lines = build_browse_shell_command_lines(self.last_attempted_launch_plan.as_ref());
-                if !command_lines.is_empty() {
-                    if rendered_preview_section {
-                        ui.separator();
-                    }
-                    ui.label("Copy-ready commands for the most recent launch attempt.");
-                    for command_line in command_lines {
-                        show_browse_shell_command_line(ui, context, &command_line, &mut self.last_copied_command_label);
-                    }
-                }
+                egui::TopBottomPanel::bottom("gba-browse-shell-footer")
+                    .exact_height(BROWSE_SHELL_FOOTER_HEIGHT)
+                    .show_inside(user_interface, |user_interface| {
+                        Frame::new()
+                            .fill(workspace_theme.border_blue)
+                            .inner_margin(Margin::same(6))
+                            .show(user_interface, |user_interface| {
+                                user_interface.horizontal_wrapped(|user_interface| {
+                                    user_interface.small(RichText::new(self.status_line()).color(workspace_theme.foreground));
+                                    user_interface.separator();
+                                    user_interface.small(
+                                        RichText::new(self.active_staged_selection_summary_line(self.active_staged_selection_source()))
+                                            .color(workspace_theme.foreground),
+                                    );
+                                });
+                            });
+                    });
 
-                if let Some(last_copied_command_label) = self.last_copied_command_label {
-                    ui.small(format!("Copied {last_copied_command_label} to the system clipboard."));
-                }
+                egui::TopBottomPanel::bottom("gba-browse-shell-bottom-dock")
+                    .resizable(true)
+                    .default_height(240.0)
+                    .show_inside(user_interface, |user_interface| {
+                        Frame::new()
+                            .fill(workspace_theme.background_panel)
+                            .stroke(Stroke::new(1.0, workspace_theme.border_blue))
+                            .inner_margin(Margin::same(8))
+                            .corner_radius(CornerRadius::same(6))
+                            .show(user_interface, |user_interface| {
+                                user_interface.horizontal(|user_interface| {
+                                    user_interface.label(RichText::new("Launch Dock").strong());
+                                    user_interface.separator();
+                                    user_interface.selectable_value(
+                                        &mut self.active_bottom_dock_tab,
+                                        AppDesktopGbaBrowseShellBottomDockTab::LaunchPlan,
+                                        "Launch Plan",
+                                    );
+                                    user_interface.selectable_value(
+                                        &mut self.active_bottom_dock_tab,
+                                        AppDesktopGbaBrowseShellBottomDockTab::LaunchOutput,
+                                        "Launch Output",
+                                    );
+                                });
+                                user_interface.separator();
+                                match self.active_bottom_dock_tab {
+                                    AppDesktopGbaBrowseShellBottomDockTab::LaunchPlan => {
+                                        self.show_launch_plan_contents(user_interface, context, workspace_theme);
+                                    }
+                                    AppDesktopGbaBrowseShellBottomDockTab::LaunchOutput => {
+                                        self.show_launch_output_contents(user_interface);
+                                    }
+                                }
+                            });
+                    });
 
-                let Some(last_launch_result) = &self.last_launch_result else {
-                    if self.last_attempted_launch_plan.is_some() {
-                        ui.label("The most recent GBA launch attempt did not produce a capture in this window.");
-                        return;
-                    }
-                    ui.label("No completed GBA launch has been recorded in this window yet.");
-                    return;
-                };
+                egui::SidePanel::left("gba-browse-shell-library")
+                    .default_width(360.0)
+                    .resizable(true)
+                    .show_inside(user_interface, |user_interface| {
+                        Frame::new()
+                            .fill(workspace_theme.background_panel)
+                            .stroke(Stroke::new(1.0, workspace_theme.border_blue))
+                            .inner_margin(Margin::same(8))
+                            .corner_radius(CornerRadius::same(6))
+                            .show(user_interface, |user_interface| {
+                                user_interface.horizontal(|user_interface| {
+                                    user_interface.label(RichText::new("Workspace Explorer").strong());
+                                    user_interface.separator();
+                                    self.show_left_dock_tabs(user_interface);
+                                });
+                                user_interface.separator();
+                                match self.active_left_dock_tab {
+                                    AppDesktopGbaBrowseShellLeftDockTab::GameLibrary => self.show_game_library_contents(user_interface),
+                                    AppDesktopGbaBrowseShellLeftDockTab::StagedSessions => self.show_staged_session_contents(user_interface),
+                                }
+                            });
+                    });
 
-                ui.label(format!("GBA consoles: {}.", last_launch_result.launch_plan.console_launch_plans().len()));
-                ui.monospace(
-                    last_launch_result
-                        .bitmap_capture
-                        .file_path()
-                        .display()
-                        .to_string(),
-                );
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    if last_launch_result.headless_output.is_empty() {
-                        ui.label("The headless bridge completed without stdout output.");
-                    } else {
-                        ui.monospace(&last_launch_result.headless_output);
-                    }
+                egui::CentralPanel::default().show_inside(user_interface, |user_interface| {
+                    Frame::new()
+                        .fill(workspace_theme.background_panel)
+                        .stroke(Stroke::new(1.0, workspace_theme.border_blue))
+                        .inner_margin(Margin::same(8))
+                        .corner_radius(CornerRadius::same(6))
+                        .show(user_interface, |user_interface| {
+                            user_interface.horizontal(|user_interface| {
+                                user_interface.label(RichText::new("Capture Viewer").strong());
+                                user_interface.separator();
+                                user_interface.small(RichText::new("Docked session output").color(workspace_theme.foreground_preview));
+                            });
+                            user_interface.separator();
+                            self.show_capture_panel_contents(user_interface, context);
+                        });
                 });
             });
     }
@@ -957,10 +1189,7 @@ impl eframe::App for AppDesktopGbaBrowseShellApp {
         _frame: &mut eframe::Frame,
     ) {
         self.poll_pending_launch_result(context);
-        self.show_toolbar(context);
-        self.show_browse_catalog(context);
-        self.show_launch_details(context);
-        self.show_capture_panel(context);
+        self.show_workspace_shell(context);
     }
 }
 
