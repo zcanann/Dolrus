@@ -1,0 +1,91 @@
+Session: 2026-04-09 20:23:49 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-20-04-06.txt.txt`
+- `session_logs/2026-04-09-19-32-50.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current base commit was `0fa55a737c55cead5ff685484e60fd0c57d2177e`.
+- The recent logs showed a pattern of moving raw machine diagnostics into `emulation-gba-machine` and leaving owner-facing formatting in `app-headless`.
+
+Current milestone context
+- README priorities still favored a usable owner-facing GBA launch path and inspectable output over meta-work.
+- The recent sessions had already pushed display and runtime inspection down into `emulation-gba-machine`.
+- The next cleanup seam in the same area was that cartridge hardware inspection still lived as an app-owned snapshot type assembled field-by-field in `app-headless`.
+
+Chosen task
+- Move cartridge hardware snapshotting into `emulation-gba-machine`, then simplify the headless media/reporting path to consume that single machine-owned snapshot.
+- Reason: this is cleanup that directly supports future porting/debug work by keeping raw machine inspection in the emulation layer and removing app-layer duplication around cartridge hardware state.
+
+Implementation
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_cartridge_hardware_state.rs`.
+  - Introduced public `GbaMachineCartridgeHardwareState` with the same cartridge hardware fields the app had been storing:
+    - provisioned RTC/e-Reader/light/gyro/rumble/tilt state
+    - e-Reader geometry/progress counters
+    - rumble activity
+    - RTC/light/gyro/tilt live values
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/cartridge_hardware_state.rs`.
+  - Implemented `GbaMachine::cartridge_hardware_state()` so raw cartridge inspection now happens inside the emulation crate.
+  - Kept the same suppression behavior the app previously enforced:
+    - no snapshot when no cartridge header is loaded
+    - no snapshot when the loaded cartridge has no meaningful hardware/progress state to report
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`.
+  - Re-exported `GbaMachineCartridgeHardwareState`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Registered the new cartridge hardware state module.
+  - Removed the cartridge/game-pak-facing facade methods from this root file so it no longer serves as a dumping ground for cartridge responsibilities.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`.
+  - Moved cartridge ROM/save loading, provisioning, live cartridge hardware queries, and e-Reader control methods out of `gba_machine.rs` into the cartridge/game-pak-specific module.
+  - This brought the file layout closer to the CODE CLEANUP runbook goal of splitting monolithic files by responsibility.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`.
+  - Added coverage that:
+    - blank machines report no cartridge hardware snapshot
+    - plain loaded cartridges still suppress empty snapshots
+    - provisioned cartridge devices surface through `cartridge_hardware_state()`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`.
+  - Registered the new integration test module.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`.
+  - Removed the app-local cartridge hardware snapshot struct.
+  - Replaced it with a type alias to `emulation_gba_machine::GbaMachineCartridgeHardwareState`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`.
+  - Replaced the app-layer field-by-field collector with a single call to `machine.cartridge_hardware_state()`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs`.
+  - Replaced remaining uses of the removed app-layer collector helper with direct machine-owned cartridge hardware snapshots.
+
+Behavior and structure learned
+- The display/runtime diagnostic layering from the previous sessions was the right pattern to continue:
+  - raw machine snapshots belong in `emulation-gba-machine`
+  - owner-facing text formatting and report composition stay in `app-headless`
+- Cartridge hardware inspection was still an architecture smell in the app layer, and moving it down removed duplicated state shape without inventing new crate boundaries.
+- No ADR was needed because this change reinforced existing placement rules rather than changing architecture policy.
+
+Why this helps
+- This advances the README launch/debug milestone by keeping one more chunk of owner-facing GBA inspection data attached to the machine boundary instead of rebuilding it in app code.
+- It reduces friction for future GBA bring-up sessions that need to add more cartridge-backed diagnostics or hardware behavior because the emulation crate now owns the snapshot surface directly.
+- It also improves cleanup quality in a recently touched area by shrinking `gba_machine.rs` and moving cartridge responsibilities into a file whose name actually matches that responsibility.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: passed.
+
+Diff footprint before writing this log
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/cartridge_hardware_state.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_cartridge_hardware_state.rs`
+
+Next likely task
+- Continue the same cleanup direction in nearby owner-facing GBA diagnostics by checking whether any remaining machine-inspection state in `app-headless` is still being rebuilt field-by-field instead of exposed as an emulation-owned snapshot.
+- If cleanup is no longer the highest-leverage move next session, return to the recent diagnostic evidence and inspect the BIOS/skip-BIOS execution seams around the forced-blank white-screen path.

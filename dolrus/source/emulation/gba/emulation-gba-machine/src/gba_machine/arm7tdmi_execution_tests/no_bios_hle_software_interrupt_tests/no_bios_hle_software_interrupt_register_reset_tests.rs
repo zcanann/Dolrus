@@ -1,4 +1,9 @@
 use super::no_bios_hle_software_interrupt_test_support::*;
+use emulation_gba_io::{GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword};
+use emulation_gba_ppu::GbaPpuColor;
+
+const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
+const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 
 #[test]
 fn arm_skip_bios_register_ram_reset_uses_hle_and_falls_through_to_the_next_rom_instruction() {
@@ -171,4 +176,109 @@ fn arm_skip_bios_register_ram_reset_records_work_ram_clears_in_execution_diagnos
             .message()
             .contains("Arm 0x08000000 HLE RegisterRamReset: store8 0x0203FFFF <- 0x00000000")
     );
+}
+
+#[test]
+fn arm_skip_bios_register_ram_reset_resets_machine_owned_display_runtime_state() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_REGISTER_RAM_RESET_OPCODE.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&ARM_FALLTHROUGH_MOV_R1_OPCODE.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+    machine
+        .memory_map
+        .write_video_ram_halfword(159u32 * 240 * 2, 0x03E0)
+        .unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0403)?;
+            machine.ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            machine.ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pd,
+                0x0100,
+            )?;
+            machine
+                .ppu_controller
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::X,
+                    GbaAffineBackgroundReferenceHalfword::Low,
+                    0,
+                )?;
+            machine
+                .ppu_controller
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::Y,
+                    GbaAffineBackgroundReferenceHalfword::Low,
+                    0,
+                )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let pre_reset_frame_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    assert_eq!(pre_reset_frame_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 160);
+    assert_eq!(machine.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
+    assert!(machine.completed_frame().is_some());
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x80)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert!(matches!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::RegisterRamReset { reset_flags: 0x80 })
+    ));
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 0);
+    assert_eq!(machine.visible_frame().color(0, 0), None);
+    assert!(machine.completed_frame().is_none());
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.vertical_count(), 0);
+            assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET))?, 0x0080);
+            Ok(())
+        })
+        .unwrap();
+
+    machine.arm7tdmi_execution_enabled = false;
+
+    let post_reset_hblank_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
+
+    assert_eq!(
+        post_reset_hblank_outcome
+            .ppu_step_outcome()
+            .hblank_start_count(),
+        1
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.vertical_count(), 0);
+            Ok(())
+        })
+        .unwrap();
 }

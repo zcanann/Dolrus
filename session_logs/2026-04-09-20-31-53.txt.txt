@@ -1,0 +1,101 @@
+Session: 2026-04-09 20:31:53 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `docs/architecture/mgba-to-dolrus-map.md`
+- `session_logs/2026-04-09-20-23-49.txt.txt`
+- `session_logs/2026-04-09-20-04-06.txt.txt`
+
+Workspace state at session start
+- The worktree was not clean.
+- The current base commit was `0fa55a737c55cead5ff685484e60fd0c57d2177e`.
+- The uncommitted changes matched the immediately previous session log:
+  - moving cartridge hardware inspection into `emulation-gba-machine`
+  - shrinking `gba_machine.rs`
+  - simplifying `app-headless` to consume machine-owned cartridge hardware snapshots
+- I kept those changes and treated them as carried-forward work from the prior unfinished session rather than reverting or branching away from them.
+
+Current milestone context
+- README priorities still favored owner-visible GBA launchability and visible output over more app-layer polish.
+- The previous two sessions had already spent their effort on headless diagnostics and snapshot cleanup.
+- To avoid another diagnostics-only session, the best next move was a bounded core bring-up fix in the startup path.
+- Repo-local evidence pointed at startup firmware/MMIO seams rather than frontend structure:
+  - skip-BIOS runs were still ending on forced blank / white output
+  - `RegisterRamReset` already reset display/system IO registers but did not reset machine-owned display runtime state such as the PPU timing controller or captured frame surfaces
+
+Chosen task
+- Finish the carried-forward cartridge hardware snapshot cleanup, then make no-BIOS `RegisterRamReset` reset the machine-owned display runtime state it claims to reset.
+- Reason:
+  - the carried-forward cleanup was already in progress and consistent with placement rules, so it should be completed and committed
+  - the new `RegisterRamReset` work was the smallest concrete emulator-core fix in the startup path that could improve real boot/debug behavior without guessing at new architecture
+
+Implementation
+- Carried forward the prior unfinished cleanup from the previous session:
+  - added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_cartridge_hardware_state.rs`
+  - added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/cartridge_hardware_state.rs`
+  - added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+  - updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  - updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`
+  - updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`
+  - updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`
+  - updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`
+  - updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs`
+- New work in this session:
+  - updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/register_reset_helpers.rs`
+    - when `RegisterRamReset` includes the display/system reset bit, the machine now also:
+      - recreates the PPU controller
+      - clears the in-progress visible frame capture
+      - drops any latched completed frame snapshot
+    - this keeps machine-owned display runtime state aligned with the IO-level display reset already being applied
+  - updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_register_reset_tests.rs`
+    - added coverage proving a no-BIOS `RegisterRamReset(0x80)`:
+      - clears stale captured visible-frame state
+      - clears any latched completed frame
+      - resets the PPU timing surface back to scanline 0 / fresh HDraw timing
+
+Behavior and structure learned
+- The earlier cartridge snapshot cleanup was worth keeping:
+  - it reinforced `dependency-rules.md` by keeping raw machine inspection in `emulation-gba-machine`
+  - it reduced app-layer duplication without changing architecture
+- The new display-runtime reset fix exposed a real startup seam:
+  - before this change, `RegisterRamReset` reset visible display registers but left machine-owned runtime display state stale
+  - that mismatch was especially risky during early boot because startup firmware frequently uses `RegisterRamReset`
+- No ADR was needed:
+  - both the carried-forward cleanup and the new register-reset fix fit existing crate boundaries and placement rules
+
+Why this helps
+- This advances the README GBA bootability / visible-output track rather than adding more reporting surface.
+- It removes one concrete class of startup desynchronization between hardware-visible registers and the emulator’s display runtime.
+- It also leaves the repo in a cleaner state by completing the unfinished cartridge-hardware snapshot migration from the previous session.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: passed.
+
+Diff footprint before writing this log
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_register_reset_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/register_reset_helpers.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/cartridge_hardware_state.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_cartridge_hardware_state.rs`
+- `?? session_logs/2026-04-09-20-23-49.txt.txt`
+
+Next likely task
+- Return to the skip-BIOS startup evidence and inspect the no-BIOS IRQ/trampoline path more directly.
+- The most specific next seam now is not generic display reporting anymore; it is the active execution path that leaves the machine in forced blank while running around the no-BIOS IRQ/handler region.
+- Concretely, inspect how real startup code interacts with:
+  - the handler pointer at `0x03FF_FFFC`
+  - IRQ entry / return behavior in the no-BIOS path
+  - the conditions under which startup code should transition from forced blank to enabled BG/object display

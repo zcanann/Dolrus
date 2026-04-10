@@ -7,7 +7,7 @@ use crate::headless_gba_linked_session_applied_program_update::{
 use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackStep;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
-use crate::headless_gba_linked_session_machine_media_collection::{collect_machine_cartridge_hardware_snapshot, collect_machine_media_snapshot};
+use crate::headless_gba_linked_session_machine_media_collection::collect_machine_media_snapshot;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_program_update_execution::apply_program_update_cartridge_state_step_to_driver;
 use crate::headless_gba_linked_session_program_update_script::{
@@ -127,7 +127,10 @@ fn apply_program_load_step_to_driver(
                 program_load_step.session_step_index(),
             )
         })?;
-    let machine_cartridge_hardware_snapshot = collect_machine_cartridge_hardware_snapshot(linked_session_driver, console_index)?;
+    let machine_cartridge_hardware_snapshot = linked_session_driver
+        .linked_session()
+        .machine(console_index)?
+        .cartridge_hardware_state()?;
 
     Ok(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
         program_load_step.session_step_index(),
@@ -212,7 +215,10 @@ fn build_applied_program_update_cartridge_state(
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
 ) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate, DolrusError> {
     let console_index = program_update_cartridge_state_step.console_index();
-    let machine_cartridge_hardware_snapshot = collect_machine_cartridge_hardware_snapshot(linked_session_driver, console_index)?;
+    let machine_cartridge_hardware_snapshot = linked_session_driver
+        .linked_session()
+        .machine(console_index)?
+        .cartridge_hardware_state()?;
     let mut applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
         program_update_cartridge_state_step.session_step_index(),
         console_index,
