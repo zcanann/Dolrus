@@ -11,7 +11,7 @@ pub enum AppDesktopGbaOpenTarget {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AppDesktopCommand {
     HelpRequested,
-    BrowseGbaGameLibrary,
+    OpenMainWindow,
     ViewGbaBitmapCapture {
         bitmap_file_path: PathBuf,
     },
@@ -24,7 +24,7 @@ pub enum AppDesktopCommand {
 impl AppDesktopCommand {
     pub fn parse(arguments: &[String]) -> Result<Self, DolrusError> {
         if arguments.is_empty() {
-            return Ok(Self::BrowseGbaGameLibrary);
+            return Ok(Self::OpenMainWindow);
         }
 
         if arguments[0] == "--view-gba-bitmap-file" {
@@ -105,7 +105,7 @@ impl AppDesktopCommand {
                 ));
             }
 
-            return Ok(Self::BrowseGbaGameLibrary);
+            return Ok(Self::OpenMainWindow);
         }
 
         Ok(Self::OpenGbaRoms {
@@ -117,13 +117,13 @@ impl AppDesktopCommand {
 
 pub fn format_app_desktop_help_text() -> String {
     let mut help_text = String::new();
-    help_text.push_str("Dolrus desktop browse/open launcher\n\n");
+    help_text.push_str("Dolrus desktop launcher\n\n");
     help_text.push_str("Usage:\n");
     help_text.push_str("  app-desktop\n");
     help_text.push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-bitmap-file PATH]\n\n");
     help_text.push_str("Behavior:\n");
     help_text.push_str(
-        "  No arguments opens the native Dolrus desktop browse shell, which lists repo GBA ROMs in-window, supports multi-selection, allows direct ROM file picking, and renders the latest capture in that same native surface.\n",
+        "  No arguments opens the native Dolrus desktop main window, which lists repo GBA ROMs in-window, supports multi-selection, allows direct ROM file picking, and renders the latest capture in that same docked workspace.\n",
     );
     help_text.push_str(
         "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through the current browser-free bitmap capture path, then spawns the native desktop bitmap viewer against that capture.\n",
@@ -140,10 +140,10 @@ mod tests {
     use super::{AppDesktopCommand, AppDesktopGbaOpenTarget};
 
     #[test]
-    fn parse_defaults_to_browse_when_no_arguments_are_provided() {
+    fn parse_defaults_to_main_window_when_no_arguments_are_provided() {
         let command = AppDesktopCommand::parse(&[]).unwrap();
 
-        assert_eq!(command, AppDesktopCommand::BrowseGbaGameLibrary);
+        assert_eq!(command, AppDesktopCommand::OpenMainWindow);
     }
 
     #[test]

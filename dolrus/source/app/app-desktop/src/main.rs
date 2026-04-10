@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use app_desktop::{
     AppDesktopCommand, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, build_gba_open_launch_plan,
     execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge, format_app_desktop_help_text, format_gba_failure_report,
-    load_gba_game_library_browse_catalog, resolve_direct_gba_rom_file_path, show_gba_bitmap_capture_in_native_viewer, show_gba_browse_shell_in_native_window,
-    spawn_gba_bitmap_viewer_process,
+    load_gba_game_library_browse_catalog, resolve_direct_gba_rom_file_path, show_app_desktop_main_window_in_native_window,
+    show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
 };
 use app_gba_game_library::resolve_game_library_gba_rom_query;
 use common_errors::DolrusError;
@@ -43,7 +43,7 @@ where
         execute_gba_launch_plan_through_headless_bridge,
         spawn_gba_bitmap_viewer_process,
         show_gba_bitmap_capture_in_native_viewer,
-        show_gba_browse_shell_in_native_window,
+        show_app_desktop_main_window_in_native_window,
     )
 }
 
@@ -52,7 +52,7 @@ fn run_app_desktop_with_arguments_and_working_directory_and_io<
     HeadlessBridgeExecutor,
     BitmapViewerProcessSpawner,
     BitmapViewerWindowOpener,
-    BrowseShellOpener,
+    MainWindowOpener,
 >(
     arguments: &[String],
     working_directory: &Path,
@@ -61,14 +61,14 @@ fn run_app_desktop_with_arguments_and_working_directory_and_io<
     headless_bridge_executor: HeadlessBridgeExecutor,
     bitmap_viewer_process_spawner: BitmapViewerProcessSpawner,
     bitmap_viewer_window_opener: BitmapViewerWindowOpener,
-    browse_shell_opener: BrowseShellOpener,
+    main_window_opener: MainWindowOpener,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
     BitmapViewerProcessSpawner: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
     BitmapViewerWindowOpener: FnOnce(&Path) -> Result<(), DolrusError>,
-    BrowseShellOpener: FnOnce(&Path) -> Result<(), DolrusError>,
+    MainWindowOpener: FnOnce(&Path) -> Result<(), DolrusError>,
 {
     let parsed_command = AppDesktopCommand::parse(arguments)
         .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "argument parsing", error, None, &[], None))?;
@@ -77,8 +77,8 @@ where
         AppDesktopCommand::HelpRequested => write_output(output_writer, &format_app_desktop_help_text()),
         AppDesktopCommand::ViewGbaBitmapCapture { bitmap_file_path } => bitmap_viewer_window_opener(&bitmap_file_path)
             .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "native bitmap viewer", error, None, &[], None)),
-        AppDesktopCommand::BrowseGbaGameLibrary => browse_shell_opener(working_directory)
-            .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "native browse shell", error, None, &[], None)),
+        AppDesktopCommand::OpenMainWindow => main_window_opener(working_directory)
+            .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "native main window", error, None, &[], None)),
         AppDesktopCommand::OpenGbaRoms {
             open_targets,
             bitmap_output_file_path,
@@ -231,8 +231,8 @@ mod tests {
     use super::run_app_desktop_with_arguments_and_working_directory_and_io;
 
     #[test]
-    fn run_app_desktop_with_no_arguments_opens_the_native_browse_shell() {
-        let temporary_repository_root = create_temporary_repository_layout("browse-shell-main");
+    fn run_app_desktop_with_no_arguments_opens_the_native_main_window() {
+        let temporary_repository_root = create_temporary_repository_layout("main-window-open");
         let nested_working_directory = temporary_repository_root.join("dolrus");
         let current_executable_path = nested_working_directory.join("app-desktop.exe");
         let mut output_buffer = Vec::new();
@@ -307,7 +307,7 @@ mod tests {
                 Ok("app-desktop.exe --view-gba-bitmap-file capture.bmp".to_owned())
             },
             |_bitmap_file_path| Ok(()),
-            |_working_directory| panic!("explicit open should not open the native browse shell"),
+            |_working_directory| panic!("explicit open should not open the native main window"),
         )
         .unwrap();
         let formatted_output = String::from_utf8(output_buffer).unwrap();
@@ -338,7 +338,7 @@ mod tests {
             |_working_directory, _launch_plan| Ok(String::new()),
             |_received_current_executable_path, _launch_plan| Ok(String::new()),
             |_bitmap_file_path| Ok(()),
-            |_working_directory| panic!("missing direct ROM file should not open the native browse shell"),
+            |_working_directory| panic!("missing direct ROM file should not open the native main window"),
         )
         .unwrap_err();
 
@@ -351,8 +351,8 @@ mod tests {
     }
 
     #[test]
-    fn run_app_desktop_with_no_arguments_reports_native_browse_shell_failures_with_repo_guidance() {
-        let temporary_repository_root = create_temporary_repository_layout("browse-shell-failure");
+    fn run_app_desktop_with_no_arguments_reports_native_main_window_failures_with_repo_guidance() {
+        let temporary_repository_root = create_temporary_repository_layout("main-window-failure");
         let nested_working_directory = temporary_repository_root.join("dolrus");
         let current_executable_path = nested_working_directory.join("app-desktop.exe");
         let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
@@ -369,14 +369,14 @@ mod tests {
             |_working_directory, _launch_plan| Ok(String::new()),
             |_received_current_executable_path, _launch_plan| Ok(String::new()),
             |_bitmap_file_path| Ok(()),
-            |_working_directory| Err(DolrusError::new("native browse shell failed")),
+            |_working_directory| Err(DolrusError::new("native main window failed")),
         )
         .unwrap_err();
         let formatted_output = String::from_utf8(output_buffer).unwrap();
 
-        assert_eq!(error.message(), "native browse shell failed");
+        assert_eq!(error.message(), "native main window failed");
         assert!(formatted_output.contains("Dolrus desktop GBA failure."));
-        assert!(formatted_output.contains("\nFailure phase: native browse shell."));
+        assert!(formatted_output.contains("\nFailure phase: native main window."));
         assert!(formatted_output.contains("\ncopy-ready-command label=desktop-browse command=cargo run -q -p app-desktop --"));
         assert!(
             formatted_output
@@ -409,7 +409,7 @@ mod tests {
             |_working_directory, _launch_plan| Err(DolrusError::new("simulated headless bridge failure")),
             |_received_current_executable_path, _launch_plan| Ok(String::new()),
             |_bitmap_file_path| Ok(()),
-            |_working_directory| panic!("explicit open should not open the native browse shell"),
+            |_working_directory| panic!("explicit open should not open the native main window"),
         )
         .unwrap_err();
         let formatted_output = String::from_utf8(output_buffer).unwrap();
@@ -443,7 +443,7 @@ mod tests {
             |_working_directory, _launch_plan| Ok(String::new()),
             |_received_current_executable_path, _launch_plan| Ok(String::new()),
             |_bitmap_file_path| Ok(()),
-            |_working_directory| panic!("argument parse failure should not open the native browse shell"),
+            |_working_directory| panic!("argument parse failure should not open the native main window"),
         )
         .unwrap_err();
         let formatted_output = String::from_utf8(output_buffer).unwrap();
@@ -487,7 +487,7 @@ mod tests {
                 opened_bitmap_file_path = Some(received_bitmap_file_path.to_path_buf());
                 Ok(())
             },
-            |_working_directory| panic!("viewer mode should not open the native browse shell"),
+            |_working_directory| panic!("viewer mode should not open the native main window"),
         )
         .unwrap();
 

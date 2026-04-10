@@ -1,0 +1,76 @@
+Session date: 2026-04-10 00:48:34
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- Recent app-desktop workspace files already in flight from the current desktop-shell rewrite
+- Squalr reference files:
+  - `squalr_workspace/squalr/src/views/main_window/main_title_bar_view.rs`
+  - `squalr_workspace/squalr/src/views/main_window/main_toolbar_view.rs`
+  - `squalr_workspace/squalr/src/views/main_window/main_shortcut_bar_view.rs`
+  - `squalr_workspace/squalr/src/ui/widgets/controls/toolbar_menu/*`
+  - `squalr_workspace/squalr/src/ui/widgets/docking/docked_window_title_bar_view.rs`
+  - `squalr_workspace/squalr/src/ui/theme.rs`
+  - `squalr_workspace/squalr/src/ui/fonts/*`
+
+Chosen task:
+- Replace the remaining ad-hoc desktop top chrome with literal Squalr assets and interaction patterns after owner feedback that the current title bar and toolbar still looked like custom egui UI rather than the reference workspace.
+
+Why this was the highest-leverage next task:
+- The owner explicitly rejected the existing title bar / toolbar pass as non-Squalr.
+- The desktop app was already launchable, so the most immediate quality gap was top-level workspace fidelity rather than more browse-flow behavior.
+- The current mismatch was concentrated in a few places:
+  - title bar buttons were painted with local logic instead of the Squalr control widget,
+  - the toolbar action strip still used plain egui buttons,
+  - the desktop app was not loading the Squalr font stack, which made the chrome look wrong even where colors were close.
+
+Implementation:
+- Added a local UI font library under `app-desktop/src/ui/fonts/` and wired it to the exact Squalr `NotoSans.ttf` and `UbuntuMonoBold.ttf` assets.
+- Extended `AppDesktopTheme` to own the font library alongside the icon library so title bars and toolbar text can use the same font definitions as Squalr.
+- Added `ui/widgets/controls/button.rs` and `ui/widgets/controls/state_layer.rs` by porting the Squalr control interaction layer into `app-desktop`.
+- Updated the main window title bar to use:
+  - the Squalr font family for the window title,
+  - the real Squalr logo / close / maximize / minimize icons already loaded from the reference asset set,
+  - the Squalr button/state-layer widget instead of plain egui buttons for window controls.
+- Updated docked window title bars to use the same Squalr font and close-button interaction model instead of a local egui button.
+- Replaced the main toolbar implementation with a fully themed two-row workspace toolbar:
+  - top row: Squalr-style menu headers and custom popup menus for `File`, `Layout`, `Selection`, `Windows`, and `Launch`,
+  - second row: themed quick actions for `Open Active`, `Refresh Library`, `Pick ROM Files`, `Make Repo Active`, `Make Picked Active`, and `Reset Layout`,
+  - status / active-selection summary text rendered with the loaded Squalr font set instead of default egui text styling.
+- Kept the existing dock visibility and layout reset behavior wired through the dock manager, including persisted window visibility changes.
+
+Files changed for this unit:
+- `dolrus/source/app/app-desktop/src/ui/mod.rs`
+- `dolrus/source/app/app-desktop/src/ui/theme.rs`
+- `dolrus/source/app/app-desktop/src/ui/fonts/font_library.rs`
+- `dolrus/source/app/app-desktop/src/ui/fonts/font_set.rs`
+- `dolrus/source/app/app-desktop/src/ui/fonts/mod.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/mod.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/controls/button.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/controls/state_layer.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/controls/mod.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/docking/docked_window_title_bar_view.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/app_desktop_main_window_title_bar_view.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/app_desktop_main_window_toolbar_view.rs`
+
+Inherited workspace state kept:
+- The wider `app-desktop` workspace restructure already in the worktree was kept in place and refined rather than reverted.
+- Existing non-failing dead-code warnings in the copied docking/workspace layer remain, but the desktop crate and full workspace are green.
+
+Verification:
+- Passed from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test -p app-desktop`
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Passed launch probe:
+  - started `target/debug/app-desktop.exe`,
+  - waited 3 seconds,
+  - process remained running,
+  - then stopped it cleanly.
+
+Outcome:
+- The desktop app now uses the literal Squalr title-bar icons and the same top-level interaction model for title-bar controls.
+- The main toolbar no longer falls back to plain egui buttons for its quick actions and now reads as part of the themed workspace instead of a separate temporary strip.
+- The loaded Squalr fonts materially reduce the “default egui” look across the top chrome.
+
+Next likely task:
+- Audit the remaining inner-panel controls in the game library / staging / launch panes and replace the most obvious default egui widgets there with the same Squalr control stack so the workspace content matches the chrome more closely.

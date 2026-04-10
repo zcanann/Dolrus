@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppDesktopGbaBrowseCatalog;
 
-use super::app_desktop_gba_browse_shell_launch_execution::AppDesktopGbaBrowseShellLaunchResult;
+use super::app_desktop_main_window_launch_execution::AppDesktopMainWindowLaunchResult;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub(crate) enum AppDesktopGbaBrowseShellStagedSelectionSource {
+pub(crate) enum AppDesktopMainWindowStagedSelectionSource {
     RepoSelection,
     PickedFiles,
 }
@@ -44,9 +44,9 @@ pub(crate) fn build_selected_repo_rom_queries<'browse_catalog>(
         .collect()
 }
 
-pub(crate) fn build_browse_shell_status_line(
+pub(crate) fn build_main_window_status_line(
     launch_in_progress: bool,
-    last_launch_result: Option<&AppDesktopGbaBrowseShellLaunchResult>,
+    last_launch_result: Option<&AppDesktopMainWindowLaunchResult>,
     last_error_message: Option<&str>,
 ) -> String {
     if launch_in_progress {
@@ -70,37 +70,33 @@ pub(crate) fn build_browse_shell_status_line(
 }
 
 pub(crate) fn resolve_active_staged_selection_source(
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     repo_selection_is_staged: bool,
     picked_file_selection_is_staged: bool,
-) -> Option<AppDesktopGbaBrowseShellStagedSelectionSource> {
+) -> Option<AppDesktopMainWindowStagedSelectionSource> {
     match (repo_selection_is_staged, picked_file_selection_is_staged) {
         (false, false) => None,
-        (true, false) => Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
-        (false, true) => Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
-        (true, true) => Some(active_staged_selection_source.unwrap_or(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)),
+        (true, false) => Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
+        (false, true) => Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
+        (true, true) => Some(active_staged_selection_source.unwrap_or(AppDesktopMainWindowStagedSelectionSource::RepoSelection)),
     }
 }
 
 pub(crate) fn build_launch_button_label(
-    launch_source: AppDesktopGbaBrowseShellStagedSelectionSource,
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    launch_source: AppDesktopMainWindowStagedSelectionSource,
+    active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
 ) -> &'static str {
     match (launch_source, active_staged_selection_source) {
-        (AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection, Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)) => {
-            "Open Selected (Active)"
-        }
-        (AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection, _) => "Open Selected",
-        (AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles, Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)) => {
-            "Open Picked Files (Active)"
-        }
-        (AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles, _) => "Open Picked Files",
+        (AppDesktopMainWindowStagedSelectionSource::RepoSelection, Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)) => "Open Selected (Active)",
+        (AppDesktopMainWindowStagedSelectionSource::RepoSelection, _) => "Open Selected",
+        (AppDesktopMainWindowStagedSelectionSource::PickedFiles, Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)) => "Open Picked Files (Active)",
+        (AppDesktopMainWindowStagedSelectionSource::PickedFiles, _) => "Open Picked Files",
     }
 }
 
 pub(crate) fn should_show_make_active_button(
-    launch_source: AppDesktopGbaBrowseShellStagedSelectionSource,
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    launch_source: AppDesktopMainWindowStagedSelectionSource,
+    active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     repo_selection_is_staged: bool,
     picked_file_selection_is_staged: bool,
 ) -> bool {
@@ -112,13 +108,13 @@ pub(crate) fn should_show_make_active_button(
 }
 
 pub(crate) fn build_active_staged_selection_rom_file_paths(
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     selected_repo_rom_file_paths: &[PathBuf],
     selected_direct_rom_file_paths: &[PathBuf],
 ) -> Option<Vec<PathBuf>> {
     match active_staged_selection_source {
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => Some(selected_repo_rom_file_paths.to_vec()),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => Some(selected_direct_rom_file_paths.to_vec()),
+        Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => Some(selected_repo_rom_file_paths.to_vec()),
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => Some(selected_direct_rom_file_paths.to_vec()),
         None => None,
     }
 }

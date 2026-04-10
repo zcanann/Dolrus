@@ -4,20 +4,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use common_errors::DolrusError;
 
-use super::AppDesktopGbaBrowseShellApp;
-use super::app_desktop_gba_browse_shell_command_preview::{
+use super::AppDesktopMainWindowState;
+use super::app_desktop_main_window_command_preview::{
     build_active_command_preview_commands_heading, build_active_command_preview_section_heading, build_active_staged_selection_command_preview,
-    build_browse_shell_command_lines, build_launch_plan_selection_summary_lines, build_selected_direct_rom_file_command_preview,
+    build_launch_plan_selection_summary_lines, build_main_window_command_lines, build_selected_direct_rom_file_command_preview,
     build_selected_repo_command_preview, build_selection_source_summary_lines,
 };
-use super::app_desktop_gba_browse_shell_launch_execution::{
-    AppDesktopGbaBrowseShellLaunchResult, execute_gba_launch_plan_and_load_bitmap_capture_with_executor,
+use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_and_load_bitmap_capture_with_executor};
+use super::app_desktop_main_window_persistence::{
+    AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, save_persisted_main_window_state,
 };
-use super::app_desktop_gba_browse_shell_persistence::{
-    AppDesktopGbaBrowseShellPersistedLaunchRecord, AppDesktopGbaBrowseShellPersistedState, save_persisted_browse_shell_state,
-};
-use super::app_desktop_gba_browse_shell_selection_state::{
-    AppDesktopGbaBrowseShellStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_browse_shell_status_line, build_launch_button_label,
+use super::app_desktop_main_window_selection_state::{
+    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_launch_button_label, build_main_window_status_line,
     build_selected_repo_rom_queries, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
     retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
@@ -86,19 +84,19 @@ fn retain_existing_direct_rom_file_paths_drops_missing_entries() {
 }
 
 #[test]
-fn build_browse_shell_status_line_prefers_launching_then_error_then_capture_summary() {
+fn build_main_window_status_line_prefers_launching_then_error_then_capture_summary() {
     let launch_result = build_test_launch_result();
 
     assert_eq!(
-        build_browse_shell_status_line(true, Some(&launch_result), Some("ignored")),
+        build_main_window_status_line(true, Some(&launch_result), Some("ignored")),
         "Launching the selected GBA session through app-headless..."
     );
     assert_eq!(
-        build_browse_shell_status_line(false, Some(&launch_result), Some("launch failed")),
+        build_main_window_status_line(false, Some(&launch_result), Some("launch failed")),
         "Last error: launch failed"
     );
     assert_eq!(
-        build_browse_shell_status_line(false, Some(&launch_result), None),
+        build_main_window_status_line(false, Some(&launch_result), None),
         "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'."
     );
 }
@@ -106,177 +104,177 @@ fn build_browse_shell_status_line_prefers_launching_then_error_then_capture_summ
 #[test]
 fn resolve_active_staged_selection_source_prefers_the_explicit_active_source_when_both_are_staged() {
     assert_eq!(
-        resolve_active_staged_selection_source(Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles), true, true),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)
+        resolve_active_staged_selection_source(Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles), true, true),
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)
     );
 }
 
 #[test]
 fn resolve_active_staged_selection_source_falls_back_to_the_remaining_staged_source() {
     assert_eq!(
-        resolve_active_staged_selection_source(Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection), false, true),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)
+        resolve_active_staged_selection_source(Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection), false, true),
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)
     );
     assert_eq!(
-        resolve_active_staged_selection_source(Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles), true, false),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)
+        resolve_active_staged_selection_source(Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles), true, false),
+        Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)
     );
 }
 
 #[test]
 fn remove_selected_direct_rom_file_path_drops_only_the_targeted_pick_and_clears_copied_preview_feedback() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    browse_shell_app.selected_direct_rom_file_paths = vec![
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.selected_direct_rom_file_paths = vec![
         PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
         PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
     ];
-    browse_shell_app.active_staged_selection_source = Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
-    browse_shell_app.last_copied_command_label = Some("desktop-picked-files");
+    main_window_state.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
+    main_window_state.last_copied_command_label = Some("desktop-picked-files");
 
-    browse_shell_app.remove_selected_direct_rom_file_path(Path::new("C:/Projects/Dolrus/external-roms/Golden Sun.gba"));
+    main_window_state.remove_selected_direct_rom_file_path(Path::new("C:/Projects/Dolrus/external-roms/Golden Sun.gba"));
 
     assert_eq!(
-        browse_shell_app.selected_direct_rom_file_paths,
+        main_window_state.selected_direct_rom_file_paths,
         vec![PathBuf::from(
             "C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"
         )]
     );
     assert_eq!(
-        browse_shell_app.active_staged_selection_source(),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)
+        main_window_state.active_staged_selection_source(),
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)
     );
-    assert_eq!(browse_shell_app.last_copied_command_label, None);
+    assert_eq!(main_window_state.last_copied_command_label, None);
 }
 
 #[test]
 fn remove_selected_direct_rom_file_path_falls_back_to_repo_selection_when_no_picks_remain() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    browse_shell_app.selected_repo_rom_file_paths = vec![PathBuf::from(
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.selected_repo_rom_file_paths = vec![PathBuf::from(
         "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
     )];
-    browse_shell_app.selected_direct_rom_file_paths = vec![PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba")];
-    browse_shell_app.active_staged_selection_source = Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
+    main_window_state.selected_direct_rom_file_paths = vec![PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba")];
+    main_window_state.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
 
-    browse_shell_app.remove_selected_direct_rom_file_path(Path::new("C:/Projects/Dolrus/external-roms/Golden Sun.gba"));
+    main_window_state.remove_selected_direct_rom_file_path(Path::new("C:/Projects/Dolrus/external-roms/Golden Sun.gba"));
 
-    assert!(browse_shell_app.selected_direct_rom_file_paths.is_empty());
+    assert!(main_window_state.selected_direct_rom_file_paths.is_empty());
     assert_eq!(
-        browse_shell_app.active_staged_selection_source(),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)
+        main_window_state.active_staged_selection_source(),
+        Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)
     );
 }
 
 #[test]
 fn add_selected_repo_rom_file_path_appends_new_selection_and_clears_copied_preview_feedback() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    browse_shell_app.selected_repo_rom_file_paths = vec![PathBuf::from(
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.selected_repo_rom_file_paths = vec![PathBuf::from(
         "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
     )];
-    browse_shell_app.last_copied_command_label = Some("desktop-selection");
+    main_window_state.last_copied_command_label = Some("desktop-selection");
 
-    browse_shell_app.add_selected_repo_rom_file_path(Path::new("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"));
+    main_window_state.add_selected_repo_rom_file_path(Path::new("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"));
 
     assert_eq!(
-        browse_shell_app.selected_repo_rom_file_paths,
+        main_window_state.selected_repo_rom_file_paths,
         vec![
             PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
             PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
         ]
     );
     assert_eq!(
-        browse_shell_app.active_staged_selection_source(),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)
+        main_window_state.active_staged_selection_source(),
+        Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)
     );
-    assert_eq!(browse_shell_app.last_copied_command_label, None);
+    assert_eq!(main_window_state.last_copied_command_label, None);
 }
 
 #[test]
 fn remove_selected_repo_rom_file_path_drops_only_the_targeted_repo_selection_and_clears_copied_preview_feedback() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    browse_shell_app.selected_repo_rom_file_paths = vec![
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.selected_repo_rom_file_paths = vec![
         PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
         PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
     ];
-    browse_shell_app.active_staged_selection_source = Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection);
-    browse_shell_app.last_copied_command_label = Some("desktop-selection");
+    main_window_state.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
+    main_window_state.last_copied_command_label = Some("desktop-selection");
 
-    browse_shell_app.remove_selected_repo_rom_file_path(Path::new("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"));
+    main_window_state.remove_selected_repo_rom_file_path(Path::new("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"));
 
     assert_eq!(
-        browse_shell_app.selected_repo_rom_file_paths,
+        main_window_state.selected_repo_rom_file_paths,
         vec![PathBuf::from(
             "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"
         )]
     );
     assert_eq!(
-        browse_shell_app.active_staged_selection_source(),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)
+        main_window_state.active_staged_selection_source(),
+        Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)
     );
-    assert_eq!(browse_shell_app.last_copied_command_label, None);
+    assert_eq!(main_window_state.last_copied_command_label, None);
 }
 
 #[test]
 fn move_selected_repo_rom_file_path_reorders_repo_selection_and_clears_copied_preview_feedback() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    browse_shell_app.selected_repo_rom_file_paths = vec![
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.selected_repo_rom_file_paths = vec![
         PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
         PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
     ];
-    browse_shell_app.active_staged_selection_source = Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection);
-    browse_shell_app.last_copied_command_label = Some("desktop-selection");
+    main_window_state.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
+    main_window_state.last_copied_command_label = Some("desktop-selection");
 
-    browse_shell_app.move_selected_repo_rom_file_path(1, 0);
+    main_window_state.move_selected_repo_rom_file_path(1, 0);
 
     assert_eq!(
-        browse_shell_app.selected_repo_rom_file_paths,
+        main_window_state.selected_repo_rom_file_paths,
         vec![
             PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
             PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
         ]
     );
     assert_eq!(
-        browse_shell_app.active_staged_selection_source(),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection)
+        main_window_state.active_staged_selection_source(),
+        Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)
     );
-    assert_eq!(browse_shell_app.last_copied_command_label, None);
+    assert_eq!(main_window_state.last_copied_command_label, None);
 }
 
 #[test]
 fn move_selected_repo_rom_file_path_ignores_out_of_bounds_requests() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    browse_shell_app.selected_repo_rom_file_paths = vec![
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.selected_repo_rom_file_paths = vec![
         PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
         PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
     ];
-    browse_shell_app.last_copied_command_label = Some("desktop-selection");
+    main_window_state.last_copied_command_label = Some("desktop-selection");
 
-    browse_shell_app.move_selected_repo_rom_file_path(0, 3);
+    main_window_state.move_selected_repo_rom_file_path(0, 3);
 
     assert_eq!(
-        browse_shell_app.selected_repo_rom_file_paths,
+        main_window_state.selected_repo_rom_file_paths,
         vec![
             PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
             PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
         ]
     );
-    assert_eq!(browse_shell_app.last_copied_command_label, Some("desktop-selection"));
+    assert_eq!(main_window_state.last_copied_command_label, Some("desktop-selection"));
 }
 
 #[test]
 fn move_selected_direct_rom_file_path_reorders_picks_and_clears_copied_preview_feedback() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    browse_shell_app.selected_direct_rom_file_paths = vec![
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.selected_direct_rom_file_paths = vec![
         PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
         PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
         PathBuf::from("C:/Projects/Dolrus/external-roms/Mario & Luigi.gba"),
     ];
-    browse_shell_app.active_staged_selection_source = Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles);
-    browse_shell_app.last_copied_command_label = Some("desktop-picked-files");
+    main_window_state.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
+    main_window_state.last_copied_command_label = Some("desktop-picked-files");
 
-    browse_shell_app.move_selected_direct_rom_file_path(2, 1);
+    main_window_state.move_selected_direct_rom_file_path(2, 1);
 
     assert_eq!(
-        browse_shell_app.selected_direct_rom_file_paths,
+        main_window_state.selected_direct_rom_file_paths,
         vec![
             PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
             PathBuf::from("C:/Projects/Dolrus/external-roms/Mario & Luigi.gba"),
@@ -284,31 +282,31 @@ fn move_selected_direct_rom_file_path_reorders_picks_and_clears_copied_preview_f
         ]
     );
     assert_eq!(
-        browse_shell_app.active_staged_selection_source(),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)
+        main_window_state.active_staged_selection_source(),
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)
     );
-    assert_eq!(browse_shell_app.last_copied_command_label, None);
+    assert_eq!(main_window_state.last_copied_command_label, None);
 }
 
 #[test]
 fn move_selected_direct_rom_file_path_ignores_out_of_bounds_requests() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    browse_shell_app.selected_direct_rom_file_paths = vec![
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.selected_direct_rom_file_paths = vec![
         PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
         PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
     ];
-    browse_shell_app.last_copied_command_label = Some("desktop-picked-files");
+    main_window_state.last_copied_command_label = Some("desktop-picked-files");
 
-    browse_shell_app.move_selected_direct_rom_file_path(1, 3);
+    main_window_state.move_selected_direct_rom_file_path(1, 3);
 
     assert_eq!(
-        browse_shell_app.selected_direct_rom_file_paths,
+        main_window_state.selected_direct_rom_file_paths,
         vec![
             PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba"),
             PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.gba"),
         ]
     );
-    assert_eq!(browse_shell_app.last_copied_command_label, Some("desktop-picked-files"));
+    assert_eq!(main_window_state.last_copied_command_label, Some("desktop-picked-files"));
 }
 
 #[test]
@@ -324,7 +322,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
     let state_file_path = temporary_repository_root
         .join("dolrus")
         .join("target")
-        .join("app-desktop-gba-browse-shell-state.json");
+        .join("app-desktop-main-window-state.json");
     let browse_catalog = AppDesktopGbaBrowseCatalog {
         rom_entries: vec![AppDesktopGbaBrowseEntry {
             cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
@@ -337,27 +335,27 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
     fs::write(&existing_repo_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
     fs::create_dir_all(&external_rom_directory).unwrap();
     fs::write(&existing_direct_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
-    save_persisted_browse_shell_state(
+    save_persisted_main_window_state(
         &state_file_path,
-        &AppDesktopGbaBrowseShellPersistedState {
+        &AppDesktopMainWindowPersistedState {
             selected_repo_rom_file_paths: vec![stale_repo_rom_file_path, existing_repo_rom_file_path.clone()],
             selected_direct_rom_file_paths: vec![
                 stale_direct_rom_file_path,
                 existing_direct_rom_file_path.clone(),
             ],
-            active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+            active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
             last_successful_launch_record: None,
         },
     )
     .unwrap();
 
-    let browse_shell_app = AppDesktopGbaBrowseShellApp::new(nested_working_directory, browse_catalog);
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
 
-    assert_eq!(browse_shell_app.selected_repo_rom_file_paths, vec![existing_repo_rom_file_path]);
-    assert_eq!(browse_shell_app.selected_direct_rom_file_paths, vec![existing_direct_rom_file_path]);
+    assert_eq!(main_window_state.selected_repo_rom_file_paths, vec![existing_repo_rom_file_path]);
+    assert_eq!(main_window_state.selected_direct_rom_file_paths, vec![existing_direct_rom_file_path]);
     assert_eq!(
-        browse_shell_app.active_staged_selection_source(),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles)
+        main_window_state.active_staged_selection_source(),
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -365,15 +363,15 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
 
 #[test]
 fn build_persisted_state_includes_the_last_successful_launch_record() {
-    let mut browse_shell_app = AppDesktopGbaBrowseShellApp::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
     let last_launch_result = build_test_launch_result();
-    browse_shell_app.last_launch_result = Some(last_launch_result.clone());
+    main_window_state.last_launch_result = Some(last_launch_result.clone());
 
-    let persisted_state = browse_shell_app.build_persisted_state();
+    let persisted_state = main_window_state.build_persisted_state();
 
     assert_eq!(
         persisted_state.last_successful_launch_record,
-        Some(AppDesktopGbaBrowseShellPersistedLaunchRecord {
+        Some(AppDesktopMainWindowPersistedLaunchRecord {
             launch_plan: last_launch_result.launch_plan,
             headless_output: last_launch_result.headless_output,
         })
@@ -403,7 +401,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     let state_file_path = temporary_repository_root
         .join("dolrus")
         .join("target")
-        .join("app-desktop-gba-browse-shell-state.json");
+        .join("app-desktop-main-window-state.json");
     let browse_catalog = AppDesktopGbaBrowseCatalog {
         rom_entries: vec![AppDesktopGbaBrowseEntry {
             cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
@@ -420,13 +418,13 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
         build_test_bitmap_bytes(2, 1, true, &[[0x01, 0x02, 0x03, 0xFF], [0x04, 0x05, 0x06, 0xFF]]),
     )
     .unwrap();
-    save_persisted_browse_shell_state(
+    save_persisted_main_window_state(
         &state_file_path,
-        &AppDesktopGbaBrowseShellPersistedState {
+        &AppDesktopMainWindowPersistedState {
             selected_repo_rom_file_paths: vec![rom_file_path.clone()],
             selected_direct_rom_file_paths: Vec::new(),
-            active_staged_selection_source: Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
-            last_successful_launch_record: Some(AppDesktopGbaBrowseShellPersistedLaunchRecord {
+            active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
+            last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: expected_launch_plan.clone(),
                 headless_output: "Published frames: 1.".to_owned(),
             }),
@@ -434,15 +432,15 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     )
     .unwrap();
 
-    let browse_shell_app = AppDesktopGbaBrowseShellApp::new(nested_working_directory, browse_catalog);
-    let restored_launch_result = browse_shell_app.last_launch_result.as_ref().unwrap();
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+    let restored_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
 
-    assert_eq!(browse_shell_app.last_attempted_launch_plan, Some(expected_launch_plan));
+    assert_eq!(main_window_state.last_attempted_launch_plan, Some(expected_launch_plan));
     assert_eq!(restored_launch_result.headless_output, "Published frames: 1.");
     assert_eq!(restored_launch_result.bitmap_capture.file_path(), bitmap_file_path.as_path());
     assert_eq!(restored_launch_result.bitmap_capture.width(), 2);
     assert_eq!(restored_launch_result.bitmap_capture.height(), 1);
-    assert_eq!(browse_shell_app.last_error_message, None);
+    assert_eq!(main_window_state.last_error_message, None);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
@@ -451,22 +449,22 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
 fn build_launch_button_label_marks_only_the_active_staged_source() {
     assert_eq!(
         build_launch_button_label(
-            AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection,
-            Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
+            AppDesktopMainWindowStagedSelectionSource::RepoSelection,
+            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
         ),
         "Open Selected (Active)"
     );
     assert_eq!(
         build_launch_button_label(
-            AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection,
-            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+            AppDesktopMainWindowStagedSelectionSource::RepoSelection,
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         ),
         "Open Selected"
     );
     assert_eq!(
         build_launch_button_label(
-            AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles,
-            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+            AppDesktopMainWindowStagedSelectionSource::PickedFiles,
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         ),
         "Open Picked Files (Active)"
     );
@@ -475,20 +473,20 @@ fn build_launch_button_label_marks_only_the_active_staged_source() {
 #[test]
 fn should_show_make_active_button_only_when_both_sources_are_staged_and_this_source_is_inactive() {
     assert!(should_show_make_active_button(
-        AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection,
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection,
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         true,
         true,
     ));
     assert!(!should_show_make_active_button(
-        AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles,
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+        AppDesktopMainWindowStagedSelectionSource::PickedFiles,
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         true,
         true,
     ));
     assert!(!should_show_make_active_button(
-        AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection,
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection,
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         true,
         false,
     ));
@@ -507,7 +505,7 @@ fn build_active_staged_selection_rom_file_paths_returns_only_the_active_selectio
 
     assert_eq!(
         build_active_staged_selection_rom_file_paths(
-            Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
+            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             &selected_repo_rom_file_paths,
             &selected_direct_rom_file_paths,
         ),
@@ -515,7 +513,7 @@ fn build_active_staged_selection_rom_file_paths_returns_only_the_active_selectio
     );
     assert_eq!(
         build_active_staged_selection_rom_file_paths(
-            Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
             &selected_repo_rom_file_paths,
             &selected_direct_rom_file_paths,
         ),
@@ -527,11 +525,11 @@ fn build_active_staged_selection_rom_file_paths_returns_only_the_active_selectio
 #[test]
 fn active_command_preview_headings_match_the_active_source_only() {
     assert_eq!(
-        build_active_command_preview_section_heading(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection),
+        build_active_command_preview_section_heading(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
         "Active repo selection."
     );
     assert_eq!(
-        build_active_command_preview_commands_heading(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+        build_active_command_preview_commands_heading(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         "Copy-ready commands for the active picked-file selection."
     );
 }
@@ -544,7 +542,7 @@ fn build_active_staged_selection_command_preview_returns_only_the_active_source_
     )];
     let selected_direct_rom_file_paths = vec![PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba")];
     let active_command_preview = build_active_staged_selection_command_preview(
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles),
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
         Path::new("C:/Projects/Dolrus/dolrus"),
         &browse_catalog,
         &selected_repo_rom_file_paths,
@@ -739,8 +737,8 @@ fn build_selected_direct_rom_file_command_preview_reports_headless_preview_failu
 }
 
 #[test]
-fn build_browse_shell_command_lines_return_retry_and_headless_commands_for_the_last_attempt() {
-    let command_lines = build_browse_shell_command_lines(Some(&build_test_launch_plan()));
+fn build_main_window_command_lines_return_retry_and_headless_commands_for_the_last_attempt() {
+    let command_lines = build_main_window_command_lines(Some(&build_test_launch_plan()));
 
     assert_eq!(command_lines.len(), 2);
     assert_eq!(command_lines[0].label, "desktop-retry");
@@ -755,8 +753,8 @@ fn build_browse_shell_command_lines_return_retry_and_headless_commands_for_the_l
 }
 
 #[test]
-fn build_browse_shell_command_lines_return_no_commands_without_a_launch_attempt() {
-    assert!(build_browse_shell_command_lines(None).is_empty());
+fn build_main_window_command_lines_return_no_commands_without_a_launch_attempt() {
+    assert!(build_main_window_command_lines(None).is_empty());
 }
 
 #[test]
@@ -880,8 +878,8 @@ fn build_test_launch_plan() -> AppDesktopGbaLaunchPlan {
     }
 }
 
-fn build_test_launch_result() -> AppDesktopGbaBrowseShellLaunchResult {
-    AppDesktopGbaBrowseShellLaunchResult {
+fn build_test_launch_result() -> AppDesktopMainWindowLaunchResult {
+    AppDesktopMainWindowLaunchResult {
         launch_plan: build_test_launch_plan(),
         headless_output: "Published frames: 2.".to_owned(),
         bitmap_capture: AppDesktopGbaBitmapCapture::new_for_tests(

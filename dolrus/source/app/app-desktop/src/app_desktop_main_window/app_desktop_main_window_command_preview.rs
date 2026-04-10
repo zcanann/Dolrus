@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui;
 
-use super::app_desktop_gba_browse_shell_selection_state::{AppDesktopGbaBrowseShellStagedSelectionSource, build_selected_repo_rom_queries, plural_suffix};
+use super::app_desktop_main_window_selection_state::{AppDesktopMainWindowStagedSelectionSource, build_selected_repo_rom_queries, plural_suffix};
 use crate::app_desktop_gba_cli_command::{
     build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line, build_repo_gba_multi_open_command_line,
 };
@@ -10,15 +10,15 @@ use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
 use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct AppDesktopGbaBrowseShellCommandLine {
+pub(crate) struct AppDesktopMainWindowCommandLine {
     pub(crate) label: &'static str,
     pub(crate) command_line: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct AppDesktopGbaBrowseShellCommandPreview {
+pub(crate) struct AppDesktopMainWindowCommandPreview {
     pub(crate) selection_summary_lines: Vec<String>,
-    pub(crate) command_lines: Vec<AppDesktopGbaBrowseShellCommandLine>,
+    pub(crate) command_lines: Vec<AppDesktopMainWindowCommandLine>,
     pub(crate) preview_message: Option<String>,
 }
 
@@ -26,10 +26,10 @@ pub(crate) fn build_selected_repo_command_preview(
     working_directory: &Path,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: &[PathBuf],
-) -> AppDesktopGbaBrowseShellCommandPreview {
+) -> AppDesktopMainWindowCommandPreview {
     let selected_repo_rom_queries = build_selected_repo_rom_queries(browse_catalog, selected_repo_rom_file_paths);
     if selected_repo_rom_queries.is_empty() {
-        return AppDesktopGbaBrowseShellCommandPreview {
+        return AppDesktopMainWindowCommandPreview {
             selection_summary_lines: Vec::new(),
             command_lines: Vec::new(),
             preview_message: None,
@@ -43,7 +43,7 @@ pub(crate) fn build_selected_repo_command_preview(
             .map(|rom_query| (*rom_query).to_owned())
             .collect::<Vec<_>>(),
     );
-    let mut command_lines = vec![AppDesktopGbaBrowseShellCommandLine {
+    let mut command_lines = vec![AppDesktopMainWindowCommandLine {
         label: "desktop-selection",
         command_line: build_repo_gba_multi_open_command_line(&selected_repo_rom_queries),
     }];
@@ -51,7 +51,7 @@ pub(crate) fn build_selected_repo_command_preview(
     let preview_message = match build_gba_open_launch_plan(working_directory, &selected_repo_rom_paths, None) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Current repo selection", &launch_plan);
-            command_lines.push(AppDesktopGbaBrowseShellCommandLine {
+            command_lines.push(AppDesktopMainWindowCommandLine {
                 label: "headless-selection",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
             });
@@ -60,7 +60,7 @@ pub(crate) fn build_selected_repo_command_preview(
         Err(error) => Some(format!("Current selection headless preview unavailable: {}", error.message())),
     };
 
-    AppDesktopGbaBrowseShellCommandPreview {
+    AppDesktopMainWindowCommandPreview {
         selection_summary_lines,
         command_lines,
         preview_message,
@@ -70,9 +70,9 @@ pub(crate) fn build_selected_repo_command_preview(
 pub(crate) fn build_selected_direct_rom_file_command_preview(
     working_directory: &Path,
     selected_direct_rom_file_paths: &[PathBuf],
-) -> AppDesktopGbaBrowseShellCommandPreview {
+) -> AppDesktopMainWindowCommandPreview {
     if selected_direct_rom_file_paths.is_empty() {
-        return AppDesktopGbaBrowseShellCommandPreview {
+        return AppDesktopMainWindowCommandPreview {
             selection_summary_lines: Vec::new(),
             command_lines: Vec::new(),
             preview_message: None,
@@ -86,14 +86,14 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
             .map(|rom_file_path| rom_file_path.display().to_string())
             .collect::<Vec<_>>(),
     );
-    let mut command_lines = vec![AppDesktopGbaBrowseShellCommandLine {
+    let mut command_lines = vec![AppDesktopMainWindowCommandLine {
         label: "desktop-picked-files",
         command_line: build_direct_gba_multi_open_command_line(selected_direct_rom_file_paths),
     }];
     let preview_message = match build_gba_open_launch_plan(working_directory, selected_direct_rom_file_paths, None) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Current picked-file selection", &launch_plan);
-            command_lines.push(AppDesktopGbaBrowseShellCommandLine {
+            command_lines.push(AppDesktopMainWindowCommandLine {
                 label: "headless-picked-files",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
             });
@@ -102,7 +102,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
         Err(error) => Some(format!("Current picked-file headless preview unavailable: {}", error.message())),
     };
 
-    AppDesktopGbaBrowseShellCommandPreview {
+    AppDesktopMainWindowCommandPreview {
         selection_summary_lines,
         command_lines,
         preview_message,
@@ -156,19 +156,19 @@ pub(crate) fn build_launch_plan_selection_summary_lines(
 }
 
 pub(crate) fn build_active_staged_selection_command_preview(
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     working_directory: &Path,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: &[PathBuf],
     selected_direct_rom_file_paths: &[PathBuf],
-) -> Option<AppDesktopGbaBrowseShellCommandPreview> {
+) -> Option<AppDesktopMainWindowCommandPreview> {
     match active_staged_selection_source {
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection) => Some(build_selected_repo_command_preview(
+        Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => Some(build_selected_repo_command_preview(
             working_directory,
             browse_catalog,
             selected_repo_rom_file_paths,
         )),
-        Some(AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles) => Some(build_selected_direct_rom_file_command_preview(
+        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => Some(build_selected_direct_rom_file_command_preview(
             working_directory,
             selected_direct_rom_file_paths,
         )),
@@ -176,27 +176,27 @@ pub(crate) fn build_active_staged_selection_command_preview(
     }
 }
 
-pub(crate) fn build_browse_shell_command_lines(last_attempted_launch_plan: Option<&AppDesktopGbaLaunchPlan>) -> Vec<AppDesktopGbaBrowseShellCommandLine> {
+pub(crate) fn build_main_window_command_lines(last_attempted_launch_plan: Option<&AppDesktopGbaLaunchPlan>) -> Vec<AppDesktopMainWindowCommandLine> {
     let Some(last_attempted_launch_plan) = last_attempted_launch_plan else {
         return Vec::new();
     };
 
     vec![
-        AppDesktopGbaBrowseShellCommandLine {
+        AppDesktopMainWindowCommandLine {
             label: "desktop-retry",
             command_line: build_gba_launch_plan_retry_command_line(last_attempted_launch_plan),
         },
-        AppDesktopGbaBrowseShellCommandLine {
+        AppDesktopMainWindowCommandLine {
             label: "headless-launch",
             command_line: build_gba_headless_bridge_command_line(last_attempted_launch_plan),
         },
     ]
 }
 
-pub(crate) fn show_browse_shell_command_line(
+pub(crate) fn show_main_window_command_line(
     ui: &mut egui::Ui,
     context: &egui::Context,
-    command_line: &AppDesktopGbaBrowseShellCommandLine,
+    command_line: &AppDesktopMainWindowCommandLine,
     last_copied_command_label: &mut Option<&'static str>,
 ) {
     ui.group(|ui| {
@@ -211,7 +211,7 @@ pub(crate) fn show_browse_shell_command_line(
     });
 }
 
-pub(crate) fn show_browse_shell_selection_summary(
+pub(crate) fn show_main_window_selection_summary(
     ui: &mut egui::Ui,
     selection_summary_lines: &[String],
 ) {
@@ -227,24 +227,24 @@ pub(crate) fn show_browse_shell_selection_summary(
     });
 }
 
-pub(crate) fn build_active_command_preview_section_heading(active_staged_selection_source: AppDesktopGbaBrowseShellStagedSelectionSource) -> &'static str {
+pub(crate) fn build_active_command_preview_section_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
-        AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection => "Active repo selection.",
-        AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles => "Active picked-file selection.",
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Active repo selection.",
+        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Active picked-file selection.",
     }
 }
 
-pub(crate) fn build_active_command_preview_commands_heading(active_staged_selection_source: AppDesktopGbaBrowseShellStagedSelectionSource) -> &'static str {
+pub(crate) fn build_active_command_preview_commands_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
-        AppDesktopGbaBrowseShellStagedSelectionSource::RepoSelection => "Copy-ready commands for the active repo selection.",
-        AppDesktopGbaBrowseShellStagedSelectionSource::PickedFiles => "Copy-ready commands for the active picked-file selection.",
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Copy-ready commands for the active repo selection.",
+        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Copy-ready commands for the active picked-file selection.",
     }
 }
 
-pub(crate) fn show_active_browse_shell_command_preview_section(
+pub(crate) fn show_active_main_window_command_preview_section(
     ui: &mut egui::Ui,
     context: &egui::Context,
-    active_staged_selection_source: Option<AppDesktopGbaBrowseShellStagedSelectionSource>,
+    active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     working_directory: &Path,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: &[PathBuf],
@@ -270,12 +270,12 @@ pub(crate) fn show_active_browse_shell_command_preview_section(
     ui.label(build_active_command_preview_section_heading(active_staged_selection_source));
 
     if !command_preview.selection_summary_lines.is_empty() {
-        show_browse_shell_selection_summary(ui, &command_preview.selection_summary_lines);
+        show_main_window_selection_summary(ui, &command_preview.selection_summary_lines);
     }
     if !command_preview.command_lines.is_empty() {
         ui.label(build_active_command_preview_commands_heading(active_staged_selection_source));
         for command_line in &command_preview.command_lines {
-            show_browse_shell_command_line(ui, context, command_line, last_copied_command_label);
+            show_main_window_command_line(ui, context, command_line, last_copied_command_label);
         }
     }
     if let Some(preview_message) = &command_preview.preview_message {
