@@ -411,6 +411,61 @@ fn thumb_skip_bios_huff_uncomp_expands_four_bit_symbols_and_keeps_thumb_fallthro
 }
 
 #[test]
+fn arm_skip_bios_huff_uncomp_consumes_multiple_bitstream_words_and_keeps_arm_fallthrough_execution() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_HUFF_UNCOMP_OPCODE.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&ARM_FALLTHROUGH_MOV_R1_OPCODE.to_le_bytes());
+    rom_bytes[0x0100..0x0104].copy_from_slice(&0x0000_2428u32.to_le_bytes());
+    rom_bytes[0x0104] = 0x01;
+    rom_bytes[0x0105] = 0xC0;
+    rom_bytes[0x0106] = 0x11;
+    rom_bytes[0x0107] = 0x22;
+    rom_bytes[0x0108..0x010C].copy_from_slice(&0x5555_5555u32.to_le_bytes());
+    rom_bytes[0x010C..0x0110].copy_from_slice(&0x5000_0000u32.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0800_0100)?;
+            register_file.write_register(1, 0x0200_01A0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), ARM_HUFF_UNCOMP_OPCODE);
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::HuffUnComp {
+            source_address: 0x0800_0100,
+            destination_address: 0x0200_01A0,
+        })
+    );
+    assert_eq!(read_word(&mut machine, 0x0200_01A0), 0x2211_2211);
+    assert_eq!(read_word(&mut machine, 0x0200_01B0), 0x2211_2211);
+    assert_eq!(read_word(&mut machine, 0x0200_01C0), 0x2211_2211);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0800_0110);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x0200_01C4);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_000C
+    );
+
+    let fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(fallthrough_step.instruction_address(), 0x0800_0004);
+    assert_eq!(fallthrough_step.opcode_bits(), ARM_FALLTHROUGH_MOV_R1_OPCODE);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 7);
+}
+
+#[test]
 fn thumb_skip_bios_lz77_uncomp_vram_packs_halfwords_and_keeps_thumb_fallthrough_execution() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_0000;

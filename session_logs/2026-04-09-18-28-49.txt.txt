@@ -1,0 +1,63 @@
+Session: 2026-04-09 18:28:49 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-18-12-40.txt.txt`
+- `session_logs/2026-04-09-18-00-28.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current base commit was `febbfb03487c419e02569d673c42c778657607da`.
+- The current milestone still prioritized a usable owner-facing launch path plus real GBA bootability progress through `app-headless`.
+
+Current milestone context
+- The two most recent sessions fixed shared no-BIOS decompression bugs in `Lz77UnCompVram` and `RlUnCompVram`.
+- I re-ran the owner-facing path from `C:\Projects\Dolrus\dolrus` with:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 200 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result: no new deterministic emulator failure surfaced before the local command timeout. The run exceeded the 304 second tool limit instead of tripping a fresh crash boundary.
+- Because the owner ROM still did not expose a new blocker, the next smallest enabling task from repo state and the recent logs was to harden another still-thin skip-BIOS decompression seam that directly feeds visible asset output.
+
+Chosen task
+- Add a no-BIOS regression for `HuffUnComp` that consumes multiple compressed bitstream words before returning to normal ARM execution.
+- Reason: Huffman decompression is still part of the boot-visible asset path, and the current tests only exercised tiny single-word cases. The README priorities favored emulator-core work that protects frame production once the app-entry run stayed stable enough to outrun the tool timeout.
+
+Implementation
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`.
+  - Added `arm_skip_bios_huff_uncomp_consumes_multiple_bitstream_words_and_keeps_arm_fallthrough_execution`.
+  - The new regression covers:
+    - a real `HuffUnComp` HLE dispatch from ARM mode
+    - repeated root-leaf decoding across two compressed bitstream words
+    - multiple destination word flushes from the packed Huffman output buffer
+    - register `r0` advancing past the second bitstream word
+    - normal ARM fallthrough execution after the HLE SWI
+
+Behavior and structure learned
+- The longer owner-ROM validation still does not expose a fresh deterministic failure boundary after the recent LZ77 and RL fixes.
+- The new Huffman regression passed immediately, so this session stayed as a targeted regression expansion rather than a corrective code fix.
+- This work stayed inside the existing deterministic GBA machine HLE seam, so no placement or dependency rules changed.
+
+Why this helps
+- This advances Track 2: GBA core bring-up.
+- `HuffUnComp` still feeds boot-visible data paths, and the new regression strengthens one of the remaining narrow no-BIOS helper seams without inventing new architecture.
+- It also gives future owner-ROM bring-up work a broader baseline before the next longer validation pass tries to surface a genuinely new emulator failure.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine arm_skip_bios_huff_uncomp_consumes_multiple_bitstream_words_and_keeps_arm_fallthrough_execution`
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: all passed.
+
+Why no ADR
+- No architecture decision changed.
+- This was a local regression expansion inside the established GBA machine HLE helper surface.
+
+Diff footprint before writing this log
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`
+
+Next likely task
+- Resume the same owner-ROM bring-up path and either:
+  - run a still longer real-title validation window until a concrete deterministic failure boundary appears, or
+  - continue expanding the remaining thin skip-BIOS decompression coverage only if the owner path still remains stable enough to outrun the local timeout without exposing a more valuable emulator-core blocker.
