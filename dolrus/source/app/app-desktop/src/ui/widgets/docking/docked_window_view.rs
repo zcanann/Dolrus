@@ -1,11 +1,10 @@
-use crate::app_context::AppContext;
 use crate::models::docking::hierarchy::types::dock_splitter_drag_direction::DockSplitterDragDirection;
 use crate::ui::widgets::docking::dock_root_view_data::DockRootViewData;
-use crate::ui::widgets::docking::dockable_window::DockableWindow;
 use crate::ui::widgets::docking::docked_window_footer_view::DockedWindowFooterView;
 use crate::ui::widgets::docking::docked_window_title_bar_view::DockedWindowTitleBarView;
+use crate::{app_context::AppContext, ui::widgets::docking::dockable_window::DockableWindow};
 use eframe::egui::{Align, CursorIcon, Layout, Response, Sense, Ui, UiBuilder, Widget};
-use epaint::{CornerRadius, Rect, Stroke, StrokeKind, vec2};
+use epaint::{Rect, vec2};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -146,15 +145,6 @@ impl<W: Widget> Widget for DockedWindowView<W> {
 
                 // Inner rect (content area inset by bars).
                 let inner_rectangle = outer_rectangle.shrink(BAR_THICKNESS);
-                user_interface
-                    .painter()
-                    .rect_filled(inner_rectangle, CornerRadius::same(6), theme.background_primary);
-                user_interface.painter().rect_stroke(
-                    inner_rectangle,
-                    CornerRadius::same(6),
-                    Stroke::new(1.0, theme.submenu_border),
-                    StrokeKind::Inside,
-                );
                 let builder = UiBuilder::new()
                     .max_rect(inner_rectangle)
                     .layout(Layout::top_down(Align::Min));
@@ -177,14 +167,10 @@ impl<W: Widget> Widget for DockedWindowView<W> {
                 let footer_height = if has_footer { self.docked_window_footer_view.get_height() } else { 0.0 };
                 let full_rectangle = inner_user_interface.available_rect_before_wrap();
                 let content_rectangle = Rect::from_min_max(full_rectangle.min, full_rectangle.max - vec2(0.0, footer_height));
-                inner_user_interface
-                    .painter()
-                    .rect_filled(content_rectangle, CornerRadius::ZERO, theme.background_panel);
                 let content_response = inner_user_interface.allocate_rect(content_rectangle, Sense::empty());
-                let content_inner_rectangle = content_response.rect.shrink2(vec2(10.0, 10.0));
                 let mut content_user_interface = inner_user_interface.new_child(
                     UiBuilder::new()
-                        .max_rect(content_inner_rectangle)
+                        .max_rect(content_response.rect)
                         .layout(Layout::left_to_right(Align::Min)),
                 );
 

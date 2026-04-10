@@ -118,7 +118,7 @@ impl Widget for DockRootView {
 
 fn paint_drag_overlay(
     user_interface: &Ui,
-    theme: &crate::ui::theme::AppDesktopTheme,
+    theme: &crate::ui::theme::Theme,
     dock_drag_overlay: &DockDragOverlay,
 ) {
     for dock_drop_zone in dock_drag_overlay.drop_zones.iter() {
@@ -134,7 +134,7 @@ fn paint_drag_overlay(
 
 fn paint_drop_preview(
     user_interface: &Ui,
-    theme: &crate::ui::theme::AppDesktopTheme,
+    theme: &crate::ui::theme::Theme,
     dock_drop_zone: &DockDropZone,
 ) {
     let preview_fill = Color32::from_rgba_unmultiplied(theme.selected_border.r(), theme.selected_border.g(), theme.selected_border.b(), 0x52);
@@ -161,7 +161,7 @@ fn paint_drop_preview(
 
 fn paint_drop_zone_button(
     user_interface: &Ui,
-    theme: &crate::ui::theme::AppDesktopTheme,
+    theme: &crate::ui::theme::Theme,
     dock_drop_zone: &DockDropZone,
 ) {
     let button_fill = if dock_drop_zone.is_hovered {

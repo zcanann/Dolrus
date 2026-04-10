@@ -1,8 +1,8 @@
 use crate::app_context::AppContext;
 use crate::ui::draw::icon_draw::IconDraw;
 use crate::ui::widgets::controls::button::Button;
-use eframe::egui::{Align, CursorIcon, Id, Layout, Rect, Response, RichText, Sense, Ui, UiBuilder, Widget, pos2, vec2};
-use epaint::{Color32, CornerRadius};
+use eframe::egui::{Align, CursorIcon, Id, Layout, Rect, Response, RichText, Sense, Ui, UiBuilder, Widget, pos2};
+use epaint::{Color32, CornerRadius, vec2};
 use std::{rc::Rc, sync::Arc};
 
 #[derive(Clone)]
@@ -38,52 +38,57 @@ impl Widget for DockedWindowTitleBarView {
         let theme = &self.app_context.theme;
         let docking_manager = &self.app_context.docking_manager;
 
+        // Background highlight if this is the actively dragged window.
         let background = if let Ok(docking_manager) = docking_manager.read() {
             if docking_manager.active_dragged_window_id() == Some(self.identifier.as_ref()) {
                 theme.selected_background
             } else {
-                theme.background_control_secondary_dark
+                theme.background_primary
             }
         } else {
-            theme.background_control_secondary_dark
+            theme.background_primary
         };
         user_interface
             .painter()
             .rect_filled(allocated_size_rectangle, CornerRadius::ZERO, background);
-        user_interface.painter().line_segment(
-            [
-                pos2(allocated_size_rectangle.min.x, allocated_size_rectangle.max.y - 0.5),
-                pos2(allocated_size_rectangle.max.x, allocated_size_rectangle.max.y - 0.5),
-            ],
-            (1.0, theme.submenu_border),
-        );
 
+        // Child UI for layouting contents.
         let builder = UiBuilder::new()
             .max_rect(allocated_size_rectangle)
             .layout(Layout::left_to_right(Align::Center));
         let mut child_user_interface = user_interface.new_child(builder);
 
         child_user_interface.set_clip_rect(allocated_size_rectangle);
+
+        // Title text.
         child_user_interface.add_space(8.0);
+
         child_user_interface.label(
             RichText::new(self.title.as_ref())
                 .color(theme.foreground)
-                .font(theme.font_library.font_noto_sans.font_header.clone()),
+                .font(theme.font_library.font_noto_sans.font_window_title.clone()),
         );
+
         child_user_interface.add_space(child_user_interface.available_width());
 
+        // Buttons aligned right-to-left.
         child_user_interface.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let button_size = vec2(36.0, self.height);
-            let close = ui.add_sized(button_size, Button::new_from_theme(theme).background_color(Color32::TRANSPARENT));
+
+            // Close button
+            let close = ui.add_sized(button_size, Button::new_from_theme(&theme).background_color(Color32::TRANSPARENT));
             IconDraw::draw(ui, close.rect, &theme.icon_library.icon_handle_close);
 
             if close.clicked() {
                 if let Ok(mut docking_manager) = docking_manager.try_write() {
-                    let _ = docking_manager.set_window_visibility(&self.identifier, false);
+                    if let Some(docked_node) = docking_manager.get_node_by_id_mut(&self.identifier) {
+                        docked_node.set_visible(false);
+                    }
                 }
             }
         });
 
+        // Drag area = everything except the close button
         let drag_rect = Rect::from_min_max(
             allocated_size_rectangle.min,
             pos2(allocated_size_rectangle.max.x - 36.0, allocated_size_rectangle.max.y),

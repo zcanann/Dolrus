@@ -1,16 +1,20 @@
 use crate::models::docking::builder::dock_builder::DockBuilder;
 use crate::models::docking::hierarchy::dock_node::DockNode;
 use crate::models::docking::hierarchy::types::dock_split_direction::DockSplitDirection;
-use crate::views::main_window::app_desktop_capture_view::AppDesktopCaptureView;
-use crate::views::main_window::app_desktop_game_library_view::AppDesktopGameLibraryView;
-use crate::views::main_window::app_desktop_launch_output_view::AppDesktopLaunchOutputView;
-use crate::views::main_window::app_desktop_launch_plan_view::AppDesktopLaunchPlanView;
-use crate::views::main_window::app_desktop_staged_sessions_view::AppDesktopStagedSessionsView;
+use crate::views::element_scanner::scanner::element_scanner_view::ElementScannerView;
+use crate::views::output::output_view::OutputView;
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+use crate::views::pointer_scanner::pointer_scanner_view::PointerScannerView;
+use crate::views::process_selector::process_selector_view::ProcessSelectorView;
+use crate::views::project_explorer::project_explorer_view::ProjectExplorerView;
+use crate::views::settings::settings_view::SettingsView;
+use crate::views::struct_viewer::struct_viewer_view::StructViewerView;
 use serde::{Deserialize, Serialize};
 use serde_json::to_string_pretty;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Once, RwLock};
+use std::sync::Once;
+use std::sync::{Arc, RwLock};
 
 #[derive(Deserialize, Serialize)]
 pub struct DockSettingsConfig {
@@ -27,25 +31,57 @@ impl Default for DockSettingsConfig {
 
 impl DockSettingsConfig {
     pub fn get_default_layout() -> DockNode {
-        DockBuilder::split_node(DockSplitDirection::VerticalDivider)
+        #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+        let default_layout = DockBuilder::split_node(DockSplitDirection::VerticalDivider)
             .push_child(
-                0.3,
-                DockBuilder::tab_node(AppDesktopGameLibraryView::WINDOW_ID)
-                    .push_tab(DockBuilder::window(AppDesktopGameLibraryView::WINDOW_ID))
-                    .push_tab(DockBuilder::window(AppDesktopStagedSessionsView::WINDOW_ID)),
+                0.6,
+                DockBuilder::split_node(DockSplitDirection::HorizontalDivider)
+                    .push_child(
+                        0.5,
+                        DockBuilder::split_node(DockSplitDirection::VerticalDivider)
+                            .push_child(
+                                0.5,
+                                DockBuilder::tab_node(ProjectExplorerView::WINDOW_ID)
+                                    .push_tab(DockBuilder::window(ProcessSelectorView::WINDOW_ID))
+                                    .visible(false)
+                                    .push_tab(DockBuilder::window(ProjectExplorerView::WINDOW_ID)),
+                            )
+                            .push_child(0.5, DockBuilder::window(StructViewerView::WINDOW_ID)),
+                    )
+                    .push_child(0.5, DockBuilder::window(OutputView::WINDOW_ID)),
             )
             .push_child(
-                0.7,
-                DockBuilder::split_node(DockSplitDirection::HorizontalDivider)
-                    .push_child(0.68, DockBuilder::window(AppDesktopCaptureView::WINDOW_ID))
+                0.4,
+                DockBuilder::tab_node(ElementScannerView::WINDOW_ID)
+                    .push_tab(DockBuilder::window(ElementScannerView::WINDOW_ID))
+                    .push_tab(DockBuilder::window(PointerScannerView::WINDOW_ID))
+                    .push_tab(DockBuilder::window(SettingsView::WINDOW_ID)),
+            )
+            .build();
+
+        #[cfg(target_os = "android")]
+        let default_layout = DockBuilder::split_node(DockSplitDirection::HorizontalDivider)
+            .push_child(
+                0.55,
+                DockBuilder::split_node(DockSplitDirection::VerticalDivider)
                     .push_child(
-                        0.32,
-                        DockBuilder::tab_node(AppDesktopLaunchPlanView::WINDOW_ID)
-                            .push_tab(DockBuilder::window(AppDesktopLaunchPlanView::WINDOW_ID))
-                            .push_tab(DockBuilder::window(AppDesktopLaunchOutputView::WINDOW_ID)),
+                        0.5,
+                        DockBuilder::tab_node(ProjectExplorerView::WINDOW_ID)
+                            .push_tab(DockBuilder::window(ProcessSelectorView::WINDOW_ID).visible(false))
+                            .push_tab(DockBuilder::window(ProjectExplorerView::WINDOW_ID)),
+                    )
+                    .push_child(
+                        0.5,
+                        DockBuilder::tab_node(ElementScannerView::WINDOW_ID)
+                            .push_tab(DockBuilder::window(ElementScannerView::WINDOW_ID))
+                            .push_tab(DockBuilder::window(SettingsView::WINDOW_ID)),
                     ),
             )
-            .build()
+            .push_child(0.25, DockBuilder::window(StructViewerView::WINDOW_ID))
+            .push_child(0.2, DockBuilder::window(OutputView::WINDOW_ID))
+            .build();
+
+        default_layout
     }
 }
 
@@ -78,7 +114,8 @@ impl DockableWindowSettings {
 
         unsafe {
             ONCE.call_once(|| {
-                INSTANCE = Some(DockableWindowSettings::new());
+                let instance = DockableWindowSettings::new();
+                INSTANCE = Some(instance);
             });
 
             #[allow(static_mut_refs)]
@@ -90,7 +127,7 @@ impl DockableWindowSettings {
         std::env::current_exe()
             .unwrap_or_default()
             .parent()
-            .unwrap_or(Path::new(""))
+            .unwrap_or(&Path::new(""))
             .join("docking_settings.json")
     }
 
@@ -100,6 +137,10 @@ impl DockableWindowSettings {
                 let _ = fs::write(&Self::get_instance().config_file, json);
             }
         }
+    }
+
+    pub fn get_full_config() -> &'static Arc<RwLock<DockSettingsConfig>> {
+        &Self::get_instance().config
     }
 
     pub fn get_dock_layout_settings() -> DockNode {

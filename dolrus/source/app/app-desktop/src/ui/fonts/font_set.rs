@@ -1,7 +1,6 @@
 use eframe::egui::FontFamily;
 use epaint::FontId;
 
-#[derive(Clone)]
 pub struct FontSet {
     pub font_small: FontId,
     pub font_normal: FontId,

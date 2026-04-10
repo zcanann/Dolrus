@@ -1,11 +1,9 @@
+use crate::ui::fonts::font_set::FontSet;
 use eframe::egui::{Context, FontData, FontDefinitions, FontFamily};
 
-use crate::ui::fonts::font_set::FontSet;
+static FONT_NOTO_SANS: &[u8] = include_bytes!("../../../fonts/NotoSans.ttf");
+static FONT_UBUNTU_MONO_BOLD: &[u8] = include_bytes!("../../../fonts/UbuntuMonoBold.ttf");
 
-static FONT_NOTO_SANS: &[u8] = include_bytes!("../../../../../../../squalr_workspace/squalr/fonts/NotoSans.ttf");
-static FONT_UBUNTU_MONO_BOLD: &[u8] = include_bytes!("../../../../../../../squalr_workspace/squalr/fonts/UbuntuMonoBold.ttf");
-
-#[derive(Clone)]
 pub struct FontLibrary {
     pub font_noto_sans: FontSet,
     pub font_ubuntu_mono_bold: FontSet,

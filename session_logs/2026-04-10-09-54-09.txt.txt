@@ -1,0 +1,60 @@
+Session date: 2026-04-10 09:54:09
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK
+- Owner directive to stop iterating on the custom Dolrus desktop UI and instead copy the Squalr app in full, then remove irrelevant features and move Dolrus features into that scaffolding
+- Existing `dolrus/source/app/app-desktop`
+- Source Squalr app at `squalr_workspace/squalr`
+
+Chosen task:
+- Perform phase 1 of the desktop reset exactly as directed:
+  - rename the current `app-desktop` implementation to a deprecated crate,
+  - copy the Squalr app into `dolrus/source/app/app-desktop`,
+  - keep the workspace compiling so follow-up migration work can happen on a stable base.
+
+Why this was the highest-leverage next task:
+- The owner explicitly rejected the prior "Squalr-inspired" approach and asked for the actual Squalr scaffolding instead of more visual approximation.
+- The fastest path to stop repeating styling mistakes was to put the real Squalr app structure in the active desktop crate path immediately, then migrate Dolrus behavior into it incrementally.
+- A temporary compatibility bridge was necessary because the copied Squalr app depends on engine crates and features that do not exist in Dolrus as-is.
+
+Implementation:
+- Renamed the previous desktop crate directory from `dolrus/source/app/app-desktop` to `dolrus/source/app/app-desktop-deprecated`.
+- Copied the full Squalr app folder from `squalr_workspace/squalr` into `dolrus/source/app/app-desktop`.
+- Reworked manifests so the new active `app-desktop` crate is a migration bridge:
+  - `app-desktop-deprecated` now carries the previous Dolrus desktop implementation under its own crate name,
+  - the new `app-desktop` crate lives in the copied Squalr folder and re-exports the deprecated implementation for now.
+- Removed the copied Squalr `build.rs` because its Windows resource setup does not fit the current Dolrus workspace and blocked compilation.
+- Replaced the copied Squalr crate root with a bridge `src/lib.rs` that re-exports `app_desktop_deprecated::*`.
+- Replaced the copied Squalr `src/main.rs` with the current Dolrus desktop entrypoint logic so the binary still launches while the scaffold migration is in progress.
+- Left the copied Squalr source tree in place under the active `app-desktop` path so follow-up sessions can selectively reactivate the real Squalr shell modules and port Dolrus features into them.
+
+Files changed for this unit:
+- `dolrus/source/app/app-desktop-deprecated/**`
+- `dolrus/source/app/app-desktop/Cargo.toml`
+- `dolrus/source/app/app-desktop/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/main.rs`
+- `dolrus/source/app/app-desktop/build.rs` (removed)
+- `dolrus/Cargo.lock`
+
+Verification:
+- Passed from `C:\Projects\Dolrus\dolrus`:
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Passed launch probe:
+  - started `target/debug/app-desktop.exe`,
+  - waited 3 seconds,
+  - process remained running,
+  - then stopped it cleanly.
+
+Outcome:
+- Phase 1 is complete in repo structure:
+  - the active `app-desktop` path now contains the copied Squalr app,
+  - the old Dolrus desktop implementation is preserved under `app-desktop-deprecated`,
+  - the workspace remains buildable and launchable.
+- The active binary is still temporarily backed by the deprecated Dolrus implementation through the bridge; the copied Squalr scaffold is present on disk and ready for selective reactivation.
+
+Next likely task:
+- Start replacing the bridge with actual Squalr shell pieces:
+  - keep the title bar, toolbars, icons, docking, and output view patterns,
+  - remove irrelevant Squalr-specific feature areas,
+  - move Dolrus browse/launch/output behavior into the copied Squalr workspace structure.

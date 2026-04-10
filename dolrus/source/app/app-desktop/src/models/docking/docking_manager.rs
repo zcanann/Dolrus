@@ -31,28 +31,6 @@ impl DockingManager {
         new_root: DockNode,
     ) {
         self.main_window_layout.set_root(new_root);
-        self.persist_layout();
-    }
-
-    pub fn set_window_visibility(
-        &mut self,
-        identifier: &str,
-        is_visible: bool,
-    ) -> bool {
-        let Some(dock_node) = self.get_node_by_id_mut(identifier) else {
-            return false;
-        };
-
-        dock_node.set_visible(is_visible);
-
-        if is_visible {
-            let _ = self.select_tab_by_window_id(identifier);
-        }
-
-        self.prepare_for_presentation();
-        self.persist_layout();
-
-        true
     }
 
     /// Get the root node of the docking main_window_layout.

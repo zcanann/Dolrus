@@ -1,8 +1,7 @@
+use crate::ui::theme::Theme;
+use crate::ui::widgets::controls::state_layer::StateLayer;
 use eframe::egui::{Color32, Response, Sense, Ui, Widget};
 use epaint::CornerRadius;
-
-use crate::ui::theme::AppDesktopTheme;
-use crate::ui::widgets::controls::state_layer::StateLayer;
 
 pub struct Button<'lifetime> {
     pub disabled: bool,
@@ -39,7 +38,7 @@ impl<'lifetime> Default for Button<'lifetime> {
 }
 
 impl<'lifetime> Button<'lifetime> {
-    pub fn new_from_theme(theme: &AppDesktopTheme) -> Button<'lifetime> {
+    pub fn new_from_theme(theme: &Theme) -> Button<'lifetime> {
         let mut button = Button::default();
 
         button.corner_radius = CornerRadius { nw: 4, ne: 4, sw: 4, se: 4 };
@@ -159,10 +158,12 @@ impl<'lifetime> Widget for Button<'lifetime> {
         let sense = if self.disabled { Sense::hover() } else { self.sense };
         let (allocated_size_rectangle, mut response) = user_interface.allocate_exact_size(user_interface.available_size(), sense);
 
+        // Background.
         user_interface
             .painter()
             .rect_filled(allocated_size_rectangle, self.corner_radius, self.backgorund_color);
 
+        // StateLayer compose & paint. This is an overlay to show the hover/focus effect.
         StateLayer {
             bounds_min: allocated_size_rectangle.min,
             bounds_max: allocated_size_rectangle.max,
@@ -170,8 +171,10 @@ impl<'lifetime> Widget for Button<'lifetime> {
             pressed: response.is_pointer_button_down_on(),
             has_hover: response.hovered(),
             has_focus: response.has_focus(),
+
             corner_radius: self.corner_radius,
             border_width: self.border_width,
+
             hover_color: self.hover_tint,
             pressed_color: self.pressed_tint,
             border_color: self.border_color,
@@ -179,10 +182,12 @@ impl<'lifetime> Widget for Button<'lifetime> {
         }
         .ui(user_interface);
 
+        // Tooltip.
         if !self.tooltip_text.is_empty() {
             response = response.on_hover_text(self.tooltip_text);
         }
 
+        // Click sound.
         if response.clicked() {
             if let Some(sound) = self.click_sound {
                 println!("JIRA: Play sound: {}", sound);
