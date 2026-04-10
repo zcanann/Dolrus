@@ -290,6 +290,7 @@ mod tests {
                 "\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none cartridge-source-path=none"
             )
         );
+        assert!(formatted_output.contains("display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0x0000,dispstat=0x0000,vcount=0)"));
     }
 
     #[test]

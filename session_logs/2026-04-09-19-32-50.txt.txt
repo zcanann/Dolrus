@@ -1,0 +1,94 @@
+Session: 2026-04-09 19:32:50 -07:00
+
+Context reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-09-19-06-55.txt.txt`
+- `session_logs/2026-04-09-18-42-38.txt.txt`
+
+Workspace state at session start
+- The worktree was clean.
+- The current base commit was `8e8af6d4ba876a1ac2f9573a0014d9bf9f7e9ad0`.
+- The README still pointed to owner-visible GBA launchability through `app-headless`, generated captures, and inspectable output rather than abstract core parity work.
+
+Current milestone context
+- The previous session added bounded `gba-linked-run --max-session-steps`, which made it practical to probe real owner ROM behavior without waiting for an external timeout.
+- The next highest-leverage task was to use that bounded path to find the next deterministic bring-up seam instead of doing more app-layer meta-work.
+- The dependency rules still required keeping machine-state inspection in emulation crates and presentation/reporting in app crates.
+
+Owner-ROM evidence gathered
+- Probed `Mario & Luigi - Superstar Saga (USA).gba` through bounded `app-headless gba-linked-run` executions.
+- A run capped at 29 session steps completed 20 published frames successfully.
+- Rendering captures at 20 and 50 session steps produced solid white bitmaps.
+- Detailed frame publication output showed two stable digests:
+  - frames 0-11: `0x9D9C62FF4FAB0445`
+  - frames 12-34: `0x9069F142270E7D45`
+- I computed those digests against synthetic full-screen frames and confirmed:
+  - `0x9D9C62FF4FAB0445` is a fully black frame
+  - `0x9069F142270E7D45` is a fully white frame
+- So the current owner-ROM path is not yet drawing scene content. It transitions from full black to full white, which suggests display-state inspection is now a better seam than blind stepping.
+
+Chosen task
+- Add final GBA display-state diagnostics to the headless machine-media/reporting path.
+- Reason: this is the smallest enabling task that turns the current white-screen owner-ROM result into actionable evidence for future emulator-core work without inventing architecture outside the documented layering.
+
+Implementation
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_display_state.rs`.
+  - Introduced `GbaMachineDisplayState`, a public snapshot of the live GBA display registers and enable bits.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/display_state.rs`.
+  - Implemented the machine-side readout that snapshots display control, display status, vcount, backdrop color, display mode, frame select, forced blank, BG enables, OBJ enable, and window enables.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Exposed `GbaMachine::display_state()`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`.
+  - Re-exported `GbaMachineDisplayState`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_display_input_integration_tests.rs`.
+  - Added coverage that the machine snapshot reflects current display registers and backdrop color.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`.
+  - Added optional display-state storage to machine media snapshots and final views.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`.
+  - Collected display-state snapshots from each machine into final media.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Added compact final-media formatting for display state:
+    - `display(dispcnt=...,mode=...,frame=...,blank=...,bg=....,obj=...,win=...,backdrop=...,dispstat=...,vcount=...)`
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Extended detailed-output coverage to assert the new display fragment appears in blank-session reporting.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Fixed writeback expectations to preserve the final machine display snapshot after the new media field was added.
+
+Behavior and structure learned
+- The current owner-ROM seam is no longer “find the next crash.” It is now “explain why the framebuffer is entirely black/white.”
+- The right placement under `dependency-rules.md` is:
+  - emulation crate: collect raw machine display state
+  - app crate: surface that state in final-media diagnostics
+- No ADR was needed because no crate-boundary or layering policy changed.
+
+Why this helps
+- This advances the README milestone by improving owner-visible inspectability on the real GBA launch path.
+- Future sessions can now distinguish whether a white capture is caused by forced blank, backdrop-only output, missing BG enables, OBJ visibility, or related display-register state.
+- That should make the next emulator-core porting step smaller and more deterministic than continuing to guess from framebuffer hashes alone.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: passed.
+
+Diff footprint before writing this log
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_display_input_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/display_state.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_display_state.rs`
+
+Next likely task
+- Re-run the bounded owner-ROM probe with `--detailed-report` now that final media includes display state.
+- Use the resulting `display(...)` fragment to choose the next smallest emulator-core seam:
+  - forced-blank clearing and timing if `blank=1`
+  - layer-enable or mode setup if the backdrop is the only active output
+  - deeper BG/OBJ render-state bring-up if the display registers look correct but the frame remains flat.

@@ -346,6 +346,41 @@ fn machine_completed_frame_persists_until_the_next_vblank_handoff() {
 }
 
 #[test]
+fn machine_display_state_reports_current_display_registers_and_backdrop_color() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.memory_map.write_palette_entry(0, 0x7FFF).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0xB595)?;
+            register_bank.set_display_status_value(0x0336);
+            register_bank.set_vertical_count_value(44);
+            Ok(())
+        })
+        .unwrap();
+
+    let display_state = machine.display_state().unwrap();
+
+    assert_eq!(display_state.display_control_raw_value(), 0xB595);
+    assert_eq!(display_state.display_status_raw_value(), 0x0336);
+    assert_eq!(display_state.vertical_count(), 44);
+    assert_eq!(display_state.backdrop_color_raw_value(), 0x7FFF);
+    assert_eq!(display_state.display_mode(), 5);
+    assert!(display_state.frame_select());
+    assert!(display_state.forced_blank());
+    assert!(display_state.background_0_enabled());
+    assert!(!display_state.background_1_enabled());
+    assert!(display_state.background_2_enabled());
+    assert!(!display_state.background_3_enabled());
+    assert!(display_state.objects_enabled());
+    assert!(display_state.window_0_enabled());
+    assert!(!display_state.window_1_enabled());
+    assert!(display_state.object_window_enabled());
+}
+
+#[test]
 fn machine_step_outcome_counts_multiple_completed_frame_handoffs_within_one_step() {
     let mut machine = GbaMachine::new().unwrap();
     configure_mode_3_identity_background(&mut machine);

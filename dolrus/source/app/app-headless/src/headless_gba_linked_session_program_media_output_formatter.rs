@@ -1,4 +1,5 @@
 use emulation_gba_loader::{GbaCartridgeHardwareFeature, GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
+use emulation_gba_machine::GbaMachineDisplayState;
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
@@ -51,12 +52,13 @@ pub(crate) fn format_final_machine_media_line(
     final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
 ) -> String {
     format!(
-        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}",
+        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}{}",
         session_id.0,
         final_machine_media_view.console_index(),
         format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
         format_optional_program_media_provenance_field(final_machine_media_view.machine_media_provenance()),
         format_optional_cartridge_rom_source_path_field(final_machine_media_view.cartridge_rom_source_path()),
+        format_final_machine_display_fragment(final_machine_media_view.machine_display_state()),
         format_final_machine_cartridge_hardware_fragment(final_machine_media_view),
     )
 }
@@ -268,6 +270,44 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
     format_machine_cartridge_hardware_fragment(final_machine_media_view.machine_cartridge_hardware_snapshot())
 }
 
+fn format_final_machine_display_fragment(machine_display_state: Option<GbaMachineDisplayState>) -> String {
+    let Some(machine_display_state) = machine_display_state else {
+        return String::new();
+    };
+
+    let background_enable_bits = [
+        machine_display_state.background_0_enabled(),
+        machine_display_state.background_1_enabled(),
+        machine_display_state.background_2_enabled(),
+        machine_display_state.background_3_enabled(),
+    ]
+    .into_iter()
+    .map(enabled_to_binary_digit)
+    .collect::<String>();
+    let window_enable_bits = [
+        machine_display_state.window_0_enabled(),
+        machine_display_state.window_1_enabled(),
+        machine_display_state.object_window_enabled(),
+    ]
+    .into_iter()
+    .map(enabled_to_binary_digit)
+    .collect::<String>();
+
+    format!(
+        " display(dispcnt=0x{:04X},mode={},frame={},blank={},bg={},obj={},win={},backdrop=0x{:04X},dispstat=0x{:04X},vcount={})",
+        machine_display_state.display_control_raw_value(),
+        machine_display_state.display_mode(),
+        enabled_to_binary_digit(machine_display_state.frame_select()),
+        enabled_to_binary_digit(machine_display_state.forced_blank()),
+        background_enable_bits,
+        enabled_to_binary_digit(machine_display_state.objects_enabled()),
+        window_enable_bits,
+        machine_display_state.backdrop_color_raw_value(),
+        machine_display_state.display_status_raw_value(),
+        machine_display_state.vertical_count(),
+    )
+}
+
 fn format_machine_cartridge_hardware_fragment(machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>) -> String {
     format_machine_cartridge_hardware_fragment_with_prefix("", machine_cartridge_hardware_snapshot)
 }
@@ -393,6 +433,10 @@ fn format_machine_cartridge_hardware_fragment_with_prefix(
     fragment
 }
 
+fn enabled_to_binary_digit(enabled: bool) -> char {
+    if enabled { '1' } else { '0' }
+}
+
 fn decode_bcd_byte(value: u8) -> u8 {
     ((value >> 4) * 10) + (value & 0x0F)
 }
@@ -509,6 +553,7 @@ fn format_e_reader_scan_card_fragment(cartridge_metadata: &GbaCartridgeLoadMetad
 #[cfg(test)]
 mod tests {
     use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
+    use emulation_gba_machine::GbaMachineDisplayState;
     use emulation_session_types::SessionId;
 
     use super::{format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_media_line, format_machine_load_report_line};
@@ -717,6 +762,20 @@ mod tests {
         assert!(formatted_line.contains("rumble=active"));
         assert!(formatted_line.contains("gyro-sensor-sample=0x0ABC"));
         assert!(formatted_line.ends_with("provisioned_hardware=GyroSensor|Rumble rumble=active gyro-sensor-sample=0x0ABC"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_live_display_state() {
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_display_state(Some(GbaMachineDisplayState::new(
+            0xB595, 0x0336, 44, 0x7FFF, 5, true, true, true, false, true, false, true, true, false, true,
+        )));
+
+        let formatted_line = format_final_machine_media_line(SessionId(221), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("boot=none firmware=none cartridge=none"));
+        assert!(formatted_line.contains("source=none"));
+        assert!(formatted_line.contains("cartridge-source-path=none"));
+        assert!(formatted_line.ends_with("display(dispcnt=0xB595,mode=5,frame=1,blank=1,bg=1010,obj=1,win=101,backdrop=0x7FFF,dispstat=0x0336,vcount=44)"));
     }
 
     #[test]

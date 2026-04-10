@@ -1,4 +1,5 @@
 use emulation_gba_loader::GbaProgramLoadReport;
+use emulation_gba_machine::GbaMachineDisplayState;
 
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
@@ -195,6 +196,7 @@ pub struct HeadlessGbaLinkedSessionMachineMediaSnapshot {
     machine_load_report: Option<GbaProgramLoadReport>,
     machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
     cartridge_rom_source_path: Option<String>,
+    machine_display_state: Option<GbaMachineDisplayState>,
     machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
 }
 
@@ -208,8 +210,17 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
             machine_load_report,
             machine_media_provenance,
             cartridge_rom_source_path,
+            machine_display_state: None,
             machine_cartridge_hardware_snapshot: None,
         }
+    }
+
+    pub(crate) const fn with_display_state(
+        mut self,
+        machine_display_state: Option<GbaMachineDisplayState>,
+    ) -> Self {
+        self.machine_display_state = machine_display_state;
+        self
     }
 
     pub(crate) const fn with_cartridge_hardware_snapshot(
@@ -230,6 +241,10 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
 
     pub fn cartridge_rom_source_path(&self) -> Option<&str> {
         self.cartridge_rom_source_path.as_deref()
+    }
+
+    pub const fn machine_display_state(&self) -> Option<GbaMachineDisplayState> {
+        self.machine_display_state
     }
 
     pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
@@ -268,6 +283,10 @@ impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
 
     pub fn cartridge_rom_source_path(&self) -> Option<&'a str> {
         self.machine_media_snapshot.cartridge_rom_source_path()
+    }
+
+    pub const fn machine_display_state(&self) -> Option<GbaMachineDisplayState> {
+        self.machine_media_snapshot.machine_display_state()
     }
 
     pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
