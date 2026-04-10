@@ -12,11 +12,11 @@ mod app_desktop_gba_launch_runner;
 mod app_desktop_gba_rom_file_path;
 mod app_desktop_gba_viewer_process;
 mod app_desktop_headless_bridge;
-mod app_desktop_main_window_state;
+pub mod app_desktop_main_window_state;
 mod app_desktop_output_formatter;
 mod models;
 mod ui;
-mod views;
+pub mod views;
 
 pub use app::show_app_desktop_main_window_in_native_window;
 pub use app_desktop_command::{AppDesktopCommand, AppDesktopGbaOpenTarget, format_app_desktop_help_text};
@@ -29,4 +29,10 @@ pub use app_desktop_gba_launch_runner::{AppDesktopGbaViewerSpawnStatus, execute_
 pub use app_desktop_gba_rom_file_path::resolve_direct_gba_rom_file_path;
 pub use app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process;
 pub use app_desktop_headless_bridge::execute_gba_launch_plan_through_headless_bridge;
+pub use app_desktop_main_window_state::AppDesktopMainWindowState;
 pub use app_desktop_output_formatter::{format_gba_failure_report, format_gba_launch_execution};
+pub use views::main_window::app_desktop_capture_view::AppDesktopCaptureView;
+pub use views::main_window::app_desktop_game_library_view::AppDesktopGameLibraryView;
+pub use views::main_window::app_desktop_launch_output_view::AppDesktopLaunchOutputView;
+pub use views::main_window::app_desktop_launch_plan_view::AppDesktopLaunchPlanView;
+pub use views::main_window::app_desktop_staged_sessions_view::AppDesktopStagedSessionsView;

@@ -1,14 +1,9 @@
 use crate::models::docking::builder::dock_builder::DockBuilder;
 use crate::models::docking::hierarchy::dock_node::DockNode;
 use crate::models::docking::hierarchy::types::dock_split_direction::DockSplitDirection;
-use crate::views::element_scanner::scanner::element_scanner_view::ElementScannerView;
-use crate::views::output::output_view::OutputView;
-#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-use crate::views::pointer_scanner::pointer_scanner_view::PointerScannerView;
-use crate::views::process_selector::process_selector_view::ProcessSelectorView;
-use crate::views::project_explorer::project_explorer_view::ProjectExplorerView;
-use crate::views::settings::settings_view::SettingsView;
-use crate::views::struct_viewer::struct_viewer_view::StructViewerView;
+use app_desktop_deprecated::{
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopStagedSessionsView,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::to_string_pretty;
 use std::fs;
@@ -31,54 +26,24 @@ impl Default for DockSettingsConfig {
 
 impl DockSettingsConfig {
     pub fn get_default_layout() -> DockNode {
-        #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
         let default_layout = DockBuilder::split_node(DockSplitDirection::VerticalDivider)
             .push_child(
-                0.6,
+                0.28,
+                DockBuilder::tab_node(AppDesktopGameLibraryView::WINDOW_ID)
+                    .push_tab(DockBuilder::window(AppDesktopGameLibraryView::WINDOW_ID))
+                    .push_tab(DockBuilder::window(AppDesktopStagedSessionsView::WINDOW_ID)),
+            )
+            .push_child(
+                0.72,
                 DockBuilder::split_node(DockSplitDirection::HorizontalDivider)
+                    .push_child(0.7, DockBuilder::window(AppDesktopCaptureView::WINDOW_ID))
                     .push_child(
-                        0.5,
-                        DockBuilder::split_node(DockSplitDirection::VerticalDivider)
-                            .push_child(
-                                0.5,
-                                DockBuilder::tab_node(ProjectExplorerView::WINDOW_ID)
-                                    .push_tab(DockBuilder::window(ProcessSelectorView::WINDOW_ID))
-                                    .visible(false)
-                                    .push_tab(DockBuilder::window(ProjectExplorerView::WINDOW_ID)),
-                            )
-                            .push_child(0.5, DockBuilder::window(StructViewerView::WINDOW_ID)),
-                    )
-                    .push_child(0.5, DockBuilder::window(OutputView::WINDOW_ID)),
-            )
-            .push_child(
-                0.4,
-                DockBuilder::tab_node(ElementScannerView::WINDOW_ID)
-                    .push_tab(DockBuilder::window(ElementScannerView::WINDOW_ID))
-                    .push_tab(DockBuilder::window(PointerScannerView::WINDOW_ID))
-                    .push_tab(DockBuilder::window(SettingsView::WINDOW_ID)),
-            )
-            .build();
-
-        #[cfg(target_os = "android")]
-        let default_layout = DockBuilder::split_node(DockSplitDirection::HorizontalDivider)
-            .push_child(
-                0.55,
-                DockBuilder::split_node(DockSplitDirection::VerticalDivider)
-                    .push_child(
-                        0.5,
-                        DockBuilder::tab_node(ProjectExplorerView::WINDOW_ID)
-                            .push_tab(DockBuilder::window(ProcessSelectorView::WINDOW_ID).visible(false))
-                            .push_tab(DockBuilder::window(ProjectExplorerView::WINDOW_ID)),
-                    )
-                    .push_child(
-                        0.5,
-                        DockBuilder::tab_node(ElementScannerView::WINDOW_ID)
-                            .push_tab(DockBuilder::window(ElementScannerView::WINDOW_ID))
-                            .push_tab(DockBuilder::window(SettingsView::WINDOW_ID)),
+                        0.3,
+                        DockBuilder::tab_node(AppDesktopLaunchPlanView::WINDOW_ID)
+                            .push_tab(DockBuilder::window(AppDesktopLaunchPlanView::WINDOW_ID))
+                            .push_tab(DockBuilder::window(AppDesktopLaunchOutputView::WINDOW_ID)),
                     ),
             )
-            .push_child(0.25, DockBuilder::window(StructViewerView::WINDOW_ID))
-            .push_child(0.2, DockBuilder::window(OutputView::WINDOW_ID))
             .build();
 
         default_layout

@@ -80,7 +80,7 @@ impl Default for AppDesktopWorkspaceTheme {
     }
 }
 
-pub(crate) struct AppDesktopMainWindowState {
+pub struct AppDesktopMainWindowState {
     working_directory: PathBuf,
     main_window_state_file_path: Option<PathBuf>,
     browse_catalog: AppDesktopGbaBrowseCatalog,
@@ -98,7 +98,7 @@ pub(crate) struct AppDesktopMainWindowState {
 }
 
 impl AppDesktopMainWindowState {
-    pub(crate) fn new(
+    pub fn new(
         working_directory: PathBuf,
         browse_catalog: AppDesktopGbaBrowseCatalog,
     ) -> Self {
@@ -218,13 +218,13 @@ impl AppDesktopMainWindowState {
         Ok(())
     }
 
-    pub(crate) fn refresh_browse_catalog_or_record_error(&mut self) {
+    pub fn refresh_browse_catalog_or_record_error(&mut self) {
         if let Err(error) = self.refresh_browse_catalog() {
             self.last_error_message = Some(error.message().to_owned());
         }
     }
 
-    pub(crate) fn launch_selected_repo_roms(&mut self) {
+    pub fn launch_selected_repo_roms(&mut self) {
         let selected_rom_file_paths = self.selected_repo_rom_file_paths.clone();
         if selected_rom_file_paths.is_empty() {
             self.last_error_message = Some("Select at least one repo GBA ROM before launching.".to_owned());
@@ -285,7 +285,7 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
-    pub(crate) fn pick_direct_rom_file_selection(&mut self) {
+    pub fn pick_direct_rom_file_selection(&mut self) {
         match pick_gba_rom_file_paths(&self.working_directory) {
             Ok(Some(selected_rom_file_paths)) => {
                 self.selected_direct_rom_file_paths = selected_rom_file_paths;
@@ -299,7 +299,7 @@ impl AppDesktopMainWindowState {
         }
     }
 
-    pub(crate) fn launch_selected_direct_rom_files(&mut self) {
+    pub fn launch_selected_direct_rom_files(&mut self) {
         if self.selected_direct_rom_file_paths.is_empty() {
             self.last_error_message = Some("Pick at least one direct GBA ROM file before launching.".to_owned());
             return;
@@ -309,7 +309,7 @@ impl AppDesktopMainWindowState {
         self.start_launch_for_selected_rom_file_paths(self.selected_direct_rom_file_paths.clone());
     }
 
-    pub(crate) fn launch_active_staged_selection(&mut self) {
+    pub fn launch_active_staged_selection(&mut self) {
         let active_staged_selection_source = self.active_staged_selection_source();
         let Some(selected_rom_file_paths) = build_active_staged_selection_rom_file_paths(
             active_staged_selection_source,
@@ -390,7 +390,7 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
-    pub(crate) fn poll_pending_launch_result(
+    pub fn poll_pending_launch_result(
         &mut self,
         context: &egui::Context,
     ) {
@@ -535,21 +535,21 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
-    pub(crate) fn clear_selected_repo_roms(&mut self) {
+    pub fn clear_selected_repo_roms(&mut self) {
         self.selected_repo_rom_file_paths.clear();
         self.refresh_active_staged_selection_source();
         self.last_copied_command_label = None;
         self.persist_current_state_or_record_error();
     }
 
-    pub(crate) fn clear_selected_direct_rom_files(&mut self) {
+    pub fn clear_selected_direct_rom_files(&mut self) {
         self.selected_direct_rom_file_paths.clear();
         self.refresh_active_staged_selection_source();
         self.last_copied_command_label = None;
         self.persist_current_state_or_record_error();
     }
 
-    pub(crate) fn select_all_repo_roms(&mut self) {
+    pub fn select_all_repo_roms(&mut self) {
         self.selected_repo_rom_file_paths = self
             .browse_catalog
             .rom_entries()
@@ -562,27 +562,27 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
-    pub(crate) fn make_repo_selection_active(&mut self) {
+    pub fn make_repo_selection_active(&mut self) {
         self.make_staged_selection_source_active(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
     }
 
-    pub(crate) fn make_direct_selection_active(&mut self) {
+    pub fn make_direct_selection_active(&mut self) {
         self.make_staged_selection_source_active(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
     }
 
-    pub(crate) fn has_repo_selection(&self) -> bool {
+    pub fn has_repo_selection(&self) -> bool {
         !self.selected_repo_rom_file_paths.is_empty()
     }
 
-    pub(crate) fn has_direct_selection(&self) -> bool {
+    pub fn has_direct_selection(&self) -> bool {
         !self.selected_direct_rom_file_paths.is_empty()
     }
 
-    pub(crate) fn has_active_selection(&self) -> bool {
+    pub fn has_active_selection(&self) -> bool {
         self.active_staged_selection_source().is_some()
     }
 
-    pub(crate) fn launch_in_progress(&self) -> bool {
+    pub fn launch_in_progress(&self) -> bool {
         self.pending_launch_receiver.is_some()
     }
 

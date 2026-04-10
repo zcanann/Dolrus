@@ -194,6 +194,13 @@ dependencies = [
  "app-desktop-deprecated",
  "app-gba-game-library",
  "common-errors",
+ "eframe",
+ "epaint",
+ "image",
+ "log",
+ "serde",
+ "serde_json",
+ "smallvec",
 ]
 
 [[package]]

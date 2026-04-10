@@ -2,67 +2,87 @@ use crate::models::toolbar::toolbar_data::ToolbarData;
 use crate::models::toolbar::toolbar_header_item_data::ToolbarHeaderItemData;
 use crate::models::toolbar::toolbar_menu_item_data::ToolbarMenuItemData;
 use crate::ui::widgets::controls::toolbar_menu::toolbar_view::ToolbarView;
-use crate::views::element_scanner::scanner::element_scanner_view::ElementScannerView;
-use crate::views::output::output_view::OutputView;
-use crate::views::pointer_scanner::pointer_scanner_view::PointerScannerView;
-use crate::views::process_selector::process_selector_view::ProcessSelectorView;
-use crate::views::project_explorer::project_explorer_view::ProjectExplorerView;
-use crate::views::settings::settings_view::SettingsView;
-use crate::views::struct_viewer::struct_viewer_view::StructViewerView;
 use crate::{app_context::AppContext, models::docking::settings::dockable_window_settings::DockSettingsConfig};
+use app_desktop_deprecated::{
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
+    AppDesktopStagedSessionsView,
+};
 use eframe::egui::viewport::ViewportCommand;
 use eframe::egui::{Response, Ui, Widget};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::{Arc, RwLock};
 
 #[derive(Clone)]
 pub struct MainToolbarView {
     app_context: Arc<AppContext>,
+    main_window_state: Rc<RefCell<AppDesktopMainWindowState>>,
     menu_toolbar_data: Arc<RwLock<ToolbarData>>,
 }
 
 impl MainToolbarView {
     pub const ACTION_ID_EXIT: &'static str = "exit";
-    pub const ACTION_ID_SELECT_PROJECT: &'static str = "select_project";
-    pub const ACTION_ID_EXPORT_PROJECT: &'static str = "export_project";
+    pub const ACTION_ID_REFRESH_LIBRARY: &'static str = "refresh_library";
+    pub const ACTION_ID_PICK_ROM_FILES: &'static str = "pick_rom_files";
     pub const ACTION_ID_RESET_LAYOUT: &'static str = "layout_reset";
+    pub const ACTION_ID_SET_REPO_ACTIVE: &'static str = "selection_repo_active";
+    pub const ACTION_ID_SET_PICKED_ACTIVE: &'static str = "selection_picked_active";
+    pub const ACTION_ID_SELECT_ALL_REPO_ROMS: &'static str = "selection_select_all_repo_roms";
+    pub const ACTION_ID_CLEAR_REPO_SELECTION: &'static str = "selection_clear_repo";
+    pub const ACTION_ID_CLEAR_PICKED_FILES: &'static str = "selection_clear_picked";
+    pub const ACTION_ID_OPEN_ACTIVE_SELECTION: &'static str = "launch_active_selection";
+    pub const ACTION_ID_OPEN_REPO_SELECTION: &'static str = "launch_repo_selection";
+    pub const ACTION_ID_OPEN_PICKED_FILES: &'static str = "launch_picked_files";
 
-    pub fn new(app_context: Arc<AppContext>) -> Self {
-        let docking_manager_for_process_selector = app_context.docking_manager.clone();
-        let docking_manager_for_project_explorer = app_context.docking_manager.clone();
-        let docking_manager_for_struct_viewer = app_context.docking_manager.clone();
+    pub fn new(
+        app_context: Arc<AppContext>,
+        main_window_state: Rc<RefCell<AppDesktopMainWindowState>>,
+    ) -> Self {
+        let docking_manager_for_game_library = app_context.docking_manager.clone();
+        let docking_manager_for_staging = app_context.docking_manager.clone();
+        let docking_manager_for_capture = app_context.docking_manager.clone();
+        let docking_manager_for_launch_plan = app_context.docking_manager.clone();
         let docking_manager_for_output = app_context.docking_manager.clone();
-        let docking_manager_for_pointer_scanner = app_context.docking_manager.clone();
-        let docking_manager_for_element_scanner = app_context.docking_manager.clone();
-        let docking_manager_for_settings = app_context.docking_manager.clone();
 
         let menus = vec![
             ToolbarHeaderItemData {
                 header: "File".into(),
                 items: vec![
-                    ToolbarMenuItemData::new(MainToolbarView::ACTION_ID_SELECT_PROJECT, "Select Project", None),
-                    ToolbarMenuItemData::new(MainToolbarView::ACTION_ID_EXPORT_PROJECT, "Export Project as Table...", None),
-                    ToolbarMenuItemData::new(MainToolbarView::ACTION_ID_EXIT, "Exit Squalr", None).with_separator(),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_REFRESH_LIBRARY, "Refresh Library", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM_FILES, "Pick ROM Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_EXIT, "Exit Dolrus", None).with_separator(),
                 ]
                 .into(),
             },
             ToolbarHeaderItemData {
                 header: "Layout".into(),
                 items: vec![ToolbarMenuItemData::new(
-                    MainToolbarView::ACTION_ID_RESET_LAYOUT,
+                    Self::ACTION_ID_RESET_LAYOUT,
                     "Reset Layout",
                     None,
                 )]
                 .into(),
             },
             ToolbarHeaderItemData {
+                header: "Selection".into(),
+                items: vec![
+                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_REPO_ACTIVE, "Select Repo As Active", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_PICKED_ACTIVE, "Select Picked Files As Active", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_SELECT_ALL_REPO_ROMS, "Select All Repo ROMs", None).with_separator(),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_REPO_SELECTION, "Clear Repo Selection", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_PICKED_FILES, "Clear Picked Files", None),
+                ]
+                .into(),
+            },
+            ToolbarHeaderItemData {
                 header: "Windows".into(),
                 items: vec![
                     ToolbarMenuItemData::new(
-                        ProcessSelectorView::WINDOW_ID,
-                        "Process Selector",
+                        AppDesktopGameLibraryView::WINDOW_ID,
+                        "Game Library",
                         Some(Box::new(move || {
-                            if let Ok(docking_manager) = docking_manager_for_process_selector.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(ProcessSelectorView::WINDOW_ID) {
+                            if let Ok(docking_manager) = docking_manager_for_game_library.read() {
+                                if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopGameLibraryView::WINDOW_ID) {
                                     return Some(docked_node.is_visible());
                                 }
                             }
@@ -71,11 +91,11 @@ impl MainToolbarView {
                         })),
                     ),
                     ToolbarMenuItemData::new(
-                        ProjectExplorerView::WINDOW_ID,
-                        "Project Explorer",
+                        AppDesktopStagedSessionsView::WINDOW_ID,
+                        "Staging",
                         Some(Box::new(move || {
-                            if let Ok(docking_manager) = docking_manager_for_project_explorer.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(ProjectExplorerView::WINDOW_ID) {
+                            if let Ok(docking_manager) = docking_manager_for_staging.read() {
+                                if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopStagedSessionsView::WINDOW_ID) {
                                     return Some(docked_node.is_visible());
                                 }
                             }
@@ -84,11 +104,11 @@ impl MainToolbarView {
                         })),
                     ),
                     ToolbarMenuItemData::new(
-                        StructViewerView::WINDOW_ID,
-                        "Struct Viewer",
+                        AppDesktopCaptureView::WINDOW_ID,
+                        "Capture Viewer",
                         Some(Box::new(move || {
-                            if let Ok(docking_manager) = docking_manager_for_struct_viewer.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(StructViewerView::WINDOW_ID) {
+                            if let Ok(docking_manager) = docking_manager_for_capture.read() {
+                                if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopCaptureView::WINDOW_ID) {
                                     return Some(docked_node.is_visible());
                                 }
                             }
@@ -96,52 +116,25 @@ impl MainToolbarView {
                             None
                         })),
                     ),
-                    // ToolbarMenuItemData::new(MemoryViewerView::WINDOW_ID, "Memory Viewer", Some(move || false)),
                     ToolbarMenuItemData::new(
-                        OutputView::WINDOW_ID,
+                        AppDesktopLaunchPlanView::WINDOW_ID,
+                        "Launch Plan",
+                        Some(Box::new(move || {
+                            if let Ok(docking_manager) = docking_manager_for_launch_plan.read() {
+                                if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopLaunchPlanView::WINDOW_ID) {
+                                    return Some(docked_node.is_visible());
+                                }
+                            }
+
+                            None
+                        })),
+                    ),
+                    ToolbarMenuItemData::new(
+                        AppDesktopLaunchOutputView::WINDOW_ID,
                         "Output",
                         Some(Box::new(move || {
                             if let Ok(docking_manager) = docking_manager_for_output.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(OutputView::WINDOW_ID) {
-                                    return Some(docked_node.is_visible());
-                                }
-                            }
-
-                            None
-                        })),
-                    ),
-                    ToolbarMenuItemData::new(
-                        PointerScannerView::WINDOW_ID,
-                        "Pointer Scanner",
-                        Some(Box::new(move || {
-                            if let Ok(docking_manager) = docking_manager_for_pointer_scanner.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(PointerScannerView::WINDOW_ID) {
-                                    return Some(docked_node.is_visible());
-                                }
-                            }
-
-                            None
-                        })),
-                    ),
-                    ToolbarMenuItemData::new(
-                        ElementScannerView::WINDOW_ID,
-                        "Element Scanner",
-                        Some(Box::new(move || {
-                            if let Ok(docking_manager) = docking_manager_for_element_scanner.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(ElementScannerView::WINDOW_ID) {
-                                    return Some(docked_node.is_visible());
-                                }
-                            }
-
-                            None
-                        })),
-                    ),
-                    ToolbarMenuItemData::new(
-                        SettingsView::WINDOW_ID,
-                        "Settings",
-                        Some(Box::new(move || {
-                            if let Ok(docking_manager) = docking_manager_for_settings.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(SettingsView::WINDOW_ID) {
+                                if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopLaunchOutputView::WINDOW_ID) {
                                     return Some(docked_node.is_visible());
                                 }
                             }
@@ -153,23 +146,14 @@ impl MainToolbarView {
                 .into(),
             },
             ToolbarHeaderItemData {
-                header: "Scans".into(),
-                items: vec![ToolbarMenuItemData::new(
-                    PointerScannerView::WINDOW_ID,
-                    "Pointer Scan",
-                    None,
-                )]
-                .into(),
-            },
-            /*
-            ToolbarHeaderItemData {
-                header: "Debugger".into(),
+                header: "Launch".into(),
                 items: vec![
-                    ToolbarMenuItemData::new("window_disassembly", "Disassembly", None),
-                    ToolbarMenuItemData::new("window_code_tracer", "Code Tracer", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_ACTIVE_SELECTION, "Open Active Selection", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_REPO_SELECTION, "Open Repo Selection", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_PICKED_FILES, "Open Picked Files", None),
                 ]
                 .into(),
-            },*/
+            },
         ]
         .into();
 
@@ -180,6 +164,7 @@ impl MainToolbarView {
 
         Self {
             app_context,
+            main_window_state,
             menu_toolbar_data,
         }
     }
@@ -191,50 +176,71 @@ impl Widget for MainToolbarView {
         user_interface: &mut Ui,
     ) -> Response {
         let app_context = self.app_context.clone();
+        let main_window_state = self.main_window_state.clone();
         let callback = &move |selected_id| match selected_id {
-            MainToolbarView::ACTION_ID_EXIT => {
+            Self::ACTION_ID_EXIT => {
                 app_context.context.send_viewport_cmd(ViewportCommand::Close);
             }
-            ProcessSelectorView::WINDOW_ID
-            | ProjectExplorerView::WINDOW_ID
-            | StructViewerView::WINDOW_ID
-            // | "window_memory_viewer"
-            | OutputView::WINDOW_ID
-            | PointerScannerView::WINDOW_ID
-            | ElementScannerView::WINDOW_ID
-            | SettingsView::WINDOW_ID
-            | PointerScannerView::WINDOW_ID
-            // | "window_disassembly"
-            // | "window_code_tracer"
-            => {
-                let docking_manager = &app_context.docking_manager;
-
-                if let Ok(mut docking_manager) = docking_manager.write() {
+            Self::ACTION_ID_REFRESH_LIBRARY => {
+                main_window_state
+                    .borrow_mut()
+                    .refresh_browse_catalog_or_record_error();
+            }
+            Self::ACTION_ID_PICK_ROM_FILES => {
+                main_window_state.borrow_mut().pick_direct_rom_file_selection();
+            }
+            Self::ACTION_ID_RESET_LAYOUT => {
+                if let Ok(mut docking_manager) = app_context.docking_manager.write() {
+                    docking_manager.set_root(DockSettingsConfig::get_default_layout());
+                }
+            }
+            Self::ACTION_ID_SET_REPO_ACTIVE => {
+                main_window_state.borrow_mut().make_repo_selection_active();
+            }
+            Self::ACTION_ID_SET_PICKED_ACTIVE => {
+                main_window_state.borrow_mut().make_direct_selection_active();
+            }
+            Self::ACTION_ID_SELECT_ALL_REPO_ROMS => {
+                main_window_state.borrow_mut().select_all_repo_roms();
+            }
+            Self::ACTION_ID_CLEAR_REPO_SELECTION => {
+                main_window_state.borrow_mut().clear_selected_repo_roms();
+            }
+            Self::ACTION_ID_CLEAR_PICKED_FILES => {
+                main_window_state.borrow_mut().clear_selected_direct_rom_files();
+            }
+            Self::ACTION_ID_OPEN_ACTIVE_SELECTION => {
+                main_window_state.borrow_mut().launch_active_staged_selection();
+            }
+            Self::ACTION_ID_OPEN_REPO_SELECTION => {
+                main_window_state.borrow_mut().launch_selected_repo_roms();
+            }
+            Self::ACTION_ID_OPEN_PICKED_FILES => {
+                main_window_state
+                    .borrow_mut()
+                    .launch_selected_direct_rom_files();
+            }
+            AppDesktopGameLibraryView::WINDOW_ID
+            | AppDesktopStagedSessionsView::WINDOW_ID
+            | AppDesktopCaptureView::WINDOW_ID
+            | AppDesktopLaunchPlanView::WINDOW_ID
+            | AppDesktopLaunchOutputView::WINDOW_ID => {
+                if let Ok(mut docking_manager) = app_context.docking_manager.write() {
                     if let Some(docked_node) = docking_manager.get_node_by_id_mut(selected_id) {
                         docked_node.set_visible(!docked_node.is_visible());
                     }
                 }
             }
-            MainToolbarView::ACTION_ID_RESET_LAYOUT => match app_context.docking_manager.write() {
-                Ok(mut docking_manager) => {
-                    docking_manager.set_root(DockSettingsConfig::get_default_layout());
-                }
-                Err(error) => {
-                    log::error!("Failed to acquire docking manager to reset layout: {}", error);
-                }
-            },
             _ => {}
         };
 
         match self.menu_toolbar_data.read() {
             Ok(menu_toolbar_data) => {
                 let bar = ToolbarView::new(self.app_context.clone(), &menu_toolbar_data, callback);
-
                 user_interface.add(bar)
             }
             Err(error) => {
                 log::error!("Failed to acquire main toolbar menu data lock: {}", error);
-
                 user_interface.response()
             }
         }

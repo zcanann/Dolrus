@@ -1,0 +1,100 @@
+Session date: 2026-04-10 10:09:08
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK
+- Phase 1 snapshot on `master` that copied the full Squalr app into `dolrus/source/app/app-desktop`
+- Temporary bridge state where the active `app-desktop` crate still re-exported the deprecated Dolrus desktop implementation
+- Owner directive to move Dolrus features into the copied Squalr scaffolding rather than leaving the old desktop window underneath a bridge
+
+Chosen task:
+- Replace the phase-1 bridge for the native desktop main window so the active `app-desktop` crate now uses the copied Squalr shell directly while embedding the existing Dolrus browse/launch panes into that shell.
+
+Why this was the highest-leverage next task:
+- Phase 1 fixed repo structure, but the real desktop app was still coming from `app-desktop-deprecated`.
+- The owner asked for the actual Squalr scaffolding, not another approximation or a long-lived re-export bridge.
+- The smallest safe migration slice was:
+  - keep Dolrus CLI/launch logic from the deprecated crate,
+  - keep Squalr shell pieces that actually matter (custom title bar, toolbar menu, docking, icons, fonts, footer),
+  - mount the existing Dolrus `Game Library`, `Staging`, `Capture`, `Launch Plan`, and `Output` views into that shell.
+
+Implementation:
+- Exposed the deprecated Dolrus desktop state and pane widgets for reuse:
+  - made `app_desktop_main_window_state` and `views` public in `app-desktop-deprecated`,
+  - exported `AppDesktopMainWindowState` plus the five relevant dock window view types,
+  - widened the state methods needed by the active toolbar and update loop from `pub(crate)` to `pub`.
+- Replaced the active `app-desktop` crate bridge root:
+  - `src/lib.rs` now builds a real crate again instead of only `pub use app_desktop_deprecated::*`,
+  - kept all CLI / launch-plan / failure-report exports forwarded from `app-desktop-deprecated`,
+  - made the active `show_app_desktop_main_window_in_native_window` come from the copied Squalr shell path.
+- Reworked the active Squalr `AppContext` to only hold what the Dolrus desktop shell now needs:
+  - egui `Context`,
+  - shared `Theme`,
+  - `DockingManager`.
+- Rebuilt the active desktop entry in `app.rs`:
+  - loads the browse catalog with Dolrus logic,
+  - constructs `AppDesktopMainWindowState`,
+  - applies the Squalr theme/style palette to egui,
+  - launches the undecorated transparent native window with Squalr icon/chrome.
+- Rebuilt `MainWindowView` around real Squalr shell pieces but Dolrus content:
+  - kept Squalr title bar, docking root, resize handles, and footer,
+  - removed the process shortcut bar,
+  - mounted Dolrus panes into docked windows:
+    - `Game Library`
+    - `Staging`
+    - `Capture Viewer`
+    - `Launch Plan`
+    - `Output`
+- Reworked the copied Squalr top toolbar into a Dolrus menu bar using the real Squalr toolbar widgets:
+  - `File`: refresh library, pick ROM files, exit
+  - `Layout`: reset layout
+  - `Selection`: switch active source, select all repo ROMs, clear repo/picked selections
+  - `Windows`: toggle visibility for the five Dolrus dock windows
+  - `Launch`: open active selection, repo selection, or picked files
+- Replaced the default Squalr dock layout with a Dolrus-specific arrangement:
+  - left tab group: `Game Library` + `Staging`
+  - main center: `Capture Viewer`
+  - bottom tab group: `Launch Plan` + `Output`
+- Trimmed the active module graph so the copied Squalr engine-dependent scanners/process/project/settings panes are not compiled into the active crate:
+  - `views/mod.rs` now only exposes `main_window`,
+  - `ui/mod.rs` no longer exposes the old converter modules,
+  - `ui/widgets/controls/mod.rs` now only exposes the control modules actually used by the active shell,
+  - removed the unused active `audio_player` module from the compiled model tree.
+- Added the minimal crate dependencies required by the copied Squalr shell components (`eframe`, `epaint`, `image`, `log`, `serde`, `serde_json`, `smallvec`) using versions compatible with the deprecated Dolrus desktop crate.
+- Fixed an egui API mismatch in the copied Squalr toolbar header widget (`fonts_mut` -> `fonts`) so it compiles against the active workspace version.
+
+Files changed for this unit:
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop/Cargo.toml`
+- `dolrus/source/app/app-desktop/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/app.rs`
+- `dolrus/source/app/app-desktop/src/app_context.rs`
+- `dolrus/source/app/app-desktop/src/models/docking/settings/dockable_window_settings.rs`
+- `dolrus/source/app/app-desktop/src/models/mod.rs`
+- `dolrus/source/app/app-desktop/src/ui/mod.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/controls/mod.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/controls/toolbar_menu/toolbar_header_item_view.rs`
+- `dolrus/source/app/app-desktop/src/views/mod.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/mod.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/main_toolbar_view.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/main_window_view.rs`
+- `dolrus/Cargo.lock`
+
+Verification:
+- Passed from `C:\Projects\Dolrus\dolrus`:
+  - `cargo fmt --all`
+  - `cargo test -p app-desktop`
+  - `cargo test --workspace`
+- Passed launch probe:
+  - started `target/debug/app-desktop.exe`,
+  - waited 3 seconds,
+  - process remained running,
+  - then stopped it cleanly.
+
+Outcome:
+- The active native main window is no longer coming from the deprecated bridge implementation.
+- `app-desktop` now launches through the copied Squalr shell, with real Squalr-style title bar / toolbar / docking / icons / footer, while still using Dolrus’s working browse-and-launch panes for GBA.
+- The old `app-desktop-deprecated` crate still owns the underlying browse/launch state and pane rendering logic for now, but it is now being hosted inside the copied Squalr scaffolding instead of replacing it.
+
+Next likely task:
+- Continue collapsing `app-desktop-deprecated` by moving the Dolrus pane/state implementation into the active crate and then deleting the deprecated crate once the native desktop path no longer depends on it.
