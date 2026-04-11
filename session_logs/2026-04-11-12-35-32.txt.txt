@@ -1,0 +1,38 @@
+Session: 2026-04-11 12:35:32
+
+Objective
+Add a diagnostics seam that makes first-frame owner-ROM runs materially more actionable by reporting recent ARM7TDMI data stores, especially MMIO writes that explain blank display state.
+
+Context Reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md delivery priorities
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-11-12-16-04.txt.txt
+- session_logs/2026-04-11-11-57-35.txt.txt
+
+Why This Task
+Recent sessions established that owner-ROM EEPROM loading works, but first-frame headless runs still end with a blank display and limited proof about what the CPU actually wrote before that frame published. The highest-leverage next step was to expose recent store provenance so future boot investigations can distinguish "not running meaningful setup" from "writing MMIO but still blank."
+
+Work Completed
+- Added recent data store reporting to the GBA machine execution diagnostic report and surfaced it through app-headless final-media formatting.
+- Added ARM7TDMI recent data store history capture for successful memory writes, including non-MMIO memory stores and MMIO store paths.
+- Extended diagnostic address formatting so IO-region store targets render with register names where known, such as WAITCNT.
+- Added tests for recent data store history retention and IO-register-name formatting.
+- Updated headless formatter tests to cover the new recent data stores section.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran focused tests:
+  - `cargo test -p emulation-gba-machine recent_data_store_history -- --nocapture`
+  - `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines -- --nocapture`
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran owner-ROM diagnostic:
+  - `cargo run -q -p app-headless -- gba-linked-run --max-session-steps 2000 --detailed-report --game-library-gba-rom "0=Mario & Luigi - Superstar Saga (USA)" --game-library-gba-save 0`
+  - Result: save load remained correct (`loaded_save_bytes=8192`) and the new report showed recent stores, including `WAITCNT` and nearby IO writes, while the first published frame still remained forced blank (`dispcnt=0x0080`).
+
+Architecture Notes
+- No ADR needed. The work stays within existing diagnostics/reporting seams and respects dependency placement.
+
+Next Likely Task
+Use the new recent-store report to investigate the first-frame blank state, with focus on the startup path around `0x08017A00` and the unnamed IO writes at `0x04000080` and `0x04000082`, then determine whether missing register decoding, missing LCD/MMIO behavior, or expected multi-frame startup is the next smallest unblocker.

@@ -308,6 +308,7 @@ fn final_machine_media_formatter_reports_execution_diagnostic_lines() {
         )
         .with_register_snapshot_report("registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F")
         .with_recent_data_load_report("recent data loads:\n  Thumb 0x081DA82A: load16 0x0D000000 -> 0x00000001")
+        .with_recent_data_store_report("recent data stores:\n  Thumb 0x081DA826: store16 0x04000000(DISPCNT) <- 0x00000080")
         .with_recent_general_register_write_report("recent general register writes:\n  Thumb 0x081DA828: 0x0449 r1 0x00000001 -> 0x00000000")
         .with_current_stack_window_producer_instruction_windows_report(
             "current stack window producer instruction windows:\n  Thumb 0x081DA784 producer for 0x03007C24..0x03007C2C (current=0x081DA784):"
@@ -324,7 +325,7 @@ fn final_machine_media_formatter_reports_execution_diagnostic_lines() {
     let formatted_lines =
         format_final_machine_execution_diagnostic_lines(SessionId(225), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
-    assert_eq!(formatted_lines.len(), 19);
+    assert_eq!(formatted_lines.len(), 21);
     assert_eq!(
         formatted_lines[0],
         "execution-diag session=225 console=0 registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F"
@@ -339,54 +340,59 @@ fn final_machine_media_formatter_reports_execution_diagnostic_lines() {
         formatted_lines[4],
         "execution-diag session=225 console=0   Thumb 0x081DA82A: load16 0x0D000000 -> 0x00000001"
     );
-    assert_eq!(formatted_lines[5], "execution-diag session=225 console=0 recent general register writes:");
+    assert_eq!(formatted_lines[5], "execution-diag session=225 console=0 recent data stores:");
     assert_eq!(
         formatted_lines[6],
+        "execution-diag session=225 console=0   Thumb 0x081DA826: store16 0x04000000(DISPCNT) <- 0x00000080"
+    );
+    assert_eq!(formatted_lines[7], "execution-diag session=225 console=0 recent general register writes:");
+    assert_eq!(
+        formatted_lines[8],
         "execution-diag session=225 console=0   Thumb 0x081DA828: 0x0449 r1 0x00000001 -> 0x00000000"
     );
     assert_eq!(
-        formatted_lines[7],
+        formatted_lines[9],
         "execution-diag session=225 console=0 current stack window producer instruction windows:"
     );
     assert_eq!(
-        formatted_lines[8],
+        formatted_lines[10],
         "execution-diag session=225 console=0   Thumb 0x081DA784 producer for 0x03007C24..0x03007C2C (current=0x081DA784):"
     );
     assert_eq!(
-        formatted_lines[9],
+        formatted_lines[11],
         "execution-diag session=225 console=0 current stack window producer write provenance:"
     );
     assert_eq!(
-        formatted_lines[10],
+        formatted_lines[12],
         "execution-diag session=225 console=0   Thumb 0x081DA784 producer for 0x03007C24..0x03007C2C:"
     );
     assert_eq!(
-        formatted_lines[11],
+        formatted_lines[13],
         "execution-diag session=225 console=0     provenance: DMA Dma3 transferred 0x00000001 from 0x0D000000 to 0x03007C24; remaining units after transfer=4"
     );
     assert_eq!(
-        formatted_lines[12],
+        formatted_lines[14],
         "execution-diag session=225 console=0 current stack window producer source loads:"
     );
     assert_eq!(
-        formatted_lines[13],
+        formatted_lines[15],
         "execution-diag session=225 console=0   Thumb 0x081DA784 producer source loads for 0x03007C24..0x03007C2C:"
     );
     assert_eq!(
-        formatted_lines[14],
+        formatted_lines[16],
         "execution-diag session=225 console=0     source load: Thumb 0x081DA784: load32 0x03007C0C -> 0x0D000000"
     );
-    assert_eq!(formatted_lines[15], "execution-diag session=225 console=0 recent control transfers:");
+    assert_eq!(formatted_lines[17], "execution-diag session=225 console=0 recent control transfers:");
     assert_eq!(
-        formatted_lines[16],
+        formatted_lines[18],
         "execution-diag session=225 console=0   Thumb 0x081DA83C: 0xD0F4 -> Thumb 0x081DA828"
     );
     assert_eq!(
-        formatted_lines[17],
+        formatted_lines[19],
         "execution-diag session=225 console=0 recent control transfer target windows:"
     );
     assert_eq!(
-        formatted_lines[18],
+        formatted_lines[20],
         "execution-diag session=225 console=0   Thumb target from Thumb 0x081DA7AC (current=0x081DA756):"
     );
 }

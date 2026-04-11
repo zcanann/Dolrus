@@ -3,6 +3,7 @@ pub struct GbaMachineExecutionDiagnosticReport {
     register_snapshot_report: String,
     current_fetch_window_report: String,
     recent_data_load_report: String,
+    recent_data_store_report: String,
     recent_general_register_write_report: String,
     current_stack_window_producer_instruction_windows_report: String,
     current_stack_window_producer_write_provenance_report: String,
@@ -20,6 +21,7 @@ impl GbaMachineExecutionDiagnosticReport {
             register_snapshot_report: String::new(),
             current_fetch_window_report: current_fetch_window_report.into(),
             recent_data_load_report: String::new(),
+            recent_data_store_report: String::new(),
             recent_general_register_write_report: String::new(),
             current_stack_window_producer_instruction_windows_report: String::new(),
             current_stack_window_producer_write_provenance_report: String::new(),
@@ -42,6 +44,14 @@ impl GbaMachineExecutionDiagnosticReport {
         recent_data_load_report: impl Into<String>,
     ) -> Self {
         self.recent_data_load_report = recent_data_load_report.into();
+        self
+    }
+
+    pub fn with_recent_data_store_report(
+        mut self,
+        recent_data_store_report: impl Into<String>,
+    ) -> Self {
+        self.recent_data_store_report = recent_data_store_report.into();
         self
     }
 
@@ -95,6 +105,10 @@ impl GbaMachineExecutionDiagnosticReport {
 
     pub fn recent_data_load_report(&self) -> &str {
         &self.recent_data_load_report
+    }
+
+    pub fn recent_data_store_report(&self) -> &str {
+        &self.recent_data_store_report
     }
 
     pub fn recent_general_register_write_report(&self) -> &str {

@@ -253,23 +253,27 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 return Ok(());
             }
 
-            return self.memory_map.with_io_register_bank_mut(|register_bank| {
+            self.memory_map.with_io_register_bank_mut(|register_bank| {
                 if address & 0x1 == 0 {
                     write_post_boot_flag(register_bank, value)
                 } else {
                     write_halt_control_byte(register_bank, value, self.arm7tdmi_low_power_state)
                 }
-            });
+            })?;
+            self.record_recent_data_store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value));
+            return Ok(());
         }
 
         let machine_owned_mmio_kind = machine_owned_mmio_halfword_kind(aligned_halfword_address);
         if machine_owned_mmio_kind == Some(GbaMachineOwnedMmioHalfwordKind::Audio) {
             let register_offset = local_io_register_offset(address)?;
             self.record_audio_mmio_write(GbaMachineInstructionAudioMmioWriteKind::Byte { register_offset, value })?;
-            return self.memory_map.with_io_register_bank_mut(|register_bank| {
+            self.memory_map.with_io_register_bank_mut(|register_bank| {
                 self.audio_controller
                     .write_mmio_byte(register_bank, register_offset, value)
-            });
+            })?;
+            self.record_recent_data_store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value));
+            return Ok(());
         }
 
         if machine_owned_mmio_kind.is_none() {
@@ -287,7 +291,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         };
         if machine_owned_mmio_kind == Some(GbaMachineOwnedMmioHalfwordKind::Dma) {
             self.block_instruction_audio_mmio_replay_if_started();
-            return self.route_machine_owned_mmio_halfword_store(aligned_halfword_address, next_halfword);
+            self.route_machine_owned_mmio_halfword_store(aligned_halfword_address, next_halfword)?;
+            self.record_recent_data_store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value));
+            return Ok(());
         }
 
         self.block_instruction_audio_mmio_replay_if_started();
@@ -313,7 +319,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 aligned_halfword_address,
                 next_halfword,
             )
-        })
+        })?;
+        self.record_recent_data_store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value));
+        Ok(())
     }
 
     fn store_halfword(
@@ -327,9 +335,10 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 return Ok(());
             }
 
-            return self
-                .memory_map
-                .with_io_register_bank_mut(|register_bank| write_system_control_halfword(register_bank, value, self.arm7tdmi_low_power_state));
+            self.memory_map
+                .with_io_register_bank_mut(|register_bank| write_system_control_halfword(register_bank, value, self.arm7tdmi_low_power_state))?;
+            self.record_recent_data_store(aligned_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value));
+            return Ok(());
         }
 
         if let Ok(register_offset) = local_io_register_offset(aligned_address) {
@@ -341,7 +350,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             }
 
             if register_kind == Some(GbaMachineOwnedMmioHalfwordKind::Dma) {
-                return self.route_machine_owned_mmio_halfword_store(aligned_address, value);
+                self.route_machine_owned_mmio_halfword_store(aligned_address, value)?;
+                self.record_recent_data_store(aligned_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value));
+                return Ok(());
             }
 
             let audio_controller = &mut self.audio_controller;
@@ -352,7 +363,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
             let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;
             let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
-            return self.memory_map.with_io_register_bank_mut(|register_bank| {
+            self.memory_map.with_io_register_bank_mut(|register_bank| {
                 store_machine_mmio_halfword(
                     audio_controller,
                     input_controller,
@@ -366,7 +377,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                     aligned_address,
                     value,
                 )
-            });
+            })?;
+            self.record_recent_data_store(aligned_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value));
+            return Ok(());
         }
 
         self.store_non_mmio_value(aligned_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value))
@@ -417,7 +430,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
             self.audio_controller
                 .write_mmio_word(register_bank, register_offset, value)
-        })
+        })?;
+        self.record_recent_data_store(aligned_address, Arm7tdmiMemoryAccessWidth::Word, value);
+        Ok(())
     }
 
     fn read_io_halfword(
@@ -469,6 +484,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         if game_pak_interrupt_requested.requested() {
             self.request_game_pak_interrupt_from_memory_side_effect(game_pak_interrupt_requested.additional_irq_entry_delay_cycles())?;
         }
+        self.record_recent_data_store(address, access_width, value);
         self.record_recent_work_ram_write(address, access_width, value);
 
         Ok(())
@@ -510,6 +526,23 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
         self.arm7tdmi_execution_diagnostics
             .record_data_load(execution_mode, instruction_address, access_width, address, value);
+    }
+
+    fn record_recent_data_store(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) {
+        let Some(instruction_address) = self.current_instruction_address else {
+            return;
+        };
+        let Some(execution_mode) = self.current_instruction_execution_mode else {
+            return;
+        };
+
+        self.arm7tdmi_execution_diagnostics
+            .record_data_store(execution_mode, instruction_address, access_width, address, value);
     }
 
     fn request_game_pak_interrupt_from_memory_side_effect(

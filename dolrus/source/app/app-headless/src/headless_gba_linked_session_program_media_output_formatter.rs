@@ -99,6 +99,12 @@ pub(crate) fn format_final_machine_execution_diagnostic_lines(
         &mut diagnostic_lines,
         session_id,
         final_machine_media_view.console_index(),
+        execution_diagnostic_report.recent_data_store_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
         execution_diagnostic_report.recent_general_register_write_report(),
     );
     append_prefixed_execution_diagnostic_lines(

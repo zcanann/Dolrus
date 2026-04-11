@@ -15,6 +15,11 @@ use emulation_arm_interpreter::{
     ThumbImmediateDataProcessingOperation, decode_thumb_address_operation_opcode, decode_thumb_data_processing_opcode,
 };
 use emulation_gba_dma::GbaDmaChannelId;
+use emulation_gba_io::{
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_HALTCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET,
+    GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET,
+};
 
 mod general_register_history;
 mod work_ram_history;
@@ -40,6 +45,7 @@ const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = ARM7TDMI_REC
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT: usize = 16;
+const ARM7TDMI_RECENT_DATA_STORE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT: usize = 16384;
 const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
 const ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 16384;
@@ -66,6 +72,7 @@ const THUMB_PROGRAM_COUNTER_RELATIVE_BASE_MASK: u32 = 0xFFFF_FFFC;
 pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
     recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory,
     recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory,
+    recent_data_store_history: GbaMachineArm7tdmiRecentDataStoreHistory,
     tracked_data_load_history: GbaMachineArm7tdmiTrackedDataLoadHistory,
     recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
     tracked_general_register_write_history: GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory,
@@ -87,6 +94,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         Self {
             recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory::new(),
             recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory::new(),
+            recent_data_store_history: GbaMachineArm7tdmiRecentDataStoreHistory::new(),
             tracked_data_load_history: GbaMachineArm7tdmiTrackedDataLoadHistory::new(),
             recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new(),
             tracked_general_register_write_history: GbaMachineArm7tdmiTrackedGeneralRegisterWriteHistory::new(),
@@ -107,6 +115,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
     pub(crate) fn clear(&mut self) {
         self.recent_control_transfer_history.clear();
         self.recent_data_load_history.clear();
+        self.recent_data_store_history.clear();
         self.tracked_data_load_history.clear();
         self.recent_general_register_write_history.clear();
         self.tracked_general_register_write_history.clear();
@@ -157,6 +166,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             instruction_general_register_values: self.current_instruction_general_register_values,
             instruction_general_register_value_sources: self.current_instruction_general_register_value_sources,
             recent_data_load_history: &mut self.recent_data_load_history,
+            recent_data_store_history: &mut self.recent_data_store_history,
             tracked_data_load_history: &mut self.tracked_data_load_history,
             recent_work_ram_write_history: &mut self.recent_work_ram_write_history,
             tracked_work_ram_write_history: &mut self.tracked_work_ram_write_history,
@@ -414,6 +424,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
     instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
     instruction_general_register_value_sources: Option<[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT]>,
     recent_data_load_history: &'diagnostics mut GbaMachineArm7tdmiRecentDataLoadHistory,
+    recent_data_store_history: &'diagnostics mut GbaMachineArm7tdmiRecentDataStoreHistory,
     tracked_data_load_history: &'diagnostics mut GbaMachineArm7tdmiTrackedDataLoadHistory,
     recent_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     tracked_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
@@ -501,6 +512,27 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
             }
         }
     }
+
+    pub(crate) fn record_data_store(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        self.recent_data_store_history
+            .record_store(execution_mode, instruction_address, access_width, address, value);
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiRecentDataStore {
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    address: u32,
+    value: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -910,6 +942,57 @@ impl GbaMachineArm7tdmiRecentDataLoadHistory {
 }
 
 #[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiRecentDataStoreHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRecentDataStore>,
+}
+
+impl GbaMachineArm7tdmiRecentDataStoreHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_DATA_STORE_HISTORY_LIMIT),
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    fn record_store(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        if self.entries.len() == ARM7TDMI_RECENT_DATA_STORE_HISTORY_LIMIT {
+            self.entries.pop_front();
+        }
+
+        self.entries.push_back(GbaMachineArm7tdmiRecentDataStore {
+            execution_mode,
+            instruction_address,
+            access_width,
+            address,
+            value,
+        });
+    }
+
+    fn format_for_error(&self) -> String {
+        if self.entries.is_empty() {
+            return "recent data stores: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("recent data stores:");
+        for data_store in &self.entries {
+            formatted_history.push_str(&format!("\n  {}", format_recent_data_store(data_store)));
+        }
+
+        formatted_history
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiTrackedDataLoadHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentDataLoad>,
     latest_loads_by_instruction: BTreeMap<(u8, u32), GbaMachineArm7tdmiRecentDataLoad>,
@@ -1027,6 +1110,9 @@ impl GbaMachine {
                 .recent_data_load_history
                 .format_for_error(),
             self.arm7tdmi_execution_diagnostics
+                .recent_data_store_history
+                .format_for_error(),
+            self.arm7tdmi_execution_diagnostics
                 .recent_general_register_write_history
                 .format_for_error(),
             self.format_arm7tdmi_current_stack_base_register_value_sources(),
@@ -1065,6 +1151,10 @@ fn format_optional_program_status_register_bits(program_status_register_bits: Op
 }
 
 fn format_work_ram_endpoint_address(bus_address: u32) -> String {
+    if let Some(io_register_address) = format_io_register_address(bus_address) {
+        return io_register_address;
+    }
+
     let Some((region, canonical_address)) = canonical_work_ram_address(bus_address) else {
         return format!("0x{bus_address:08X}");
     };
@@ -1093,6 +1183,49 @@ fn format_recent_data_load(data_load: &GbaMachineArm7tdmiRecentDataLoad) -> Stri
         format_work_ram_endpoint_address(data_load.address),
         data_load.value,
     )
+}
+
+fn format_recent_data_store(data_store: &GbaMachineArm7tdmiRecentDataStore) -> String {
+    let width_label = match data_store.access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => "store8",
+        Arm7tdmiMemoryAccessWidth::Halfword => "store16",
+        Arm7tdmiMemoryAccessWidth::Word => "store32",
+    };
+
+    format!(
+        "{:?} 0x{:08X}: {width_label} {} <- 0x{:08X}",
+        data_store.execution_mode,
+        data_store.instruction_address,
+        format_work_ram_endpoint_address(data_store.address),
+        data_store.value,
+    )
+}
+
+fn format_io_register_address(bus_address: u32) -> Option<String> {
+    let register_offset = (0x0400_0000..0x0401_0000)
+        .contains(&bus_address)
+        .then(|| (bus_address - 0x0400_0000) as u16)?;
+    let register_name = format_io_register_name(register_offset)
+        .map(|register_name| format!("({register_name})"))
+        .unwrap_or_else(|| format!("(io+0x{register_offset:04X})"));
+    Some(format!("0x{bus_address:08X}{register_name}"))
+}
+
+fn format_io_register_name(register_offset: u16) -> Option<&'static str> {
+    match register_offset {
+        GBA_IO_REGISTER_DISPCNT_OFFSET => Some("DISPCNT"),
+        GBA_IO_REGISTER_DISPSTAT_OFFSET => Some("DISPSTAT"),
+        GBA_IO_REGISTER_VCOUNT_OFFSET => Some("VCOUNT"),
+        GBA_IO_REGISTER_KEYINPUT_OFFSET => Some("KEYINPUT"),
+        GBA_IO_REGISTER_KEYCNT_OFFSET => Some("KEYCNT"),
+        GBA_IO_REGISTER_IE_OFFSET => Some("IE"),
+        GBA_IO_REGISTER_IF_OFFSET => Some("IF"),
+        GBA_IO_REGISTER_WAITCNT_OFFSET => Some("WAITCNT"),
+        GBA_IO_REGISTER_IME_OFFSET => Some("IME"),
+        GBA_IO_REGISTER_POSTFLG_OFFSET => Some("POSTFLG"),
+        GBA_IO_REGISTER_HALTCNT_OFFSET => Some("HALTCNT"),
+        _ => None,
+    }
 }
 
 fn format_arm7tdmi_data_load_alignment_detail(tracked_load: &GbaMachineArm7tdmiRecentDataLoad) -> Option<String> {
@@ -1954,6 +2087,12 @@ impl GbaMachine {
     pub(crate) fn format_arm7tdmi_recent_data_load_report(&self) -> String {
         self.arm7tdmi_execution_diagnostics
             .recent_data_load_history
+            .format_for_error()
+    }
+
+    pub(crate) fn format_arm7tdmi_recent_data_store_report(&self) -> String {
+        self.arm7tdmi_execution_diagnostics
+            .recent_data_store_history
             .format_for_error()
     }
 

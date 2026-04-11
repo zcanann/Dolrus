@@ -4,7 +4,7 @@ use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTE
 use super::{
     ARM7TDMI_TRACKED_GENERAL_REGISTER_WRITE_HISTORY_LIMIT, ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiMachineWorkRamWriteContext,
     GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentDataLoadHistory,
-    GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
+    GbaMachineArm7tdmiRecentDataStoreHistory, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
     GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedDataLoadHistory,
     GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 };
@@ -237,6 +237,45 @@ fn recent_data_load_history_keeps_only_the_most_recent_entries() {
     assert!(!formatted_history.contains("0x02000004: load32 0x02001004"));
     assert!(formatted_history.contains("0x02000008: load32 0x02001008"));
     assert!(formatted_history.contains("0x02000044: load32 0x02001044"));
+}
+
+#[test]
+fn recent_data_store_history_keeps_only_the_most_recent_entries() {
+    let mut recent_data_store_history = GbaMachineArm7tdmiRecentDataStoreHistory::new();
+
+    for instruction_index in 0..18u32 {
+        recent_data_store_history.record_store(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0000 + instruction_index * 4,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0200_1000 + instruction_index * 4,
+            0xA0A0_0000 + instruction_index,
+        );
+    }
+
+    let formatted_history = recent_data_store_history.format_for_error();
+
+    assert!(!formatted_history.contains("0x02000000: store32 0x02001000"));
+    assert!(!formatted_history.contains("0x02000004: store32 0x02001004"));
+    assert!(formatted_history.contains("0x02000008: store32 0x02001008"));
+    assert!(formatted_history.contains("0x02000044: store32 0x02001044"));
+}
+
+#[test]
+fn recent_data_store_history_formats_known_io_register_names() {
+    let mut recent_data_store_history = GbaMachineArm7tdmiRecentDataStoreHistory::new();
+
+    recent_data_store_history.record_store(
+        emulation_arm_core::ArmExecutionMode::Thumb,
+        0x0800_1234,
+        Arm7tdmiMemoryAccessWidth::Halfword,
+        0x0400_0000,
+        0x0000_0080,
+    );
+
+    let formatted_history = recent_data_store_history.format_for_error();
+
+    assert!(formatted_history.contains("Thumb 0x08001234: store16 0x04000000(DISPCNT) <- 0x00000080"));
 }
 
 #[test]
