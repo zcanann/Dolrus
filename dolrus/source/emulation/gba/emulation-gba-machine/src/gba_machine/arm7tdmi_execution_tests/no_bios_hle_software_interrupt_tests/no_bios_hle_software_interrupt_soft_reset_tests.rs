@@ -148,3 +148,39 @@ fn arm_soft_reset_uses_the_reentry_flag_before_clearing_it() {
         0
     );
 }
+
+#[test]
+fn thumb_soft_reset_instruction_step_includes_iwram_clear_and_reentry_probe_cycles() {
+    let instruction_address = 0x0200_0120;
+    let mut machine = GbaMachine::new().unwrap();
+
+    write_halfword(&mut machine, instruction_address, THUMB_SOFT_RESET_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 271);
+}
+
+#[test]
+fn arm_soft_reset_instruction_step_includes_iwram_clear_and_reentry_probe_cycles() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_SOFT_RESET_OPCODE.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008))
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 286);
+}

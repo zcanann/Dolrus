@@ -20,6 +20,12 @@ const SOUND_DRIVER_GET_JUMP_LIST_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 
 const SOUND_DRIVER_GET_JUMP_LIST_STACK_TRANSFER_WORD_COUNT: u32 = 7;
 const SOUND_DRIVER_GET_JUMP_LIST_JUMP_TABLE_TRANSFER_WORD_COUNT: u32 = 8;
 const SOUND_DRIVER_GET_JUMP_LIST_JUMP_TABLE_STORE_COUNT: u32 = 4;
+const SOFT_RESET_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 78;
+const SOFT_RESET_LITERAL_LOAD_COUNT: u32 = 3;
+const SOFT_RESET_CLEAR_BLOCK_WORD_COUNT: u32 = 8;
+const SOFT_RESET_CLEAR_BLOCK_COUNT: u32 = 16;
+const SOFT_RESET_REENTRY_FLAG_ADDRESS: u32 = 0x03FF_FFFA;
+const SOFT_RESET_CLEARED_IWRAM_REPRESENTATIVE_ADDRESS: u32 = 0x0300_7E00;
 const REGISTER_RAM_RESET_WORK_RAM_WORD_COUNT: u32 = 0x0001_0000;
 const REGISTER_RAM_RESET_INTERNAL_RAM_WORD_COUNT: u32 = 0x0000_1F80;
 const REGISTER_RAM_RESET_PALETTE_RAM_WORD_COUNT: u32 = 0x0000_0100;
@@ -75,6 +81,10 @@ impl GbaMachine {
         if let Some(cycle_count) =
             self.estimate_register_ram_reset_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)?
         {
+            return Ok(Some(cycle_count));
+        }
+
+        if let Some(cycle_count) = self.estimate_soft_reset_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)? {
             return Ok(Some(cycle_count));
         }
 
@@ -198,6 +208,21 @@ impl GbaMachine {
 
         self.memory_map.with_io_register_bank(|register_bank| {
             estimate_register_ram_reset_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address, reset_flags).map(Some)
+        })
+    }
+
+    fn estimate_soft_reset_hle_software_interrupt_extra_cycle_count(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) -> Result<Option<u32>, DolrusError> {
+        let GbaMachineHleSoftwareInterrupt::SoftReset = software_interrupt else {
+            return Ok(None);
+        };
+
+        self.memory_map.with_io_register_bank(|register_bank| {
+            estimate_soft_reset_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address).map(Some)
         })
     }
 
@@ -865,6 +890,52 @@ fn estimate_register_ram_reset_extra_cycle_count_for_state(
             "RegisterRamReset display and system register reset stores",
         )?;
     }
+
+    Ok(cycle_count)
+}
+
+fn estimate_soft_reset_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) -> Result<u32, DolrusError> {
+    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        checked_bios_instruction_fetch_cycle_count(register_bank, SOFT_RESET_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT, "SoftReset")?,
+        "SoftReset BIOS instruction fetches",
+    )?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        SOFT_RESET_LITERAL_LOAD_COUNT
+            .checked_mul(bios_literal_load_cycle_count(register_bank))
+            .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt SoftReset literal load cycle count overflowed"))?,
+        "SoftReset BIOS literal loads",
+    )?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        nonsequential_access_cycle_count(
+            register_bank,
+            SOFT_RESET_REENTRY_FLAG_ADDRESS,
+            Arm7tdmiMemoryAccessWidth::Byte,
+            GbaMachineArm7tdmiAccessSource::DataLoad,
+        ),
+        "SoftReset reentry-flag load",
+    )?;
+
+    let clear_block_cycle_count = block_transfer_body_cycle_count(
+        register_bank,
+        SOFT_RESET_CLEARED_IWRAM_REPRESENTATIVE_ADDRESS,
+        GbaMachineArm7tdmiAccessSource::DataStore,
+        SOFT_RESET_CLEAR_BLOCK_WORD_COUNT,
+    )?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        SOFT_RESET_CLEAR_BLOCK_COUNT
+            .checked_mul(clear_block_cycle_count)
+            .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt SoftReset clear block cycle count overflowed"))?,
+        "SoftReset internal RAM clear",
+    )?;
 
     Ok(cycle_count)
 }

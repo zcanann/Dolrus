@@ -1,0 +1,32 @@
+Added dedicated no-BIOS `SoftReset` HLE timing coverage so reset-driven startup flows now pay for their BIOS-side IWRAM clear, reentry-flag probe, and boot-state setup traffic instead of collapsing to the generic fixed-return SWI cost.
+
+Capability advanced:
+- GBA bootability and timing fidelity for games and runtime flows that use `SoftReset` to restart into ROM or RAM entry with cleared internal RAM and rebuilt CPU state.
+
+Why this task:
+- The README still ranks real GBA boot/runtime behavior above more frontend churn.
+- Recent sessions already filled timing gaps for `CpuSet`/`CpuFastSet`, affine helpers, interrupt waits, `SoundDriverGetJumpList`, and `RegisterRamReset`, which left `SoftReset` as an implemented but still under-modeled no-BIOS helper on a real boot path.
+- The sound-driver helpers looked like an obvious next step at first, but repo-local mGBA reference code shows those helpers intentionally funnel to `NopCall`, so inventing extra behavior there would have been the wrong move.
+
+What changed:
+- Added a dedicated `SoftReset` timing branch in `emulation-gba-machine` before the fixed-return fallback.
+- Modeled the BIOS-side work as:
+  - `78` additional BIOS instruction fetches for the helper body before the final return instruction
+  - `3` BIOS literal loads for the stack-pointer setup constants
+  - `1` byte load of the no-BIOS reentry flag scratch byte
+  - `16` repeated 8-word IWRAM clear blocks matching the BIOS loop shape
+- Added focused no-BIOS regression coverage for:
+  - Thumb `SoftReset` timing from EWRAM: `271` cycles
+  - ARM `SoftReset` timing from cartridge ROM: `286` cycles
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_soft_reset_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_soft_reset_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- No ADR was needed because this extends the existing GBA-machine HLE timing seam without changing crate placement or dependency direction.
