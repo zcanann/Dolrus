@@ -1,0 +1,31 @@
+Modeled no-BIOS `CustomHalt` HLE timing through the existing low-power timing seam so HALTCNT-writing low-power SWIs no longer fall back to generic fixed-return timing.
+
+Capability advanced:
+- GBA bootability and runtime timing fidelity. This keeps low-power wait behavior closer to BIOS-side execution costs, which matters for software that uses `CustomHalt` as a configurable entry into `Halt` or `Stop`.
+
+Why this task:
+- `README.md` still prioritizes real GBA hardware behavior and timing improvements over more app-side polish.
+- The two most recent session logs had already moved `Halt` and `Stop` onto the dedicated no-BIOS low-power timing seam in `emulation-gba-machine`.
+- Repo state still left `CustomHalt` on generic fixed-return timing even though it also writes `HALTCNT` and enters the same low-power subsystem, so this was the next smallest enabling timing fix in the active seam.
+- This stayed inside `emulation/gba/emulation-gba-machine`, matching `docs/architecture/dependency-rules.md` by keeping deterministic console behavior in the emulation layer.
+
+What changed:
+- Added a dedicated `CustomHalt` timing helper in `gba_machine/hle_software_interrupt/timing/low_power.rs`.
+- Routed `GbaMachineHleSoftwareInterrupt::CustomHalt` through the low-power timing estimator in `gba_machine/hle_software_interrupt/timing.rs`.
+- Removed `CustomHalt` from the generic fixed-return timing fallback set so it now pays the HALTCNT byte-store cost plus the BIOS helper fetch cost like the other low-power HLE paths.
+- Added focused regression coverage for:
+  - ARM `CustomHalt` with `R2` low byte `0x00`: `70` cycles.
+  - Thumb `CustomHalt` with `R2` low byte `0x80`: `61` cycles.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing/low_power.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_low_power_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_low_power_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- No ADR was needed. This was a behavior refinement inside an existing machine-layer timing seam and did not change crate placement or dependency direction.

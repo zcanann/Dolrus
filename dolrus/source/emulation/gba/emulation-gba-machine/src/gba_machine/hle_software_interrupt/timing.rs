@@ -168,6 +168,9 @@ impl GbaMachine {
     ) -> Result<Option<u32>, DolrusError> {
         self.memory_map
             .with_io_register_bank(|register_bank| match software_interrupt {
+                GbaMachineHleSoftwareInterrupt::CustomHalt { .. } => {
+                    low_power::estimate_custom_halt_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address).map(Some)
+                }
                 GbaMachineHleSoftwareInterrupt::Halt => {
                     low_power::estimate_halt_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address).map(Some)
                 }
@@ -279,7 +282,6 @@ const fn uses_fixed_hle_software_interrupt_return_timing(software_interrupt: Gba
     matches!(
         software_interrupt,
         GbaMachineHleSoftwareInterrupt::BitUnPack { .. }
-            | GbaMachineHleSoftwareInterrupt::CustomHalt { .. }
             | GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter { .. }
             | GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterVram { .. }
             | GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterWram { .. }

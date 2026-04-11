@@ -5,8 +5,23 @@ use emulation_gba_io::{GBA_IO_REGISTER_HALTCNT_OFFSET, GbaIoRegisterBank};
 
 use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiAccessSource;
 
+const CUSTOM_HALT_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 3;
 const HALT_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 3;
 const STOP_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 3;
+
+pub(super) fn estimate_custom_halt_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) -> Result<u32, DolrusError> {
+    estimate_haltcnt_store_extra_cycle_count_for_state(
+        register_bank,
+        execution_mode,
+        instruction_address,
+        CUSTOM_HALT_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT,
+        "CustomHalt",
+    )
+}
 
 pub(super) fn estimate_halt_extra_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
