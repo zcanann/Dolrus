@@ -120,7 +120,7 @@ fn arm_skip_bios_obj_affine_set_respects_destination_stride_and_keeps_arm_fallth
 }
 
 #[test]
-fn arm_skip_bios_bg_affine_set_instruction_step_includes_fixed_bios_return_cycles() {
+fn arm_skip_bios_bg_affine_set_instruction_step_includes_hle_affine_memory_traffic_cycles() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_0000;
     let source_address = 0x0200_0040;
@@ -144,5 +144,30 @@ fn arm_skip_bios_bg_affine_set_instruction_step_includes_fixed_bios_return_cycle
 
     let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
-    assert_eq!(instruction_step.cycle_count(), 66);
+    assert_eq!(instruction_step.cycle_count(), 124);
+}
+
+#[test]
+fn arm_skip_bios_obj_affine_set_instruction_step_includes_hle_affine_memory_traffic_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let source_address = 0x0200_0040;
+    let destination_address = 0x0200_0240;
+    write_word(&mut machine, instruction_address, ARM_OBJ_AFFINE_SET_OPCODE);
+    write_halfword(&mut machine, source_address, 0x0100);
+    write_halfword(&mut machine, source_address + 2, 0x0200);
+    write_halfword(&mut machine, source_address + 4, 0x4000);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, source_address)?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(2, 1)?;
+            register_file.write_register(3, 8)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 90);
 }

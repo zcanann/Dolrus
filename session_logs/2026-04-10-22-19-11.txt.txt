@@ -1,0 +1,39 @@
+Extended no-BIOS GBA HLE timing coverage to the affine helpers, so skip-BIOS execution now pays for real BgAffineSet and ObjAffineSet memory traffic instead of only the flat SWI return overhead.
+
+Capability advanced:
+- GBA bootability and timing fidelity for skip-BIOS startup/setup paths that use affine helper SWIs to prepare BG or OBJ transforms.
+
+Why this task:
+- The recent app-headless artifact session already hardened the owner-facing output path, and the most recent core session stayed in HLE timing for CpuSet/CpuFastSet.
+- Current repo state still left BgAffineSet and ObjAffineSet functionally implemented but temporally under-modeled, which is a meaningful bootability gap in the current skip-BIOS path.
+- Local reference sources did not provide a ready-to-port open BIOS body for affine timing, so the smallest safe enabling step was to price the real HLE memory traffic without inventing speculative trig microcode timing.
+
+What changed:
+- Added a dedicated affine timing path in `gba_machine/hle_software_interrupt/timing.rs` ahead of the shared fixed-return classifier.
+- Removed `BgAffineSet` and `ObjAffineSet` from the shared fixed-return timing bucket.
+- Modeled `BgAffineSet` extra cycles from the actual HLE source/destination memory traffic per transform:
+  - 2 source word loads,
+  - 5 source halfword loads,
+  - 4 destination halfword stores,
+  - 2 destination word stores.
+- Modeled `ObjAffineSet` extra cycles from the actual HLE source/destination memory traffic per transform:
+  - 3 source halfword loads,
+  - 4 destination halfword stores, respecting the configured destination stride and per-transform destination advance.
+- Reused the existing waitstate-sensitive access timing helpers so the estimator still prices each access against the real source and destination memory regions rather than hard-coded cycle constants.
+- Added focused regression tests locking the resulting instruction-step totals at:
+  - ARM `BgAffineSet` EWRAM-to-EWRAM single-transform case: `124` cycles.
+  - ARM `ObjAffineSet` EWRAM single-transform case with OAM-style stride: `90` cycles.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_affine_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_affine_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- This session intentionally prices affine helper memory traffic only. It does not try to lock in speculative cycle costs for the internal trig/arithmetic portion without a stronger BIOS-body reference.
+- No ADR was needed because this extends the existing GBA-machine HLE timing seam and does not change crate placement or dependency direction.
+- Workspace verification still emits the existing dead-code warnings in `app-desktop` and `app-tas-studio`; no new failures were introduced.

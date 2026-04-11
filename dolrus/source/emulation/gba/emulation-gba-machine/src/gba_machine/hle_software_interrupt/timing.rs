@@ -41,6 +41,10 @@ impl GbaMachine {
             return Ok(Some(cycle_count));
         }
 
+        if let Some(cycle_count) = self.estimate_affine_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)? {
+            return Ok(Some(cycle_count));
+        }
+
         if let Some(cycle_count) =
             self.estimate_sound_driver_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)?
         {
@@ -133,13 +137,52 @@ impl GbaMachine {
             .map(Some)
         })
     }
+
+    fn estimate_affine_hle_software_interrupt_extra_cycle_count(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) -> Result<Option<u32>, DolrusError> {
+        self.memory_map
+            .with_io_register_bank(|register_bank| match software_interrupt {
+                GbaMachineHleSoftwareInterrupt::BgAffineSet {
+                    source_address,
+                    destination_address,
+                    transform_count,
+                } => estimate_bg_affine_set_extra_cycle_count_for_state(
+                    register_bank,
+                    execution_mode,
+                    instruction_address,
+                    source_address,
+                    destination_address,
+                    transform_count,
+                )
+                .map(Some),
+                GbaMachineHleSoftwareInterrupt::ObjAffineSet {
+                    source_address,
+                    destination_address,
+                    transform_count,
+                    destination_stride,
+                } => estimate_obj_affine_set_extra_cycle_count_for_state(
+                    register_bank,
+                    execution_mode,
+                    instruction_address,
+                    source_address,
+                    destination_address,
+                    transform_count,
+                    destination_stride,
+                )
+                .map(Some),
+                _ => Ok(None),
+            })
+    }
 }
 
 const fn uses_fixed_hle_software_interrupt_return_timing(software_interrupt: GbaMachineHleSoftwareInterrupt) -> bool {
     matches!(
         software_interrupt,
-        GbaMachineHleSoftwareInterrupt::BgAffineSet { .. }
-            | GbaMachineHleSoftwareInterrupt::BitUnPack { .. }
+        GbaMachineHleSoftwareInterrupt::BitUnPack { .. }
             | GbaMachineHleSoftwareInterrupt::CustomHalt { .. }
             | GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter { .. }
             | GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterVram { .. }
@@ -154,7 +197,6 @@ const fn uses_fixed_hle_software_interrupt_return_timing(software_interrupt: Gba
             | GbaMachineHleSoftwareInterrupt::MusicPlayerOpen
             | GbaMachineHleSoftwareInterrupt::MusicPlayerStart
             | GbaMachineHleSoftwareInterrupt::MusicPlayerStop
-            | GbaMachineHleSoftwareInterrupt::ObjAffineSet { .. }
             | GbaMachineHleSoftwareInterrupt::RegisterRamReset { .. }
             | GbaMachineHleSoftwareInterrupt::RlUnCompVram { .. }
             | GbaMachineHleSoftwareInterrupt::RlUnCompWram { .. }
@@ -580,6 +622,139 @@ fn estimate_sound_driver_get_jump_list_extra_cycle_count_for_state(
     Ok(cycle_count)
 }
 
+fn estimate_bg_affine_set_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    source_address: u32,
+    destination_address: u32,
+    transform_count: u32,
+) -> Result<u32, DolrusError> {
+    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    let mut current_source_address = source_address;
+    let mut current_destination_address = destination_address;
+
+    for _transform_index in 0..transform_count {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            nonsequential_access_cycle_count(
+                register_bank,
+                current_source_address,
+                Arm7tdmiMemoryAccessWidth::Word,
+                GbaMachineArm7tdmiAccessSource::DataLoad,
+            ),
+            "BgAffineSet source origin x load",
+        )?;
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            nonsequential_access_cycle_count(
+                register_bank,
+                checked_transfer_cycle_address(current_source_address, 4, "BgAffineSet source origin y")?,
+                Arm7tdmiMemoryAccessWidth::Word,
+                GbaMachineArm7tdmiAccessSource::DataLoad,
+            ),
+            "BgAffineSet source origin y load",
+        )?;
+        for source_halfword_offset in [8, 10, 12, 14, 16] {
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                nonsequential_access_cycle_count(
+                    register_bank,
+                    checked_transfer_cycle_address(current_source_address, source_halfword_offset, "BgAffineSet source halfword")?,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    GbaMachineArm7tdmiAccessSource::DataLoad,
+                ),
+                "BgAffineSet source parameter load",
+            )?;
+        }
+
+        for destination_halfword_offset in [0, 2, 4, 6] {
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                nonsequential_access_cycle_count(
+                    register_bank,
+                    checked_transfer_cycle_address(current_destination_address, destination_halfword_offset, "BgAffineSet destination halfword")?,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    GbaMachineArm7tdmiAccessSource::DataStore,
+                ),
+                "BgAffineSet destination matrix store",
+            )?;
+        }
+
+        for destination_word_offset in [8, 12] {
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                nonsequential_access_cycle_count(
+                    register_bank,
+                    checked_transfer_cycle_address(current_destination_address, destination_word_offset, "BgAffineSet destination word")?,
+                    Arm7tdmiMemoryAccessWidth::Word,
+                    GbaMachineArm7tdmiAccessSource::DataStore,
+                ),
+                "BgAffineSet destination translation store",
+            )?;
+        }
+
+        current_source_address = checked_transfer_cycle_address(current_source_address, 20, "BgAffineSet source advance")?;
+        current_destination_address = checked_transfer_cycle_address(current_destination_address, 16, "BgAffineSet destination advance")?;
+    }
+
+    Ok(cycle_count)
+}
+
+fn estimate_obj_affine_set_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    source_address: u32,
+    destination_address: u32,
+    transform_count: u32,
+    destination_stride: u32,
+) -> Result<u32, DolrusError> {
+    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    let mut current_source_address = source_address;
+    let mut current_destination_address = destination_address;
+    let destination_entry_byte_count = destination_stride
+        .checked_mul(4)
+        .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt ObjAffineSet destination entry byte count overflowed"))?;
+
+    for _transform_index in 0..transform_count {
+        for source_halfword_offset in [0, 2, 4] {
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                nonsequential_access_cycle_count(
+                    register_bank,
+                    checked_transfer_cycle_address(current_source_address, source_halfword_offset, "ObjAffineSet source halfword")?,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    GbaMachineArm7tdmiAccessSource::DataLoad,
+                ),
+                "ObjAffineSet source parameter load",
+            )?;
+        }
+
+        for stride_multiplier in [0, 1, 2, 3] {
+            let destination_offset = destination_stride
+                .checked_mul(stride_multiplier)
+                .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt ObjAffineSet destination offset overflowed"))?;
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                nonsequential_access_cycle_count(
+                    register_bank,
+                    checked_transfer_cycle_address(current_destination_address, destination_offset, "ObjAffineSet destination halfword")?,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    GbaMachineArm7tdmiAccessSource::DataStore,
+                ),
+                "ObjAffineSet destination matrix store",
+            )?;
+        }
+
+        current_source_address = checked_transfer_cycle_address(current_source_address, 8, "ObjAffineSet source advance")?;
+        current_destination_address =
+            checked_transfer_cycle_address(current_destination_address, destination_entry_byte_count, "ObjAffineSet destination advance")?;
+    }
+
+    Ok(cycle_count)
+}
+
 fn bios_instruction_fetch_cycle_count(register_bank: &GbaIoRegisterBank) -> u32 {
     access_cycle_count(
         register_bank,
@@ -612,6 +787,15 @@ fn checked_bios_instruction_fetch_cycle_count(
                 "gba machine HLE software interrupt {software_interrupt_label} instruction fetch cycle count overflowed"
             ))
         })
+}
+
+fn nonsequential_access_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_source: GbaMachineArm7tdmiAccessSource,
+) -> u32 {
+    access_cycle_count(register_bank, address, access_width, access_source, GbaMachineArm7tdmiAccessKind::NonSequential)
 }
 
 fn block_transfer_body_cycle_count(
