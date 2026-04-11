@@ -19,6 +19,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     Lz77UnCompVram,
     Lz77UnCompWram,
     MidiKey2Freq,
+    MultiBoot,
     ObjAffineSet,
     RegisterRamReset,
     RlUnCompVram,
@@ -39,6 +40,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     MusicPlayerOpen,
     MusicPlayerStart,
     MusicPlayerStop,
+    HardReset,
     Sqrt,
     VBlankIntrWait,
 }
@@ -81,6 +83,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x11 => Some(Self::Lz77UnCompWram),
             0x12 => Some(Self::Lz77UnCompVram),
             0x1F => Some(Self::MidiKey2Freq),
+            0x25 => Some(Self::MultiBoot),
             0x0F => Some(Self::ObjAffineSet),
             0x14 => Some(Self::RlUnCompWram),
             0x15 => Some(Self::RlUnCompVram),
@@ -101,6 +104,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x20 => Some(Self::MusicPlayerOpen),
             0x21 => Some(Self::MusicPlayerStart),
             0x22 => Some(Self::MusicPlayerStop),
+            0x26 => Some(Self::HardReset),
             0x08 => Some(Self::Sqrt),
             0x05 => Some(Self::VBlankIntrWait),
             _ => None,
@@ -377,6 +381,22 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF24),
             Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerFadeOut)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0025),
+            Some(GbaFirmwareHleSoftwareInterrupt::MultiBoot)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF25),
+            Some(GbaFirmwareHleSoftwareInterrupt::MultiBoot)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0026),
+            Some(GbaFirmwareHleSoftwareInterrupt::HardReset)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF26),
+            Some(GbaFirmwareHleSoftwareInterrupt::HardReset)
         );
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0028),

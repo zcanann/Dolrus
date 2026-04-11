@@ -350,6 +350,7 @@ fn map_firmware_hle_software_interrupt(
             pitch: register_file.read_register(1).unwrap_or(0),
             fractional_key: register_file.read_register(2).unwrap_or(0),
         },
+        GbaFirmwareHleSoftwareInterrupt::MultiBoot => GbaMachineHleSoftwareInterrupt::MultiBoot,
         GbaFirmwareHleSoftwareInterrupt::ObjAffineSet => GbaMachineHleSoftwareInterrupt::ObjAffineSet {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
@@ -387,6 +388,7 @@ fn map_firmware_hle_software_interrupt(
         GbaFirmwareHleSoftwareInterrupt::MusicPlayerOpen => GbaMachineHleSoftwareInterrupt::MusicPlayerOpen,
         GbaFirmwareHleSoftwareInterrupt::MusicPlayerStart => GbaMachineHleSoftwareInterrupt::MusicPlayerStart,
         GbaFirmwareHleSoftwareInterrupt::MusicPlayerStop => GbaMachineHleSoftwareInterrupt::MusicPlayerStop,
+        GbaFirmwareHleSoftwareInterrupt::HardReset => GbaMachineHleSoftwareInterrupt::HardReset,
         GbaFirmwareHleSoftwareInterrupt::Sqrt => GbaMachineHleSoftwareInterrupt::Sqrt {
             input: register_file.read_register(0).unwrap_or(0),
         },

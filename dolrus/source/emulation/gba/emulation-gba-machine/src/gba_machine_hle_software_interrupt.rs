@@ -73,6 +73,7 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         key_argument_address: u32,
         pitch: u32,
     },
+    MultiBoot,
     ObjAffineSet {
         destination_address: u32,
         destination_stride: u32,
@@ -110,6 +111,7 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
     MusicPlayerOpen,
     MusicPlayerStart,
     MusicPlayerStop,
+    HardReset,
     Sqrt {
         input: u32,
     },

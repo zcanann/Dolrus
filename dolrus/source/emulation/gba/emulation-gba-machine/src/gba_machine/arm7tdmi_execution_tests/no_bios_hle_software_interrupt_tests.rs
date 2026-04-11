@@ -8,4 +8,5 @@ mod no_bios_hle_software_interrupt_register_reset_tests;
 mod no_bios_hle_software_interrupt_soft_reset_tests;
 mod no_bios_hle_software_interrupt_sound_driver_tests;
 mod no_bios_hle_software_interrupt_sound_tests;
+mod no_bios_hle_software_interrupt_stubbed_bios_tests;
 mod no_bios_hle_software_interrupt_test_support;

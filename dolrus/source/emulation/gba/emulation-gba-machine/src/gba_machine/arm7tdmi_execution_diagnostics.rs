@@ -1471,6 +1471,7 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
         GbaMachineHleSoftwareInterrupt::Lz77UnCompVram { .. } => "Lz77UnCompVram",
         GbaMachineHleSoftwareInterrupt::Lz77UnCompWram { .. } => "Lz77UnCompWram",
         GbaMachineHleSoftwareInterrupt::MidiKey2Freq { .. } => "MidiKey2Freq",
+        GbaMachineHleSoftwareInterrupt::MultiBoot => "MultiBoot",
         GbaMachineHleSoftwareInterrupt::MusicPlayerContinue => "MusicPlayerContinue",
         GbaMachineHleSoftwareInterrupt::MusicPlayerFadeOut => "MusicPlayerFadeOut",
         GbaMachineHleSoftwareInterrupt::MusicPlayerOpen => "MusicPlayerOpen",
@@ -1491,6 +1492,7 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
         GbaMachineHleSoftwareInterrupt::RlUnCompWram { .. } => "RlUnCompWram",
         GbaMachineHleSoftwareInterrupt::SoftReset => "SoftReset",
         GbaMachineHleSoftwareInterrupt::Stop => "Stop",
+        GbaMachineHleSoftwareInterrupt::HardReset => "HardReset",
         GbaMachineHleSoftwareInterrupt::Sqrt { .. } => "Sqrt",
         GbaMachineHleSoftwareInterrupt::VBlankIntrWait => "VBlankIntrWait",
     }

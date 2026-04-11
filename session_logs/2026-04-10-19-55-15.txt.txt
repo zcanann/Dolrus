@@ -1,0 +1,43 @@
+Implemented no-BIOS GBA HLE support for the remaining stubbed BIOS helpers `MultiBoot` (SWI `0x25`) and `HardReset` (SWI `0x26`).
+
+Capability advanced:
+- GBA bootability.
+
+Why this task:
+- The README still points current leverage toward Track 2 GBA bring-up, and the recent sessions were closing no-BIOS BIOS-call gaps that can still bounce skip-BIOS execution into unsupported SWIs.
+- The prior session intentionally stopped short of `MultiBoot` and `HardReset` because their full documented behavior is materially broader.
+- Local mGBA reference work shows a bounded seam here anyway: its HLE BIOS currently routes both SWIs through stubbed `bx lr` fallthrough behavior rather than a real multiboot or full hardware reset implementation.
+- That made this a small, architecture-safe follow-up which removes the last missing no-BIOS SWIs without inventing wider machine semantics.
+
+What changed:
+- Extended `emulation-gba-firmware` SWI decoding to recognize:
+  - `MultiBoot` (`0x25`)
+  - `HardReset` (`0x26`)
+- Added `MultiBoot` and `HardReset` to the machine HLE interrupt surface and diagnostics labels.
+- Mapped both firmware SWIs into machine-side HLE execution as stubbed no-op returns, matching the current local mGBA HLE BIOS behavior rather than pretending to implement their full semantics.
+- Split the generic no-op path into a dedicated `stubbed_call_helpers.rs` helper so the existing sound-driver/music-player stubs and the new BIOS stubs share one explicit implementation.
+- Added focused no-BIOS regression coverage for:
+  - firmware decoding of `MultiBoot` and `HardReset`,
+  - ARM `MultiBoot` fallthrough with register preservation,
+  - Thumb `HardReset` fallthrough with register preservation.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_stubbed_bios_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/sound_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/stubbed_call_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+- Workspace still emits the pre-existing dead-code warnings in `app-desktop` and `app-tas-studio`; this session did not add new warning classes.
+
+Notes:
+- This stays inside the existing placement guardrails: BIOS SWI decoding remains in `emulation-gba-firmware`, while no-BIOS register/control-flow effects remain in `emulation-gba-machine`.
+- `MultiBoot` and `HardReset` are still not fully implemented. This session only matches the current bounded mGBA HLE stub behavior so skip-BIOS callers do not fault on these SWIs.

@@ -14,10 +14,6 @@ impl GbaMachine {
         Ok(())
     }
 
-    pub(super) fn apply_stubbed_sound_driver_call(&mut self) -> Result<(), DolrusError> {
-        Ok(())
-    }
-
     pub(super) fn apply_sound_driver_get_jump_list(
         &mut self,
         destination_address: u32,
