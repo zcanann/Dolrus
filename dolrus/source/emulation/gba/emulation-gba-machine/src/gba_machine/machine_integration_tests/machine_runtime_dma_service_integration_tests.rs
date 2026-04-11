@@ -1,6 +1,7 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
+use emulation_gba_cartridge::GbaCartridgeEepromCommandState;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
@@ -328,6 +329,62 @@ fn owner_rom_eeprom_read_helper_reconstructs_expected_halfwords_through_cpu_dma_
     assert_eq!(read_halfword(&machine, destination_address + 4), expected_destination_halfwords[2]);
     assert_eq!(read_halfword(&machine, destination_address + 6), expected_destination_halfwords[3]);
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_IME_OFFSET), 0);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_eeprom_read_helper_supports_consecutive_high_block_reads_without_leaking_dma_or_eeprom_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    let first_block_index: u16 = 0x01D3;
+    let second_block_index: u16 = 0x0254;
+    let first_destination_address = 0x0200_0100;
+    let second_destination_address = 0x0200_0110;
+    let first_source_block_bytes = [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0];
+    let second_source_block_bytes = [0x0F, 0xED, 0xCB, 0xA9, 0x87, 0x65, 0x43, 0x21];
+    let mut save_bytes = vec![0xFF; 0x2000];
+
+    write_eeprom_block_bytes(&mut save_bytes, first_block_index, first_source_block_bytes);
+    write_eeprom_block_bytes(&mut save_bytes, second_block_index, second_source_block_bytes);
+    initialize_owner_rom_eeprom_read_helper_machine(&mut machine, &save_bytes);
+
+    run_owner_rom_eeprom_read_helper(&mut machine, first_block_index, first_destination_address);
+
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), OWNER_ROM_HELPER_STACK_POINTER);
+    assert_eq!(read_halfword(&machine, first_destination_address), 0xDEF0);
+    assert_eq!(read_halfword(&machine, first_destination_address + 2), 0x9ABC);
+    assert_eq!(read_halfword(&machine, first_destination_address + 4), 0x5678);
+    assert_eq!(read_halfword(&machine, first_destination_address + 6), 0x1234);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_IME_OFFSET), 0);
+    let first_eeprom_state = machine
+        .cartridge_hardware_state()
+        .unwrap()
+        .unwrap()
+        .eeprom_state()
+        .unwrap();
+    assert_eq!(first_eeprom_state.command(), GbaCartridgeEepromCommandState::None);
+    assert_eq!(first_eeprom_state.read_bits_remaining(), 0);
+    assert_eq!(first_eeprom_state.read_bit_address(), u32::from(first_block_index) * 64);
+    assert_no_pending_dma(&machine);
+
+    run_owner_rom_eeprom_read_helper(&mut machine, second_block_index, second_destination_address);
+
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), OWNER_ROM_HELPER_STACK_POINTER);
+    assert_eq!(read_halfword(&machine, second_destination_address), 0x4321);
+    assert_eq!(read_halfword(&machine, second_destination_address + 2), 0x8765);
+    assert_eq!(read_halfword(&machine, second_destination_address + 4), 0xCBA9);
+    assert_eq!(read_halfword(&machine, second_destination_address + 6), 0x0FED);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_IME_OFFSET), 0);
+    let second_eeprom_state = machine
+        .cartridge_hardware_state()
+        .unwrap()
+        .unwrap()
+        .eeprom_state()
+        .unwrap();
+    assert_eq!(second_eeprom_state.command(), GbaCartridgeEepromCommandState::None);
+    assert_eq!(second_eeprom_state.read_bits_remaining(), 0);
+    assert_eq!(second_eeprom_state.read_bit_address(), u32::from(second_block_index) * 64);
     assert_no_pending_dma(&machine);
 }
 
@@ -1251,6 +1308,61 @@ fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
     rom_bytes[0x00BD] = compute_header_complement_check(&rom_bytes);
 
     rom_bytes
+}
+
+fn initialize_owner_rom_eeprom_read_helper_machine(
+    machine: &mut GbaMachine,
+    save_bytes: &[u8],
+) {
+    let mut rom_bytes = build_test_cartridge_rom((OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS - 0x0800_0000 + 4) as usize);
+
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+    copy_owner_rom_eeprom_helper_bytes(&mut rom_bytes);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS, 0x46C0);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS + 2, 0xE7FE);
+
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.load_cartridge_save_bytes(save_bytes).unwrap();
+
+    write_word(machine, OWNER_ROM_HELPER_CONFIG_POINTER_ADDRESS, OWNER_ROM_HELPER_CONFIG_ADDRESS);
+    write_halfword(machine, OWNER_ROM_HELPER_CONFIG_ADDRESS + 4, 0x0400);
+    write_halfword(machine, OWNER_ROM_HELPER_CONFIG_ADDRESS + 6, 0x0300);
+    machine
+        .memory_map
+        .write_u8(OWNER_ROM_HELPER_CONFIG_ADDRESS + 8, 10)
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+}
+
+fn write_eeprom_block_bytes(
+    save_bytes: &mut [u8],
+    block_index: u16,
+    block_bytes: [u8; 8],
+) {
+    let block_byte_offset = usize::from(block_index) * 8;
+    save_bytes[block_byte_offset..block_byte_offset + block_bytes.len()].copy_from_slice(&block_bytes);
+}
+
+fn run_owner_rom_eeprom_read_helper(
+    machine: &mut GbaMachine,
+    block_index: u16,
+    destination_address: u32,
+) {
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(13, OWNER_ROM_HELPER_STACK_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS | 1)?;
+            register_file.write_register(0, u32::from(block_index))?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_EEPROM_READ_HELPER_ADDRESS + 4)
+        })
+        .unwrap();
+
+    let reached_return_sentinel = step_machine_until_current_instruction_address(machine, OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS, 4096);
+    assert!(reached_return_sentinel);
 }
 
 fn copy_owner_rom_eeprom_helper_bytes(rom_bytes: &mut [u8]) {
