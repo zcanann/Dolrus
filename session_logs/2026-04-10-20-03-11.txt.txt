@@ -1,0 +1,27 @@
+Implemented parent-directory creation for owner-configured GBA cartridge save writeback paths in `app-headless`.
+
+Capability advanced:
+- Usable launch path.
+
+Why this task:
+- Recent sessions spent several turns on no-BIOS SWI coverage. The next highest-leverage move was a bounded owner-facing robustness fix rather than extending that same narrow seam again.
+- The current launch path already creates parent directories for bitmap captures, but cartridge save writebacks still assumed their output directories already existed.
+- That created avoidable friction for real CLI and desktop-driven launch flows that round-trip saves into nested export paths.
+
+What changed:
+- Added parent-directory creation before final `--cartridge-save-output-file` writes in `app-headless`.
+- Added parent-directory creation before step-scoped `--cartridge-save-output-file-step` writes in `app-headless`.
+- Added regression coverage proving both writeback flows now succeed when their parent directories do not already exist.
+
+Files:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_script.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+- Workspace still emits the pre-existing dead-code warnings in `app-desktop` and `app-tas-studio`; this session did not add new warning classes.
+
+Notes:
+- This stays within the existing dependency guardrails: the change is entirely in the owner-facing `app-headless` writeback surface and does not invent new emulation-layer behavior.
+- The practical effect is that save writeback paths now match bitmap capture behavior by creating nested output directories on demand instead of failing late on `fs::write`.

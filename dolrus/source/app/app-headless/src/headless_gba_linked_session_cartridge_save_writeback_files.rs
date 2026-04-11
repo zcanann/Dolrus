@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 
 use common_errors::DolrusError;
 use emulation_gba_loader::GbaProgramLoadReport;
@@ -201,6 +202,7 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
                     ))
                 })?;
 
+            ensure_parent_directory_exists_for_output_file(output_file_path, console_index)?;
             fs::write(output_file_path, cartridge_save_bytes).map_err(|error| {
                 DolrusError::new(format!(
                     "app-headless could not write the cartridge save output file for GBA console {console_index} to '{}': {error}",
@@ -229,6 +231,25 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
     }
 }
 
+fn ensure_parent_directory_exists_for_output_file(
+    output_file_path: &str,
+    console_index: usize,
+) -> Result<(), DolrusError> {
+    let Some(parent_directory) = Path::new(output_file_path).parent() else {
+        return Ok(());
+    };
+    if parent_directory.as_os_str().is_empty() {
+        return Ok(());
+    }
+
+    fs::create_dir_all(parent_directory).map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not create the parent directory '{}' for the cartridge save output file for GBA console {console_index}: {error}",
+            parent_directory.display()
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -240,12 +261,15 @@ mod tests {
 
     use super::{HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles, HeadlessGbaLinkedSessionCartridgeSaveWritebackReport};
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
+    use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
+    use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+    use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
     use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
+    use crate::headless_gba_linked_session_run_outcome::{HeadlessGbaLinkedSessionRunOutcome, HeadlessGbaLinkedSessionRunTermination};
     use crate::headless_gba_linked_session_runner::{
-        HeadlessGbaLinkedSessionProgramMediaProvenance, HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_program_load_requests,
-        run_gba_linked_session_with_driver,
+        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_program_load_requests, run_gba_linked_session_with_driver,
     };
     use crate::headless_gba_test_media::build_test_cartridge_rom;
 
@@ -456,6 +480,45 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn write_from_run_outcome_creates_missing_parent_directories_for_output_paths() {
+        let temporary_directory = create_temporary_media_directory("writeback-files-missing-parent");
+        let cartridge_save_output_file_path = temporary_directory
+            .join("nested")
+            .join("exports")
+            .join("test-output.sav");
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            None,
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:/roms/test.gba".to_owned()),
+        );
+        let run_outcome = HeadlessGbaLinkedSessionRunOutcome::new(
+            SessionId(123),
+            1,
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default()],
+            vec![machine_media_snapshot.clone()],
+            vec![Some(vec![0xAB; 16])],
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
+            HeadlessGbaLinkedSessionRunReport::default(),
+            HeadlessGbaLinkedSessionRunTermination::CompletedFrameTargetReached,
+        );
+
+        assert!(!cartridge_save_output_file_path.parent().unwrap().exists());
+
+        let writeback_reports = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+            .with_cartridge_save_output_file_path(0, cartridge_save_output_file_path.display().to_string())
+            .unwrap()
+            .write_reports_from_run_outcome(&run_outcome)
+            .unwrap();
+
+        assert_eq!(writeback_reports.len(), 1);
+        assert_eq!(writeback_reports[0].output_file_path(), cartridge_save_output_file_path.display().to_string());
+        assert_eq!(writeback_reports[0].written_byte_count(), 16);
+        assert_eq!(fs::read(&cartridge_save_output_file_path).unwrap(), vec![0xAB; 16]);
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
     }
 
     fn create_temporary_media_directory(test_name: &str) -> PathBuf {
