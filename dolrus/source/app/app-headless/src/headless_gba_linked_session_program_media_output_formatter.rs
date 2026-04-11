@@ -365,7 +365,7 @@ fn format_final_machine_recent_hle_software_interrupt_fragment(
                 "{:?}@0x{:08X}:{}{}",
                 recent_hle_entry.execution_mode(),
                 recent_hle_entry.instruction_address(),
-                recent_hle_entry.software_interrupt_label(),
+                recent_hle_entry.software_interrupt_summary(),
                 repeat_suffix,
             )
         })
@@ -877,6 +877,24 @@ mod tests {
         let formatted_line = format_final_machine_media_line(SessionId(223), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
         assert!(formatted_line.contains("hle=Arm@0x030000CC:VBlankIntrWait(x3)|Thumb@0x030000D0:RegisterRamReset"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_recent_hle_software_interrupt_argument_summaries() {
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_recent_hle_software_interrupt_state(Some(
+            GbaMachineRecentHleSoftwareInterruptState::new(vec![
+                emulation_gba_machine::GbaMachineRecentHleSoftwareInterruptEntry::new(
+                    ArmExecutionMode::Thumb,
+                    0x081D_A69C,
+                    2,
+                    "CpuSet(src=0x081DA800,dst=0x02000000,ctrl=0x04000020)",
+                ),
+            ]),
+        ));
+
+        let formatted_line = format_final_machine_media_line(SessionId(224), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("hle=Thumb@0x081DA69C:CpuSet(src=0x081DA800,dst=0x02000000,ctrl=0x04000020)(x2)"));
     }
 
     #[test]

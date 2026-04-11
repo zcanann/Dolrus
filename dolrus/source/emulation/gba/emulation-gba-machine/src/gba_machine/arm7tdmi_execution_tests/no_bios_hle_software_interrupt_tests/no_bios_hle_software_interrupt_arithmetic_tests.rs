@@ -536,7 +536,7 @@ fn recent_hle_software_interrupt_state_coalesces_repeated_identical_entries() {
     assert_eq!(recent_hle_software_interrupt_state.entries().len(), 1);
     assert_eq!(
         recent_hle_software_interrupt_state.entries()[0],
-        crate::GbaMachineRecentHleSoftwareInterruptEntry::new(ArmExecutionMode::Arm, 0x0800_0000, 2, "Div")
+        crate::GbaMachineRecentHleSoftwareInterruptEntry::new(ArmExecutionMode::Arm, 0x0800_0000, 2, "Div(num=0x0000002A,den=0x00000005)",)
     );
 }
 

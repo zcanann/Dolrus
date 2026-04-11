@@ -1,0 +1,61 @@
+Added argument-rich recent no-BIOS HLE summaries to machine diagnostics and the headless final-media report so the owner-facing GBA probe now exposes concrete BIOS-helper operands instead of only SWI names.
+
+Capability advanced:
+- GBA bootability and visible-output debugging. This turns the current owner-ROM white-screen path into a more actionable emulation-core seam by surfacing the exact `CpuSet`, `RegisterRamReset`, and decompression operands active near the stuck forced-blank state.
+
+Why this task:
+- `README.md` still prioritizes real app-entry-to-pixels progress and emulator-core work that materially improves bootability over more shell polish.
+- Earlier April bring-up logs had already identified the remaining owner-ROM problem as “why is the frame still forced blank,” then added display-state diagnostics, but the recent two sessions moved into a narrower low-power HLE seam without consuming the missing SWI-operand evidence.
+- Re-running the bounded owner-ROM probe showed the current blocker clearly enough to justify the next smallest enabling task rather than guessing at `CpuSet`, `SoftReset`, or `VBlankIntrWait` behavior from bare labels.
+
+Owner-ROM evidence gathered before the change:
+- From `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 20 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result before this session's patch:
+  - final media still reported `display(dispcnt=0x0080,...,blank=1,bg=0000,obj=0,...)`
+  - recent HLE history only showed names such as `CpuSet`, `RegisterRamReset`, and `SoftReset`, which was not enough to choose the next concrete porting fix honestly.
+
+What changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_recent_hle_software_interrupt_state.rs`.
+  - Replaced the old static HLE label field with an owned summary string so snapshots can carry argument-rich SWI details.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Added `format_hle_software_interrupt_summary(...)`.
+  - `recent_hle_software_interrupt_state()` snapshots now preserve concrete operands for parameterized SWIs, including:
+    - `CpuSet` / `CpuFastSet` source, destination, and control words,
+    - decompression source and destination addresses,
+    - `RegisterRamReset` flags,
+    - `IntrWait` masks,
+    - other argument-carrying no-BIOS helpers.
+  - Kept the shorter name-only formatter for internal provenance/error strings that still only need the SWI identity.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Final-media output now prints the richer HLE summaries instead of only the SWI name, while preserving repeat coalescing.
+- Updated/extended regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+
+What the owner-ROM probe shows now:
+- Re-running the same bounded `Mario & Luigi - Superstar Saga (USA).gba` probe after this patch still reports forced blank, but the final-media HLE fragment is now actionable:
+  - `Lz77UnCompWram(src=0x0819A4AC,dst=0x03001080)(x2)`
+  - `CpuSet(src=0x08000534,dst=0x03002034,ctrl=0x04000042)`
+  - `RegisterRamReset(flags=0x00)`
+  - `SoftReset`
+  - `RegisterRamReset(flags=0xFC)`
+  - `CpuSet(src=0x03007CE0,dst=0x03000000,ctrl=0x05001E00)`
+  - `CpuSet(src=0x03007CE0,dst=0x02000000,ctrl=0x0500FFFE)`
+- That is enough to justify the next emulator-core step as a concrete `CpuSet`/startup-state investigation instead of more blind logging or another unrelated BIOS helper refinement.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine recent_hle_software_interrupt`
+- From `dolrus/`: `cargo test -p app-headless final_machine_media_formatter_reports_recent_hle_software_interrupt`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 20 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" | Select-String "^final-media "`
+- Result: passed.
+
+Why no ADR:
+- No dependency direction, crate placement, or long-term architecture rule changed.
+- This was an enabling diagnostics refinement inside existing emulation/app seams.
+
+Next likely task:
+- Stay on the same owner-ROM bootability path and use the new HLE operands to validate the remaining `CpuSet` startup behavior, especially the large halfword transfer controls `0x05001E00` and `0x0500FFFE`, before guessing at broader display or reset logic.

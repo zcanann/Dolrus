@@ -1,42 +1,42 @@
 use emulation_arm_core::ArmExecutionMode;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaMachineRecentHleSoftwareInterruptEntry {
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     repeat_count: u32,
-    software_interrupt_label: &'static str,
+    software_interrupt_summary: String,
 }
 
 impl GbaMachineRecentHleSoftwareInterruptEntry {
-    pub const fn new(
+    pub fn new(
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         repeat_count: u32,
-        software_interrupt_label: &'static str,
+        software_interrupt_summary: impl Into<String>,
     ) -> Self {
         Self {
             execution_mode,
             instruction_address,
             repeat_count,
-            software_interrupt_label,
+            software_interrupt_summary: software_interrupt_summary.into(),
         }
     }
 
-    pub const fn execution_mode(self) -> ArmExecutionMode {
+    pub const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
     }
 
-    pub const fn instruction_address(self) -> u32 {
+    pub const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }
 
-    pub const fn repeat_count(self) -> u32 {
+    pub const fn repeat_count(&self) -> u32 {
         self.repeat_count
     }
 
-    pub const fn software_interrupt_label(self) -> &'static str {
-        self.software_interrupt_label
+    pub fn software_interrupt_summary(&self) -> &str {
+        &self.software_interrupt_summary
     }
 }
 

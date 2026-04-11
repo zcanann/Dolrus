@@ -716,7 +716,7 @@ impl GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory {
                         software_interrupt.execution_mode,
                         software_interrupt.instruction_address,
                         software_interrupt.repeat_count,
-                        hle_software_interrupt_label(software_interrupt.software_interrupt),
+                        format_hle_software_interrupt_summary(software_interrupt.software_interrupt),
                     )
                 })
                 .collect(),
@@ -1495,6 +1495,154 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
         GbaMachineHleSoftwareInterrupt::HardReset => "HardReset",
         GbaMachineHleSoftwareInterrupt::Sqrt { .. } => "Sqrt",
         GbaMachineHleSoftwareInterrupt::VBlankIntrWait => "VBlankIntrWait",
+    }
+}
+
+fn format_hle_software_interrupt_summary(software_interrupt: GbaMachineHleSoftwareInterrupt) -> String {
+    match software_interrupt {
+        GbaMachineHleSoftwareInterrupt::ArcTan { input } => {
+            format!("ArcTan(input=0x{input:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::ArcTan2 { x, y } => {
+            format!("ArcTan2(x=0x{x:08X},y=0x{y:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::BgAffineSet {
+            destination_address,
+            source_address,
+            transform_count,
+        } => {
+            format!("BgAffineSet(src=0x{source_address:08X},dst=0x{destination_address:08X},count={transform_count})")
+        }
+        GbaMachineHleSoftwareInterrupt::BitUnPack {
+            destination_address,
+            info_address,
+            source_address,
+        } => {
+            format!("BitUnPack(src=0x{source_address:08X},dst=0x{destination_address:08X},info=0x{info_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::CustomHalt { halt_control } => {
+            format!("CustomHalt(ctrl=0x{halt_control:02X})")
+        }
+        GbaMachineHleSoftwareInterrupt::CpuFastSet {
+            control,
+            destination_address,
+            source_address,
+        } => {
+            format!("CpuFastSet(src=0x{source_address:08X},dst=0x{destination_address:08X},ctrl=0x{control:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::CpuSet {
+            control,
+            destination_address,
+            source_address,
+        } => {
+            format!("CpuSet(src=0x{source_address:08X},dst=0x{destination_address:08X},ctrl=0x{control:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::Div { denominator, numerator } => {
+            format!("Div(num=0x{numerator:08X},den=0x{denominator:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::DivArm { denominator, numerator } => {
+            format!("DivArm(num=0x{numerator:08X},den=0x{denominator:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter {
+            destination_address,
+            source_address,
+        } => {
+            format!("Diff16BitUnFilter(src=0x{source_address:08X},dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterVram {
+            destination_address,
+            source_address,
+        } => {
+            format!("Diff8BitUnFilterVram(src=0x{source_address:08X},dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterWram {
+            destination_address,
+            source_address,
+        } => {
+            format!("Diff8BitUnFilterWram(src=0x{source_address:08X},dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::GetBiosChecksum => "GetBiosChecksum".to_owned(),
+        GbaMachineHleSoftwareInterrupt::Halt => "Halt".to_owned(),
+        GbaMachineHleSoftwareInterrupt::HuffUnComp {
+            destination_address,
+            source_address,
+        } => {
+            format!("HuffUnComp(src=0x{source_address:08X},dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::IntrWait {
+            discard_existing,
+            interrupt_mask,
+        } => {
+            format!("IntrWait(discard={},mask=0x{interrupt_mask:04X})", if discard_existing { 1 } else { 0 })
+        }
+        GbaMachineHleSoftwareInterrupt::Lz77UnCompVram {
+            destination_address,
+            source_address,
+        } => {
+            format!("Lz77UnCompVram(src=0x{source_address:08X},dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::Lz77UnCompWram {
+            destination_address,
+            source_address,
+        } => {
+            format!("Lz77UnCompWram(src=0x{source_address:08X},dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::MidiKey2Freq {
+            fractional_key,
+            key_argument_address,
+            pitch,
+        } => {
+            format!("MidiKey2Freq(key_arg=0x{key_argument_address:08X},pitch=0x{pitch:08X},frac=0x{fractional_key:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::MultiBoot => "MultiBoot".to_owned(),
+        GbaMachineHleSoftwareInterrupt::MusicPlayerContinue => "MusicPlayerContinue".to_owned(),
+        GbaMachineHleSoftwareInterrupt::MusicPlayerFadeOut => "MusicPlayerFadeOut".to_owned(),
+        GbaMachineHleSoftwareInterrupt::MusicPlayerOpen => "MusicPlayerOpen".to_owned(),
+        GbaMachineHleSoftwareInterrupt::MusicPlayerStart => "MusicPlayerStart".to_owned(),
+        GbaMachineHleSoftwareInterrupt::MusicPlayerStop => "MusicPlayerStop".to_owned(),
+        GbaMachineHleSoftwareInterrupt::ObjAffineSet {
+            destination_address,
+            destination_stride,
+            source_address,
+            transform_count,
+        } => {
+            format!("ObjAffineSet(src=0x{source_address:08X},dst=0x{destination_address:08X},count={transform_count},stride={destination_stride})")
+        }
+        GbaMachineHleSoftwareInterrupt::RegisterRamReset { reset_flags } => {
+            format!("RegisterRamReset(flags=0x{reset_flags:02X})")
+        }
+        GbaMachineHleSoftwareInterrupt::RlUnCompVram {
+            destination_address,
+            source_address,
+        } => {
+            format!("RlUnCompVram(src=0x{source_address:08X},dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::RlUnCompWram {
+            destination_address,
+            source_address,
+        } => {
+            format!("RlUnCompWram(src=0x{source_address:08X},dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::SoundChannelClear => "SoundChannelClear".to_owned(),
+        GbaMachineHleSoftwareInterrupt::SoundBias { bias_level } => {
+            format!("SoundBias(level=0x{bias_level:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::SoundDriverGetJumpList { destination_address } => {
+            format!("SoundDriverGetJumpList(dst=0x{destination_address:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::SoundDriverInit => "SoundDriverInit".to_owned(),
+        GbaMachineHleSoftwareInterrupt::SoundDriverMain => "SoundDriverMain".to_owned(),
+        GbaMachineHleSoftwareInterrupt::SoundDriverMode => "SoundDriverMode".to_owned(),
+        GbaMachineHleSoftwareInterrupt::SoundDriverVsync => "SoundDriverVsync".to_owned(),
+        GbaMachineHleSoftwareInterrupt::SoundDriverVsyncOff => "SoundDriverVsyncOff".to_owned(),
+        GbaMachineHleSoftwareInterrupt::SoundDriverVsyncOn => "SoundDriverVsyncOn".to_owned(),
+        GbaMachineHleSoftwareInterrupt::SoftReset => "SoftReset".to_owned(),
+        GbaMachineHleSoftwareInterrupt::Stop => "Stop".to_owned(),
+        GbaMachineHleSoftwareInterrupt::HardReset => "HardReset".to_owned(),
+        GbaMachineHleSoftwareInterrupt::Sqrt { input } => {
+            format!("Sqrt(input=0x{input:08X})")
+        }
+        GbaMachineHleSoftwareInterrupt::VBlankIntrWait => "VBlankIntrWait".to_owned(),
     }
 }
 

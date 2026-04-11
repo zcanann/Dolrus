@@ -8,8 +8,8 @@ use super::{
     GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedDataLoadHistory,
     GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 };
-use crate::GbaMachine;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
+use crate::{GbaMachine, GbaMachineRecentHleSoftwareInterruptEntry};
 
 #[test]
 fn recent_control_transfer_history_keeps_only_the_most_recent_entries() {
@@ -140,6 +140,34 @@ fn recent_hle_software_interrupt_history_coalesces_consecutive_duplicate_entries
 
     assert_eq!(formatted_history.matches("VBlankIntrWait").count(), 1);
     assert!(formatted_history.contains("VBlankIntrWait (x3)"));
+}
+
+#[test]
+fn recent_hle_software_interrupt_snapshot_includes_argument_summaries() {
+    let mut recent_hle_software_interrupt_history = GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new();
+
+    recent_hle_software_interrupt_history.record_software_interrupt(
+        emulation_arm_core::ArmExecutionMode::Thumb,
+        0x0800_0010,
+        GbaMachineHleSoftwareInterrupt::CpuSet {
+            source_address: 0x0800_4000,
+            destination_address: 0x0200_0100,
+            control: 0x0400_0002,
+        },
+    );
+
+    let snapshot_state = recent_hle_software_interrupt_history.snapshot_state();
+
+    assert_eq!(snapshot_state.entries().len(), 1);
+    assert_eq!(
+        snapshot_state.entries()[0],
+        GbaMachineRecentHleSoftwareInterruptEntry::new(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0800_0010,
+            1,
+            "CpuSet(src=0x08004000,dst=0x02000100,ctrl=0x04000002)",
+        ),
+    );
 }
 
 #[test]
