@@ -12,6 +12,7 @@ use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
     thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
+use super::hle_software_interrupt::arithmetic_helpers::hle_arithmetic_extra_cycle_count;
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
@@ -171,7 +172,7 @@ impl GbaMachine {
             ))
         });
         self.arm7tdmi_execution_diagnostics.finish_instruction();
-        let (instruction_step, game_pak_prefetch_state) = match execution_result {
+        let (mut instruction_step, game_pak_prefetch_state) = match execution_result {
             Ok(execution_outcome) => execution_outcome,
             Err(error) => return Err(DolrusError::new(self.decorate_arm7tdmi_execution_error(error.message()))),
         };
@@ -198,6 +199,7 @@ impl GbaMachine {
                 .advance_after_sequential_execution(&mut self.memory_map, instruction_step.execution_mode(), instruction_step.instruction_address());
         }
         if let Some(pending_hle_software_interrupt) = instruction_step.hle_software_interrupt() {
+            let additional_hle_cycle_count = hle_arithmetic_extra_cycle_count(pending_hle_software_interrupt);
             synthesize_hle_software_interrupt_exception_state(
                 &mut self.arm7tdmi_register_file,
                 previous_program_status_register,
@@ -218,6 +220,9 @@ impl GbaMachine {
             self.arm7tdmi_execution_diagnostics
                 .clear_active_hle_software_interrupt();
             hle_result?;
+            if let Some(additional_hle_cycle_count) = additional_hle_cycle_count {
+                instruction_step.try_add_cycle_count(additional_hle_cycle_count)?;
+            }
         }
         let current_program_status_register = self.arm7tdmi_register_file.program_status_register();
         let current_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();

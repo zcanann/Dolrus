@@ -92,6 +92,24 @@ fn thumb_skip_bios_div_arm_swaps_operands_and_keeps_thumb_fallthrough_execution(
 }
 
 #[test]
+fn arm_skip_bios_div_instruction_step_includes_bios_stall_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_word(&mut machine, instruction_address, ARM_DIV_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 42)?;
+            register_file.write_register(1, 5)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 56);
+}
+
+#[test]
 fn arm_skip_bios_sqrt_updates_r0_and_keeps_arm_fallthrough_execution() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_SQRT_OPCODE.to_le_bytes());
@@ -129,6 +147,23 @@ fn arm_skip_bios_sqrt_updates_r0_and_keeps_arm_fallthrough_execution() {
     assert_eq!(fallthrough_step.instruction_address(), 0x0800_0004);
     assert_eq!(fallthrough_step.opcode_bits(), ARM_FALLTHROUGH_MOV_R1_OPCODE);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 7);
+}
+
+#[test]
+fn arm_skip_bios_sqrt_instruction_step_includes_bios_stall_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_word(&mut machine, instruction_address, ARM_SQRT_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 144)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 161);
 }
 
 #[test]
@@ -175,6 +210,26 @@ fn thumb_skip_bios_arc_tan_updates_scratch_registers_and_keeps_thumb_fallthrough
 }
 
 #[test]
+fn thumb_skip_bios_arc_tan_instruction_step_includes_bios_stall_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_halfword(&mut machine, instruction_address, THUMB_ARC_TAN_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 48);
+}
+
+#[test]
 fn arm_skip_bios_arc_tan2_handles_axis_inputs_and_keeps_arm_fallthrough_execution() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_ARC_TAN2_OPCODE.to_le_bytes());
@@ -215,6 +270,27 @@ fn arm_skip_bios_arc_tan2_handles_axis_inputs_and_keeps_arm_fallthrough_executio
     assert_eq!(fallthrough_step.instruction_address(), 0x0800_0004);
     assert_eq!(fallthrough_step.opcode_bits(), ARM_FALLTHROUGH_MOV_R4_OPCODE);
     assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 9);
+}
+
+#[test]
+fn thumb_skip_bios_arc_tan2_axis_instruction_step_includes_fast_axis_stall_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_halfword(&mut machine, instruction_address, 0xDF0A);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(1, (-1i32) as u32)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 14);
 }
 
 #[test]

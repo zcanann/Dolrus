@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 mod affine_helpers;
-mod arithmetic_helpers;
+pub(super) mod arithmetic_helpers;
 mod decompression_helpers;
 mod hard_reset_helpers;
 mod low_power_helpers;

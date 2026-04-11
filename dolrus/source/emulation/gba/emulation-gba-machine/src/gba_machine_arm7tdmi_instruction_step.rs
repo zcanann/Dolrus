@@ -1,3 +1,4 @@
+use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiThumbBlockDataTransferExecutionOutcome,
     Arm7tdmiThumbOpcodeExecutionOutcome,
@@ -146,6 +147,18 @@ impl GbaMachineArm7tdmiInstructionStep {
 
     pub(crate) const fn cycle_count(&self) -> u32 {
         self.cycle_count
+    }
+
+    pub(crate) fn try_add_cycle_count(
+        &mut self,
+        additional_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        self.cycle_count = self
+            .cycle_count
+            .checked_add(additional_cycle_count)
+            .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction cycle count overflowed"))?;
+
+        Ok(())
     }
 
     pub(crate) const fn audio_mmio_replay_plan(&self) -> Option<&GbaMachineInstructionAudioMmioReplayPlan> {

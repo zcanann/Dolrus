@@ -1,0 +1,37 @@
+Implemented arithmetic no-BIOS SWI timing so HLE `Div`, `Sqrt`, `ArcTan`, and `ArcTan2` now contribute BIOS-like stall cycles to the returned ARM7TDMI instruction step instead of executing as zero-extra-time helpers.
+
+Capability advanced:
+- GBA timing fidelity.
+- Timer/PPU/audio correctness for skip-BIOS execution paths.
+
+Why this task:
+- The current milestone is still end-to-end GBA bring-up with honest layering, and no-BIOS HLE is already the main fast path into real execution.
+- Arithmetic SWIs were functionally implemented, but their extra BIOS work was invisible to `instruction_step.cycle_count()`, which meant machine stepping under-counted cycles during skip-BIOS execution.
+- Fixing this is a small enabling task inside `emulation-gba-machine` that improves the timing substrate other ports depend on.
+
+What changed:
+- Added safe post-construction cycle accumulation to `GbaMachineArm7tdmiInstructionStep`.
+- Matched mGBA-style cycle formulas for no-BIOS arithmetic helpers:
+  - `Div` / `DivArm` loop-count stall timing.
+  - `Sqrt` iterative stall timing.
+  - `ArcTan` polynomial multiply wait timing.
+  - `ArcTan2` fast axis timing plus delegated `ArcTan` timing for non-axis cases.
+- Wired arithmetic HLE cycle totals into `execute_next_arm7tdmi_instruction()` after successful HLE application so the returned instruction step now reflects the full machine-visible cost.
+- Added targeted no-BIOS regression coverage that asserts exact instruction-step cycle counts for `Div`, `Sqrt`, `ArcTan`, and axis-case `ArcTan2`.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/arithmetic_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --package emulation-gba-machine no_bios_hle_software_interrupt_arithmetic_tests`.
+- From `dolrus/`, ran `cargo test --workspace`.
+
+Notes:
+- The timing work stayed inside `emulation-gba-machine`, so it remained within the dependency placement guardrails.
+- The workspace still emits the existing `dead_code` warnings in `app-desktop` and `app-tas-studio`; no new failing warnings were introduced.
+- One useful detail from the new assertions: Thumb skip-BIOS arithmetic SWIs sit on the normal 3-cycle IWRAM baseline, while ARM skip-BIOS SWIs in this executor already carry a 32-cycle base cost before the new arithmetic stall is added.
