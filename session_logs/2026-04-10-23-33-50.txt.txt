@@ -1,0 +1,32 @@
+Modeled no-BIOS `Stop` HLE timing through the low-power timing seam so stop-based wait loops now pay for the BIOS-side `HALTCNT` write path instead of collapsing to generic SWI return timing.
+
+Capability advanced:
+- GBA bootability and runtime timing fidelity for low-power wait paths, especially software that enters `Stop` while waiting on keypad, serial, or Game Pak wake conditions.
+
+Why this task:
+- `README.md` still ranks GBA core timing and hardware behavior ahead of more app-side polish.
+- The most recent completed session added dedicated no-BIOS `Halt` timing, and repo state already contained an uncommitted follow-up refactor that split the active HLE timing families into focused files under `emulation-gba-machine`.
+- `Stop` uses the same architecture-safe low-power seam and the same `HALTCNT` hardware path, so extending that seam was a small, bounded change that improved real runtime behavior without inventing new subsystem boundaries.
+
+What changed:
+- Preserved the existing HLE timing family split under `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing/`.
+- Extended `timing/low_power.rs` with a dedicated `Stop` timing branch that models:
+  - `3` additional BIOS instruction fetches for the no-BIOS `Stop` helper body before the fixed return path completes.
+  - `1` nonsequential byte store to `HALTCNT`.
+- Routed `GbaMachineHleSoftwareInterrupt::Stop` through the low-power timing estimator instead of the generic fixed-return fallback.
+- Added focused regression coverage for:
+  - Thumb `Stop` from EWRAM: `61` cycles.
+  - ARM `Stop` from EWRAM: `70` cycles.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing/low_power.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_low_power_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_low_power_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- No ADR was needed because this stayed inside the existing `emulation-gba-machine` no-BIOS HLE timing seam and did not change crate placement or dependency direction.

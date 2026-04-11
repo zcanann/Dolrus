@@ -1,0 +1,27 @@
+Extracted the active no-BIOS HLE timing families out of the `emulation-gba-machine` timing monolith so future GBA timing ports do not keep stacking unrelated work into one file.
+
+Capability advanced:
+- GBA bootability and timing bring-up throughput, by making the current no-BIOS SWI timing seam easier to extend safely for future behavior ports.
+
+Why this task:
+- The two most recent session logs both landed in `hle_software_interrupt/timing.rs`, and recent history showed several consecutive timing ports accumulating there.
+- `README.md` still prioritizes GBA core behavior that materially improves bring-up over meta-work, but the CODE CLEANUP runbook explicitly calls for splitting monolithic modules that are getting in the way.
+- This refactor stayed inside the existing `emulation-gba-machine` seam and respected `docs/architecture/dependency-rules.md`; it improves file responsibility boundaries without inventing new architecture.
+
+What changed:
+- Kept `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs` as the routing layer plus shared timing helpers for the HLE software-interrupt timing path.
+- Extracted active timing families into focused child modules under `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing/`:
+  - `interrupt_wait.rs`
+  - `low_power.rs`
+  - `register_reset.rs`
+  - `soft_reset.rs`
+  - `sound.rs`
+- Moved the family-specific constants with their implementations so the parent file no longer carries unrelated low-power, reset, and sound-driver timing state.
+- Left existing behavior unchanged; this was a structure-only cleanup aimed at reducing future churn in the GBA no-BIOS HLE timing seam.
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- No ADR was needed because this change did not alter crate placement, dependency direction, or emulator behavior; it only split an oversized module into narrower files.
