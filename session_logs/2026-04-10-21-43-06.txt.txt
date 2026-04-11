@@ -1,0 +1,35 @@
+Extended no-BIOS GBA HLE timing coverage to `SoundDriverGetJumpList`, so skip-BIOS execution now pays for the helper's real HLE BIOS body instead of only the bare SWI baseline.
+
+Capability advanced:
+- GBA timing fidelity.
+- GBA bootability for skip-BIOS paths that build sound-driver jump tables during early startup.
+
+Why this task:
+- The two most recent sessions had already expanded fixed-return timing across the remaining non-stall helper family, but `SoundDriverGetJumpList` was still an obvious adjacent gap in the same hotspot.
+- Unlike the other stubbed sound-driver helpers, local mGBA reference code routes `SoundDriverGetJumpList` through a real HLE BIOS routine that pushes registers, loads the NOP stub literal, emits four block stores, and returns.
+- This was the next highest-leverage unit because it stays entirely inside `emulation-gba-machine`, respects the dependency rules, and improves timing for an already-ported startup helper without inventing new architecture.
+
+What changed:
+- Added a dedicated `SoundDriverGetJumpList` timing path in `gba_machine/hle_software_interrupt/timing.rs` ahead of the shared fixed-return classifier.
+- Modeled the helper as the shared no-BIOS SWI/return overhead plus the extra HLE BIOS body work above the plain `bx lr` stub:
+  - 16 additional BIOS instruction fetches,
+  - the BIOS literal-pool load for the NOP-call target,
+  - one 7-word stack push body,
+  - four 8-word jump-table block-store bodies at the destination address,
+  - one 7-word stack pop body.
+- Reused the existing ARM block-transfer timing formula so the estimator respects the destination region's waitstates instead of hard-coding a single memory cost.
+- Added a focused regression test for an EWRAM-hosted ARM `SoundDriverGetJumpList` call, locking the collapsed no-BIOS instruction-step total at `291` cycles.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_sound_driver_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_sound_driver_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- The new regression intentionally executes from EWRAM and writes the jump table into EWRAM, so the expected `291` cycles include EWRAM word-store timing for all four emitted 8-word table stores.
+- Workspace verification still emits the existing dead-code warnings in `app-desktop` and `app-tas-studio`; no new failures were introduced.
+- No ADR was needed because this was another timing-model extension inside the existing GBA-machine HLE seam, not a new architecture decision.

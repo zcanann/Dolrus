@@ -167,3 +167,21 @@ fn thumb_skip_bios_sound_driver_main_instruction_step_includes_fixed_bios_return
 
     assert_eq!(instruction_step.cycle_count(), 57);
 }
+
+#[test]
+fn arm_skip_bios_sound_driver_get_jump_list_instruction_step_includes_hle_bios_body_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0100;
+    let jump_list_address = 0x0200_2000;
+    write_word(&mut machine, instruction_address, ARM_SOUND_DRIVER_GET_JUMP_LIST_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, jump_list_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 291);
+}
