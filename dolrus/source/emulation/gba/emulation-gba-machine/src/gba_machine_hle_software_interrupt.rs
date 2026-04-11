@@ -17,6 +17,9 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         info_address: u32,
         source_address: u32,
     },
+    CustomHalt {
+        halt_control: u8,
+    },
     CpuFastSet {
         control: u32,
         destination_address: u32,

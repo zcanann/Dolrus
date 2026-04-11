@@ -4,6 +4,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     ArcTan2,
     BgAffineSet,
     BitUnPack,
+    CustomHalt,
     CpuFastSet,
     CpuSet,
     Div,
@@ -65,6 +66,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x0A => Some(Self::ArcTan2),
             0x0E => Some(Self::BgAffineSet),
             0x10 => Some(Self::BitUnPack),
+            0x27 => Some(Self::CustomHalt),
             0x0B => Some(Self::CpuSet),
             0x0C => Some(Self::CpuFastSet),
             0x06 => Some(Self::Div),
@@ -183,6 +185,14 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0C),
             Some(GbaFirmwareHleSoftwareInterrupt::CpuFastSet)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0027),
+            Some(GbaFirmwareHleSoftwareInterrupt::CustomHalt)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF27),
+            Some(GbaFirmwareHleSoftwareInterrupt::CustomHalt)
         );
     }
 

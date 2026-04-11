@@ -1456,6 +1456,7 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
         GbaMachineHleSoftwareInterrupt::ArcTan2 { .. } => "ArcTan2",
         GbaMachineHleSoftwareInterrupt::BgAffineSet { .. } => "BgAffineSet",
         GbaMachineHleSoftwareInterrupt::BitUnPack { .. } => "BitUnPack",
+        GbaMachineHleSoftwareInterrupt::CustomHalt { .. } => "CustomHalt",
         GbaMachineHleSoftwareInterrupt::CpuFastSet { .. } => "CpuFastSet",
         GbaMachineHleSoftwareInterrupt::CpuSet { .. } => "CpuSet",
         GbaMachineHleSoftwareInterrupt::Div { .. } => "Div",

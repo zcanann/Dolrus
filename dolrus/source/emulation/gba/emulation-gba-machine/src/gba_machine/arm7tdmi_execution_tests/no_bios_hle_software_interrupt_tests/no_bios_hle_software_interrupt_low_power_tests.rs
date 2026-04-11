@@ -81,6 +81,46 @@ fn arm_stop_enters_stop_low_power_state_without_touching_general_registers() {
 }
 
 #[test]
+fn arm_custom_halt_uses_r2_low_byte_and_enters_halt_without_touching_general_registers() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_00E0;
+    write_word(&mut machine, instruction_address, ARM_CUSTOM_HALT_OPCODE);
+    write_word(&mut machine, instruction_address + 4, ARM_FALLTHROUGH_MOV_R1_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x1111_1111)?;
+            register_file.write_register(1, 0x2222_2222)?;
+            register_file.write_register(2, 0x1234_5600)?;
+            register_file.write_register(3, 0x4444_4444)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), ARM_CUSTOM_HALT_OPCODE);
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::CustomHalt { halt_control: 0x00 })
+    );
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Halt));
+    assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, None);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x1111_1111);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x2222_2222);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x1234_5600);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0x4444_4444);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 12
+    );
+}
+
+#[test]
 fn thumb_halt_enters_halt_low_power_state_without_touching_general_registers() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_00D0;
@@ -156,6 +196,49 @@ fn thumb_stop_enters_stop_low_power_state_without_touching_general_registers() {
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0xAAAA_AAAA);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xBBBB_BBBB);
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0xCCCC_CCCC);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0xDDDD_DDDD);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 6
+    );
+}
+
+#[test]
+fn thumb_custom_halt_uses_r2_low_byte_and_enters_stop_without_touching_general_registers() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_00F0;
+    write_halfword(&mut machine, instruction_address, THUMB_CUSTOM_HALT_OPCODE);
+    write_halfword(&mut machine, instruction_address + 2, THUMB_FALLTHROUGH_MOVS_R4_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0xAAAA_AAAA)?;
+            register_file.write_register(1, 0xBBBB_BBBB)?;
+            register_file.write_register(2, 0x1234_5680)?;
+            register_file.write_register(3, 0xDDDD_DDDD)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), u32::from(THUMB_CUSTOM_HALT_OPCODE));
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::CustomHalt { halt_control: 0x80 })
+    );
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, None);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0xAAAA_AAAA);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xBBBB_BBBB);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x1234_5680);
     assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0xDDDD_DDDD);
     assert_eq!(
         machine

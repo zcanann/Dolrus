@@ -64,6 +64,7 @@ impl GbaMachine {
                 info_address,
                 source_address,
             } => self.apply_bit_unpack(source_address, destination_address, info_address),
+            GbaMachineHleSoftwareInterrupt::CustomHalt { halt_control } => self.apply_custom_halt(halt_control),
             GbaMachineHleSoftwareInterrupt::CpuFastSet {
                 control,
                 destination_address,

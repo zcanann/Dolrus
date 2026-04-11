@@ -1,0 +1,39 @@
+Implemented no-BIOS GBA HLE support for `CustomHalt` (SWI `0x27`).
+
+Capability advanced:
+- GBA bootability.
+
+Why this task:
+- The README still prioritizes Track 2 GBA bring-up, and the recent sessions have been removing remaining no-BIOS SWI gaps that can bounce skip-BIOS execution into missing BIOS behavior.
+- `CustomHalt` is a documented GBA BIOS helper that fits the existing machine/system-control low-power seams cleanly, unlike broader `MultiBoot` or `HardReset` work.
+- Local mGBA reference work plus GBATEK show `CustomHalt` as the remaining low-power BIOS helper beyond `Halt` and `Stop`, with `r2` providing the 8-bit HALTCNT value.
+
+What changed:
+- Extended `emulation-gba-firmware` SWI decoding to recognize `CustomHalt` (`0x27`) for both ARM and Thumb software interrupt paths.
+- Added `CustomHalt` to the machine HLE interrupt surface and diagnostics labels.
+- Mapped the firmware SWI into machine-side HLE execution using the low byte of `r2`, matching the documented calling convention.
+- Added machine-side `CustomHalt` handling in the existing low-power helper path so bit `7` of the 8-bit control value selects `Halt` vs `Stop`, reusing the current IRQ-delay synchronization behavior.
+- Added focused no-BIOS regression coverage for:
+  - firmware decoding of `CustomHalt`,
+  - ARM `CustomHalt` entering `Halt` from `r2=0x00`,
+  - Thumb `CustomHalt` entering `Stop` from `r2=0x80`,
+  - 8-bit masking behavior by passing non-zero upper bits in `r2`.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_low_power_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/low_power_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+- Workspace still emits the pre-existing dead-code warnings in `app-desktop` and `app-tas-studio`; this session did not add new warning classes.
+
+Notes:
+- This stays within the dependency and placement guardrails: firmware decoding remains in `emulation-gba-firmware`, while low-power state transitions remain in `emulation-gba-machine`.
+- I intentionally stopped after this one coherent `CustomHalt` HLE unit rather than widening into `MultiBoot` or `HardReset`, which would require materially broader behavior.
