@@ -1,0 +1,58 @@
+Removed stale launcher-shell API surface from the modern desktop shells and deleted deprecated-shell tests for queue reordering that no longer matches the active launcher path.
+
+Capability advanced:
+- Stabilization.
+- Usable launch path.
+
+Why this task:
+- The recent sessions improved GBA launchability, but the workspace still carried duplicated app-shell API surface that the current `app-desktop` and `app-tas-studio` entry points do not use.
+- That dead surface was polluting verification with persistent warnings and keeping obsolete launcher behavior alive in tests, especially around deprecated manual selection reordering that is not part of the current docked launch flow.
+- This controlled burn removes code and tests that support unnecessary shell behavior without inventing new architecture or touching emulation-layer behavior.
+
+What changed:
+- In `app-desktop` and `app-tas-studio`, removed compiler-flagged unused launcher support APIs:
+  - unused `App` state field,
+  - unused `DockBuilder` mutators,
+  - unused `DockingManager` accessors,
+  - unused `DockLayout` size helpers,
+  - unused `DockableWindowSettings::get_full_config()`,
+  - unused `ToolbarData.active_menu`,
+  - unused toolbar item id plumbing in `ToolbarMenuItemView`.
+- Updated both modern main toolbar constructors to match the slimmer `ToolbarData` shape.
+- In `app-desktop-deprecated`, removed:
+  - an unused workspace theme color field,
+  - stale selection-reordering methods that no longer have launcher callers,
+  - the matching deprecated-shell tests that existed only to exercise those removed reordering helpers,
+  - unused button builder helpers that were no longer used anywhere in the deprecated shell.
+
+Files:
+- `dolrus/source/app/app-desktop/src/app.rs`
+- `dolrus/source/app/app-desktop/src/models/docking/builder/dock_builder.rs`
+- `dolrus/source/app/app-desktop/src/models/docking/docking_manager.rs`
+- `dolrus/source/app/app-desktop/src/models/docking/hierarchy/dock_layout.rs`
+- `dolrus/source/app/app-desktop/src/models/docking/settings/dockable_window_settings.rs`
+- `dolrus/source/app/app-desktop/src/models/toolbar/toolbar_data.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/controls/toolbar_menu/toolbar_header_item_view.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/controls/toolbar_menu/toolbar_menu_item_view.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/main_toolbar_view.rs`
+- `dolrus/source/app/app-tas-studio/src/app.rs`
+- `dolrus/source/app/app-tas-studio/src/models/docking/builder/dock_builder.rs`
+- `dolrus/source/app/app-tas-studio/src/models/docking/docking_manager.rs`
+- `dolrus/source/app/app-tas-studio/src/models/docking/hierarchy/dock_layout.rs`
+- `dolrus/source/app/app-tas-studio/src/models/docking/settings/dockable_window_settings.rs`
+- `dolrus/source/app/app-tas-studio/src/models/toolbar/toolbar_data.rs`
+- `dolrus/source/app/app-tas-studio/src/ui/widgets/controls/toolbar_menu/toolbar_header_item_view.rs`
+- `dolrus/source/app/app-tas-studio/src/ui/widgets/controls/toolbar_menu/toolbar_menu_item_view.rs`
+- `dolrus/source/app/app-tas-studio/src/views/main_window/main_toolbar_view.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/models/docking/builder/dock_builder.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/widgets/controls/button.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- This stayed within the dependency guardrails because the burn was confined to app-layer shell code and the still-referenced deprecated app shell.
+- Workspace verification still emits remaining dead-code warnings in `app-desktop` and `app-tas-studio` from larger icon/theme/button scaffolding that is still present but not part of the active launcher path. This session intentionally stopped after one coherent shell-surface reduction instead of expanding into a broader UI asset/theme cleanup.

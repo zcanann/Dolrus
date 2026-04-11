@@ -119,6 +119,17 @@ impl GbaMachine {
         Ok(())
     }
 
+    pub(super) fn initialize_staged_multiboot_entry(&mut self) -> Result<(), DolrusError> {
+        if self.staged_multiboot_payload_byte_count == 0 {
+            return Err(DolrusError::new(
+                "gba machine cannot initialize a staged multiboot entry without a multiboot payload",
+            ));
+        }
+
+        self.reset_boot_coordinator_state()?;
+        self.initialize_multiboot_boot_state()
+    }
+
     fn initialize_skip_bios_boot_state(&mut self) -> Result<(), DolrusError> {
         self.initialize_non_bios_boot_state(GBA_GAME_PAK_ENTRY_ADDRESS)
     }

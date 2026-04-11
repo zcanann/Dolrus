@@ -17,7 +17,6 @@ static ICON_APP: &[u8] = include_bytes!("../images/app/app_icon.png");
 
 #[derive(Clone)]
 pub struct App {
-    app_context: Arc<AppContext>,
     main_window_state: Rc<RefCell<AppDesktopMainWindowState>>,
     main_window_view: MainWindowView,
     corner_radius: CornerRadius,
@@ -41,7 +40,6 @@ impl App {
         let main_window_view = MainWindowView::new(app_context.clone(), main_window_state.clone(), Rc::new(app_title), corner_radius);
 
         Self {
-            app_context,
             main_window_state,
             main_window_view,
             corner_radius,

@@ -47,30 +47,9 @@ impl DockLayout {
         self.available_height = height;
     }
 
-    /// Gets the available width and height that this dock layout fills.
-    pub fn get_available_size(&self) -> (f32, f32) {
-        (self.available_width, self.available_height)
-    }
-
-    /// Sets the available width that this dock layout fills.
-    pub fn set_available_width(
-        &mut self,
-        width: f32,
-    ) {
-        self.available_width = width;
-    }
-
     /// Gets the available width that this dock layout fills.
     pub fn get_available_width(&self) -> f32 {
         self.available_width
-    }
-
-    /// Sets the available height that this dock layout fills.
-    pub fn set_available_height(
-        &mut self,
-        height: f32,
-    ) {
-        self.available_height = height;
     }
 
     /// Gets the available height that this dock layout fills.

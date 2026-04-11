@@ -104,10 +104,6 @@ impl DockableWindowSettings {
         }
     }
 
-    pub fn get_full_config() -> &'static Arc<RwLock<DockSettingsConfig>> {
-        &Self::get_instance().config
-    }
-
     pub fn get_dock_layout_settings() -> DockNode {
         if let Ok(config) = Self::get_instance().config.read() {
             config.dock_root.clone()

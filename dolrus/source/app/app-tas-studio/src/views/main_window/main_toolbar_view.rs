@@ -143,10 +143,7 @@ impl MainToolbarView {
         ]
         .into();
 
-        let menu_toolbar_data = Arc::new(RwLock::new(ToolbarData {
-            active_menu: String::new(),
-            menus,
-        }));
+        let menu_toolbar_data = Arc::new(RwLock::new(ToolbarData { menus }));
 
         Self {
             app_context,

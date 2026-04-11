@@ -62,14 +62,6 @@ impl<'lifetime> Button<'lifetime> {
         self
     }
 
-    pub fn with_tooltip_text(
-        mut self,
-        tooltip: &'lifetime str,
-    ) -> Self {
-        self.tooltip_text = tooltip;
-        self
-    }
-
     pub fn corner_radius(
         mut self,
         corner_radius: CornerRadius,
@@ -83,14 +75,6 @@ impl<'lifetime> Button<'lifetime> {
         border_width: f32,
     ) -> Self {
         self.border_width = border_width;
-        self
-    }
-
-    pub fn margin(
-        mut self,
-        margin: i8,
-    ) -> Self {
-        self.margin = margin;
         self
     }
 
@@ -131,14 +115,6 @@ impl<'lifetime> Button<'lifetime> {
         color: Option<Color32>,
     ) -> Self {
         self.border_color_focused = color;
-        self
-    }
-
-    pub fn click_sound(
-        mut self,
-        sound: Option<&'lifetime str>,
-    ) -> Self {
-        self.click_sound = sound;
         self
     }
 

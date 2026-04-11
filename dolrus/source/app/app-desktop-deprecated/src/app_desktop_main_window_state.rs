@@ -60,7 +60,6 @@ struct AppDesktopWorkspaceTheme {
     border_blue: Color32,
     background_primary: Color32,
     background_panel: Color32,
-    background_control: Color32,
     background_control_primary: Color32,
     background_control_primary_dark: Color32,
     background_control_secondary_dark: Color32,
@@ -79,7 +78,6 @@ impl Default for AppDesktopWorkspaceTheme {
             border_blue: Color32::from_rgb(0x00, 0x7A, 0xCC),
             background_primary: Color32::from_rgb(0x2B, 0x2B, 0x2B),
             background_panel: Color32::from_rgb(0x1F, 0x22, 0x25),
-            background_control: Color32::from_rgb(0x36, 0x3B, 0x3F),
             background_control_primary: Color32::from_rgb(0x1E, 0x54, 0x92),
             background_control_primary_dark: Color32::from_rgb(0x0A, 0x25, 0x48),
             background_control_secondary_dark: Color32::from_rgb(0x27, 0x2C, 0x2F),
@@ -280,25 +278,6 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
-    fn move_selected_repo_rom_file_path(
-        &mut self,
-        source_console_index: usize,
-        destination_console_index: usize,
-    ) {
-        if source_console_index >= self.selected_repo_rom_file_paths.len()
-            || destination_console_index >= self.selected_repo_rom_file_paths.len()
-            || source_console_index == destination_console_index
-        {
-            return;
-        }
-
-        let moved_rom_file_path = self.selected_repo_rom_file_paths.remove(source_console_index);
-        self.selected_repo_rom_file_paths
-            .insert(destination_console_index, moved_rom_file_path);
-        self.last_copied_command_label = None;
-        self.persist_current_state_or_record_error();
-    }
-
     pub fn pick_direct_rom_file_selection(&mut self) {
         match pick_gba_rom_file_paths(&self.working_directory) {
             Ok(Some(selected_rom_file_paths)) => {
@@ -350,25 +329,6 @@ impl AppDesktopMainWindowState {
         self.selected_direct_rom_file_paths
             .retain(|selected_rom_file_path| selected_rom_file_path != removed_rom_file_path);
         self.refresh_active_staged_selection_source();
-        self.last_copied_command_label = None;
-        self.persist_current_state_or_record_error();
-    }
-
-    fn move_selected_direct_rom_file_path(
-        &mut self,
-        source_console_index: usize,
-        destination_console_index: usize,
-    ) {
-        if source_console_index >= self.selected_direct_rom_file_paths.len()
-            || destination_console_index >= self.selected_direct_rom_file_paths.len()
-            || source_console_index == destination_console_index
-        {
-            return;
-        }
-
-        let moved_rom_file_path = self.selected_direct_rom_file_paths.remove(source_console_index);
-        self.selected_direct_rom_file_paths
-            .insert(destination_console_index, moved_rom_file_path);
         self.last_copied_command_label = None;
         self.persist_current_state_or_record_error();
     }

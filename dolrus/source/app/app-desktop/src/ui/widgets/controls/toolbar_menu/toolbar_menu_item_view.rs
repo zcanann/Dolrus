@@ -7,7 +7,6 @@ use std::sync::Arc;
 pub struct ToolbarMenuItemView<'lifetime> {
     app_context: Arc<AppContext>,
     label: &'lifetime str,
-    item_id: &'lifetime str,
     check_state: &'lifetime Option<Box<dyn Fn() -> Option<bool> + Send + Sync>>,
     width: f32,
 }
@@ -16,29 +15,15 @@ impl<'lifetime> ToolbarMenuItemView<'lifetime> {
     pub fn new(
         app_context: Arc<AppContext>,
         label: &'lifetime str,
-        item_id: &'lifetime str,
         check_state: &'lifetime Option<Box<dyn Fn() -> Option<bool> + Send + Sync>>,
         width: f32,
     ) -> Self {
         Self {
             app_context,
             label,
-            item_id,
             check_state,
             width,
         }
-    }
-
-    pub fn width(
-        mut self,
-        width: f32,
-    ) -> Self {
-        self.width = width;
-        self
-    }
-
-    pub fn get_item_id(&self) -> &str {
-        &self.item_id
     }
 }
 

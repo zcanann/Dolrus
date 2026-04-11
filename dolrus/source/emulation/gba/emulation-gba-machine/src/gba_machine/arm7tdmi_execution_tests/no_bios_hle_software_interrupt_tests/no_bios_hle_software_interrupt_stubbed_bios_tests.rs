@@ -2,7 +2,7 @@ use super::no_bios_hle_software_interrupt_test_support::*;
 use emulation_gba_input::GbaKey;
 
 #[test]
-fn arm_skip_bios_multiboot_uses_hle_no_op_and_keeps_arm_fallthrough_execution() {
+fn arm_skip_bios_multiboot_without_a_staged_payload_uses_hle_no_op_and_keeps_arm_fallthrough_execution() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_MULTI_BOOT_OPCODE.to_le_bytes());
     rom_bytes[0x0004..0x0008].copy_from_slice(&ARM_FALLTHROUGH_MOV_R1_OPCODE.to_le_bytes());
@@ -41,6 +41,61 @@ fn arm_skip_bios_multiboot_uses_hle_no_op_and_keeps_arm_fallthrough_execution() 
     assert_eq!(fallthrough_step.instruction_address(), 0x0800_0004);
     assert_eq!(fallthrough_step.opcode_bits(), ARM_FALLTHROUGH_MOV_R1_OPCODE);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 7);
+}
+
+#[test]
+fn arm_skip_bios_multiboot_with_a_staged_payload_restarts_the_multiboot_entry_and_resets_runtime_state() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_MULTI_BOOT_OPCODE.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .load_multiboot_payload_bytes(&0xE3A0_0001u32.to_le_bytes())
+        .unwrap();
+    machine.press_key(GbaKey::A).unwrap();
+    machine.step(37).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0xAAAA_AAAA)?;
+            register_file.write_register(1, 0xBBBB_BBBB)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), ARM_MULTI_BOOT_OPCODE);
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::MultiBoot)
+    );
+    assert_eq!(machine.runtime_state().unwrap().current_instruction_address(), Some(0x0200_00C0));
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0200_00C8
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.key_input(), 0x03FF);
+            assert_eq!(register_bank.vertical_count(), 0x007E);
+            assert_eq!(register_bank.post_boot_flag(), 0x01);
+            Ok(())
+        })
+        .unwrap();
+
+    let multiboot_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(multiboot_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(multiboot_step.instruction_address(), 0x0200_00C0);
+    assert_eq!(multiboot_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
 }
 
 #[test]

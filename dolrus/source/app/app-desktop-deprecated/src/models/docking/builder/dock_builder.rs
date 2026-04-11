@@ -45,15 +45,6 @@ impl DockBuilder {
         }
     }
 
-    /// Sets visibility (relevant for window nodes).
-    pub fn visible(
-        mut self,
-        visible: bool,
-    ) -> Self {
-        self.is_visible = visible;
-        self
-    }
-
     /// Push a child into a Split node. Each child has its own ratio here.
     pub fn push_child(
         mut self,
@@ -82,22 +73,6 @@ impl DockBuilder {
             }
             _ => {
                 log::error!("push_tab() called on a non-Tab builder.");
-            }
-        }
-        self
-    }
-
-    /// Sets (or overrides) the split direction if this is a Split node.
-    pub fn direction(
-        mut self,
-        direction: DockSplitDirection,
-    ) -> Self {
-        match &mut self.kind {
-            DockBuilderKind::Split { direction: dir, .. } => {
-                *dir = direction;
-            }
-            _ => {
-                log::error!("direction() called on a non-Split builder.");
             }
         }
         self

@@ -155,7 +155,6 @@ impl<'lifetime> Widget for ToolbarHeaderItemView<'lifetime> {
                                 let item_response = popup_popup_user_interface.add(ToolbarMenuItemView::new(
                                     self.app_context.clone(),
                                     &item.text,
-                                    &item.id,
                                     &item.check_state,
                                     self.width,
                                 ));

@@ -1,0 +1,35 @@
+Implemented no-BIOS `MultiBoot` HLE handoff into staged multiboot payloads instead of treating every `SWI 0x25` call as a hard no-op.
+
+Capability advanced:
+- GBA bootability.
+- Link behavior.
+
+Why this task:
+- The current milestone already has explicit multiboot payload staging in the machine and headless/session layers, but the no-BIOS `MultiBoot` software interrupt still discarded that staged payload and simply fell through.
+- That meant a real boot seam already existed in the architecture, but the machine could not transition into it from software, which would block future multiboot, JoyBus bootstrap, and linked-session bring-up work.
+- This is a smaller enabling task than deeper serial/link work and stays entirely inside the deterministic emulation layer.
+
+What changed:
+- Added `initialize_staged_multiboot_entry()` in `emulation-gba-machine` boot coordination so the machine can explicitly reset machine-owned runtime state and jump to the staged multiboot entry without going through the normal BIOS/cartridge boot priority path.
+- Added a dedicated `multiboot_helpers.rs` HLE helper and changed `GbaMachineHleSoftwareInterrupt::MultiBoot` to use it.
+- Kept the existing no-op fallback when no staged multiboot payload exists, so existing skip-BIOS cartridge behavior does not regress.
+- Added no-BIOS regression coverage proving:
+  - `SWI 0x25` still falls through when no multiboot payload is staged.
+  - `SWI 0x25` reinitializes the machine into the staged multiboot entry when payload bytes are present.
+  - The multiboot handoff resets visible runtime state the same way the existing non-BIOS boot path does and begins executing from `0x020000C0`.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/multiboot_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_stubbed_bios_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_stubbed_bios_tests` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- This stayed within the dependency guardrails because the change is confined to `emulation/gba/emulation-gba-machine`.
+- Workspace verification still emits the pre-existing dead-code warnings in `app-desktop` and `app-tas-studio`.
+- I kept the already-present uncommitted desktop-shell cleanup from the prior session instead of discarding it, because it was a verified workspace improvement and the execution runbook requires deciding rather than asking.

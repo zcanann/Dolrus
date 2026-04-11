@@ -7,6 +7,7 @@ mod hard_reset_helpers;
 mod low_power_helpers;
 mod memory_access_helpers;
 mod memory_transfer_helpers;
+mod multiboot_helpers;
 mod register_reset_helpers;
 mod soft_reset_helpers;
 mod sound_helpers;
@@ -129,7 +130,7 @@ impl GbaMachine {
                 key_argument_address,
                 pitch,
             } => self.apply_midi_key_to_frequency(key_argument_address, pitch, fractional_key),
-            GbaMachineHleSoftwareInterrupt::MultiBoot => self.apply_stubbed_hle_call(),
+            GbaMachineHleSoftwareInterrupt::MultiBoot => self.apply_multiboot(),
             GbaMachineHleSoftwareInterrupt::ObjAffineSet {
                 destination_address,
                 destination_stride,
