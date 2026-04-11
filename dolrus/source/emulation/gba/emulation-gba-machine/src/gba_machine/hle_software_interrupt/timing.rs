@@ -24,7 +24,7 @@ impl GbaMachine {
             return Ok(Some(cycle_count));
         }
 
-        if is_non_stalling_decompression_software_interrupt(software_interrupt) {
+        if uses_fixed_hle_software_interrupt_return_timing(software_interrupt) {
             return self
                 .estimate_fixed_hle_software_interrupt_return_cycle_count(execution_mode, instruction_address)
                 .map(Some);
@@ -44,15 +44,39 @@ impl GbaMachine {
     }
 }
 
-const fn is_non_stalling_decompression_software_interrupt(software_interrupt: GbaMachineHleSoftwareInterrupt) -> bool {
+const fn uses_fixed_hle_software_interrupt_return_timing(software_interrupt: GbaMachineHleSoftwareInterrupt) -> bool {
     matches!(
         software_interrupt,
-        GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter { .. }
+        GbaMachineHleSoftwareInterrupt::BgAffineSet { .. }
+            | GbaMachineHleSoftwareInterrupt::BitUnPack { .. }
+            | GbaMachineHleSoftwareInterrupt::CustomHalt { .. }
+            | GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter { .. }
             | GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterVram { .. }
             | GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterWram { .. }
+            | GbaMachineHleSoftwareInterrupt::GetBiosChecksum
+            | GbaMachineHleSoftwareInterrupt::HardReset
             | GbaMachineHleSoftwareInterrupt::HuffUnComp { .. }
+            | GbaMachineHleSoftwareInterrupt::MidiKey2Freq { .. }
+            | GbaMachineHleSoftwareInterrupt::MultiBoot
+            | GbaMachineHleSoftwareInterrupt::MusicPlayerContinue
+            | GbaMachineHleSoftwareInterrupt::MusicPlayerFadeOut
+            | GbaMachineHleSoftwareInterrupt::MusicPlayerOpen
+            | GbaMachineHleSoftwareInterrupt::MusicPlayerStart
+            | GbaMachineHleSoftwareInterrupt::MusicPlayerStop
+            | GbaMachineHleSoftwareInterrupt::ObjAffineSet { .. }
+            | GbaMachineHleSoftwareInterrupt::RegisterRamReset { .. }
             | GbaMachineHleSoftwareInterrupt::RlUnCompVram { .. }
             | GbaMachineHleSoftwareInterrupt::RlUnCompWram { .. }
+            | GbaMachineHleSoftwareInterrupt::SoftReset
+            | GbaMachineHleSoftwareInterrupt::SoundBias { .. }
+            | GbaMachineHleSoftwareInterrupt::SoundChannelClear
+            | GbaMachineHleSoftwareInterrupt::SoundDriverInit
+            | GbaMachineHleSoftwareInterrupt::SoundDriverMain
+            | GbaMachineHleSoftwareInterrupt::SoundDriverMode
+            | GbaMachineHleSoftwareInterrupt::SoundDriverVsync
+            | GbaMachineHleSoftwareInterrupt::SoundDriverVsyncOff
+            | GbaMachineHleSoftwareInterrupt::SoundDriverVsyncOn
+            | GbaMachineHleSoftwareInterrupt::Stop
     )
 }
 

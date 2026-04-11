@@ -1,0 +1,42 @@
+Extended no-BIOS GBA HLE timing coverage to the remaining fixed-return helper family, so skip-BIOS execution now pays the BIOS return cost for more startup helpers instead of only arithmetic and decompression calls.
+
+Capability advanced:
+- GBA timing fidelity.
+- GBA bootability for skip-BIOS paths that rely on affine, checksum, MIDI, sound-driver stub, reset, stop, or other fixed-return helpers during early startup.
+
+Why this task:
+- The two most recent sessions had already carved out the HLE decode/timing seam and then filled in arithmetic plus decompression timing, but a large group of skip-BIOS helpers still only paid the raw instruction baseline.
+- Local mGBA reference behavior shows that these helpers still incur the fixed BIOS SWI/return overhead even when they do not use the explicit stall path.
+- This was the next highest-leverage unit in the current hotspot because it improves timing across multiple already-ported helpers without inventing new architecture or leaving the `emulation-gba-machine` seam.
+
+What changed:
+- Expanded the fixed-return timing classifier in `gba_machine/hle_software_interrupt/timing.rs` so skip-BIOS HLE timing now covers the remaining non-stall helper family, including:
+  - affine helpers (`BgAffineSet`, `ObjAffineSet`)
+  - memory transform helpers that only return (`BitUnPack`)
+  - checksum / MIDI helpers (`GetBiosChecksum`, `MidiKey2Freq`)
+  - reset / stop helpers (`SoftReset`, `HardReset`, `RegisterRamReset`, `Stop`, `CustomHalt`, `MultiBoot`)
+  - stubbed sound and music helpers (`SoundBias`, `SoundChannelClear`, `SoundDriver*`, `MusicPlayer*`)
+- Kept arithmetic and decompression-specific timing estimators in front of the shared fixed-return path so existing stall-style and decompression estimators remain authoritative where they already exist.
+- Added focused regression tests for:
+  - Thumb `GetBiosChecksum` fixed-return timing.
+  - ARM `BgAffineSet` fixed-return timing.
+  - Thumb `SoundDriverMain` fixed-return timing.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_affine_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_sound_driver_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- The new focused timing regressions intentionally execute from EWRAM-hosted test instructions, so the expected totals include EWRAM fetch timing:
+  - Thumb `GetBiosChecksum`: `57` cycles.
+  - ARM `BgAffineSet`: `66` cycles.
+  - Thumb `SoundDriverMain`: `57` cycles.
+- Workspace verification still emits the existing dead-code warnings in `app-desktop` and `app-tas-studio`; no new failures were introduced.
+- No ADR was needed because this was a timing-model extension inside the existing GBA-machine HLE seam, not a new architectural decision.

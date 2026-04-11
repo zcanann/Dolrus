@@ -148,3 +148,22 @@ fn arm_skip_bios_sound_driver_get_jump_list_writes_callable_nop_entries_and_matc
     assert_eq!(fallthrough_step.opcode_bits(), ARM_FALLTHROUGH_MOV_R4_OPCODE);
     assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 9);
 }
+
+#[test]
+fn thumb_skip_bios_sound_driver_main_instruction_step_includes_fixed_bios_return_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_halfword(&mut machine, instruction_address, THUMB_SOUND_DRIVER_MAIN_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 57);
+}

@@ -118,3 +118,31 @@ fn arm_skip_bios_obj_affine_set_respects_destination_stride_and_keeps_arm_fallth
     assert_eq!(fallthrough_step.opcode_bits(), ARM_FALLTHROUGH_MOV_R1_OPCODE);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 7);
 }
+
+#[test]
+fn arm_skip_bios_bg_affine_set_instruction_step_includes_fixed_bios_return_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let source_address = 0x0200_0040;
+    let destination_address = 0x0200_0200;
+    write_word(&mut machine, instruction_address, ARM_BG_AFFINE_SET_OPCODE);
+    write_word(&mut machine, source_address, 0x0000_1800);
+    write_word(&mut machine, source_address + 4, 0x0000_2000);
+    write_halfword(&mut machine, source_address + 8, 4);
+    write_halfword(&mut machine, source_address + 10, 6);
+    write_halfword(&mut machine, source_address + 12, 0x0200);
+    write_halfword(&mut machine, source_address + 14, 0x0100);
+    write_halfword(&mut machine, source_address + 16, 0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, source_address)?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(2, 1)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 66);
+}
