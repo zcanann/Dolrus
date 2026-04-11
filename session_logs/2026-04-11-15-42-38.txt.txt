@@ -1,0 +1,60 @@
+Session: 2026-04-11 15:42:38
+
+Objective
+- Follow the execution runbook and choose the highest-leverage next GBA task from current repo state.
+- Keep the work aligned with the current README milestone: owner-visible progress toward stable GBA bootability and visible output.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-15-13-17.txt.txt`
+- `session_logs/2026-04-11-14-58-36.txt.txt`
+
+Why This Task
+- A fresh live repro changed the boundary again: the current Mario & Luigi owner path is no longer stalled inside the first EEPROM helper call.
+- Local release probes showed real forward movement past the earlier helper focus:
+  - at 62 session steps the ROM was already at `pc=0x081DA830` with `eeprom cmd=None` and `read_bit_addr=0x00009500`
+  - at 70 session steps it had advanced through `SoftReset` reentry and was executing ROM startup code around `0x08017A00`
+  - at 100 session steps it was back in the owner EEPROM reconstruction path near `0x081DA828`, now reading a blank-save pattern with `read_bit_addr=0x00001380`
+- That made another generic transport change speculative. The smallest architecture-safe enabling task was to lock in the actual blank-save EEPROM read shape the owner ROM is now exercising, so later work can stay focused after this seam.
+
+Work Completed
+- Added a new machine integration regression in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`
+- The new regression:
+  - initializes the synthetic owner-ROM EEPROM helper machine with an all-`0xFF` 8 KiB save image,
+  - executes the real owner-ROM helper against a low block index (`0x004E`) and a high block index (`0x03FF`) on the same machine instance,
+  - verifies both reads reconstruct four `0xFFFF` halfwords into the destination buffers,
+  - verifies `r0` returns success, the stack pointer returns to the owner helper stack, IME is restored to `0`, no DMA remains pending, and the EEPROM command state returns to `None` after each read.
+
+Why This Helps
+- The current owner-visible Mario path is now consuming blank-save EEPROM replies, not obviously malformed mixed data.
+- This new regression removes another plausible source of churn:
+  - low-block blank-save reads,
+  - high-block blank-save reads,
+  - and repeated owner-ROM helper invocation on one machine
+  are now all directly covered at the CPU + DMA + EEPROM machine boundary.
+- That narrows the next bootability step to the post-helper caller logic and reset/reentry flow instead of re-questioning whether all-`1` EEPROM reply bits are being reconstructed correctly.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_eeprom_read_helper_reconstructs_blank_save_blocks_as_ffff_halfwords_across_low_and_high_reads -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible path.
+- This session did not produce visible pixels by itself, but it locked in the exact blank-save EEPROM helper behavior that the current Mario startup path is repeatedly exercising.
+
+Why No ADR
+- No layer ownership, dependency direction, or crate placement changed.
+- The work stayed inside existing GBA machine integration tests and existing cartridge/DMA/machine boundaries.
+
+Next Likely Task
+- Continue from the same Mario & Luigi startup path, but move past helper transport again.
+- The next high-leverage target is the post-helper caller/reset path that runs after `SoftReset` reentry and keeps `DISPCNT` in forced blank while the ROM revisits EEPROM-backed startup logic.

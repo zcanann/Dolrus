@@ -389,6 +389,58 @@ fn owner_rom_eeprom_read_helper_supports_consecutive_high_block_reads_without_le
 }
 
 #[test]
+fn owner_rom_eeprom_read_helper_reconstructs_blank_save_blocks_as_ffff_halfwords_across_low_and_high_reads() {
+    let mut machine = GbaMachine::new().unwrap();
+    let first_block_index: u16 = 0x004E;
+    let second_block_index: u16 = 0x03FF;
+    let first_destination_address = 0x0200_0120;
+    let second_destination_address = 0x0200_0130;
+    let blank_save_bytes = vec![0xFF; 0x2000];
+
+    initialize_owner_rom_eeprom_read_helper_machine(&mut machine, &blank_save_bytes);
+
+    run_owner_rom_eeprom_read_helper(&mut machine, first_block_index, first_destination_address);
+
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), OWNER_ROM_HELPER_STACK_POINTER);
+    assert_eq!(read_halfword(&machine, first_destination_address), 0xFFFF);
+    assert_eq!(read_halfword(&machine, first_destination_address + 2), 0xFFFF);
+    assert_eq!(read_halfword(&machine, first_destination_address + 4), 0xFFFF);
+    assert_eq!(read_halfword(&machine, first_destination_address + 6), 0xFFFF);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_IME_OFFSET), 0);
+    let first_eeprom_state = machine
+        .cartridge_hardware_state()
+        .unwrap()
+        .unwrap()
+        .eeprom_state()
+        .unwrap();
+    assert_eq!(first_eeprom_state.command(), GbaCartridgeEepromCommandState::None);
+    assert_eq!(first_eeprom_state.read_bits_remaining(), 0);
+    assert_eq!(first_eeprom_state.read_bit_address(), u32::from(first_block_index) * 64);
+    assert_no_pending_dma(&machine);
+
+    run_owner_rom_eeprom_read_helper(&mut machine, second_block_index, second_destination_address);
+
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), OWNER_ROM_HELPER_STACK_POINTER);
+    assert_eq!(read_halfword(&machine, second_destination_address), 0xFFFF);
+    assert_eq!(read_halfword(&machine, second_destination_address + 2), 0xFFFF);
+    assert_eq!(read_halfword(&machine, second_destination_address + 4), 0xFFFF);
+    assert_eq!(read_halfword(&machine, second_destination_address + 6), 0xFFFF);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_IME_OFFSET), 0);
+    let second_eeprom_state = machine
+        .cartridge_hardware_state()
+        .unwrap()
+        .unwrap()
+        .eeprom_state()
+        .unwrap();
+    assert_eq!(second_eeprom_state.command(), GbaCartridgeEepromCommandState::None);
+    assert_eq!(second_eeprom_state.read_bits_remaining(), 0);
+    assert_eq!(second_eeprom_state.read_bit_address(), u32::from(second_block_index) * 64);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn non_io_memory_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
     let mut machine = GbaMachine::new().unwrap();
     let source_address = 0x0200_0010;
