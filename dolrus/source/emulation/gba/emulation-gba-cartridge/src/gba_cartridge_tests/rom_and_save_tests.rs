@@ -4,6 +4,7 @@ use super::test_support::{
     GBA_RTC_SECOND_CYCLE_COUNT, begin_eeprom_read, build_test_persistent_rtc_save_bytes, build_test_rom, build_test_rtc_rom, expected_open_bus_byte,
     read_eeprom_block, write_eeprom_block,
 };
+use crate::gba_cartridge_eeprom_save_device::GBA_EEPROM_SETTLE_CYCLES;
 use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
 
 #[test]
@@ -274,6 +275,27 @@ fn supports_eeprom_command_stream_reads_and_writes() {
     begin_eeprom_read(&mut cartridge, 0x0003, 6);
 
     assert_eq!(read_eeprom_block(&mut cartridge), expected_block_bytes);
+    assert_eq!(cartridge.read_eeprom_halfword(), Some(0x0000));
+
+    cartridge.advance_cycles(GBA_EEPROM_SETTLE_CYCLES);
+    assert_eq!(cartridge.read_eeprom_halfword(), Some(0x0001));
+}
+
+#[test]
+fn eeprom_idle_status_reads_stay_busy_until_the_settle_window_elapses() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    write_eeprom_block(&mut cartridge, 0x0003, 6, [0xDE, 0xAD, 0xBE, 0xEF, 0x11, 0x22, 0x33, 0x44]);
+
+    assert_eq!(cartridge.read_eeprom_halfword(), Some(0x0000));
+
+    cartridge.advance_cycles(GBA_EEPROM_SETTLE_CYCLES - 1);
+    assert_eq!(cartridge.read_eeprom_halfword(), Some(0x0000));
+
+    cartridge.advance_cycles(1);
     assert_eq!(cartridge.read_eeprom_halfword(), Some(0x0001));
 }
 

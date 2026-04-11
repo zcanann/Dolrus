@@ -19,6 +19,8 @@ use super::machine_test_support::{
     read_io_halfword, service_dma_owned_mmio_halfword_write, step_machine_until_executed_arm7tdmi_instruction_count, write_halfword, write_word,
 };
 
+const GBA_EEPROM_SETTLE_CYCLES: u32 = 115_000;
+
 #[test]
 fn services_immediate_dma_transfers_through_the_machine_memory_map() {
     let mut machine = GbaMachine::new().unwrap();
@@ -128,6 +130,64 @@ fn services_dma3_driven_eeprom_write_and_read_round_trips_through_the_machine() 
     assert_eq!(
         read_dma_eeprom_response_block_bytes(&machine, read_response_destination_address),
         expected_block_bytes
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn machine_step_advances_eeprom_busy_status_until_the_settle_window_elapses() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    let block_index = 0x0040;
+    let address_bit_count = 10;
+    let write_command_source_address = 0x0200_0200;
+
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    for (command_bit_index, command_bit) in eeprom_write_command_bits(block_index, address_bit_count, [0xCA, 0xFE, 0xBA, 0xBE, 0x12, 0x34, 0x56, 0x78])
+        .into_iter()
+        .enumerate()
+    {
+        write_halfword(&mut machine, write_command_source_address + ((command_bit_index as u32) * 2), command_bit);
+    }
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma3,
+        write_command_source_address,
+        0x0D00_0000,
+        (2 + address_bit_count + 64 + 1) as u16,
+        0x8000,
+    );
+
+    machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0
+    );
+
+    machine.step(GBA_EEPROM_SETTLE_CYCLES - 1).unwrap();
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0
+    );
+
+    machine.step(1).unwrap();
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        1
     );
     assert_no_pending_dma(&machine);
 }

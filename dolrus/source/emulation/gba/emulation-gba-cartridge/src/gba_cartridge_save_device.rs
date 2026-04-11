@@ -52,6 +52,15 @@ impl GbaCartridgeSaveDevice {
         }
     }
 
+    pub(crate) fn advance_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) {
+        if let Self::Eeprom(eeprom_device) = self {
+            eeprom_device.advance_cycles(elapsed_cycles);
+        }
+    }
+
     pub(crate) fn write_eeprom_halfword(
         &mut self,
         value: u16,

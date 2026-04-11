@@ -204,11 +204,11 @@ impl GbaMemoryMap {
         cartridge.load_save_bytes(save_bytes)
     }
 
-    pub fn advance_cartridge_rtc_cycles(
+    pub fn advance_cartridge_cycles(
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<(), DolrusError> {
-        self.cartridge_mut()?.advance_rtc_cycles(elapsed_cycles);
+        self.cartridge_mut()?.advance_cycles(elapsed_cycles);
         Ok(())
     }
 
@@ -1867,10 +1867,18 @@ mod tests {
                 let loaded_block_bytes = read_dma_eeprom_block(memory)?;
 
                 assert_eq!(loaded_block_bytes, expected_block_bytes);
-                assert_eq!(memory.load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x0001);
+                assert_eq!(memory.load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x0000);
                 Ok(())
             })
             .unwrap();
+
+        memory_map.advance_cartridge_cycles(115_000).unwrap();
+        assert_eq!(
+            memory_map
+                .load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0001
+        );
     }
 
     #[test]

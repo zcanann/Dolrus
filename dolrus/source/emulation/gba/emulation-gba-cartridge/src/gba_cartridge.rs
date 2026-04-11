@@ -134,6 +134,14 @@ impl GbaCartridge {
         }
     }
 
+    pub fn advance_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) {
+        self.advance_rtc_cycles(elapsed_cycles);
+        self.save_device.advance_cycles(elapsed_cycles);
+    }
+
     pub fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
         self.tilt_sensor
             .as_ref()

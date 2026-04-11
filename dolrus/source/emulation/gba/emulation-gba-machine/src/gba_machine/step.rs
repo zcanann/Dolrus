@@ -25,7 +25,6 @@ impl GbaMachine {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaMachineStepOutcome, DolrusError> {
-        self.memory_map.advance_cartridge_rtc_cycles(elapsed_cycles)?;
         let arm7tdmi_step_outcome = execute_arm7tdmi_instruction_budget(self, elapsed_cycles)?;
         let GbaMachineArm7tdmiStepOutcome {
             audio_step_outcome,
@@ -203,6 +202,7 @@ fn execute_arm7tdmi_instruction_budget(
     let mut available_cycles = elapsed_cycles - overrun_cycle_count;
 
     if matches!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop)) && !arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
+        advance_machine_elapsed_cycles(machine, available_cycles)?;
         finalize_timer_audio_step_outcomes(&mut step_outcome, timer_audio_step_chunks)?;
         return Ok(step_outcome);
     }
@@ -212,6 +212,7 @@ fn execute_arm7tdmi_instruction_budget(
         .checked_add(machine.service_all_pending_dma_transfers()?)
         .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed before instruction execution"))?;
     if !machine.arm7tdmi_execution_enabled {
+        advance_machine_elapsed_cycles(machine, available_cycles)?;
         record_low_power_or_idle_machine_cycles(&mut step_outcome, machine, available_cycles)?;
         let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
         record_timer_audio_step_chunk(machine, &mut timer_audio_step_chunks, active_cycle_count)?;
@@ -243,6 +244,7 @@ fn execute_arm7tdmi_instruction_budget(
 
         if machine.arm7tdmi_low_power_state.is_some() {
             if !arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
+                advance_machine_elapsed_cycles(machine, available_cycles)?;
                 record_low_power_or_idle_machine_cycles(&mut step_outcome, machine, available_cycles)?;
                 let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
                 record_timer_audio_step_chunk(machine, &mut timer_audio_step_chunks, active_cycle_count)?;
@@ -333,9 +335,17 @@ fn consume_machine_active_cycles(
     additional_active_cycle_count: u32,
 ) -> Result<(), DolrusError> {
     record_machine_active_cycles(step_outcome, additional_active_cycle_count)?;
+    advance_machine_elapsed_cycles(machine, additional_active_cycle_count)?;
     consume_arm7tdmi_irq_entry_delay_cycles(machine, additional_active_cycle_count);
 
     Ok(())
+}
+
+fn advance_machine_elapsed_cycles(
+    machine: &mut GbaMachine,
+    elapsed_cycles: u32,
+) -> Result<(), DolrusError> {
+    machine.memory_map.advance_cartridge_cycles(elapsed_cycles)
 }
 
 fn record_low_power_or_idle_machine_cycles(

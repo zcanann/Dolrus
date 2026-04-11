@@ -1,0 +1,36 @@
+Session goal: GBA bootability.
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-09-24-47.txt.txt` and `session_logs/2026-04-10-23-56-20.txt.txt`.
+
+Why this task:
+- The current owner ROM repro for Mario & Luigi still stalls forced blank at `0x081DA756`.
+- Disassembly and earlier session work showed that this path is the game's EEPROM helper using DMA3 against `0x0D000000`, not a generic DMA or `CpuSet` problem.
+- Dolrus still returned the EEPROM idle-ready bit immediately after writes, while mGBA models a delayed busy-to-ready settle window.
+
+Work completed:
+- Added EEPROM settle timing to `emulation-gba-cartridge` with a `115_000` cycle busy window after EEPROM data-bit writes.
+- Changed EEPROM idle reads to return `0` while the settle window is active and `1` once it expires.
+- Added save-device and cartridge cycle advancement so EEPROM timing lives in the cartridge layer rather than machine-local hacks.
+- Extended `emulation-gba-memory` with a cartridge-cycle advancement entry point for the machine.
+- Updated `emulation-gba-machine` stepping so cartridge cycles advance as elapsed machine time is consumed, including non-executing / low-power paths.
+- Added regression coverage at three seams:
+  - Cartridge EEPROM idle status stays busy until the settle window expires.
+  - Machine stepping advances EEPROM busy status to ready after the settle window.
+  - Detached DMA EEPROM memory-map coverage now expects timed ready behavior instead of immediate ready.
+
+Verification:
+- From `dolrus/`, ran `cargo test --workspace`.
+- Result: passed.
+
+Owner ROM spot check:
+- Ran `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`.
+- Result: the ROM still reaches 60 frame publications, but final media remains forced blank with CPU at `0x081DA756` in the same EEPROM helper path.
+- This means the new EEPROM settle seam is now modeled and regression-protected, but Mario's startup stall still needs a narrower save-probe diagnosis beyond "always-ready EEPROM".
+
+Likely next task:
+- Trace Mario's EEPROM probe sequence around `0x081DA7AC` more tightly and compare Dolrus vs. mGBA behavior during the exact DMA3 read/write cadence, especially around command sequencing and when the game expects status polling to transition.

@@ -4,12 +4,14 @@ const GBA_EEPROM_512_BYTE_COUNT: usize = 0x0000_0200;
 const GBA_EEPROM_8K_BYTE_COUNT: usize = 0x0000_2000;
 const EEPROM_DATA_BIT_COUNT: i8 = 64;
 const EEPROM_READ_RESPONSE_BIT_COUNT: i8 = 68;
+pub(crate) const GBA_EEPROM_SETTLE_CYCLES: u32 = 115_000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GbaCartridgeEepromSaveDevice {
     command: GbaCartridgeEepromCommand,
     read_address: u32,
     read_bits_remaining: i8,
+    settle_remaining_cycles: u32,
     storage_bytes: Vec<u8>,
     write_address: u32,
 }
@@ -20,14 +22,22 @@ impl GbaCartridgeEepromSaveDevice {
             command: GbaCartridgeEepromCommand::None,
             read_address: 0,
             read_bits_remaining: 0,
+            settle_remaining_cycles: 0,
             storage_bytes: vec![0xFF; GBA_EEPROM_512_BYTE_COUNT],
             write_address: 0,
         }
     }
 
+    pub(crate) fn advance_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) {
+        self.settle_remaining_cycles = self.settle_remaining_cycles.saturating_sub(elapsed_cycles);
+    }
+
     pub(crate) fn read_halfword(&mut self) -> u16 {
         if self.command != GbaCartridgeEepromCommand::Read {
-            return 1;
+            return u16::from(self.settle_remaining_cycles == 0);
         }
 
         self.read_bits_remaining -= 1;
@@ -91,6 +101,7 @@ impl GbaCartridgeEepromSaveDevice {
                     let current_byte = &mut self.storage_bytes[byte_index];
                     *current_byte &= !(1 << bit_index);
                     *current_byte |= data_bit << bit_index;
+                    self.settle_remaining_cycles = GBA_EEPROM_SETTLE_CYCLES;
                     self.write_address += 1;
                 }
             }
@@ -125,6 +136,7 @@ impl GbaCartridgeEepromSaveDevice {
         self.command = GbaCartridgeEepromCommand::None;
         self.read_address = 0;
         self.read_bits_remaining = 0;
+        self.settle_remaining_cycles = 0;
         self.storage_bytes = save_bytes.to_vec();
         self.write_address = 0;
         Ok(())
