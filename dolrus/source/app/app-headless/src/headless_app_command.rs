@@ -25,7 +25,18 @@ use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfig
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HeadlessAppOutputDetail {
     SummaryOnly,
+    DiagnosticReport,
     DetailedReport,
+}
+
+impl HeadlessAppOutputDetail {
+    pub(crate) const fn includes_detail_lines(self) -> bool {
+        !matches!(self, Self::SummaryOnly)
+    }
+
+    pub(crate) const fn includes_frame_publication_lines(self) -> bool {
+        matches!(self, Self::DetailedReport)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

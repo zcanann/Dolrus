@@ -170,6 +170,35 @@ fn parse_gba_linked_run_command_accepts_explicit_configuration() {
 }
 
 #[test]
+fn parse_gba_linked_run_command_accepts_diagnostic_reports() {
+    let arguments = vec![
+        "gba-linked-run".to_owned(),
+        "--completed-frame-publications".to_owned(),
+        "3".to_owned(),
+        "--diagnostic-report".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_target_completed_frame_publication_count(3),
+            output_detail: HeadlessAppOutputDetail::DiagnosticReport,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
 fn parse_gba_linked_run_command_accepts_a_maximum_session_step_limit() {
     let command = HeadlessAppCommand::parse(&[
         "gba-linked-run".to_owned(),
@@ -231,6 +260,21 @@ fn parse_rejects_mixing_completed_and_visible_frame_targets() {
     assert_eq!(
         error.message(),
         "app-headless expected at most one of --completed-frame-publications or --visible-frame-publications for the same run"
+    );
+}
+
+#[test]
+fn parse_rejects_mixing_diagnostic_and_detailed_reports() {
+    let error = HeadlessAppCommand::parse(&[
+        "gba-linked-run".to_owned(),
+        "--diagnostic-report".to_owned(),
+        "--detailed-report".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected at most one of --diagnostic-report or --detailed-report for the same run"
     );
 }
 
@@ -420,6 +464,35 @@ fn parse_gba_linked_wait_joybus_host_work_command_accepts_media_and_bootstrap_co
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default()
                 .with_bootstrap_target(game_boy_player_bootstrap_target(1))
                 .unwrap(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
+fn parse_gba_linked_wait_joybus_host_work_command_accepts_diagnostic_reports() {
+    let arguments = vec![
+        "gba-linked-wait-joybus-host-work".to_owned(),
+        "--joybus-host-work-batches".to_owned(),
+        "2".to_owned(),
+        "--diagnostic-report".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_target_pending_joybus_host_work_batch_count(2),
+            output_detail: HeadlessAppOutputDetail::DiagnosticReport,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
             joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),

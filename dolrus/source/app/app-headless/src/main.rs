@@ -319,6 +319,20 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_reports_final_diagnostics_without_frame_publication_lines_for_diagnostic_runs() {
+        let formatted_output = run_headless_app_with_arguments(&["--diagnostic-report".to_owned()])
+            .unwrap()
+            .unwrap();
+
+        assert!(formatted_output.contains("Completion target reached: yes."));
+        assert!(formatted_output.contains("Published frames: 1."));
+        assert!(!formatted_output.contains("\nframe-publication-batch "));
+        assert!(!formatted_output.contains("\nframe-publication "));
+        assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance"));
+        assert!(formatted_output.contains("display(dispcnt=0x0080,mode=0,frame=0,blank=1"));
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_reports_when_a_frame_target_stops_at_the_session_step_limit() {
         let formatted_output = run_headless_app_with_arguments(&[
             "gba-linked-run".to_owned(),

@@ -1,0 +1,35 @@
+Session date: 2026-04-11 13:19:06
+
+Objective:
+Add a higher-leverage owner-facing inspection seam for long GBA runs so the current Mario & Luigi blank-screen investigation can continue without drowning in per-frame output.
+
+Why this task:
+The recent logs already narrowed the blank-screen path to EEPROM startup work rather than PPU state. The next blocker was practical inspection: `--detailed-report` included the final diagnostics we needed, but it also emitted one line per frame publication, which made bounded owner-ROM probes noisy and expensive to work with.
+
+Work completed:
+- Added `--diagnostic-report` to `app-headless` for `gba-linked-run`, `gba-linked-step-batch`, and `gba-linked-wait-joybus-host-work`.
+- Kept the existing `--detailed-report` behavior intact.
+- Wired output formatting so diagnostic reports still include load reports, applied updates, JoyBus batches, final media, and final execution diagnostics, but omit `frame-publication-batch` and per-frame publication lines.
+- Updated help text and added parser / formatter / main-entry tests for the new mode and for rejecting `--diagnostic-report` mixed with `--detailed-report`.
+
+Verification:
+- From `dolrus/`: `cargo test -p app-headless` passed.
+- From `dolrus/`: `cargo test --workspace` passed.
+
+Owner ROM probe using the new seam:
+- Command:
+  `cargo run --release -q -p app-headless -- gba-linked-run --visible-frame-publications 1 --max-session-steps 60 --diagnostic-report --game-library-gba-rom "0=Mario & Luigi - Superstar Saga (USA)" --game-library-gba-save 0`
+- Result:
+  - Completion target reached: no
+  - Published frames: 42
+  - Session steps: 60
+  - Final display still forced blank: `dispcnt=0x0080`
+  - Final CPU state: `pc=0x081DA756`, Thumb, System mode
+  - Final EEPROM state: `cmd=Read`, `read_bits_remaining=68`, `read_bit_addr=0x000074C0`, `size=8192B`
+  - Recent loads/stores still show the ROM2/EEPROM DMA pattern centered on `0x0D000000`, `DMA3`, and stack/work-RAM unpack buffers
+
+Interpretation:
+The new output mode confirms the earlier direction: this startup stall is still centered on the owner ROM’s EEPROM read path, now at `0x081DA756`, and not on a missing visible-frame publication seam or a PPU-only issue.
+
+Suggested next task:
+Stay in the GBA core and compare Dolrus EEPROM/DMA read behavior against the owner-ROM loop around `0x081DA72C..0x081DA813`, with special attention to how read-command state, returned halfwords, and DMA completion interact during the 68-halfword EEPROM read/unpack sequence.

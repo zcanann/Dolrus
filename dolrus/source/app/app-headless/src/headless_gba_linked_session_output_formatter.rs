@@ -21,11 +21,11 @@ pub fn format_gba_linked_session_run_output(
 ) -> String {
     let summary_line = format_run_summary(run_mode, run_outcome, writeback_reports.len());
 
-    if output_detail == HeadlessAppOutputDetail::SummaryOnly {
+    if !output_detail.includes_detail_lines() {
         return summary_line;
     }
 
-    let detail_lines = format_detailed_report(run_outcome, writeback_reports);
+    let detail_lines = format_detailed_report(run_outcome, writeback_reports, output_detail.includes_frame_publication_lines());
     if detail_lines.is_empty() {
         return format!("{summary_line}\nreport-detail none");
     }
@@ -72,6 +72,7 @@ fn format_run_summary(
 fn format_detailed_report(
     run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
     writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
+    include_frame_publication_lines: bool,
 ) -> Vec<String> {
     let mut detail_lines = Vec::new();
     let step_writeback_count = writeback_reports.partition_point(|writeback_report| writeback_report.session_step_index().is_some());
@@ -87,8 +88,10 @@ fn format_detailed_report(
         ));
     }
 
-    for completed_frame_publication_batch_report in run_outcome.pre_run_completed_frame_publication_batch_reports() {
-        detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
+    if include_frame_publication_lines {
+        for completed_frame_publication_batch_report in run_outcome.pre_run_completed_frame_publication_batch_reports() {
+            detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
+        }
     }
 
     for (session_step_index, session_step_view) in run_outcome.session_step_views().enumerate() {
@@ -136,8 +139,10 @@ fn format_detailed_report(
             detail_lines.extend(format_serviced_joybus_command_batch_lines(blocked_joybus_host_work_report));
         }
 
-        for completed_frame_publication_batch_report in session_step_view.completed_frame_publication_batch_reports() {
-            detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
+        if include_frame_publication_lines {
+            for completed_frame_publication_batch_report in session_step_view.completed_frame_publication_batch_reports() {
+                detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
+            }
         }
     }
 
@@ -271,6 +276,24 @@ mod tests {
         );
 
         assert!(formatted_output.contains("Cartridge save write-backs: 1."));
+    }
+
+    #[test]
+    fn diagnostic_output_omits_completed_frame_publication_lines_but_keeps_final_diagnostics() {
+        let run_outcome = run_gba_linked_session_on_emulation_thread(HeadlessGbaLinkedSessionRunConfiguration::default()).unwrap();
+
+        let formatted_output = format_gba_linked_session_run_output(
+            HeadlessGbaLinkedSessionRunConfiguration::default().run_mode(),
+            HeadlessAppOutputDetail::DiagnosticReport,
+            &run_outcome,
+            &[],
+        );
+
+        assert!(formatted_output.contains("Published frames: 1."));
+        assert!(!formatted_output.contains("\nframe-publication-batch "));
+        assert!(!formatted_output.contains("\nframe-publication "));
+        assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance"));
+        assert!(formatted_output.contains("display(dispcnt=0x0080,mode=0,frame=0,blank=1"));
     }
 
     #[test]

@@ -64,6 +64,7 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
     let mut argument_index = 0;
     let mut configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_pending_joybus_host_work_wait();
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
+    let mut output_detail_flag = None;
     let mut html_viewer_output_file_path = None;
     let mut bitmap_output_file_path = None;
     let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
@@ -77,7 +78,15 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
 
         match flag.as_str() {
             "-h" | "--help" => return Ok(HeadlessAppCommand::HelpRequested),
+            "--diagnostic-report" => {
+                reject_conflicting_output_detail_flag(output_detail_flag, "--diagnostic-report")?;
+                output_detail_flag = Some("--diagnostic-report");
+                output_detail = HeadlessAppOutputDetail::DiagnosticReport;
+                argument_index += 1;
+            }
             "--detailed-report" => {
+                reject_conflicting_output_detail_flag(output_detail_flag, "--detailed-report")?;
+                output_detail_flag = Some("--detailed-report");
                 output_detail = HeadlessAppOutputDetail::DetailedReport;
                 argument_index += 1;
             }
@@ -252,6 +261,7 @@ fn parse_gba_linked_command_arguments(
 ) -> Result<HeadlessAppCommand, DolrusError> {
     let mut argument_index = 0;
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
+    let mut output_detail_flag = None;
     let mut html_viewer_output_file_path = None;
     let mut bitmap_output_file_path = None;
     let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
@@ -276,7 +286,15 @@ fn parse_gba_linked_command_arguments(
 
         match flag.as_str() {
             "-h" | "--help" => return Ok(HeadlessAppCommand::HelpRequested),
+            "--diagnostic-report" => {
+                reject_conflicting_output_detail_flag(output_detail_flag, "--diagnostic-report")?;
+                output_detail_flag = Some("--diagnostic-report");
+                output_detail = HeadlessAppOutputDetail::DiagnosticReport;
+                argument_index += 1;
+            }
             "--detailed-report" => {
+                reject_conflicting_output_detail_flag(output_detail_flag, "--detailed-report")?;
+                output_detail_flag = Some("--detailed-report");
                 output_detail = HeadlessAppOutputDetail::DetailedReport;
                 argument_index += 1;
             }
@@ -672,6 +690,18 @@ fn reject_conflicting_frame_target_flag(
     match existing_flag {
         Some(existing_flag) if existing_flag != new_flag => Err(DolrusError::new(
             "app-headless expected at most one of --completed-frame-publications or --visible-frame-publications for the same run",
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn reject_conflicting_output_detail_flag(
+    existing_flag: Option<&str>,
+    new_flag: &str,
+) -> Result<(), DolrusError> {
+    match existing_flag {
+        Some(existing_flag) if existing_flag != new_flag => Err(DolrusError::new(
+            "app-headless expected at most one of --diagnostic-report or --detailed-report for the same run",
         )),
         _ => Ok(()),
     }
