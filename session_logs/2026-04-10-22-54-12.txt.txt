@@ -1,0 +1,32 @@
+Added real no-BIOS `RegisterRamReset` HLE timing coverage so skip-BIOS reset paths now pay for their selected RAM clears and MMIO reset traffic instead of collapsing to the generic fixed-return BIOS cost.
+
+Capability advanced:
+- GBA bootability and timing fidelity for skip-BIOS startup and runtime flows that depend on `RegisterRamReset` to clear RAM and reset display/system state before continuing execution.
+
+Why this task:
+- The README still prioritizes visible GBA bring-up and real runtime behavior over more frontend polish.
+- Recent sessions already covered `CpuSet`/`CpuFastSet`, affine helpers, `SoundDriverGetJumpList`, and interrupt-wait timing, which left `RegisterRamReset` as a high-leverage implemented helper still using the cheap fallback timing path.
+- `RegisterRamReset` is a common boot/runtime seam that touches work RAM, VRAM, palette/OAM, DMA/timer/display registers, and IRQ control, so its timing hole was larger than another stubbed audio helper or more app-layer cleanup.
+
+What changed:
+- Added a dedicated `RegisterRamReset` branch in `emulation-gba-machine` HLE timing estimation before the fixed-return fallback.
+- Modeled the selected reset work as:
+  - contiguous word-clear traffic for the RAM regions targeted by the reset flags
+  - counted halfword MMIO reset stores for the always-reset display control register
+  - counted halfword MMIO reset stores for the serial, sound, and display/system register groups gated by the reset flags
+- Added focused no-BIOS regression coverage for:
+  - Thumb serial-only reset timing: `67` cycles
+  - ARM full reset timing: `451380` cycles
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_register_reset_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_register_reset_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- I kept the existing uncommitted frontend cleanup from `session_logs/2026-04-10-22-44-38.txt.txt` because it was already verified, reduces workspace noise, and does not conflict with this GBA timing work.
+- No ADR was needed because this extends the existing GBA-machine HLE timing seam and does not change crate placement or dependency direction.

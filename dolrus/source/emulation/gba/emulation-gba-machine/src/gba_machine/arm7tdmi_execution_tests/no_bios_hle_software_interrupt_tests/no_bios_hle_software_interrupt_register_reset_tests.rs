@@ -145,6 +145,26 @@ fn thumb_register_ram_reset_uses_hle_without_a_loaded_bios_and_keeps_thumb_fallt
 }
 
 #[test]
+fn thumb_register_ram_reset_instruction_step_includes_serial_reset_store_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0100;
+    write_halfword(&mut machine, instruction_address, THUMB_REGISTER_RAM_RESET_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0x20)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 67);
+}
+
+#[test]
 fn arm_skip_bios_register_ram_reset_records_work_ram_clears_in_execution_diagnostics() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_REGISTER_RAM_RESET_OPCODE.to_le_bytes());
@@ -281,4 +301,23 @@ fn arm_skip_bios_register_ram_reset_resets_machine_owned_display_runtime_state()
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn arm_register_ram_reset_instruction_step_includes_selected_memory_clear_and_register_reset_cycles() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_REGISTER_RAM_RESET_OPCODE.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0xFF)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 451380);
 }

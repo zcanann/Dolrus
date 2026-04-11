@@ -20,6 +20,20 @@ const SOUND_DRIVER_GET_JUMP_LIST_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 
 const SOUND_DRIVER_GET_JUMP_LIST_STACK_TRANSFER_WORD_COUNT: u32 = 7;
 const SOUND_DRIVER_GET_JUMP_LIST_JUMP_TABLE_TRANSFER_WORD_COUNT: u32 = 8;
 const SOUND_DRIVER_GET_JUMP_LIST_JUMP_TABLE_STORE_COUNT: u32 = 4;
+const REGISTER_RAM_RESET_WORK_RAM_WORD_COUNT: u32 = 0x0001_0000;
+const REGISTER_RAM_RESET_INTERNAL_RAM_WORD_COUNT: u32 = 0x0000_1F80;
+const REGISTER_RAM_RESET_PALETTE_RAM_WORD_COUNT: u32 = 0x0000_0100;
+const REGISTER_RAM_RESET_VRAM_WORD_COUNT: u32 = 0x0000_6000;
+const REGISTER_RAM_RESET_OAM_WORD_COUNT: u32 = 0x0000_0100;
+const REGISTER_RAM_RESET_ALWAYS_IO_STORE_COUNT: u32 = 1;
+const REGISTER_RAM_RESET_SERIAL_IO_STORE_COUNT: u32 = 9;
+const REGISTER_RAM_RESET_SOUND_IO_STORE_COUNT: u32 = 22;
+const REGISTER_RAM_RESET_DISPLAY_AND_SYSTEM_IO_STORE_COUNT: u32 = 76;
+const GBA_EWRAM_REGION_REPRESENTATIVE_ADDRESS: u32 = 0x0200_0000;
+const GBA_IWRAM_REGION_REPRESENTATIVE_ADDRESS: u32 = 0x0300_0000;
+const GBA_PALETTE_RAM_REGION_REPRESENTATIVE_ADDRESS: u32 = 0x0500_0000;
+const GBA_VRAM_REGION_REPRESENTATIVE_ADDRESS: u32 = 0x0600_0000;
+const GBA_OAM_REGION_REPRESENTATIVE_ADDRESS: u32 = 0x0700_0000;
 
 impl GbaMachine {
     pub(in crate::gba_machine) fn estimate_hle_software_interrupt_extra_cycle_count(
@@ -54,6 +68,12 @@ impl GbaMachine {
 
         if let Some(cycle_count) =
             self.estimate_sound_driver_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)?
+        {
+            return Ok(Some(cycle_count));
+        }
+
+        if let Some(cycle_count) =
+            self.estimate_register_ram_reset_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)?
         {
             return Ok(Some(cycle_count));
         }
@@ -164,6 +184,21 @@ impl GbaMachine {
                 }
                 _ => Ok(None),
             })
+    }
+
+    fn estimate_register_ram_reset_hle_software_interrupt_extra_cycle_count(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) -> Result<Option<u32>, DolrusError> {
+        let GbaMachineHleSoftwareInterrupt::RegisterRamReset { reset_flags } = software_interrupt else {
+            return Ok(None);
+        };
+
+        self.memory_map.with_io_register_bank(|register_bank| {
+            estimate_register_ram_reset_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address, reset_flags).map(Some)
+        })
     }
 
     fn estimate_affine_hle_software_interrupt_extra_cycle_count(
@@ -729,6 +764,111 @@ fn estimate_bg_affine_set_extra_cycle_count_for_state(
     Ok(cycle_count)
 }
 
+fn estimate_register_ram_reset_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    reset_flags: u8,
+) -> Result<u32, DolrusError> {
+    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        register_ram_reset_io_store_cycle_count(register_bank, REGISTER_RAM_RESET_ALWAYS_IO_STORE_COUNT)?,
+        "RegisterRamReset mandatory display-control reset stores",
+    )?;
+
+    if GbaIoRegisterBank::register_ram_reset_clears_work_ram(reset_flags) {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            block_transfer_body_cycle_count(
+                register_bank,
+                GBA_EWRAM_REGION_REPRESENTATIVE_ADDRESS,
+                GbaMachineArm7tdmiAccessSource::DataStore,
+                REGISTER_RAM_RESET_WORK_RAM_WORD_COUNT,
+            )?,
+            "RegisterRamReset work RAM clear",
+        )?;
+    }
+
+    if GbaIoRegisterBank::register_ram_reset_clears_internal_ram(reset_flags) {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            block_transfer_body_cycle_count(
+                register_bank,
+                GBA_IWRAM_REGION_REPRESENTATIVE_ADDRESS,
+                GbaMachineArm7tdmiAccessSource::DataStore,
+                REGISTER_RAM_RESET_INTERNAL_RAM_WORD_COUNT,
+            )?,
+            "RegisterRamReset internal RAM clear",
+        )?;
+    }
+
+    if GbaIoRegisterBank::register_ram_reset_clears_palette_ram(reset_flags) {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            block_transfer_body_cycle_count(
+                register_bank,
+                GBA_PALETTE_RAM_REGION_REPRESENTATIVE_ADDRESS,
+                GbaMachineArm7tdmiAccessSource::DataStore,
+                REGISTER_RAM_RESET_PALETTE_RAM_WORD_COUNT,
+            )?,
+            "RegisterRamReset palette RAM clear",
+        )?;
+    }
+
+    if GbaIoRegisterBank::register_ram_reset_clears_vram(reset_flags) {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            block_transfer_body_cycle_count(
+                register_bank,
+                GBA_VRAM_REGION_REPRESENTATIVE_ADDRESS,
+                GbaMachineArm7tdmiAccessSource::DataStore,
+                REGISTER_RAM_RESET_VRAM_WORD_COUNT,
+            )?,
+            "RegisterRamReset VRAM clear",
+        )?;
+    }
+
+    if GbaIoRegisterBank::register_ram_reset_clears_oam(reset_flags) {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            block_transfer_body_cycle_count(
+                register_bank,
+                GBA_OAM_REGION_REPRESENTATIVE_ADDRESS,
+                GbaMachineArm7tdmiAccessSource::DataStore,
+                REGISTER_RAM_RESET_OAM_WORD_COUNT,
+            )?,
+            "RegisterRamReset OAM clear",
+        )?;
+    }
+
+    if GbaIoRegisterBank::register_ram_reset_resets_serial_state(reset_flags) {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            register_ram_reset_io_store_cycle_count(register_bank, REGISTER_RAM_RESET_SERIAL_IO_STORE_COUNT)?,
+            "RegisterRamReset serial register reset stores",
+        )?;
+    }
+
+    if GbaIoRegisterBank::register_ram_reset_resets_sound_state(reset_flags) {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            register_ram_reset_io_store_cycle_count(register_bank, REGISTER_RAM_RESET_SOUND_IO_STORE_COUNT)?,
+            "RegisterRamReset sound register reset stores",
+        )?;
+    }
+
+    if GbaIoRegisterBank::register_ram_reset_resets_display_and_system_state(reset_flags) {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            register_ram_reset_io_store_cycle_count(register_bank, REGISTER_RAM_RESET_DISPLAY_AND_SYSTEM_IO_STORE_COUNT)?,
+            "RegisterRamReset display and system register reset stores",
+        )?;
+    }
+
+    Ok(cycle_count)
+}
+
 fn estimate_intr_wait_extra_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
     execution_mode: ArmExecutionMode,
@@ -949,6 +1089,22 @@ fn checked_transfer_cycle_address(
     address
         .checked_add(byte_offset)
         .ok_or_else(|| DolrusError::new(format!("gba machine HLE software interrupt {address_label} overflowed")))
+}
+
+fn register_ram_reset_io_store_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    store_count: u32,
+) -> Result<u32, DolrusError> {
+    let io_store_cycle_count = nonsequential_access_cycle_count(
+        register_bank,
+        u32::from(emulation_gba_io::GBA_IO_REGISTER_DISPCNT_OFFSET),
+        Arm7tdmiMemoryAccessWidth::Halfword,
+        GbaMachineArm7tdmiAccessSource::DataStore,
+    );
+
+    store_count
+        .checked_mul(io_store_cycle_count)
+        .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt RegisterRamReset IO store cycle count overflowed"))
 }
 
 fn checked_add_hle_software_interrupt_cycle_count(

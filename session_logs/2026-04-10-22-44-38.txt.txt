@@ -1,0 +1,54 @@
+Removed dead frontend support scaffolding from `app-desktop` and `app-tas-studio` so workspace verification stays focused on the actual docked launcher shell instead of stale copied UI surface.
+
+Capability advanced:
+- Usable launch path and workspace health by reducing warning noise and cutting inactive frontend baggage that was obscuring real regressions.
+
+Why this task:
+- The two most recent session logs both noted persistent dead-code warnings in `app-desktop` and `app-tas-studio`.
+- Current repo state showed those warnings came from copied Squalr-style support structs and modules that are not part of the active docked launcher path.
+- Under the controlled burn runbook, the highest-leverage move was to remove inactive code that adds maintenance drag without improving owner-visible capability.
+
+What changed:
+- Removed the unreferenced `models/tab_menu` module from both frontend crates.
+- Deleted the unused `IconDraw::draw_sized` helper from both frontend crates.
+- Reduced both frontend `FontLibrary` implementations to the single font family used by the active shell and removed the unused `font_small` field from `FontSet`.
+- Reduced both frontend `IconLibrary` implementations to the icon handles actually used by the current docked launcher shell:
+  - app logo
+  - close
+  - minimize
+  - maximize
+  - common check mark
+- Reduced both frontend `Theme` structs to the color fields actually consumed by the active shell and docking widgets.
+- Removed unused `Button` builder methods that were only supporting dead UI branches.
+
+Files:
+- `dolrus/source/app/app-desktop/src/models/mod.rs`
+- `dolrus/source/app/app-desktop/src/ui/draw/icon_draw.rs`
+- `dolrus/source/app/app-desktop/src/ui/fonts/font_library.rs`
+- `dolrus/source/app/app-desktop/src/ui/fonts/font_set.rs`
+- `dolrus/source/app/app-desktop/src/ui/icon_library.rs`
+- `dolrus/source/app/app-desktop/src/ui/theme.rs`
+- `dolrus/source/app/app-desktop/src/ui/widgets/controls/button.rs`
+- `dolrus/source/app/app-tas-studio/src/models/mod.rs`
+- `dolrus/source/app/app-tas-studio/src/ui/draw/icon_draw.rs`
+- `dolrus/source/app/app-tas-studio/src/ui/fonts/font_library.rs`
+- `dolrus/source/app/app-tas-studio/src/ui/fonts/font_set.rs`
+- `dolrus/source/app/app-tas-studio/src/ui/icon_library.rs`
+- `dolrus/source/app/app-tas-studio/src/ui/theme.rs`
+- `dolrus/source/app/app-tas-studio/src/ui/widgets/controls/button.rs`
+
+Deleted files:
+- `dolrus/source/app/app-desktop/src/models/tab_menu/mod.rs`
+- `dolrus/source/app/app-desktop/src/models/tab_menu/tab_menu_data.rs`
+- `dolrus/source/app/app-tas-studio/src/models/tab_menu/mod.rs`
+- `dolrus/source/app/app-tas-studio/src/models/tab_menu/tab_menu_data.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo check -p app-desktop --all-targets --message-format short` successfully with no warnings.
+- From `dolrus/`, ran `cargo check -p app-tas-studio --all-targets --message-format short` successfully with no warnings.
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- No ADR was needed because this session removed inactive support code without changing crate placement, dependency direction, or frontend architecture.
+- This session intentionally left unused asset files on disk; the controlled burn was scoped to Rust code and module graph cleanup that materially improves verification signal.
