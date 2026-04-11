@@ -1,0 +1,33 @@
+Modeled visible `HALTCNT` side effects for no-BIOS low-power HLE software interrupts so `Halt`, `Stop`, and `CustomHalt` now update the system-control register bank instead of only mutating internal low-power state.
+
+Capability advanced:
+- GBA bootability and hardware-behavior fidelity. This keeps the no-BIOS low-power bridge closer to real BIOS behavior by making the same `POSTFLG/HALTCNT` register surface observable to later code and diagnostics, not just the internal sleep state.
+
+Why this task:
+- `README.md` still prioritizes real GBA hardware behavior and timing over more app-side polish.
+- The most recent machine-layer session already charged `HALTCNT` write timing for no-BIOS `Halt`/`Stop`/`CustomHalt`, which exposed the next concrete gap in the same seam: the HLE helpers were paying for a register write they did not actually perform.
+- This stayed inside `emulation-gba-machine`, matching `docs/architecture/dependency-rules.md` by keeping deterministic console behavior and MMIO side effects in the emulation layer.
+
+What changed:
+- Added a shared low-power HLE helper in `gba_machine/hle_software_interrupt/low_power_helpers.rs` that writes the `POSTFLG/HALTCNT` halfword through the existing IO register bank before entering the corresponding low-power state.
+- Routed `apply_halt`, `apply_stop`, and `apply_custom_halt` through that shared helper so:
+  - plain `Halt` clears stale visible `HALTCNT` bits,
+  - plain `Stop` performs the masked stop-byte write path,
+  - `CustomHalt` preserves the visible low seven bits while still using bit 7 to choose `Halt` vs `Stop`.
+- Extended no-BIOS low-power regression coverage with:
+  - `arm_halt_clears_stale_visible_haltcnt_bits`,
+  - `thumb_custom_halt_preserves_visible_low_haltcnt_bits_while_entering_stop`.
+- Exported `GBA_IO_REGISTER_POSTFLG_OFFSET` from the shared no-BIOS HLE test support to keep the new assertions local to the existing low-power test module.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/low_power_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_low_power_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_low_power_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- No ADR was needed. This was a behavior refinement inside an existing machine-layer seam and did not change crate placement or dependency direction.
