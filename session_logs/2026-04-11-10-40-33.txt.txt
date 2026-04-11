@@ -1,0 +1,42 @@
+Session goal: GBA launchability outside the repo working directory.
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-10-18-15.txt.txt` and `session_logs/2026-04-11-10-06-27.txt.txt`.
+
+Why this task:
+- Recent sessions spent several iterations tightening the Mario & Luigi EEPROM startup seam without yet producing a bounded implementation change that improved owner-visible capability.
+- The README priorities and runbook both prefer real browse/open and launchability gains over repeated narrow polish, so the highest-leverage next unit was to remove a practical launch blocker instead of extending the same diagnostic loop again.
+- Repo-local game-library launch flows still assumed the current working directory was inside the repository, which breaks headless and desktop launch paths when binaries are started from another folder.
+
+Work completed:
+- Added repository-root discovery fallback in `app-gba-game-library` so repo-local BIOS, ROM, and save-path resolution can search upward from the running executable directory when the working directory is outside the repo.
+- Added a small shared repository-root helper module in `app-desktop-deprecated` and reused it for:
+  - default bitmap output path resolution,
+  - persisted main-window state file placement.
+- Updated desktop command-preview expectations so repo-backed previews continue to produce concrete repo-local output and BIOS paths even when the working directory alone cannot discover the repo.
+- Added focused tests covering executable-directory fallback in both `app-gba-game-library` and `app-desktop-deprecated`.
+- Ran an outside-repo smoke launch with `app-headless` against the repo game library and verified that it still completed and wrote a bitmap capture.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-gba-game-library -- --nocapture`
+- From `dolrus/`: `cargo test --manifest-path source\app\app-desktop-deprecated\Cargo.toml -- --nocapture`
+- From `dolrus/`: `cargo build -p app-headless`
+- Outside-repo smoke run:
+  - executable: `C:\Projects\Dolrus\dolrus\target\debug\app-headless.exe`
+  - working directory: `C:\Users\zacha\AppData\Local\Temp\dolrus-headless-outside-repo-smoke`
+  - command: `gba-linked-run --completed-frame-publications 1 --game-library-gba-rom 0='Mario & Luigi - Superstar Saga (USA)' --render-bitmap-file C:\Users\zacha\AppData\Local\Temp\dolrus-headless-outside-repo-smoke\outside-repo-smoke.bmp`
+  - result: passed, published one frame, bitmap written successfully.
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Why no ADR:
+- No crate ownership or dependency direction changed.
+- This was a launch-path robustness fix within existing application-layer boundaries.
+
+Next likely task:
+- Return to the current GBA bootability milestone with this launchability friction removed, likely by using the improved outside-repo launch path to keep collecting owner-ROM evidence while implementing the next bounded EEPROM-startup behavior change.

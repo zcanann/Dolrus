@@ -153,18 +153,36 @@ fn discover_repository_root(
     caller_label: &str,
     flag: &str,
 ) -> Result<PathBuf, DolrusError> {
-    for candidate_directory in working_directory.ancestors() {
-        let agents_file_path = candidate_directory.join("AGENTS.md");
-        let game_library_directory = candidate_directory.join(GAME_LIBRARY_DIRECTORY_NAME);
-        if agents_file_path.is_file() && game_library_directory.is_dir() {
-            return Ok(candidate_directory.to_path_buf());
-        }
+    if let Some(repository_root) =
+        discover_repository_root_from_search_roots(std::iter::once(working_directory).chain(current_executable_directory().as_deref()))
+    {
+        return Ok(repository_root);
     }
 
     Err(DolrusError::new(format!(
         "{caller_label} could not find the repo root while resolving {flag} from '{}'",
         working_directory.display()
     )))
+}
+
+fn current_executable_directory() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|current_executable_path| current_executable_path.parent().map(Path::to_path_buf))
+}
+
+fn discover_repository_root_from_search_roots<'path>(search_roots: impl IntoIterator<Item = &'path Path>) -> Option<PathBuf> {
+    for search_root in search_roots {
+        for candidate_directory in search_root.ancestors() {
+            let agents_file_path = candidate_directory.join("AGENTS.md");
+            let game_library_directory = candidate_directory.join(GAME_LIBRARY_DIRECTORY_NAME);
+            if agents_file_path.is_file() && game_library_directory.is_dir() {
+                return Some(candidate_directory.to_path_buf());
+            }
+        }
+    }
+
+    None
 }
 
 fn resolve_gba_game_library_directory(
@@ -285,8 +303,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
-        derive_game_library_gba_save_output_file_path_from_rom_path, list_game_library_gba_rom_entries, resolve_game_library_gba_bios_file_path,
-        resolve_game_library_gba_rom_query, resolve_game_library_gba_save_file_path_from_rom_path,
+        derive_game_library_gba_save_output_file_path_from_rom_path, discover_repository_root_from_search_roots, list_game_library_gba_rom_entries,
+        resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query, resolve_game_library_gba_save_file_path_from_rom_path,
     };
 
     #[test]
@@ -424,6 +442,33 @@ mod tests {
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
+    #[test]
+    fn discovers_the_repository_root_from_an_additional_executable_search_root() {
+        let temporary_repository_root = create_temporary_repository_layout("repo-root-fallback");
+        let isolated_working_directory = temporary_repository_root
+            .parent()
+            .unwrap()
+            .join("dolrus-app-gba-game-library-outside-repo");
+        let executable_directory = temporary_repository_root
+            .join("dolrus")
+            .join("target")
+            .join("debug");
+
+        fs::create_dir_all(&isolated_working_directory).unwrap();
+        fs::create_dir_all(&executable_directory).unwrap();
+
+        let repository_root = discover_repository_root_from_search_roots([
+            isolated_working_directory.as_path(),
+            executable_directory.as_path(),
+        ])
+        .unwrap();
+
+        assert_eq!(repository_root, temporary_repository_root);
+
+        fs::remove_dir_all(&isolated_working_directory).unwrap();
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
     fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
         let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-gba-game-library-{test_name}-{}-{unique_suffix}", std::process::id()));
@@ -434,6 +479,13 @@ mod tests {
 
         fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
         fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::create_dir_all(
+            temporary_repository_root
+                .join("dolrus")
+                .join("target")
+                .join("debug"),
+        )
+        .unwrap();
         fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
         fs::write(
             temporary_repository_root

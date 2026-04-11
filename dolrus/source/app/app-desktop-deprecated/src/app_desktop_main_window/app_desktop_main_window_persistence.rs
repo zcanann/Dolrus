@@ -6,9 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use super::app_desktop_main_window_selection_state::AppDesktopMainWindowStagedSelectionSource;
 use crate::AppDesktopGbaLaunchPlan;
+use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 
-const REPOSITORY_MARKER_FILE_NAME: &str = "AGENTS.md";
-const GAME_LIBRARY_DIRECTORY_NAME: &str = "game_library";
 const DOLRUS_WORKSPACE_DIRECTORY_NAME: &str = "dolrus";
 const TARGET_DIRECTORY_NAME: &str = "target";
 const MAIN_WINDOW_STATE_FILE_NAME: &str = "app-desktop-main-window-state.json";
@@ -28,7 +27,14 @@ pub(crate) struct AppDesktopMainWindowPersistedState {
 }
 
 pub(crate) fn build_main_window_state_file_path(working_directory: &Path) -> Option<PathBuf> {
-    discover_repository_root(working_directory).map(|repository_root| {
+    build_main_window_state_file_path_with_search_root(working_directory, current_executable_directory().as_deref())
+}
+
+fn build_main_window_state_file_path_with_search_root(
+    working_directory: &Path,
+    additional_search_root: Option<&Path>,
+) -> Option<PathBuf> {
+    discover_repository_root(working_directory, additional_search_root).map(|repository_root| {
         repository_root
             .join(DOLRUS_WORKSPACE_DIRECTORY_NAME)
             .join(TARGET_DIRECTORY_NAME)
@@ -128,18 +134,6 @@ fn quarantine_invalid_state_file(state_file_path: &Path) {
     }
 }
 
-fn discover_repository_root(working_directory: &Path) -> Option<PathBuf> {
-    for candidate_directory in working_directory.ancestors() {
-        let agents_file_path = candidate_directory.join(REPOSITORY_MARKER_FILE_NAME);
-        let game_library_directory = candidate_directory.join(GAME_LIBRARY_DIRECTORY_NAME);
-        if agents_file_path.is_file() && game_library_directory.is_dir() {
-            return Some(candidate_directory.to_path_buf());
-        }
-    }
-
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -148,8 +142,8 @@ mod tests {
 
     use super::super::app_desktop_main_window_selection_state::AppDesktopMainWindowStagedSelectionSource;
     use super::{
-        AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, build_main_window_state_file_path, load_persisted_main_window_state,
-        save_persisted_main_window_state,
+        AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, build_main_window_state_file_path,
+        build_main_window_state_file_path_with_search_root, load_persisted_main_window_state, save_persisted_main_window_state,
     };
     use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
@@ -168,6 +162,40 @@ mod tests {
                 .join("app-desktop-main-window-state.json")
         );
 
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_main_window_state_file_path_falls_back_to_the_executable_repo_root() {
+        let temporary_repository_root = create_temporary_repository_layout("state-file-path-fallback");
+        let isolated_working_directory = temporary_repository_root
+            .parent()
+            .unwrap()
+            .join("dolrus-app-desktop-persistence-outside-repo");
+
+        fs::create_dir_all(&isolated_working_directory).unwrap();
+
+        let state_file_path = build_main_window_state_file_path_with_search_root(
+            &isolated_working_directory,
+            Some(
+                temporary_repository_root
+                    .join("dolrus")
+                    .join("target")
+                    .join("debug")
+                    .as_path(),
+            ),
+        )
+        .unwrap();
+
+        assert_eq!(
+            state_file_path,
+            temporary_repository_root
+                .join("dolrus")
+                .join("target")
+                .join("app-desktop-main-window-state.json")
+        );
+
+        fs::remove_dir_all(&isolated_working_directory).unwrap();
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
@@ -244,6 +272,13 @@ mod tests {
 
         fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
         fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::create_dir_all(
+            temporary_repository_root
+                .join("dolrus")
+                .join("target")
+                .join("debug"),
+        )
+        .unwrap();
         fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
 
         temporary_repository_root

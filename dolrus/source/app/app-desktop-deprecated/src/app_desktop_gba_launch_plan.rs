@@ -4,8 +4,8 @@ use app_gba_game_library::resolve_game_library_gba_bios_file_path;
 use common_errors::DolrusError;
 use serde::{Deserialize, Serialize};
 
-const GAME_LIBRARY_DIRECTORY_NAME: &str = "game_library";
-const REPOSITORY_MARKER_FILE_NAME: &str = "AGENTS.md";
+use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
+
 const DEFAULT_BITMAP_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.bmp";
 const DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.html";
 
@@ -216,28 +216,24 @@ fn default_render_output_file_path(
     working_directory: &Path,
     render_output_kind: AppDesktopGbaRenderOutputKind,
 ) -> PathBuf {
+    default_render_output_file_path_with_search_root(working_directory, render_output_kind, current_executable_directory().as_deref())
+}
+
+fn default_render_output_file_path_with_search_root(
+    working_directory: &Path,
+    render_output_kind: AppDesktopGbaRenderOutputKind,
+    additional_search_root: Option<&Path>,
+) -> PathBuf {
     let default_file_name = match render_output_kind {
         AppDesktopGbaRenderOutputKind::BitmapCapture => DEFAULT_BITMAP_OUTPUT_FILE_NAME,
         AppDesktopGbaRenderOutputKind::HtmlViewer => DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME,
     };
 
-    if let Some(repository_root) = discover_repository_root(working_directory) {
+    if let Some(repository_root) = discover_repository_root(working_directory, additional_search_root) {
         return repository_root.join("captures").join(default_file_name);
     }
 
     working_directory.join("captures").join(default_file_name)
-}
-
-fn discover_repository_root(working_directory: &Path) -> Option<PathBuf> {
-    for candidate_directory in working_directory.ancestors() {
-        let agents_file_path = candidate_directory.join(REPOSITORY_MARKER_FILE_NAME);
-        let game_library_directory = candidate_directory.join(GAME_LIBRARY_DIRECTORY_NAME);
-        if agents_file_path.is_file() && game_library_directory.is_dir() {
-            return Some(candidate_directory.to_path_buf());
-        }
-    }
-
-    None
 }
 
 #[cfg(test)]
@@ -246,7 +242,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan};
+    use super::{
+        AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan, default_render_output_file_path_with_search_root,
+    };
 
     #[test]
     fn build_gba_open_launch_plan_builds_a_multi_console_headless_launch_plan() {
@@ -326,6 +324,39 @@ mod tests {
             ]
         );
 
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn default_render_output_file_path_falls_back_to_the_executable_repo_root() {
+        let temporary_repository_root = create_temporary_repository_layout("render-output-fallback");
+        let isolated_working_directory = temporary_repository_root
+            .parent()
+            .unwrap()
+            .join("dolrus-app-desktop-launch-plan-outside-repo");
+
+        fs::create_dir_all(&isolated_working_directory).unwrap();
+
+        let render_output_file_path = default_render_output_file_path_with_search_root(
+            &isolated_working_directory,
+            AppDesktopGbaRenderOutputKind::BitmapCapture,
+            Some(
+                temporary_repository_root
+                    .join("dolrus")
+                    .join("target")
+                    .join("debug")
+                    .as_path(),
+            ),
+        );
+
+        assert_eq!(
+            render_output_file_path,
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.bmp")
+        );
+
+        fs::remove_dir_all(&isolated_working_directory).unwrap();
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
@@ -454,6 +485,14 @@ mod tests {
 
         fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
         fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::create_dir_all(
+            temporary_repository_root
+                .join("dolrus")
+                .join("target")
+                .join("debug"),
+        )
+        .unwrap();
+        fs::create_dir_all(temporary_repository_root.join("captures")).unwrap();
         fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
         fs::write(
             temporary_repository_root

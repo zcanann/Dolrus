@@ -14,6 +14,7 @@ mod app_desktop_gba_viewer_process;
 mod app_desktop_headless_bridge;
 pub mod app_desktop_main_window_state;
 mod app_desktop_output_formatter;
+mod app_desktop_repository_root;
 mod models;
 mod ui;
 pub mod views;

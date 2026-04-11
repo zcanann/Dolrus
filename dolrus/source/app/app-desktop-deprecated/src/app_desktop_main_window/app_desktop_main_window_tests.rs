@@ -532,7 +532,7 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
             "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
             format!(
                 "Bitmap: {}",
-                isolated_working_directory
+                current_repository_root()
                     .join("captures")
                     .join("app-desktop-gba-session.bmp")
                     .display()
@@ -553,16 +553,18 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
     );
     assert!(command_preview.command_lines[1].command_line.contains(&format!(
                 "--render-bitmap-file {}",
-                isolated_working_directory
+                current_repository_root()
                     .join("captures")
                     .join("app-desktop-gba-session.bmp")
                     .display()
             )));
-    assert!(
-        !command_preview.command_lines[1]
-            .command_line
-            .contains("--bios-file")
-    );
+    assert!(command_preview.command_lines[1].command_line.contains(&format!(
+        "--bios-file 0={}",
+        current_repository_root()
+            .join("game_library")
+            .join("gba_bios.bin")
+            .display()
+    )));
     assert!(command_preview.preview_message.is_none());
 }
 
@@ -631,7 +633,7 @@ fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_previ
             "C:/Projects/Dolrus/external-roms/Golden Sun.gba".to_owned(),
             format!(
                 "Bitmap: {}",
-                isolated_working_directory
+                current_repository_root()
                     .join("captures")
                     .join("app-desktop-gba-session.bmp")
                     .display()
@@ -652,16 +654,18 @@ fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_previ
     );
     assert!(command_preview.command_lines[1].command_line.contains(&format!(
                 "--render-bitmap-file {}",
-                isolated_working_directory
+                current_repository_root()
                     .join("captures")
                     .join("app-desktop-gba-session.bmp")
                     .display()
             )));
-    assert!(
-        !command_preview.command_lines[1]
-            .command_line
-            .contains("--bios-file")
-    );
+    assert!(command_preview.command_lines[1].command_line.contains(&format!(
+        "--bios-file 0={}",
+        current_repository_root()
+            .join("game_library")
+            .join("gba_bios.bin")
+            .display()
+    )));
     assert!(command_preview.preview_message.is_none());
 }
 
@@ -841,6 +845,18 @@ fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
     .unwrap();
 
     temporary_repository_root
+}
+
+fn current_repository_root() -> PathBuf {
+    let current_executable_path = std::env::current_exe().unwrap();
+
+    current_executable_path
+        .ancestors()
+        .find(|candidate_directory| {
+            candidate_directory.join("AGENTS.md").is_file() && candidate_directory.join("game_library").is_dir()
+        })
+        .unwrap()
+        .to_path_buf()
 }
 
 fn build_test_bitmap_bytes(
