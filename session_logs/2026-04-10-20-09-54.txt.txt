@@ -1,0 +1,33 @@
+Implemented no-BIOS GBA `HardReset` HLE rebooting through the machine boot coordinator when staged media exists, while preserving the existing no-media stub fallback.
+
+Capability advanced:
+- GBA bootability.
+
+Why this task:
+- The recent sessions closed out the remaining easy no-BIOS SWI decode gaps, but `HardReset` was still only a stub even though the machine already had a real reset/re-entry seam.
+- Reusing the existing boot coordinator is higher leverage than adding more synthetic SWI stubs because it turns one skip-BIOS BIOS call into an actual cartridge reboot path and exercises the machine reset boundary that later porting work can continue to build on.
+- This stays inside the documented placement rules: all behavior remains in `emulation-gba-machine`, and the implementation composes existing machine boot/reset functionality instead of inventing a new cross-layer abstraction.
+
+What changed:
+- Added `hard_reset_helpers.rs` in `emulation-gba-machine` and routed `GbaMachineHleSoftwareInterrupt::HardReset` to `apply_hard_reset()`.
+- `apply_hard_reset()` now:
+  - calls `initialize_loaded_program_entry()` when BIOS/cartridge/multiboot media is already staged, so the machine re-enters through the normal boot path, and
+  - falls back to the previous stubbed no-op behavior when no bootable media is staged, preserving synthetic RAM-only test scenarios.
+- Expanded no-BIOS regression coverage to prove:
+  - `HardReset` still falls through as a no-op when no media is loaded, and
+  - `HardReset` now resets a loaded cartridge session back to skip-BIOS entry, clears transient runtime state, and fetches the cartridge entry instruction again.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/hard_reset_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_stubbed_bios_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_stubbed_bios_tests` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+- Workspace still emits the pre-existing dead-code warnings in `app-desktop` and `app-tas-studio`; this session did not add new warning classes.
+
+Notes:
+- `MultiBoot` remains stubbed. It still needs a more deliberate behavior model because its real semantics span link/bootstrap workflow rather than a simple reboot.
+- This unit intentionally stopped at cartridge-backed `HardReset` because that was the smallest existing boot-seam reuse that materially improves no-BIOS reboot behavior without guessing at broader multiboot architecture.
