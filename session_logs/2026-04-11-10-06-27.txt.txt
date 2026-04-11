@@ -1,0 +1,35 @@
+Session goal: GBA bootability.
+
+Context reviewed:
+- `AGENTS.md` CONTROLLED BURN RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-10-01-10.txt.txt` and `session_logs/2026-04-11-09-50-30.txt.txt`.
+
+Why this task:
+- The recent sessions added two real seams for signatureless EEPROM carts: save-byte-length inference during load and live EEPROM auto-provisioning when the command stream reaches the cartridge.
+- `emulation-gba-loader` still contained a second policy layer that eagerly forced EEPROM for any `F***` game code as a Classic NES shortcut.
+- That loader-side guess was now redundant and actively in the way because it duplicated save-device inference outside the cartridge layer, made load reports less honest for signatureless carts, and kept policy split across two crates.
+- Removing that heuristic keeps save provisioning closer to the hardware path while preserving the separate Classic NES ROM mirroring behavior in `emulation-gba-cartridge`.
+
+Work completed:
+- Removed the `F***` Classic NES fallback from `emulation-gba-loader/src/gba_cartridge_override.rs`.
+- Removed the override unit test that only existed to validate that broad prefix heuristic.
+- Updated `emulation-gba-loader/src/gba_program_loader_tests.rs` so Classic NES test coverage now asserts:
+  - 1 MiB cartridges still mirror to a 4 MiB visible ROM window,
+  - signatureless Classic NES carts no longer receive a special eager save override at load time,
+  - save provisioning remains `None` until an explicit override, save file, or live EEPROM access establishes it.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-loader`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Why no ADR:
+- No layer boundaries or crate ownership changed.
+- This was a removal of duplicate loader policy so behavior better matches the existing architecture guardrail: hardware-facing inference stays in the emulation path rather than in a second app-adjacent load heuristic.
+
+Next likely task:
+- Continue controlled burn around duplicate or over-eager save provisioning/reporting logic near the GBA load path, or return to the EEPROM probe stall with the loader now no longer pre-committing Classic NES save devices through a separate heuristic.

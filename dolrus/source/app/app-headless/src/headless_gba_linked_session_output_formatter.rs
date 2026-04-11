@@ -7,7 +7,8 @@ use crate::headless_gba_linked_session_joybus_output_formatter::{
     format_blocked_joybus_host_work_batch_lines, format_serviced_joybus_command_batch_lines, format_waited_joybus_host_work_line,
 };
 use crate::headless_gba_linked_session_program_media_output_formatter::{
-    format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_media_line, format_machine_load_report_line,
+    format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_execution_diagnostic_lines, format_final_machine_media_line,
+    format_machine_load_report_line,
 };
 use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome};
@@ -139,12 +140,13 @@ fn format_detailed_report(
         }
     }
 
-    detail_lines.extend(
-        run_outcome
-            .final_machine_media_views()
-            .into_iter()
-            .map(|final_machine_media_view| format_final_machine_media_line(run_outcome.session_id(), final_machine_media_view)),
-    );
+    for final_machine_media_view in run_outcome.final_machine_media_views() {
+        detail_lines.push(format_final_machine_media_line(run_outcome.session_id(), final_machine_media_view));
+        detail_lines.extend(format_final_machine_execution_diagnostic_lines(
+            run_outcome.session_id(),
+            final_machine_media_view,
+        ));
+    }
     detail_lines.extend(
         final_writeback_reports
             .iter()

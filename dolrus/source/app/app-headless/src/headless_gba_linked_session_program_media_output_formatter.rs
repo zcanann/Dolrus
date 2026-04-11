@@ -68,6 +68,30 @@ pub(crate) fn format_final_machine_media_line(
     )
 }
 
+pub(crate) fn format_final_machine_execution_diagnostic_lines(
+    session_id: SessionId,
+    final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
+) -> Vec<String> {
+    let Some(execution_diagnostic_report) = final_machine_media_view.machine_execution_diagnostic_report() else {
+        return Vec::new();
+    };
+
+    let mut diagnostic_lines = Vec::new();
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.current_fetch_window_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.recent_control_transfer_target_windows_report(),
+    );
+    diagnostic_lines
+}
+
 pub(crate) fn format_cartridge_save_writeback_line(
     session_id: SessionId,
     writeback_report: &HeadlessGbaLinkedSessionCartridgeSaveWritebackReport,
@@ -108,6 +132,19 @@ fn format_applied_program_load_update_line(
         format_optional_cartridge_rom_source_path_field(applied_program_load_update.cartridge_rom_source_path()),
         format_machine_cartridge_hardware_fragment(applied_program_load_update.machine_cartridge_hardware_snapshot()),
     )
+}
+
+fn append_prefixed_execution_diagnostic_lines(
+    diagnostic_lines: &mut Vec<String>,
+    session_id: SessionId,
+    console_index: usize,
+    diagnostic_report: &str,
+) {
+    diagnostic_lines.extend(
+        diagnostic_report
+            .lines()
+            .map(|diagnostic_line| format!("execution-diag session={} console={} {}", session_id.0, console_index, diagnostic_line)),
+    );
 }
 
 fn format_applied_program_clear_update_line(
@@ -657,10 +694,13 @@ fn format_e_reader_scan_card_fragment(cartridge_metadata: &GbaCartridgeLoadMetad
 mod tests {
     use emulation_arm_core::ArmExecutionMode;
     use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
-    use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineRecentHleSoftwareInterruptState};
+    use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineExecutionDiagnosticReport, GbaMachineRecentHleSoftwareInterruptState};
     use emulation_session_types::SessionId;
 
-    use super::{format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_media_line, format_machine_load_report_line};
+    use super::{
+        format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_execution_diagnostic_lines,
+        format_final_machine_media_line, format_machine_load_report_line,
+    };
     use crate::headless_gba_linked_session_applied_program_update::{
         HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
         HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate,
@@ -951,6 +991,34 @@ mod tests {
         let formatted_line = format_final_machine_media_line(SessionId(224), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
         assert!(formatted_line.contains("hle=Thumb@0x081DA69C:CpuSet(src=0x081DA800,dst=0x02000000,ctrl=0x04000020)(x2)"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_execution_diagnostic_lines() {
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_execution_diagnostic_report(Some(
+            GbaMachineExecutionDiagnosticReport::new(
+                "current fetch window (Thumb, current=0x081DA756):\n=> 0x081DA756: 0x1C20",
+                "recent control transfer target windows:\n  Thumb target from Thumb 0x081DA7AC (current=0x081DA756):",
+            ),
+        ));
+
+        let formatted_lines =
+            format_final_machine_execution_diagnostic_lines(SessionId(225), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert_eq!(formatted_lines.len(), 4);
+        assert_eq!(
+            formatted_lines[0],
+            "execution-diag session=225 console=0 current fetch window (Thumb, current=0x081DA756):"
+        );
+        assert_eq!(formatted_lines[1], "execution-diag session=225 console=0 => 0x081DA756: 0x1C20");
+        assert_eq!(
+            formatted_lines[2],
+            "execution-diag session=225 console=0 recent control transfer target windows:"
+        );
+        assert_eq!(
+            formatted_lines[3],
+            "execution-diag session=225 console=0   Thumb target from Thumb 0x081DA7AC (current=0x081DA756):"
+        );
     }
 
     #[test]

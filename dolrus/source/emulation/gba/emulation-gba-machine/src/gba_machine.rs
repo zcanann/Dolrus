@@ -13,6 +13,7 @@ mod display_state;
 mod dma_audio_binding;
 mod dma_destination_store;
 mod dma_service;
+mod execution_diagnostic_report;
 mod game_pak;
 mod hle_software_interrupt;
 mod keypad;

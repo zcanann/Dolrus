@@ -357,11 +357,6 @@ pub(super) fn lookup_cartridge_override(header: &GbaCartridgeHeader) -> Option<G
         }
     }
 
-    // Classic NES Series carts commonly omit the EEPROM signature but consistently use an `F***` game code.
-    if game_code[0] == b'F' {
-        return Some(GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)));
-    }
-
     None
 }
 
@@ -458,19 +453,6 @@ mod tests {
         let cartridge_override = lookup_cartridge_override(&header);
 
         assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(None));
-        assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
-        assert!(!cartridge_override.unwrap().requires_gyro_sensor());
-        assert!(!cartridge_override.unwrap().requires_rumble());
-        assert!(!cartridge_override.unwrap().requires_tilt_sensor());
-    }
-
-    #[test]
-    fn falls_back_to_classic_nes_game_code_prefix_detection() {
-        let header = build_test_header(*b"FMBE");
-
-        let cartridge_override = lookup_cartridge_override(&header);
-
-        assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(Some(GbaCartridgeSaveType::Eeprom)));
         assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
         assert!(!cartridge_override.unwrap().requires_gyro_sensor());
         assert!(!cartridge_override.unwrap().requires_rumble());

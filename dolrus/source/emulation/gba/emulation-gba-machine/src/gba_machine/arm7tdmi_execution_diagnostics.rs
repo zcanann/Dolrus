@@ -2088,7 +2088,7 @@ impl GbaMachine {
         formatted_window
     }
 
-    fn format_arm7tdmi_current_fetch_window(&self) -> String {
+    pub(crate) fn format_arm7tdmi_current_fetch_window(&self) -> String {
         let execution_mode = self
             .arm7tdmi_register_file
             .program_status_register()
@@ -2129,7 +2129,7 @@ impl GbaMachine {
         formatted_fetch_window
     }
 
-    fn format_arm7tdmi_recent_control_transfer_target_windows(&self) -> String {
+    pub(crate) fn format_arm7tdmi_recent_control_transfer_target_windows(&self) -> String {
         let recent_target_windows = self
             .arm7tdmi_execution_diagnostics
             .recent_control_transfer_history

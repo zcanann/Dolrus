@@ -552,17 +552,17 @@ fn title_overrides_provision_mixed_gyro_and_rumble_hardware() {
 }
 
 #[test]
-fn classic_nes_game_codes_fall_back_to_eeprom_without_a_signature() {
+fn classic_nes_game_codes_keep_rom_mirroring_without_a_special_save_override() {
     let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0010_0000, *b"FMBE", None);
 
     let (machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
     let cartridge_metadata = load_report.cartridge_metadata().unwrap();
 
     assert_eq!(cartridge_metadata.detected_save_type(), None);
-    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+    assert_eq!(cartridge_metadata.provisioned_save_type(), None);
     assert_eq!(cartridge_metadata.pristine_rom_byte_count(), 0x0010_0000);
     assert_eq!(cartridge_metadata.visible_rom_byte_count(), 0x0040_0000);
-    assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Eeprom));
+    assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), None);
 }
 
 fn build_test_cartridge_rom(

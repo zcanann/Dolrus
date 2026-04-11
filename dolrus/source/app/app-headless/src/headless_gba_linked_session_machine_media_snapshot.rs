@@ -1,5 +1,8 @@
 use emulation_gba_loader::GbaProgramLoadReport;
-use emulation_gba_machine::{GbaMachineCartridgeHardwareState, GbaMachineDisplayState, GbaMachineRecentHleSoftwareInterruptState, GbaMachineRuntimeState};
+use emulation_gba_machine::{
+    GbaMachineCartridgeHardwareState, GbaMachineDisplayState, GbaMachineExecutionDiagnosticReport, GbaMachineRecentHleSoftwareInterruptState,
+    GbaMachineRuntimeState,
+};
 
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
@@ -12,6 +15,7 @@ pub struct HeadlessGbaLinkedSessionMachineMediaSnapshot {
     cartridge_rom_source_path: Option<String>,
     machine_display_state: Option<GbaMachineDisplayState>,
     machine_runtime_state: Option<GbaMachineRuntimeState>,
+    machine_execution_diagnostic_report: Option<GbaMachineExecutionDiagnosticReport>,
     machine_recent_hle_software_interrupt_state: Option<GbaMachineRecentHleSoftwareInterruptState>,
     machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
 }
@@ -28,6 +32,7 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
             cartridge_rom_source_path,
             machine_display_state: None,
             machine_runtime_state: None,
+            machine_execution_diagnostic_report: None,
             machine_recent_hle_software_interrupt_state: None,
             machine_cartridge_hardware_snapshot: None,
         }
@@ -46,6 +51,14 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
         machine_runtime_state: Option<GbaMachineRuntimeState>,
     ) -> Self {
         self.machine_runtime_state = machine_runtime_state;
+        self
+    }
+
+    pub(crate) fn with_execution_diagnostic_report(
+        mut self,
+        machine_execution_diagnostic_report: Option<GbaMachineExecutionDiagnosticReport>,
+    ) -> Self {
+        self.machine_execution_diagnostic_report = machine_execution_diagnostic_report;
         self
     }
 
@@ -83,6 +96,10 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
 
     pub const fn machine_runtime_state(&self) -> Option<GbaMachineRuntimeState> {
         self.machine_runtime_state
+    }
+
+    pub fn machine_execution_diagnostic_report(&self) -> Option<&GbaMachineExecutionDiagnosticReport> {
+        self.machine_execution_diagnostic_report.as_ref()
     }
 
     pub fn machine_recent_hle_software_interrupt_state(&self) -> Option<&GbaMachineRecentHleSoftwareInterruptState> {
@@ -133,6 +150,11 @@ impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
 
     pub const fn machine_runtime_state(&self) -> Option<GbaMachineRuntimeState> {
         self.machine_media_snapshot.machine_runtime_state()
+    }
+
+    pub fn machine_execution_diagnostic_report(&self) -> Option<&'a GbaMachineExecutionDiagnosticReport> {
+        self.machine_media_snapshot
+            .machine_execution_diagnostic_report()
     }
 
     pub fn machine_recent_hle_software_interrupt_state(&self) -> Option<&'a GbaMachineRecentHleSoftwareInterruptState> {

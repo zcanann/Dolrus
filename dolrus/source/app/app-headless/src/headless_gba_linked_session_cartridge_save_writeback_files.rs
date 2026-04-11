@@ -1,3 +1,4 @@
+use std::borrow::ToOwned;
 use std::fs;
 use std::path::Path;
 
@@ -186,21 +187,35 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
                     "app-headless expected cartridge save bytes for GBA console {console_index} when --cartridge-save-output-file was configured"
                 )));
             };
-            let machine_media_snapshot = run_outcome
+            let final_machine_media_snapshot = run_outcome
                 .final_machine_media_snapshot(console_index)
-                .cloned()
                 .ok_or_else(|| {
                     DolrusError::new(format!(
                         "app-headless expected final machine media for GBA console {console_index} when --cartridge-save-output-file was configured"
                     ))
                 })?;
-            machine_media_snapshot
+            final_machine_media_snapshot
                 .machine_media_provenance()
                 .ok_or_else(|| {
                     DolrusError::new(format!(
                         "app-headless expected final media provenance for GBA console {console_index} when --cartridge-save-output-file was configured"
                     ))
                 })?;
+            let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+                final_machine_media_snapshot.machine_load_report().cloned(),
+                final_machine_media_snapshot.machine_media_provenance(),
+                final_machine_media_snapshot
+                    .cartridge_rom_source_path()
+                    .map(ToOwned::to_owned),
+            )
+            .with_display_state(final_machine_media_snapshot.machine_display_state())
+            .with_runtime_state(final_machine_media_snapshot.machine_runtime_state())
+            .with_recent_hle_software_interrupt_state(
+                final_machine_media_snapshot
+                    .machine_recent_hle_software_interrupt_state()
+                    .cloned(),
+            )
+            .with_cartridge_hardware_snapshot(final_machine_media_snapshot.machine_cartridge_hardware_snapshot());
 
             ensure_parent_directory_exists_for_output_file(output_file_path, console_index)?;
             fs::write(output_file_path, cartridge_save_bytes).map_err(|error| {

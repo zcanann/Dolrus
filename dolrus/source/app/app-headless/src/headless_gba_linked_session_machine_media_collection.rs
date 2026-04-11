@@ -19,6 +19,7 @@ pub(crate) fn collect_machine_media_snapshot(
     )
     .with_display_state(Some(machine.display_state()?))
     .with_runtime_state(Some(machine.runtime_state()?))
+    .with_execution_diagnostic_report(machine.execution_diagnostic_report())
     .with_recent_hle_software_interrupt_state((!recent_hle_software_interrupt_state.is_empty()).then_some(recent_hle_software_interrupt_state))
     .with_cartridge_hardware_snapshot(machine.cartridge_hardware_state()?))
 }

@@ -1,0 +1,50 @@
+Session goal: GBA bootability.
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-10-06-27.txt.txt` and `session_logs/2026-04-11-10-01-10.txt.txt`.
+
+Why this task:
+- The last two sessions narrowed the current owner-ROM stall to the Mario & Luigi EEPROM startup helper path, but the next concrete fix was still blocked on better owner-facing evidence around the live PC.
+- The highest-leverage bounded task was therefore not another speculative EEPROM behavior change, but a tighter execution-trace seam that exposes the current fetch window and recent control-transfer targets through the existing headless reporting path.
+- This stays inside `emulation-gba-machine` for diagnostic collection and keeps `app-headless` as a thin formatter, which matches the dependency rules.
+
+Work completed:
+- Added a public `GbaMachineExecutionDiagnosticReport` in `emulation-gba-machine`.
+- Exposed `GbaMachine::execution_diagnostic_report()` that surfaces:
+  - the current ARM/Thumb fetch window,
+  - the recent control-transfer target windows.
+- Threaded that report through the headless machine-media snapshot path.
+- Added dedicated `execution-diag` detailed-report lines in `app-headless` so owner runs now emit the diagnostic text without editing probe code.
+- Kept cartridge save writeback snapshots intentionally stripped of the execution-diagnostic payload so writeback reporting stays focused and stable.
+- Retained the already-present uncommitted loader cleanup from the previous session:
+  - Classic NES `F***` eager EEPROM fallback removal in `emulation-gba-loader`,
+  - corresponding loader-test update,
+  - prior session log `session_logs/2026-04-11-10-06-27.txt.txt`.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines`
+- From `dolrus/`: `cargo test -p app-headless write_from_run_outcome_persists_exported_cartridge_save_bytes`
+- From `dolrus/`: `cargo test -p app-headless write_from_run_outcome_marks_direct_driver_media_as_driver_provided`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Owner-ROM spot check:
+- From `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --max-session-steps 80 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" | Select-String '^(final-media|execution-diag) '`
+- Result:
+  - The new `execution-diag` lines appear in the owner-facing report.
+  - The current observed stall site moved from the older `0x081DA756` snapshot to `pc=0x081DA828`.
+  - The report now shows the exact Thumb fetch window around that PC plus the recent transfer targets leading into it.
+  - Final cartridge state at that point is `eeprom=(cmd=None,busy=0,settle=0,read_bits_remaining=0,read_bit_addr=0x00001380,write_bit_addr=0x00000080,size=8192B)`, which is a materially tighter seam for the next comparison against mGBA.
+
+Why no ADR:
+- No layer ownership changed.
+- This was diagnostic/reporting work inside already-established crate boundaries.
+
+Next likely task:
+- Use the new `execution-diag` output from the owner ROM to compare Dolrus and mGBA around the helper path now ending near `0x081DA828`, especially the branch/load sequence immediately after the EEPROM probe completes and forced blank remains set.
