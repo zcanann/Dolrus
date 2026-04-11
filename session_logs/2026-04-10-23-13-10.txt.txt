@@ -1,0 +1,30 @@
+Added dedicated no-BIOS `Halt` HLE timing coverage so low-power wait loops now pay for the BIOS-side `HALTCNT` write path instead of collapsing to the bare decoded SWI fetch cost.
+
+Capability advanced:
+- GBA bootability and runtime timing fidelity for software that enters BIOS `Halt` while waiting on interrupts, especially the common wait-loop path that underpins real bring-up and ongoing execution.
+
+Why this task:
+- The README still prioritizes GBA core behavior that materially improves real boot/runtime execution over more app polish.
+- The two most recent session logs already closed other no-BIOS SWI timing holes on active boot/runtime paths (`RegisterRamReset` and `SoftReset`), which left low-power `Halt` as a high-leverage, architecture-safe timing gap.
+- Local mGBA reference code in `mgba/src/gba/hle-bios.s` gives a bounded BIOS body for `Halt` (`mov`, `mov`, `strb HALTCNT`, `bx lr`), so this could be modeled without inventing new architecture or fake subsystem behavior.
+
+What changed:
+- Added a dedicated low-power HLE timing branch in `emulation-gba-machine` for `GbaMachineHleSoftwareInterrupt::Halt`.
+- Modeled the BIOS-side work as:
+  - `3` additional BIOS instruction fetches for the `Halt` helper body before the existing fixed return path completes
+  - `1` nonsequential byte store to `HALTCNT`
+- Added focused no-BIOS regression coverage for:
+  - Thumb `Halt` from EWRAM: `61` cycles
+  - ARM `Halt` from EWRAM: `70` cycles
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_low_power_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_low_power_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- No ADR was needed because this extends the existing GBA-machine HLE timing seam and does not change crate placement or dependency direction.

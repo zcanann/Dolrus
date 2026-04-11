@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_gba_io::{GBA_IO_REGISTER_IME_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{GBA_IO_REGISTER_HALTCNT_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GbaIoRegisterBank};
 
 use super::GbaMachine;
 use crate::gba_machine::arm7tdmi_timing::{GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count};
@@ -20,6 +20,7 @@ const SOUND_DRIVER_GET_JUMP_LIST_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 
 const SOUND_DRIVER_GET_JUMP_LIST_STACK_TRANSFER_WORD_COUNT: u32 = 7;
 const SOUND_DRIVER_GET_JUMP_LIST_JUMP_TABLE_TRANSFER_WORD_COUNT: u32 = 8;
 const SOUND_DRIVER_GET_JUMP_LIST_JUMP_TABLE_STORE_COUNT: u32 = 4;
+const HALT_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 3;
 const SOFT_RESET_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 78;
 const SOFT_RESET_LITERAL_LOAD_COUNT: u32 = 3;
 const SOFT_RESET_CLEAR_BLOCK_WORD_COUNT: u32 = 8;
@@ -69,6 +70,10 @@ impl GbaMachine {
         if let Some(cycle_count) =
             self.estimate_interrupt_wait_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)?
         {
+            return Ok(Some(cycle_count));
+        }
+
+        if let Some(cycle_count) = self.estimate_low_power_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)? {
             return Ok(Some(cycle_count));
         }
 
@@ -173,6 +178,20 @@ impl GbaMachine {
             )
             .map(Some)
         })
+    }
+
+    fn estimate_low_power_hle_software_interrupt_extra_cycle_count(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) -> Result<Option<u32>, DolrusError> {
+        let GbaMachineHleSoftwareInterrupt::Halt = software_interrupt else {
+            return Ok(None);
+        };
+
+        self.memory_map
+            .with_io_register_bank(|register_bank| estimate_halt_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address).map(Some))
     }
 
     fn estimate_interrupt_wait_hle_software_interrupt_extra_cycle_count(
@@ -787,6 +806,30 @@ fn estimate_bg_affine_set_extra_cycle_count_for_state(
     }
 
     Ok(cycle_count)
+}
+
+fn estimate_halt_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) -> Result<u32, DolrusError> {
+    let halt_control_address = u32::from(GBA_IO_REGISTER_HALTCNT_OFFSET);
+    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        checked_bios_instruction_fetch_cycle_count(register_bank, HALT_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT, "Halt")?,
+        "Halt BIOS instruction fetches",
+    )?;
+    checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        nonsequential_access_cycle_count(
+            register_bank,
+            halt_control_address,
+            Arm7tdmiMemoryAccessWidth::Byte,
+            GbaMachineArm7tdmiAccessSource::DataStore,
+        ),
+        "Halt HALTCNT store",
+    )
 }
 
 fn estimate_register_ram_reset_extra_cycle_count_for_state(
