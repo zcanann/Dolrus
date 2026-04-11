@@ -1,0 +1,49 @@
+Session goal: Make GBA load reports say explicitly when a cartridge save file was loaded so owner-facing boot/debug runs can distinguish media-loading issues from EEPROM/runtime issues.
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-11-57-35.txt.txt` and `session_logs/2026-04-11-11-28-47.txt.txt`.
+
+Why this task:
+- The previous two sessions were both focused on owner-ROM EEPROM diagnostics.
+- Spot checks showed the Mario & Luigi owner ROM still ends with `DISPCNT=0x0080` forced blank while executing inside the EEPROM response reconstruction helper, but the underlying EEPROM command/read path did not show an obvious protocol mismatch.
+- The smallest owner-visible unblocker was to expose whether a save file was actually loaded into the cartridge, so future runs can separate "wrong save media loaded" from "hardware path is wrong" without more speculative emulator behavior changes.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Added `loaded_save_byte_count: Option<usize>` tracking to `GbaCartridge`.
+  - Save loads now record the exact incoming save byte count.
+  - ROM reloads and save-device reprovisioning clear that marker so reports do not claim a save file was still loaded after the underlying storage was rebuilt.
+- Updated metadata plumbing:
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - This now carries `loaded_save_byte_count` from the cartridge through to owner-facing load reports.
+- Updated headless formatting in `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Cartridge summaries now include `loaded_save_bytes=<N>` whenever explicit save bytes were loaded.
+- Added/updated regressions:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+    - Verified `loaded_save_byte_count()` is `None` when no save file was loaded.
+    - Verified SRAM, RTC-backed Flash1M, and signatureless EEPROM-seeded loads report the expected byte counts.
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`
+    - Verified signatureless EEPROM-seeded formatter output now includes `loaded_save_bytes=512`.
+  - `dolrus/source/app/app-headless/src/main.rs`
+    - Updated the existing signatureless seeded-cart regression.
+    - Added a repo-root `game_library/gba` regression proving a `Golden Sun.gba` + `Golden Sun.sav` owner-style load reports `loaded_save_bytes=131072`.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Why no ADR:
+- No dependency direction, crate ownership, or architecture boundary changed.
+- This was reporting/metadata plumbing within existing GBA emulation and headless reporting layers.
+
+Next likely task:
+- Re-run the owner ROM with the new load metadata visible in the final report and confirm whether the intended `.sav` is actually being loaded during the failing blank-screen path.
+- If the save is confirmed loaded, continue from the caller logic that consumes the reconstructed EEPROM words rather than revisiting the already-instrumented transport path.

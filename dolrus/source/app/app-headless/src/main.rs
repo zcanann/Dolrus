@@ -925,10 +925,54 @@ mod tests {
                 let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
 
                 assert!(formatted_output.contains(
-                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,save=Eeprom(detected=none),pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,save=Eeprom(detected=none),loaded_save_bytes=512,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
                 ));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_reports_loaded_save_bytes_for_repo_game_library_roms() {
+        std::thread::Builder::new()
+            .name("app-headless-main-repo-game-library-save-load-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-load");
+                let working_directory = temporary_repository_root.join("dolrus");
+                let cartridge_rom_file_path = temporary_repository_root.join("game_library").join("gba").join("Golden Sun.gba");
+                let cartridge_save_file_path = temporary_repository_root.join("game_library").join("gba").join("Golden Sun.sav");
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+
+                cartridge_rom_bytes[0x0100..0x0109].copy_from_slice(b"FLASH1M_V");
+                fs::write(&cartridge_rom_file_path, cartridge_rom_bytes).unwrap();
+                fs::write(&cartridge_save_file_path, vec![0xFF; 0x0002_0000]).unwrap();
+
+                let formatted_output = run_headless_app_with_arguments_and_working_directory(
+                    &[
+                        "gba-linked-run".to_owned(),
+                        "--completed-frame-publications".to_owned(),
+                        "0".to_owned(),
+                        "--detailed-report".to_owned(),
+                        "--game-library-gba-rom".to_owned(),
+                        "0=Golden Sun".to_owned(),
+                        "--game-library-gba-save".to_owned(),
+                        "0".to_owned(),
+                    ],
+                    &working_directory,
+                )
+                .unwrap()
+                .unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,save=Flash1M,loaded_save_bytes=131072,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                ));
+
+                fs::remove_dir_all(&temporary_repository_root).unwrap();
             })
             .unwrap()
             .join()

@@ -40,6 +40,7 @@ fn loads_a_ready_to_run_machine_with_firmware_and_cartridge_metadata() {
     );
     assert_eq!(cartridge_metadata.header().game_title_text(), "TEST GAME");
     assert_eq!(cartridge_metadata.header().game_code_text(), "ABCE");
+    assert_eq!(cartridge_metadata.loaded_save_byte_count(), None);
     assert_eq!(cartridge_metadata.pristine_rom_byte_count(), 0x0002_0000);
     assert_eq!(cartridge_metadata.visible_rom_byte_count(), 0x0002_0000);
     assert_eq!(
@@ -117,6 +118,13 @@ fn loads_existing_cartridge_save_bytes_into_the_machine_before_boot() {
             .provisioned_save_type(),
         Some(GbaCartridgeSaveType::Sram)
     );
+    assert_eq!(
+        load_report
+            .cartridge_metadata()
+            .unwrap()
+            .loaded_save_byte_count(),
+        Some(0x0000_8000)
+    );
     assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(cartridge_save_bytes));
 }
 
@@ -145,6 +153,13 @@ fn loads_rtc_backed_cartridge_save_bytes_and_exports_a_persistent_rtc_trailer() 
             .cartridge_metadata()
             .unwrap()
             .provisioned_rtc_backed_gpio()
+    );
+    assert_eq!(
+        load_report
+            .cartridge_metadata()
+            .unwrap()
+            .loaded_save_byte_count(),
+        Some(0x0002_0000)
     );
     assert_eq!(machine.cartridge_rtc_control().unwrap(), Some(0x40));
     assert_eq!(machine.cartridge_rtc_time_bytes().unwrap(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]));
@@ -309,6 +324,7 @@ fn reports_provisioned_save_type_for_signatureless_carts_seeded_from_explicit_sa
 
     assert_eq!(cartridge_metadata.detected_save_type(), None);
     assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+    assert_eq!(cartridge_metadata.loaded_save_byte_count(), Some(0x0000_0200));
     assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(cartridge_save_bytes));
 }
 

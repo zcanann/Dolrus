@@ -653,24 +653,27 @@ fn format_cartridge_metadata(cartridge_metadata: Option<&GbaCartridgeLoadMetadat
         Some(cartridge_metadata) => {
             let cartridge_header = cartridge_metadata.header();
             let save_type_fragment = format_cartridge_save_type_fragment(cartridge_metadata);
+            let loaded_save_fragment = format_loaded_save_fragment(cartridge_metadata);
             let rtc_gpio_fragment = format_cartridge_rtc_gpio_fragment(cartridge_metadata);
             let required_hardware_fragment = format_required_hardware_fragment(cartridge_metadata);
             let unhandled_required_hardware_fragment = format_unhandled_required_hardware_fragment(cartridge_metadata);
             let e_reader_scan_card_fragment = format_e_reader_scan_card_fragment(cartridge_metadata);
             let pristine_rom_byte_fragment = format!(",pristine_rom_bytes={}", cartridge_metadata.pristine_rom_byte_count());
+            let header_check = if cartridge_header.has_valid_complement_check() { "valid" } else { "invalid" };
             format!(
-                "{}(code={},maker={}{}{}{}{}{}{},visible_rom_bytes={},header_check={})",
-                cartridge_header.game_title_text(),
-                cartridge_header.game_code_text(),
-                cartridge_header.maker_code_text(),
-                save_type_fragment,
-                rtc_gpio_fragment,
-                required_hardware_fragment,
-                unhandled_required_hardware_fragment,
-                e_reader_scan_card_fragment,
-                pristine_rom_byte_fragment,
-                cartridge_metadata.visible_rom_byte_count(),
-                if cartridge_header.has_valid_complement_check() { "valid" } else { "invalid" }
+                "{title}(code={code},maker={maker}{save}{loaded_save}{rtc_gpio}{required_hardware}{unhandled_required_hardware}{e_reader_scan_cards}{pristine_rom},visible_rom_bytes={visible_rom_bytes},header_check={header_check})",
+                title = cartridge_header.game_title_text(),
+                code = cartridge_header.game_code_text(),
+                maker = cartridge_header.maker_code_text(),
+                save = save_type_fragment,
+                loaded_save = loaded_save_fragment,
+                rtc_gpio = rtc_gpio_fragment,
+                required_hardware = required_hardware_fragment,
+                unhandled_required_hardware = unhandled_required_hardware_fragment,
+                e_reader_scan_cards = e_reader_scan_card_fragment,
+                pristine_rom = pristine_rom_byte_fragment,
+                visible_rom_bytes = cartridge_metadata.visible_rom_byte_count(),
+                header_check = header_check,
             )
         }
         None => "none".to_owned(),
@@ -698,6 +701,13 @@ fn format_cartridge_rtc_gpio_fragment(cartridge_metadata: &GbaCartridgeLoadMetad
         (true, false) => ",rtc_gpio=enabled(detected=false)".to_owned(),
         (false, true) => ",rtc_gpio=disabled(detected=true)".to_owned(),
     }
+}
+
+fn format_loaded_save_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
+    cartridge_metadata
+        .loaded_save_byte_count()
+        .map(|loaded_save_byte_count| format!(",loaded_save_bytes={loaded_save_byte_count}"))
+        .unwrap_or_default()
 }
 
 fn format_required_hardware_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {

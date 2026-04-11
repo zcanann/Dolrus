@@ -31,6 +31,7 @@ fn machine_load_report_formatter_marks_provisioned_save_type_when_detection_is_m
     );
 
     assert!(formatted_line.contains("save=Eeprom(detected=none)"));
+    assert!(formatted_line.contains("loaded_save_bytes=512"));
     assert!(formatted_line.contains("source=owner-provided"));
     assert!(formatted_line.ends_with("cartridge-source-path=none"));
 }

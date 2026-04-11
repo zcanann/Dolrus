@@ -389,6 +389,15 @@ impl GbaMemoryMap {
         Ok(Some(cartridge.visible_rom_byte_count()))
     }
 
+    pub fn cartridge_loaded_save_byte_count(&self) -> Result<Option<usize>, DolrusError> {
+        let cartridge = self.cartridge()?;
+        if !cartridge.rom_loaded() {
+            return Ok(None);
+        }
+
+        Ok(cartridge.loaded_save_byte_count())
+    }
+
     pub fn cartridge_save_bytes(&self) -> Result<Option<Vec<u8>>, DolrusError> {
         Ok(self.cartridge()?.save_bytes())
     }

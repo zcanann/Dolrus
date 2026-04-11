@@ -167,6 +167,10 @@ impl GbaMachine {
         self.memory_map.cartridge_visible_rom_byte_count()
     }
 
+    pub fn cartridge_loaded_save_byte_count(&self) -> Result<Option<usize>, DolrusError> {
+        self.memory_map.cartridge_loaded_save_byte_count()
+    }
+
     pub fn cartridge_save_bytes(&self) -> Result<Option<Vec<u8>>, DolrusError> {
         self.memory_map.cartridge_save_bytes()
     }

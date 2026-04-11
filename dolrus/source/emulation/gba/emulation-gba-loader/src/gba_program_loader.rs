@@ -109,6 +109,7 @@ fn build_loaded_cartridge_metadata(machine: &GbaMachine) -> Result<Option<GbaCar
                 pristine_rom_byte_count,
                 visible_rom_byte_count,
             )
+            .with_loaded_save_byte_count(machine.cartridge_loaded_save_byte_count()?)
             .with_queued_e_reader_scan_card_count(machine.cartridge_queued_e_reader_scan_card_count()?)
             .with_provisioned_save_type(machine.cartridge_provisioned_save_type()?)
             .with_provisioned_rtc_backed_gpio(machine.cartridge_provisioned_rtc_gpio()?)

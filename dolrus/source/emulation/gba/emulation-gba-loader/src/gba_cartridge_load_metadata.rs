@@ -17,6 +17,7 @@ pub struct GbaCartridgeLoadMetadata {
     required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
     unhandled_required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
     header: GbaCartridgeHeader,
+    loaded_save_byte_count: Option<usize>,
     pristine_rom_byte_count: usize,
     visible_rom_byte_count: usize,
 }
@@ -43,6 +44,7 @@ impl GbaCartridgeLoadMetadata {
             required_hardware_features: Vec::new(),
             unhandled_required_hardware_features: Vec::new(),
             header,
+            loaded_save_byte_count: None,
             pristine_rom_byte_count,
             visible_rom_byte_count,
         }
@@ -175,6 +177,18 @@ impl GbaCartridgeLoadMetadata {
 
     pub fn header(&self) -> &GbaCartridgeHeader {
         &self.header
+    }
+
+    pub fn loaded_save_byte_count(&self) -> Option<usize> {
+        self.loaded_save_byte_count
+    }
+
+    pub fn with_loaded_save_byte_count(
+        mut self,
+        loaded_save_byte_count: Option<usize>,
+    ) -> Self {
+        self.loaded_save_byte_count = loaded_save_byte_count;
+        self
     }
 
     pub fn pristine_rom_byte_count(&self) -> usize {

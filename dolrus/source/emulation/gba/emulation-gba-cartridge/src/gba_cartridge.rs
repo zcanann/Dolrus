@@ -29,6 +29,7 @@ pub struct GbaCartridge {
     e_reader: Option<GbaCartridgeEReader>,
     gpio: Option<GbaCartridgeGpio>,
     header: Option<GbaCartridgeHeader>,
+    loaded_save_byte_count: Option<usize>,
     rom_bytes: Vec<u8>,
     pristine_rom_byte_count: usize,
     save_device: GbaCartridgeSaveDevice,
@@ -50,6 +51,7 @@ impl GbaCartridge {
             e_reader: None,
             gpio: None,
             header: None,
+            loaded_save_byte_count: None,
             rom_bytes: Vec::new(),
             pristine_rom_byte_count: 0,
             save_device: GbaCartridgeSaveDevice::None,
@@ -161,6 +163,10 @@ impl GbaCartridge {
         self.visible_rom_byte_count
     }
 
+    pub const fn loaded_save_byte_count(&self) -> Option<usize> {
+        self.loaded_save_byte_count
+    }
+
     pub fn rom_loaded(&self) -> bool {
         !self.rom_bytes.is_empty()
     }
@@ -183,6 +189,7 @@ impl GbaCartridge {
         if self.provisioned_e_reader() {
             self.initialize_e_reader_calibration_regions()?;
         }
+        self.loaded_save_byte_count = Some(save_bytes.len());
 
         Ok(())
     }
@@ -202,6 +209,7 @@ impl GbaCartridge {
         }
 
         self.save_device = GbaCartridgeSaveDevice::from_detected_save_type(provisioned_save_type);
+        self.loaded_save_byte_count = None;
         if provisioned_save_type != Some(GbaCartridgeSaveType::Flash1M) {
             self.e_reader = None;
         }
@@ -550,6 +558,7 @@ impl GbaCartridge {
         self.e_reader = None;
         self.gpio = detected_gpio;
         self.header = Some(parsed_header);
+        self.loaded_save_byte_count = None;
         self.rom_bytes = normalized_rom_bytes;
         self.pristine_rom_byte_count = rom_bytes.len();
         self.save_device = GbaCartridgeSaveDevice::from_detected_save_type(detected_save_type);
