@@ -135,6 +135,83 @@ fn services_dma3_driven_eeprom_write_and_read_round_trips_through_the_machine() 
 }
 
 #[test]
+fn services_owner_rom_like_high_block_dma3_eeprom_round_trips_and_reports_the_expected_bit_address() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    let expected_block_bytes = [0xA5, 0x5A, 0xC3, 0x3C, 0x96, 0x69, 0xF0, 0x0F];
+    let block_index = 0x0359;
+    let address_bit_count = 10;
+    let write_command_source_address = 0x0200_0800;
+    let read_command_source_address = 0x0200_0A00;
+    let read_response_destination_address = 0x0200_0C00;
+
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    for (command_bit_index, command_bit) in eeprom_write_command_bits(block_index, address_bit_count, expected_block_bytes)
+        .into_iter()
+        .enumerate()
+    {
+        write_halfword(&mut machine, write_command_source_address + ((command_bit_index as u32) * 2), command_bit);
+    }
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma3,
+        write_command_source_address,
+        0x0D00_0000,
+        (2 + address_bit_count + 64 + 1) as u16,
+        0x8000,
+    );
+    machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    for (command_bit_index, command_bit) in eeprom_read_command_bits(block_index, address_bit_count)
+        .into_iter()
+        .enumerate()
+    {
+        write_halfword(&mut machine, read_command_source_address + ((command_bit_index as u32) * 2), command_bit);
+    }
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma3,
+        read_command_source_address,
+        0x0D00_0000,
+        (2 + address_bit_count + 1) as u16,
+        0x8000,
+    );
+    machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    let eeprom_state = machine
+        .cartridge_hardware_state()
+        .unwrap()
+        .unwrap()
+        .eeprom_state()
+        .unwrap();
+    assert_eq!(eeprom_state.read_bit_address(), 0x0000_D640);
+    assert_eq!(eeprom_state.read_bits_remaining(), 68);
+    assert_eq!(eeprom_state.storage_byte_count(), 0x2000);
+
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma3, 0x0D00_0000, read_response_destination_address, 68, 0x8000);
+    let read_response_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(read_response_summary.serviced_transfer_count(), 68);
+    assert!(read_response_summary.audio_mmio_timed_replay_safe());
+    for padding_bit_index in 0..4u32 {
+        assert_eq!(read_halfword(&machine, read_response_destination_address + (padding_bit_index * 2)), 0);
+    }
+    assert_eq!(
+        read_dma_eeprom_response_block_bytes(&machine, read_response_destination_address),
+        expected_block_bytes
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn machine_step_advances_eeprom_busy_status_until_the_settle_window_elapses() {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);

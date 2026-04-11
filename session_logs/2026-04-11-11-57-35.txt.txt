@@ -1,0 +1,57 @@
+Session goal: Lock the owner-ROM-shaped EEPROM seam with executable regressions while continuing GBA bootability investigation.
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-11-28-47.txt.txt` and `session_logs/2026-04-11-11-15-43.txt.txt`.
+
+Capability advanced:
+- Added regression coverage for the exact high-address 8K EEPROM access shape currently exercised by the Mario & Luigi owner ROM.
+- This session did not change emulator behavior directly, but it converted a live owner-path assumption into tests at both the cartridge and machine DMA layers.
+
+Why this task:
+- The owner ROM remains in an EEPROM helper path while the display stays forced blank.
+- Direct comparison against mGBA showed Dolrus's EEPROM command/read/write state machine already matches mGBA closely, so shipping a behavior patch without stronger proof would have been speculative.
+- The highest-leverage bounded move was to lock the owner-ROM-shaped EEPROM seam in tests so future behavior work can focus on later caller logic with this path ruled in.
+
+Investigation completed before the code change:
+- Re-ran the owner ROM headless path and confirmed the blank-screen end state still sits inside the EEPROM read helper loop.
+- Disassembled the current ROM helper windows with Capstone instead of hand-decoding halfwords.
+  - `0x081DA72C` is the DMA helper that writes a command stream to `0x0D000000`, waits for DMA3 completion, then reads back a 68-halfword response block.
+  - `0x081DA81C..0x081DA84C` reconstructs four 16-bit words from the 64 post-padding EEPROM response bits.
+- Confirmed the live owner-ROM path is using a 10-bit EEPROM block index that maps to `read_bit_addr=0x0000D640`, which corresponds to block index `0x0359`.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/rom_and_save_tests.rs`.
+  - Added `owner_rom_like_high_block_eeprom_reads_report_the_expected_bit_address_and_grown_storage`.
+  - The test writes and reads block `0x0359` with a 10-bit EEPROM command stream, asserts the EEPROM state reports:
+    - `command=Read`
+    - `read_bits_remaining=68`
+    - `read_bit_address=0x0000D640`
+    - `storage_byte_count=0x2000`
+  - It also asserts the final 8-byte block round-trips correctly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Added `services_owner_rom_like_high_block_dma3_eeprom_round_trips_and_reports_the_expected_bit_address`.
+  - The test drives the same owner-ROM-shaped block through DMA3 command write, DMA3 read-command submission, and DMA3 response capture.
+  - It asserts the machine-level cartridge hardware state reports `read_bit_address=0x0000D640`, `read_bits_remaining=68`, and `storage_byte_count=0x2000`, then verifies the 68-halfword DMA response decodes back into the expected 8-byte block.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-cartridge owner_rom_like_high_block_eeprom_reads_report_the_expected_bit_address_and_grown_storage`
+- From `dolrus/`: `cargo test -p emulation-gba-machine services_owner_rom_like_high_block_dma3_eeprom_round_trips_and_reports_the_expected_bit_address`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Why no ADR:
+- No architecture boundary, crate placement rule, or dependency direction changed.
+- This session added regression coverage inside existing emulation-layer ownership.
+
+What this does and does not prove:
+- It proves Dolrus can already handle the owner-ROM-shaped high-address EEPROM command stream and DMA-visible 68-halfword read response through the cartridge and machine layers.
+- It does not yet explain why the owner ROM remains blank. The likely remaining bug is later in the caller logic after those reconstructed save words are consumed, or in another subsystem interacting with that path.
+
+Next likely task:
+- Continue from the disassembled caller around `0x081DA7AC..0x081DA8A8` and inspect how the four reconstructed 16-bit words are interpreted after the EEPROM helper returns.
+- The next behavioral change should target the first proven mismatch after this now-locked EEPROM seam, not add more generic reporting.

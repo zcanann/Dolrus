@@ -344,6 +344,28 @@ fn auto_initializes_and_grows_eeprom_storage_when_high_blocks_are_accessed_witho
 }
 
 #[test]
+fn owner_rom_like_high_block_eeprom_reads_report_the_expected_bit_address_and_grown_storage() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    let block_index = 0x0359;
+    let address_bit_count = 10;
+    let expected_block_bytes = [0xA5, 0x5A, 0xC3, 0x3C, 0x96, 0x69, 0xF0, 0x0F];
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    write_eeprom_block(&mut cartridge, block_index, address_bit_count, expected_block_bytes);
+    begin_eeprom_read(&mut cartridge, block_index, address_bit_count);
+
+    let read_state = cartridge.eeprom_state().unwrap();
+    assert_eq!(read_state.command(), GbaCartridgeEepromCommandState::Read);
+    assert_eq!(read_state.read_bits_remaining(), 68);
+    assert_eq!(read_state.read_bit_address(), 0x0000_D640);
+    assert_eq!(read_state.storage_byte_count(), 0x2000);
+
+    assert_eq!(read_eeprom_block(&mut cartridge), expected_block_bytes);
+}
+
+#[test]
 fn infers_eeprom_save_storage_from_explicit_save_bytes_when_the_rom_has_no_signature() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);
