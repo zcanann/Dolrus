@@ -151,7 +151,7 @@ mod tests {
         AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, build_main_window_state_file_path, load_persisted_main_window_state,
         save_persisted_main_window_state,
     };
-    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
+    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
     #[test]
     fn build_main_window_state_file_path_targets_the_workspace_target_directory() {
@@ -267,7 +267,8 @@ mod tests {
                     .join("gba")
                     .join("Golden Sun.sav"),
             }],
-            bitmap_output_file_path: temporary_repository_root
+            render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            render_output_file_path: temporary_repository_root
                 .join("captures")
                 .join("app-desktop-gba-session.bmp"),
         }

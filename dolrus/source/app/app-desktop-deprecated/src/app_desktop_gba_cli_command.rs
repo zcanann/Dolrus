@@ -42,8 +42,13 @@ pub(crate) fn build_gba_launch_plan_retry_command_line(launch_plan: &AppDesktopG
                 .to_string(),
         );
     }
-    command_arguments.push("--render-bitmap-file".to_owned());
-    command_arguments.push(launch_plan.bitmap_output_file_path().display().to_string());
+    command_arguments.push(
+        launch_plan
+            .render_output_kind()
+            .headless_render_argument_name()
+            .to_owned(),
+    );
+    command_arguments.push(launch_plan.render_output_file_path().display().to_string());
 
     build_app_desktop_cargo_command_line(&command_arguments)
 }
@@ -67,7 +72,7 @@ mod tests {
         build_app_desktop_cargo_command_line, build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line,
         build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line,
     };
-    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
+    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
     #[test]
     fn build_app_desktop_cargo_command_line_quotes_values_with_spaces() {
@@ -132,12 +137,13 @@ mod tests {
                     cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/external-roms/Metroid Fusion.sav"),
                 },
             ],
-            bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+            render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
         });
 
         assert_eq!(
             command_line,
-            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Metroid Fusion.gba\" --render-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Metroid Fusion.gba\" --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html"
         );
     }
 
@@ -150,7 +156,8 @@ mod tests {
                 cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.gba"),
                 cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.sav"),
             }],
-            bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app desktop session.bmp"),
+            render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app desktop session.bmp"),
         });
 
         assert_eq!(

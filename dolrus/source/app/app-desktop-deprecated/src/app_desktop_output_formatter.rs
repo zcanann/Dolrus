@@ -1,19 +1,20 @@
 use crate::app_desktop_gba_cli_command::{build_app_desktop_cargo_command_line, build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line};
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaViewerSpawnStatus};
+use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaViewerOpenStatus};
 use std::fmt::Write as _;
 
 pub fn format_gba_launch_execution(
     launch_plan: &AppDesktopGbaLaunchPlan,
     headless_output: &str,
-    viewer_spawn_status: &AppDesktopGbaViewerSpawnStatus,
+    viewer_open_status: &AppDesktopGbaViewerOpenStatus,
 ) -> String {
     let mut formatted_output = String::new();
     let _ = write!(
         formatted_output,
-        "Dolrus desktop GBA launch completed.\nGBA consoles: {}.\nbitmap-output path={}",
+        "Dolrus desktop GBA launch completed.\nGBA consoles: {}.\nrender-output kind={} path={}",
         launch_plan.console_launch_plans().len(),
-        launch_plan.bitmap_output_file_path().display(),
+        launch_plan.render_output_kind().label(),
+        launch_plan.render_output_file_path().display(),
     );
 
     for console_launch_plan in launch_plan.console_launch_plans() {
@@ -32,12 +33,20 @@ pub fn format_gba_launch_execution(
     }
 
     let _ = write!(formatted_output, "\nheadless-launch {}", build_gba_headless_bridge_command_line(launch_plan));
-    match viewer_spawn_status {
-        AppDesktopGbaViewerSpawnStatus::Spawned { command_line } => {
-            let _ = write!(formatted_output, "\nnative-viewer status=spawned command={command_line}");
+    match viewer_open_status {
+        AppDesktopGbaViewerOpenStatus::Opened { command_line } => {
+            let _ = write!(
+                formatted_output,
+                "\nviewer-open kind={} status=opened command={command_line}",
+                launch_plan.render_output_kind().label()
+            );
         }
-        AppDesktopGbaViewerSpawnStatus::Failed { failure_message } => {
-            let _ = write!(formatted_output, "\nnative-viewer status=failed reason={failure_message}");
+        AppDesktopGbaViewerOpenStatus::Failed { failure_message } => {
+            let _ = write!(
+                formatted_output,
+                "\nviewer-open kind={} status=failed reason={failure_message}",
+                launch_plan.render_output_kind().label()
+            );
         }
     }
 
@@ -124,7 +133,7 @@ mod tests {
 
     use crate::{
         AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan,
-        AppDesktopGbaViewerSpawnStatus, format_gba_failure_report, format_gba_launch_execution,
+        AppDesktopGbaRenderOutputKind, AppDesktopGbaViewerOpenStatus, format_gba_failure_report, format_gba_launch_execution,
     };
 
     #[test]
@@ -136,22 +145,21 @@ mod tests {
                 cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
                 cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
             }],
-            bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+            render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
         };
 
         let formatted_output = format_gba_launch_execution(
             &launch_plan,
-            "Published frames: 1.\nbitmap-output path=C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp",
-            &AppDesktopGbaViewerSpawnStatus::Spawned {
-                command_line:
-                    "C:/Projects/Dolrus/dolrus/target/debug/app-desktop.exe --view-gba-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
-                        .to_owned(),
+            "Published frames: 1.\nrender-output kind=html path=C:/Projects/Dolrus/captures/app-desktop-gba-session.html",
+            &AppDesktopGbaViewerOpenStatus::Opened {
+                command_line: "browser path=C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
             },
         );
 
         assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
-        assert!(formatted_output.contains("\nbitmap-output path=C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"));
-        assert!(formatted_output.contains("\nnative-viewer status=spawned"));
+        assert!(formatted_output.contains("\nrender-output kind=html path=C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+        assert!(formatted_output.contains("\nviewer-open kind=html status=opened"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 1."));
     }
 
@@ -202,7 +210,8 @@ mod tests {
                     cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
                     cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
                 }],
-                bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+                render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+                render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
             }),
             None,
         );
@@ -229,7 +238,8 @@ mod tests {
                     cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.gba"),
                     cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.sav"),
                 }],
-                bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app desktop session.bmp"),
+                render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+                render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app desktop session.bmp"),
             }),
             None,
         );
@@ -251,13 +261,14 @@ mod tests {
                 cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
                 cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
             }],
-            bitmap_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+            render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
         };
 
         let formatted_output = format_gba_launch_execution(
             &launch_plan,
             "Published frames: 1.",
-            &AppDesktopGbaViewerSpawnStatus::Failed {
+            &AppDesktopGbaViewerOpenStatus::Failed {
                 failure_message: "viewer spawn failed".to_owned(),
             },
         );

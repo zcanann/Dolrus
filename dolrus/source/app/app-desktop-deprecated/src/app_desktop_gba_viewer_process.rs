@@ -49,7 +49,7 @@ mod tests {
     use std::path::Path;
 
     use super::build_gba_bitmap_viewer_process_command_line;
-    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
+    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
     #[test]
     fn build_gba_bitmap_viewer_process_command_line_quotes_paths_with_spaces() {
@@ -60,7 +60,8 @@ mod tests {
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
             }],
-            bitmap_output_file_path: "C:/Projects/Dolrus/captures/app desktop session.bmp".into(),
+            render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            render_output_file_path: "C:/Projects/Dolrus/captures/app desktop session.bmp".into(),
         };
 
         assert_eq!(

@@ -35,7 +35,8 @@ use self::app_desktop_main_window_selection_state::{
     should_show_make_active_button,
 };
 use crate::{
-    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_launch_plan, load_gba_bitmap_capture_from_file, load_gba_game_library_browse_catalog,
+    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_bitmap_launch_plan, load_gba_bitmap_capture_from_file,
+    load_gba_game_library_browse_catalog,
     ui::widgets::controls::{button::Button, state_layer::StateLayer},
 };
 
@@ -342,7 +343,7 @@ impl AppDesktopMainWindowState {
             return;
         }
 
-        let launch_plan = match build_gba_open_launch_plan(&self.working_directory, &selected_rom_file_paths, None) {
+        let launch_plan = match build_gba_open_bitmap_launch_plan(&self.working_directory, &selected_rom_file_paths, None) {
             Ok(launch_plan) => launch_plan,
             Err(error) => {
                 self.last_error_message = Some(error.message().to_owned());

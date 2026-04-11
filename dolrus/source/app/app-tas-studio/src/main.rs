@@ -3,12 +3,13 @@ use std::path::{Path, PathBuf};
 
 use app_gba_game_library::resolve_game_library_gba_rom_query;
 use app_tas_studio::{
-    AppDesktopCommand, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, build_gba_open_launch_plan,
-    execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge, format_app_desktop_help_text, format_gba_failure_report,
-    load_gba_game_library_browse_catalog, resolve_direct_gba_rom_file_path, show_app_desktop_main_window_in_native_window,
-    show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
+    AppDesktopCommand, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, AppDesktopGbaRenderOutputKind,
+    build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan, execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge,
+    format_app_desktop_help_text, format_gba_failure_report, load_gba_game_library_browse_catalog, resolve_direct_gba_rom_file_path,
+    show_app_desktop_main_window_in_native_window, show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
 };
 use common_errors::DolrusError;
+use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
 
 fn main() {
     let arguments = std::env::args().skip(1).collect::<Vec<_>>();
@@ -41,6 +42,7 @@ where
         &current_executable_path,
         output_writer,
         execute_gba_launch_plan_through_headless_bridge,
+        open_html_viewer_file_path_in_default_browser,
         spawn_gba_bitmap_viewer_process,
         show_gba_bitmap_capture_in_native_viewer,
         show_app_desktop_main_window_in_native_window,
@@ -50,6 +52,7 @@ where
 fn run_app_tas_studio_with_arguments_and_working_directory_and_io<
     OutputWriter,
     HeadlessBridgeExecutor,
+    HtmlViewerFileOpener,
     BitmapViewerProcessSpawner,
     BitmapViewerWindowOpener,
     MainWindowOpener,
@@ -59,6 +62,7 @@ fn run_app_tas_studio_with_arguments_and_working_directory_and_io<
     current_executable_path: &Path,
     output_writer: &mut OutputWriter,
     headless_bridge_executor: HeadlessBridgeExecutor,
+    html_viewer_file_opener: HtmlViewerFileOpener,
     bitmap_viewer_process_spawner: BitmapViewerProcessSpawner,
     bitmap_viewer_window_opener: BitmapViewerWindowOpener,
     main_window_opener: MainWindowOpener,
@@ -66,6 +70,7 @@ fn run_app_tas_studio_with_arguments_and_working_directory_and_io<
 where
     OutputWriter: Write,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+    HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
     BitmapViewerProcessSpawner: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
     BitmapViewerWindowOpener: FnOnce(&Path) -> Result<(), DolrusError>,
     MainWindowOpener: FnOnce(&Path) -> Result<(), DolrusError>,
@@ -81,6 +86,7 @@ where
             .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "native main window", error, None, &[], None)),
         AppDesktopCommand::OpenGbaRoms {
             open_targets,
+            html_viewer_output_file_path,
             bitmap_output_file_path,
         } => {
             let selected_rom_file_paths = open_targets
@@ -98,32 +104,43 @@ where
                 current_executable_path,
                 output_writer,
                 &selected_rom_file_paths,
+                html_viewer_output_file_path.as_deref(),
                 bitmap_output_file_path.as_deref(),
                 None,
                 headless_bridge_executor,
+                html_viewer_file_opener,
                 bitmap_viewer_process_spawner,
             )
         }
     }
 }
 
-fn execute_selected_rom_file_paths_and_write_output<OutputWriter, HeadlessBridgeExecutor, BitmapViewerProcessSpawner>(
+fn execute_selected_rom_file_paths_and_write_output<OutputWriter, HeadlessBridgeExecutor, HtmlViewerFileOpener, BitmapViewerProcessSpawner>(
     arguments: &[String],
     working_directory: &Path,
     current_executable_path: &Path,
     output_writer: &mut OutputWriter,
     selected_rom_file_paths: &[PathBuf],
+    html_viewer_output_file_path: Option<&Path>,
     bitmap_output_file_path: Option<&Path>,
     browse_catalog: Option<&app_tas_studio::AppDesktopGbaBrowseCatalog>,
     headless_bridge_executor: HeadlessBridgeExecutor,
+    html_viewer_file_opener: HtmlViewerFileOpener,
     bitmap_viewer_process_spawner: BitmapViewerProcessSpawner,
 ) -> Result<(), DolrusError>
 where
     OutputWriter: Write,
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+    HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
     BitmapViewerProcessSpawner: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
 {
-    let launch_plan = build_gba_open_launch_plan(working_directory, selected_rom_file_paths, bitmap_output_file_path).map_err(|error| {
+    let launch_plan = build_launch_plan_for_selected_rom_file_paths(
+        working_directory,
+        selected_rom_file_paths,
+        html_viewer_output_file_path,
+        bitmap_output_file_path,
+    )
+    .map_err(|error| {
         report_gba_failure_and_wrap_error(
             arguments,
             working_directory,
@@ -137,7 +154,13 @@ where
     })?;
 
     let formatted_launch_output = execute_gba_launch_plan_and_format_output(working_directory, &launch_plan, headless_bridge_executor, |launch_plan| {
-        bitmap_viewer_process_spawner(current_executable_path, launch_plan)
+        open_launch_plan_render_output(
+            working_directory,
+            current_executable_path,
+            launch_plan,
+            html_viewer_file_opener,
+            bitmap_viewer_process_spawner,
+        )
     })
     .map_err(|error| {
         report_gba_failure_and_wrap_error(
@@ -153,6 +176,39 @@ where
     })?;
 
     write_output(output_writer, &formatted_launch_output)
+}
+
+fn build_launch_plan_for_selected_rom_file_paths(
+    working_directory: &Path,
+    selected_rom_file_paths: &[PathBuf],
+    html_viewer_output_file_path: Option<&Path>,
+    bitmap_output_file_path: Option<&Path>,
+) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+    if let Some(bitmap_output_file_path) = bitmap_output_file_path {
+        return build_gba_open_bitmap_launch_plan(working_directory, selected_rom_file_paths, Some(bitmap_output_file_path));
+    }
+
+    build_gba_open_launch_plan(working_directory, selected_rom_file_paths, html_viewer_output_file_path)
+}
+
+fn open_launch_plan_render_output<HtmlViewerFileOpener, BitmapViewerProcessSpawner>(
+    working_directory: &Path,
+    current_executable_path: &Path,
+    launch_plan: &AppDesktopGbaLaunchPlan,
+    html_viewer_file_opener: HtmlViewerFileOpener,
+    bitmap_viewer_process_spawner: BitmapViewerProcessSpawner,
+) -> Result<String, DolrusError>
+where
+    HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+    BitmapViewerProcessSpawner: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+{
+    match launch_plan.render_output_kind() {
+        AppDesktopGbaRenderOutputKind::HtmlViewer => {
+            let opened_file_path = html_viewer_file_opener(working_directory, launch_plan.render_output_file_path())?;
+            Ok(format!("browser-open path={}", opened_file_path.display()))
+        }
+        AppDesktopGbaRenderOutputKind::BitmapCapture => bitmap_viewer_process_spawner(current_executable_path, launch_plan),
+    }
 }
 
 fn resolve_gba_open_target_to_rom_file_path(

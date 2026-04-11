@@ -19,7 +19,10 @@ use super::app_desktop_main_window_selection_state::{
     build_selected_repo_rom_queries, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
     retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
-use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan};
+use crate::{
+    AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan,
+    AppDesktopGbaRenderOutputKind,
+};
 
 #[test]
 fn build_selected_repo_rom_queries_preserve_explicit_staged_order() {
@@ -302,7 +305,8 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
             cartridge_rom_file_path: rom_file_path.clone(),
             cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
         }],
-        bitmap_output_file_path: bitmap_file_path.clone(),
+        render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+        render_output_file_path: bitmap_file_path.clone(),
     };
     let state_file_path = temporary_repository_root
         .join("dolrus")
@@ -799,7 +803,8 @@ fn build_test_launch_plan() -> AppDesktopGbaLaunchPlan {
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.sav".into(),
             },
         ],
-        bitmap_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into(),
+        render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+        render_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into(),
     }
 }
 

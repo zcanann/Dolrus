@@ -17,6 +17,7 @@ pub enum AppDesktopCommand {
     },
     OpenGbaRoms {
         open_targets: Vec<AppDesktopGbaOpenTarget>,
+        html_viewer_output_file_path: Option<PathBuf>,
         bitmap_output_file_path: Option<PathBuf>,
     },
 }
@@ -46,6 +47,7 @@ impl AppDesktopCommand {
         }
 
         let mut open_targets = Vec::new();
+        let mut html_viewer_output_file_path = None;
         let mut bitmap_output_file_path = None;
         let mut argument_index = 0;
         while argument_index < arguments.len() {
@@ -75,6 +77,20 @@ impl AppDesktopCommand {
                     open_targets.push(AppDesktopGbaOpenTarget::RomFilePath(PathBuf::from(rom_file_path)));
                     argument_index = value_index + 1;
                 }
+                "--render-html-file" => {
+                    let value_index = argument_index + 1;
+                    let output_file_path = arguments
+                        .get(value_index)
+                        .ok_or_else(|| DolrusError::new("app-desktop expected an HTML viewer output file after --render-html-file"))?;
+                    if output_file_path.is_empty() {
+                        return Err(DolrusError::new(
+                            "app-desktop expected a non-empty HTML viewer output file after --render-html-file",
+                        ));
+                    }
+
+                    html_viewer_output_file_path = Some(PathBuf::from(output_file_path));
+                    argument_index = value_index + 1;
+                }
                 "--render-bitmap-file" => {
                     let value_index = argument_index + 1;
                     let output_file_path = arguments
@@ -98,10 +114,16 @@ impl AppDesktopCommand {
             }
         }
 
+        if html_viewer_output_file_path.is_some() && bitmap_output_file_path.is_some() {
+            return Err(DolrusError::new(
+                "app-desktop expected at most one render output override: use either --render-html-file or --render-bitmap-file",
+            ));
+        }
+
         if open_targets.is_empty() {
-            if bitmap_output_file_path.is_some() {
+            if html_viewer_output_file_path.is_some() || bitmap_output_file_path.is_some() {
                 return Err(DolrusError::new(
-                    "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before --render-bitmap-file",
+                    "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before a render output override",
                 ));
             }
 
@@ -110,6 +132,7 @@ impl AppDesktopCommand {
 
         Ok(Self::OpenGbaRoms {
             open_targets,
+            html_viewer_output_file_path,
             bitmap_output_file_path,
         })
     }
@@ -120,15 +143,17 @@ pub fn format_app_desktop_help_text() -> String {
     help_text.push_str("Dolrus desktop launcher\n\n");
     help_text.push_str("Usage:\n");
     help_text.push_str("  app-desktop\n");
-    help_text.push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-bitmap-file PATH]\n\n");
+    help_text
+        .push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-html-file PATH | --render-bitmap-file PATH]\n\n");
     help_text.push_str("Behavior:\n");
     help_text.push_str(
         "  No arguments opens the native Dolrus desktop main window, which lists repo GBA ROMs in-window, supports multi-selection, allows direct ROM file picking, and renders the latest capture in that same docked workspace.\n",
     );
     help_text.push_str(
-        "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through the current browser-free bitmap capture path, then spawns the native desktop bitmap viewer against that capture.\n",
+        "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through app-headless, writes an HTML viewer by default, and opens that viewer in the system browser.\n",
     );
-    help_text.push_str("  --render-bitmap-file overrides the default bitmap capture output path for that launch plan.\n");
+    help_text.push_str("  --render-html-file overrides the default HTML viewer output path for that launch plan.\n");
+    help_text.push_str("  --render-bitmap-file opts back into bitmap capture output for that launch plan.\n");
     help_text.push_str("  When browse/open setup fails, app-desktop reports the failure and follow-up commands through stdout/stderr.\n");
     help_text
 }
@@ -147,14 +172,14 @@ mod tests {
     }
 
     #[test]
-    fn parse_collects_multiple_open_queries_and_a_bitmap_output_override() {
+    fn parse_collects_multiple_open_queries_and_an_html_output_override() {
         let command = AppDesktopCommand::parse(&[
             "--open-game-library-gba-rom".to_owned(),
             "Golden Sun".to_owned(),
             "--open-gba-rom-file".to_owned(),
             "C:\\roms\\Metroid Fusion.gba".to_owned(),
-            "--render-bitmap-file".to_owned(),
-            "..\\captures\\desktop-viewer.bmp".to_owned(),
+            "--render-html-file".to_owned(),
+            "..\\captures\\desktop-viewer.html".to_owned(),
         ])
         .unwrap();
 
@@ -165,7 +190,8 @@ mod tests {
                     AppDesktopGbaOpenTarget::GameLibraryQuery("Golden Sun".to_owned()),
                     AppDesktopGbaOpenTarget::RomFilePath(PathBuf::from("C:\\roms\\Metroid Fusion.gba")),
                 ],
-                bitmap_output_file_path: Some(PathBuf::from("..\\captures\\desktop-viewer.bmp")),
+                html_viewer_output_file_path: Some(PathBuf::from("..\\captures\\desktop-viewer.html")),
+                bitmap_output_file_path: None,
             }
         );
     }
@@ -187,8 +213,26 @@ mod tests {
     }
 
     #[test]
-    fn parse_rejects_bitmap_output_override_without_an_open_query() {
+    fn parse_rejects_render_output_override_without_an_open_query() {
         let error = AppDesktopCommand::parse(&[
+            "--render-html-file".to_owned(),
+            "..\\captures\\desktop-viewer.html".to_owned(),
+        ])
+        .unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before a render output override"
+        );
+    }
+
+    #[test]
+    fn parse_rejects_conflicting_render_output_overrides() {
+        let error = AppDesktopCommand::parse(&[
+            "--open-gba-rom-file".to_owned(),
+            "C:\\roms\\Golden Sun.gba".to_owned(),
+            "--render-html-file".to_owned(),
+            "..\\captures\\desktop-viewer.html".to_owned(),
             "--render-bitmap-file".to_owned(),
             "..\\captures\\desktop-viewer.bmp".to_owned(),
         ])
@@ -196,7 +240,7 @@ mod tests {
 
         assert_eq!(
             error.message(),
-            "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before --render-bitmap-file"
+            "app-desktop expected at most one render output override: use either --render-html-file or --render-bitmap-file"
         );
     }
 

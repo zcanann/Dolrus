@@ -1,0 +1,46 @@
+Aligned the owner-facing desktop GBA launch bridge with the README-documented HTML viewer path while preserving bitmap capture for the docked native workspace.
+
+Capability advanced:
+- Browse/open/launch usability for the real-client GBA path. `app-desktop` external opens now target the standalone HTML viewer by default instead of the older bitmap-only bridge, which better matches the current owner-visible launch flow described in the README.
+
+Why this task:
+- `README.md` still prioritizes a path where the owner can browse, launch, and see output with the real client flow.
+- Recent sessions stayed in `emulation-gba-machine` low-power timing. The next highest-leverage task outside that seam was a launch-path mismatch: the README documented `app-headless --render-html-file ...` as the current bridge, but `app-desktop` still defaulted external opens to `--render-bitmap-file` plus a native bitmap viewer spawn.
+- This was a bounded change inside the app layer and platform launch glue, consistent with `docs/architecture/dependency-rules.md`, and it unblocks future browse/open work without inventing new architecture.
+
+What changed:
+- Generalized `AppDesktopGbaLaunchPlan` to carry an explicit render output kind (`html` or `bitmap`) plus a single render output file path.
+- Made `build_gba_open_launch_plan(...)` default to HTML viewer output and added `build_gba_open_bitmap_launch_plan(...)` for the docked native main window, which still needs bitmap capture for in-process loading.
+- Updated desktop command parsing/help so `--open-*` launches default to HTML, accept `--render-html-file` overrides, and still allow `--render-bitmap-file` as an explicit fallback.
+- Updated launch reporting and retry/headless command generation so output labels and flags reflect the selected render target instead of hardcoding bitmap/native-viewer wording.
+- Wired `app-desktop` to open HTML viewer files through `platform-browser-launch` when the launch plan targets HTML, while retaining native bitmap viewer spawning for bitmap launch plans.
+- Applied the same command-surface compatibility update to `app-tas-studio` because it reexports and exercises the same desktop launch types in the workspace test suite.
+- Kept main-window preview, persistence, and background execution on bitmap capture by switching those code paths to the explicit bitmap launch-plan builder.
+
+Files:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_cli_command.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_runner.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_viewer_process.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/main.rs`
+- `dolrus/source/app/app-desktop/src/lib.rs`
+- `dolrus/source/app/app-desktop/Cargo.toml`
+- `dolrus/source/app/app-tas-studio/src/main.rs`
+- `dolrus/source/app/app-tas-studio/src/lib.rs`
+- `dolrus/source/app/app-tas-studio/Cargo.toml`
+- `dolrus/Cargo.lock`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- No ADR was needed. This stayed within existing app/platform boundaries and followed the documented dependency direction: app crates depend on platform launch helpers and shared app-desktop-deprecated support code; no new cross-layer dependency was introduced.
