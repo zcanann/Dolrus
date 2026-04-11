@@ -1,5 +1,8 @@
 use emulation_gba_loader::{GbaCartridgeHardwareFeature, GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
-use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRecentHleSoftwareInterruptState, GbaMachineRuntimeState};
+use emulation_gba_machine::{
+    GbaCartridgeEepromCommandState, GbaCartridgeEepromState, GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRecentHleSoftwareInterruptState,
+    GbaMachineRuntimeState,
+};
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
@@ -410,6 +413,9 @@ fn format_machine_cartridge_hardware_fragment_with_prefix(
     if !provisioned_hardware.is_empty() {
         fragment.push_str(&format!(" {prefix}provisioned_hardware={}", provisioned_hardware.join("|")));
     }
+    if let Some(eeprom_state) = machine_cartridge_hardware_snapshot.eeprom_state() {
+        fragment.push_str(&format!(" {prefix}eeprom={}", format_eeprom_state_fragment(eeprom_state)));
+    }
     if machine_cartridge_hardware_snapshot.provisioned_e_reader() {
         if machine_cartridge_hardware_snapshot.e_reader_scan_enabled()
             || machine_cartridge_hardware_snapshot.e_reader_scan_x() != 0
@@ -505,6 +511,29 @@ fn format_machine_cartridge_hardware_fragment_with_prefix(
     }
 
     fragment
+}
+
+fn format_eeprom_state_fragment(eeprom_state: GbaCartridgeEepromState) -> String {
+    format!(
+        "({cmd},busy={},settle={},read_bits_remaining={},read_bit_addr=0x{:08X},write_bit_addr=0x{:08X},size={}B)",
+        enabled_to_binary_digit(eeprom_state.busy()),
+        eeprom_state.settle_remaining_cycles(),
+        eeprom_state.read_bits_remaining(),
+        eeprom_state.read_bit_address(),
+        eeprom_state.write_bit_address(),
+        eeprom_state.storage_byte_count(),
+        cmd = format_eeprom_command(eeprom_state.command()),
+    )
+}
+
+fn format_eeprom_command(command: GbaCartridgeEepromCommandState) -> &'static str {
+    match command {
+        GbaCartridgeEepromCommandState::None => "cmd=None",
+        GbaCartridgeEepromCommandState::Pending => "cmd=Pending",
+        GbaCartridgeEepromCommandState::Write => "cmd=Write",
+        GbaCartridgeEepromCommandState::ReadPending => "cmd=ReadPending",
+        GbaCartridgeEepromCommandState::Read => "cmd=Read",
+    }
 }
 
 fn enabled_to_binary_digit(enabled: bool) -> char {
@@ -837,6 +866,33 @@ mod tests {
         assert!(formatted_line.contains("rumble=active"));
         assert!(formatted_line.contains("gyro-sensor-sample=0x0ABC"));
         assert!(formatted_line.ends_with("provisioned_hardware=GyroSensor|Rumble rumble=active gyro-sensor-sample=0x0ABC"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_live_eeprom_state() {
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_cartridge_hardware_snapshot(Some(
+            HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(false, false, false, false, false, false, false, 0, 0, 0, false, 0, 0, 0, 0, false)
+                .with_eeprom_state(Some(emulation_gba_machine::GbaCartridgeEepromState::new(
+                    emulation_gba_machine::GbaCartridgeEepromCommandState::ReadPending,
+                    true,
+                    113_000,
+                    0,
+                    0x0000_00C0,
+                    0x0000_0100,
+                    512,
+                ))),
+        ));
+
+        let formatted_line = format_final_machine_media_line(SessionId(225), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(
+            formatted_line
+                .contains("eeprom=(cmd=ReadPending,busy=1,settle=113000,read_bits_remaining=0,read_bit_addr=0x000000C0,write_bit_addr=0x00000100,size=512B)")
+        );
+        assert!(
+            formatted_line
+                .ends_with("eeprom=(cmd=ReadPending,busy=1,settle=113000,read_bits_remaining=0,read_bit_addr=0x000000C0,write_bit_addr=0x00000100,size=512B)")
+        );
     }
 
     #[test]

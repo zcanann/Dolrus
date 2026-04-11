@@ -10,6 +10,7 @@ mod gba_machine_runtime_state;
 mod gba_machine_step_outcome;
 mod gba_machine_visible_frame;
 
+pub use emulation_gba_cartridge::{GbaCartridgeEepromCommandState, GbaCartridgeEepromState};
 pub use gba_machine::GbaMachine;
 pub use gba_machine_boot_path::GbaMachineBootPath;
 pub use gba_machine_cartridge_hardware_state::GbaMachineCartridgeHardwareState;

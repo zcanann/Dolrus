@@ -6,6 +6,7 @@ use crate::gba_cartridge_e_reader::{
     EREADER_CALIBRATION_REGION_0_OFFSET, EREADER_CALIBRATION_REGION_1_OFFSET, GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GbaCartridgeEReader,
 };
 use crate::gba_cartridge_e_reader_scan_status::GbaCartridgeEReaderScanStatus;
+use crate::gba_cartridge_eeprom_state::GbaCartridgeEepromState;
 use crate::gba_cartridge_game_pak_interrupt_request::GbaCartridgeGamePakInterruptRequest;
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
 use crate::gba_cartridge_persistent_save::{build_persistent_save_bytes, split_persistent_save_bytes};
@@ -71,6 +72,10 @@ impl GbaCartridge {
 
     pub fn provisioned_save_type(&self) -> Option<GbaCartridgeSaveType> {
         self.save_device.save_type()
+    }
+
+    pub fn eeprom_state(&self) -> Option<GbaCartridgeEepromState> {
+        self.save_device.eeprom_state()
     }
 
     pub fn provisioned_rtc_gpio(&self) -> bool {

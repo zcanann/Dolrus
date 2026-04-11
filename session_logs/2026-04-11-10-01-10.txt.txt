@@ -1,0 +1,56 @@
+Session goal: GBA bootability.
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-09-50-30.txt.txt` and `session_logs/2026-04-11-09-24-47.txt.txt`.
+
+Why this task:
+- The last two sessions already narrowed Mario & Luigi's forced-blank stall to the EEPROM startup probe path instead of `CpuSet` or generic DMA behavior.
+- Comparing Dolrus against local `mgba/src/gba/savedata.c` showed the core EEPROM command loop already largely matched mGBA, so the highest-leverage bounded task was to expose the live EEPROM state through an owner-visible reporting seam instead of guessing at another hardware change.
+- This keeps the work inside the existing GBA cartridge -> memory -> machine -> headless reporting path, which fits the dependency rules and improves the practical debug loop for the current milestone.
+
+Work completed:
+- Added a typed EEPROM state snapshot in `emulation-gba-cartridge` covering:
+  - command phase,
+  - busy flag,
+  - remaining settle cycles,
+  - remaining read bits,
+  - read/write bit addresses,
+  - current provisioned storage size.
+- Exposed that EEPROM state through:
+  - `GbaCartridge`,
+  - `GbaMemoryMap`,
+  - `GbaMachineCartridgeHardwareState`,
+  - the public `emulation-gba-machine` exports used by headless reporting.
+- Extended `app-headless` final-media formatting so `--detailed-report` now prints a compact live EEPROM fragment, for example:
+  - `eeprom=(cmd=Read,busy=0,settle=0,read_bits_remaining=68,read_bit_addr=0x000074C0,write_bit_addr=0x00000080,size=8192B)`
+- Added regression coverage at three seams:
+  - cartridge EEPROM state reflects idle, busy-after-write, and readback phases,
+  - machine cartridge hardware snapshots expose EEPROM state for EEPROM-backed cartridges,
+  - headless final-media formatting includes the EEPROM fragment.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-cartridge reports_live_eeprom_state_during_write_busy_and_readback_sequences`
+- From `dolrus/`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_state_reports_live_eeprom_state_for_eeprom_backed_cartridges`
+- From `dolrus/`: `cargo test -p app-headless final_machine_media_formatter_reports_live_eeprom_state`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Owner ROM spot check:
+- From `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result:
+  - The ROM still reaches 60 frame publications and still ends forced blank with CPU at `0x081DA756`.
+  - The new final-media output now shows the exact EEPROM state at that stall:
+    - `eeprom=(cmd=Read,busy=0,settle=0,read_bits_remaining=68,read_bit_addr=0x000074C0,write_bit_addr=0x00000080,size=8192B)`
+- This makes the next step materially narrower: the owner ROM is stalling with an 8 KiB EEPROM already provisioned, no active busy window, and a fresh read response queued, so the next investigation should focus on why the game stays in the probe helper despite that specific state rather than re-litigating EEPROM size detection or coarse settle timing.
+
+Why no ADR:
+- No layer boundaries, crate ownership, or cross-layer dependency rules changed.
+
+Next likely task:
+- Use the new final-media EEPROM fragment plus a tighter probe-specific trace to compare Dolrus and mGBA around the Mario helper at `0x081DA756`, especially what the game expects after this queued EEPROM read state transitions into returned bits.

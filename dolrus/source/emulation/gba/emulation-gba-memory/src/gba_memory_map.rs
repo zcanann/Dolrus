@@ -2,8 +2,8 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{
-    GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeEReaderScanStatus, GbaCartridgeHeader,
-    GbaCartridgeSaveType,
+    GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeEReaderScanStatus, GbaCartridgeEepromState,
+    GbaCartridgeHeader, GbaCartridgeSaveType,
 };
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
 use emulation_gba_io::{
@@ -395,6 +395,10 @@ impl GbaMemoryMap {
 
     pub fn cartridge_provisioned_save_type(&self) -> Result<Option<GbaCartridgeSaveType>, DolrusError> {
         Ok(self.cartridge()?.provisioned_save_type())
+    }
+
+    pub fn cartridge_eeprom_state(&self) -> Result<Option<GbaCartridgeEepromState>, DolrusError> {
+        Ok(self.cartridge()?.eeprom_state())
     }
 
     pub fn cartridge_provisioned_rtc_gpio(&self) -> Result<bool, DolrusError> {

@@ -4,6 +4,7 @@ use super::test_support::{
     GBA_RTC_SECOND_CYCLE_COUNT, begin_eeprom_read, build_test_persistent_rtc_save_bytes, build_test_rom, build_test_rtc_rom, expected_open_bus_byte,
     read_eeprom_block, write_eeprom_block,
 };
+use crate::GbaCartridgeEepromCommandState;
 use crate::gba_cartridge_eeprom_save_device::GBA_EEPROM_SETTLE_CYCLES;
 use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
 
@@ -297,6 +298,35 @@ fn eeprom_idle_status_reads_stay_busy_until_the_settle_window_elapses() {
 
     cartridge.advance_cycles(1);
     assert_eq!(cartridge.read_eeprom_halfword(), Some(0x0001));
+}
+
+#[test]
+fn reports_live_eeprom_state_during_write_busy_and_readback_sequences() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let idle_state = cartridge.eeprom_state().unwrap();
+    assert_eq!(idle_state.command(), GbaCartridgeEepromCommandState::None);
+    assert!(!idle_state.busy());
+    assert_eq!(idle_state.storage_byte_count(), 0x0200);
+
+    write_eeprom_block(&mut cartridge, 0x0003, 6, [0xDE, 0xAD, 0xBE, 0xEF, 0x11, 0x22, 0x33, 0x44]);
+
+    let busy_state = cartridge.eeprom_state().unwrap();
+    assert_eq!(busy_state.command(), GbaCartridgeEepromCommandState::None);
+    assert!(busy_state.busy());
+    assert_eq!(busy_state.settle_remaining_cycles(), GBA_EEPROM_SETTLE_CYCLES);
+    assert_eq!(busy_state.write_bit_address(), 0x0000_0100);
+
+    begin_eeprom_read(&mut cartridge, 0x0003, 6);
+
+    let read_state = cartridge.eeprom_state().unwrap();
+    assert_eq!(read_state.command(), GbaCartridgeEepromCommandState::Read);
+    assert_eq!(read_state.read_bits_remaining(), 68);
+    assert_eq!(read_state.read_bit_address(), 0x0000_00C0);
 }
 
 #[test]

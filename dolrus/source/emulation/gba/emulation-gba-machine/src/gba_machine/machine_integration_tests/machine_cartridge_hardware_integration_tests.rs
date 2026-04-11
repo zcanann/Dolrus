@@ -1,6 +1,7 @@
 use emulation_gba_cartridge::GbaCartridgeSaveType;
 
 use super::super::GbaMachine;
+use crate::GbaCartridgeEepromCommandState;
 
 #[test]
 fn machine_cartridge_hardware_state_is_absent_without_a_loaded_cartridge() {
@@ -60,6 +61,21 @@ fn machine_cartridge_hardware_state_reports_live_provisioned_cartridge_devices()
     assert_eq!(cartridge_hardware_state.light_sensor_luminance_level(), Some(3));
     assert_eq!(cartridge_hardware_state.gyro_sensor_sample(), Some(0x0ABC));
     assert_eq!(cartridge_hardware_state.tilt_sensor_sample_levels(), Some((0x0345, 0x0678)));
+}
+
+#[test]
+fn machine_cartridge_hardware_state_reports_live_eeprom_state_for_eeprom_backed_cartridges() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    let eeprom_state = cartridge_hardware_state.eeprom_state().unwrap();
+
+    assert_eq!(eeprom_state.command(), GbaCartridgeEepromCommandState::None);
+    assert!(!eeprom_state.busy());
+    assert_eq!(eeprom_state.storage_byte_count(), 0x0200);
 }
 
 fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {

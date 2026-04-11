@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 
 use crate::GbaCartridgeSaveType;
 use crate::gba_cartridge_eeprom_save_device::GbaCartridgeEepromSaveDevice;
+use crate::gba_cartridge_eeprom_state::GbaCartridgeEepromState;
 
 pub const GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT: usize = 0x0001_0000;
 
@@ -162,6 +163,13 @@ impl GbaCartridgeSaveDevice {
             Self::Eeprom(_) => Some(GbaCartridgeSaveType::Eeprom),
             Self::Flash(flash_device) => Some(flash_device.save_type()),
             Self::Sram { .. } => Some(GbaCartridgeSaveType::Sram),
+        }
+    }
+
+    pub(crate) fn eeprom_state(&self) -> Option<GbaCartridgeEepromState> {
+        match self {
+            Self::Eeprom(eeprom_device) => Some(eeprom_device.state()),
+            Self::None | Self::Flash(_) | Self::Sram { .. } => None,
         }
     }
 

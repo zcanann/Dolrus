@@ -1,3 +1,5 @@
+use emulation_gba_cartridge::GbaCartridgeEepromState;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GbaMachineCartridgeHardwareState {
     provisioned_rtc_gpio: bool,
@@ -16,6 +18,7 @@ pub struct GbaMachineCartridgeHardwareState {
     e_reader_active_scan_card_scanline_block_count: usize,
     e_reader_remaining_scanline_block_count: usize,
     rumble_active: bool,
+    eeprom_state: Option<GbaCartridgeEepromState>,
     rtc_control: Option<u8>,
     rtc_time_bytes: Option<[u8; 7]>,
     light_sensor_luminance_level: Option<u8>,
@@ -59,6 +62,7 @@ impl GbaMachineCartridgeHardwareState {
             e_reader_active_scan_card_scanline_block_count,
             e_reader_remaining_scanline_block_count,
             rumble_active,
+            eeprom_state: None,
             rtc_control: None,
             rtc_time_bytes: None,
             light_sensor_luminance_level: None,
@@ -93,6 +97,14 @@ impl GbaMachineCartridgeHardwareState {
         self
     }
 
+    pub const fn with_eeprom_state(
+        mut self,
+        eeprom_state: Option<GbaCartridgeEepromState>,
+    ) -> Self {
+        self.eeprom_state = eeprom_state;
+        self
+    }
+
     pub const fn with_tilt_sensor_sample_levels(
         mut self,
         tilt_sensor_sample_levels: Option<(u16, u16)>,
@@ -118,6 +130,7 @@ impl GbaMachineCartridgeHardwareState {
             || self.e_reader_active_scan_card_scanline_block_count != 0
             || self.e_reader_remaining_scanline_block_count != 0
             || self.rumble_active
+            || self.eeprom_state.is_some()
             || self.rtc_control.is_some()
             || self.rtc_time_bytes.is_some()
             || self.light_sensor_luminance_level.is_some()
@@ -187,6 +200,10 @@ impl GbaMachineCartridgeHardwareState {
 
     pub const fn rumble_active(&self) -> bool {
         self.rumble_active
+    }
+
+    pub const fn eeprom_state(&self) -> Option<GbaCartridgeEepromState> {
+        self.eeprom_state
     }
 
     pub const fn rtc_control(&self) -> Option<u8> {

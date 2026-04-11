@@ -1,5 +1,7 @@
 use common_errors::DolrusError;
 
+use crate::gba_cartridge_eeprom_state::{GbaCartridgeEepromCommandState, GbaCartridgeEepromState};
+
 const GBA_EEPROM_512_BYTE_COUNT: usize = 0x0000_0200;
 const GBA_EEPROM_8K_BYTE_COUNT: usize = 0x0000_2000;
 const EEPROM_DATA_BIT_COUNT: i8 = 64;
@@ -146,6 +148,18 @@ impl GbaCartridgeEepromSaveDevice {
         &self.storage_bytes
     }
 
+    pub(crate) fn state(&self) -> GbaCartridgeEepromState {
+        GbaCartridgeEepromState::new(
+            self.command.state(),
+            self.settle_remaining_cycles != 0,
+            self.settle_remaining_cycles,
+            self.read_bits_remaining,
+            self.read_address,
+            self.write_address,
+            self.storage_bytes.len(),
+        )
+    }
+
     fn ensure_storage_for_byte_index(
         &mut self,
         byte_index: usize,
@@ -165,4 +179,16 @@ enum GbaCartridgeEepromCommand {
     Write,
     ReadPending,
     Read,
+}
+
+impl GbaCartridgeEepromCommand {
+    const fn state(self) -> GbaCartridgeEepromCommandState {
+        match self {
+            Self::None => GbaCartridgeEepromCommandState::None,
+            Self::Pending => GbaCartridgeEepromCommandState::Pending,
+            Self::Write => GbaCartridgeEepromCommandState::Write,
+            Self::ReadPending => GbaCartridgeEepromCommandState::ReadPending,
+            Self::Read => GbaCartridgeEepromCommandState::Read,
+        }
+    }
 }

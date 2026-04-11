@@ -28,6 +28,7 @@ impl GbaMachine {
             e_reader_scan_status.map_or(0, |scan_status| scan_status.remaining_scanline_block_count()),
             self.memory_map.cartridge_rumble_active()?,
         )
+        .with_eeprom_state(self.memory_map.cartridge_eeprom_state()?)
         .with_rtc_state(self.memory_map.cartridge_rtc_control()?, self.memory_map.cartridge_rtc_time_bytes()?)
         .with_light_sensor_luminance_level(self.memory_map.cartridge_light_sensor_luminance_level()?)
         .with_gyro_sensor_sample(self.memory_map.cartridge_gyro_sensor_sample()?)
