@@ -337,6 +337,68 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_writes_an_html_viewer_artifact_for_a_completed_frame_run() {
+        std::thread::Builder::new()
+            .name("app-headless-main-html-viewer-artifact-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("html-viewer-artifact");
+                let html_output_file_path = temporary_directory.join("captures").join("linked-session.html");
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--render-html-file".to_owned(),
+                    html_output_file_path.display().to_string(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let html_document = fs::read_to_string(&html_output_file_path).unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Published frames: 1."));
+                assert!(formatted_output.contains(&format!("\nhtml-viewer-output path={}", html_output_file_path.display())));
+                assert!(html_document.contains("Dolrus GBA Session Viewer"));
+                assert!(html_document.contains("data-console-count=\"1\""));
+                assert!(html_document.contains("console-canvas-0"));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_writes_a_bitmap_artifact_for_a_completed_frame_run() {
+        std::thread::Builder::new()
+            .name("app-headless-main-bitmap-artifact-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("bitmap-artifact");
+                let bitmap_output_file_path = temporary_directory.join("captures").join("linked-session.bmp");
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--render-bitmap-file".to_owned(),
+                    bitmap_output_file_path.display().to_string(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let bitmap_bytes = fs::read(&bitmap_output_file_path).unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Published frames: 1."));
+                assert!(formatted_output.contains(&format!("\nbitmap-output path={}", bitmap_output_file_path.display())));
+                assert_eq!(&bitmap_bytes[..2], b"BM");
+                assert_eq!(read_bmp_dimension(&bitmap_bytes, 18), 240);
+                assert_eq!(read_bmp_dimension(&bitmap_bytes, 22), 160);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_reports_mixed_media_boot_precedence() {
         std::thread::Builder::new()
             .name("app-headless-main-mixed-media-test".to_owned())
@@ -1398,6 +1460,13 @@ mod tests {
 
     fn create_directory(directory_path: impl AsRef<Path>) {
         fs::create_dir_all(directory_path).unwrap();
+    }
+
+    fn read_bmp_dimension(
+        bitmap_bytes: &[u8],
+        start_index: usize,
+    ) -> i32 {
+        i32::from_le_bytes(bitmap_bytes[start_index..start_index + 4].try_into().unwrap())
     }
 
     fn format_joybus_packet_hex(command: GbaGameBoyPlayerJoybusCommand) -> String {

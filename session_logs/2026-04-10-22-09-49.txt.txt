@@ -1,0 +1,41 @@
+Added end-to-end `app-headless` smoke coverage for frame-artifact export, so the owner-facing headless launch path now has regression tests that prove a completed linked-session run can emit both HTML viewer output and bitmap captures to disk.
+
+Capability advanced:
+- Owner-visible launchability and visible-output reliability for the GBA headless entry point.
+- Future porting safety for the app-layer path that bridges completed frame publication into persisted render artifacts.
+
+Why this task:
+- The two most recent sessions both stayed in the no-BIOS HLE timing seam inside `emulation-gba-machine`, so repeating another narrow timing extension would have over-focused the same hotspot.
+- Current repo state and short real-ROM smoke runs showed the GBA path already reaching published frames for multiple titles, which meant the highest-leverage next task was to lock down an owner-facing app path rather than speculate on another core fix without a live blocker.
+- `app-headless` already supported `--render-html-file` and `--render-bitmap-file`, but there was no end-to-end test proving those flags actually create artifacts for a completed linked-session run or that nested output directories are created correctly.
+
+What changed:
+- Added a focused `app-headless` test that runs `gba-linked-run` through `run_headless_app_with_arguments` with `--render-html-file` pointed at a nested temp path.
+- Asserted that the completed-run output reports the published frame count and the emitted HTML artifact path.
+- Verified the written HTML contains the expected linked-session viewer shell markers:
+  - `Dolrus GBA Session Viewer`
+  - `data-console-count="1"`
+  - `console-canvas-0`
+- Added a parallel bitmap smoke test that runs the same entry path with `--render-bitmap-file` at a nested temp path.
+- Asserted that the bitmap artifact is written, has a valid BMP header, and encodes the expected `240x160` GBA frame dimensions.
+- Added a small local BMP-dimension reader helper inside the `app-headless` test module to keep the bitmap assertion self-contained.
+
+Files:
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p app-headless run_headless_app_with_arguments_writes_` successfully.
+- From `dolrus/`, ran `cargo test --workspace`.
+- The first workspace test invocation hit a transient Windows linker lock on the generated `app_headless` test executable (`LNK1104`); re-running the same command completed successfully.
+
+Runtime observations used to choose this task:
+- From `dolrus/`, `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 90 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"` completed successfully.
+- From `dolrus/`, short 20-frame smoke runs also completed successfully for:
+  - `Pokemon - Fire Red Version (U) (V1.0).gba`
+  - `Pokemon - Emerald Version (U).gba`
+- Because those short real-title runs already reached completed frame publication, I used this session to harden the app-layer output path instead of forcing a speculative emulator-core change without a concrete reproducer.
+
+Notes:
+- No ADR was needed because this work stays inside the existing app-layer testing seam and does not change crate placement or dependency direction.
+- Workspace verification still emits the existing dead-code warnings in `app-desktop` and `app-tas-studio`; no new warnings or failures were introduced by this change.
