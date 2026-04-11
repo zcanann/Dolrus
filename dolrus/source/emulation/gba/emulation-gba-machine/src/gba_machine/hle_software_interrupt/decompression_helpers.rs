@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_gba_io::GbaIoRegisterBank;
 use emulation_gba_memory::GbaMemoryMap;
 
 use super::{
@@ -8,12 +9,25 @@ use super::{
         bit_unpack_mask, checked_transfer_address, read_decompressed_byte, read_little_endian_halfword, read_little_endian_word, write_decompressed_byte,
     },
 };
+use crate::gba_machine::arm7tdmi_timing::{GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count};
+use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 const GBA_HUFFMAN_NODE_OFFSET_MASK: u8 = 0x3F;
 const GBA_HUFFMAN_NODE_RIGHT_TERMINAL_FLAG: u8 = 0x40;
 const GBA_HUFFMAN_NODE_LEFT_TERMINAL_FLAG: u8 = 0x80;
 
 impl GbaMachine {
+    pub(super) fn estimate_lz77_uncomp_extra_cycle_count(
+        &self,
+        source_address: u32,
+        destination_address: u32,
+        destination_access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        self.memory_map.with_io_register_bank(|register_bank| {
+            estimate_lz77_uncomp_extra_cycle_count_for_state(&self.memory_map, register_bank, source_address, destination_address, destination_access_width)
+        })
+    }
+
     pub(super) fn apply_huff_uncomp(
         &mut self,
         source_address: u32,
@@ -307,6 +321,27 @@ impl GbaMachine {
     }
 }
 
+pub(super) fn hle_decompression_extra_cycle_count(
+    machine: &GbaMachine,
+    software_interrupt: GbaMachineHleSoftwareInterrupt,
+) -> Result<Option<u32>, DolrusError> {
+    match software_interrupt {
+        GbaMachineHleSoftwareInterrupt::Lz77UnCompVram {
+            source_address,
+            destination_address,
+        } => machine
+            .estimate_lz77_uncomp_extra_cycle_count(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Halfword)
+            .map(Some),
+        GbaMachineHleSoftwareInterrupt::Lz77UnCompWram {
+            source_address,
+            destination_address,
+        } => machine
+            .estimate_lz77_uncomp_extra_cycle_count(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Byte)
+            .map(Some),
+        _ => Ok(None),
+    }
+}
+
 fn normalized_huffman_data_bit_width(data_bit_width: u32) -> Result<u32, DolrusError> {
     if data_bit_width == 0 {
         return Ok(8);
@@ -374,4 +409,197 @@ fn read_lz77_decompressed_byte(
     }
 
     read_decompressed_byte(memory_map, address, destination_access_width)
+}
+
+fn estimate_lz77_uncomp_extra_cycle_count_for_state(
+    memory_map: &GbaMemoryMap,
+    register_bank: &GbaIoRegisterBank,
+    source_address: u32,
+    destination_address: u32,
+    destination_access_width: Arm7tdmiMemoryAccessWidth,
+) -> Result<u32, DolrusError> {
+    let mut source_address = source_address;
+    let mut destination_address = destination_address;
+    let mut cycle_count = 20u32;
+    accumulate_lz77_cycle_count(
+        &mut cycle_count,
+        lz77_load_cycle_count(register_bank, source_address, Arm7tdmiMemoryAccessWidth::Word),
+        "header load",
+    )?;
+    let header = read_little_endian_word(memory_map, source_address)?;
+    let mut remaining_byte_count = header >> 8;
+    source_address = checked_transfer_address(source_address, 4, "Lz77 source")?;
+    let mut block_header = 0u8;
+    let mut block_bit_count = 0u8;
+    let mut pending_halfword_low_byte = None;
+
+    while remaining_byte_count != 0 {
+        accumulate_lz77_cycle_count(&mut cycle_count, 14, "outer loop overhead")?;
+        if block_bit_count == 0 {
+            accumulate_lz77_cycle_count(
+                &mut cycle_count,
+                lz77_load_cycle_count(register_bank, source_address, Arm7tdmiMemoryAccessWidth::Byte),
+                "block header load",
+            )?;
+            block_header = memory_map.read_u8(source_address)?;
+            source_address = checked_transfer_address(source_address, 1, "Lz77 source")?;
+            block_bit_count = 8;
+            continue;
+        }
+
+        accumulate_lz77_cycle_count(&mut cycle_count, 18, "block dispatch overhead")?;
+        if block_header & 0x80 != 0 {
+            let second_block_byte_address = checked_transfer_address(source_address, 1, "Lz77 source")?;
+            accumulate_lz77_cycle_count(
+                &mut cycle_count,
+                lz77_load_cycle_count(register_bank, second_block_byte_address, Arm7tdmiMemoryAccessWidth::Byte),
+                "compressed block low-byte load",
+            )?;
+            accumulate_lz77_cycle_count(
+                &mut cycle_count,
+                lz77_load_cycle_count(register_bank, source_address, Arm7tdmiMemoryAccessWidth::Byte),
+                "compressed block high-byte load",
+            )?;
+            let compressed_block = read_big_endian_lz77_block(memory_map, source_address)?;
+            source_address = checked_transfer_address(source_address, 2, "Lz77 source")?;
+            let displacement = u32::from(compressed_block & 0x0FFF) + 1;
+            let mut copied_byte_count = u32::from((compressed_block >> 12) & 0x000F) + 3;
+            let mut copy_source_address = destination_address.checked_sub(displacement).ok_or_else(|| {
+                DolrusError::new(format!(
+                    "gba machine Lz77 source underflowed while estimating cycles with destination 0x{destination_address:08X} and displacement 0x{displacement:04X}"
+                ))
+            })?;
+
+            while copied_byte_count != 0 && remaining_byte_count != 0 {
+                accumulate_lz77_cycle_count(&mut cycle_count, 10, "compressed byte overhead")?;
+                let copied_byte = read_lz77_decompressed_byte(
+                    memory_map,
+                    copy_source_address,
+                    destination_access_width,
+                    destination_address,
+                    pending_halfword_low_byte,
+                )?;
+                if destination_access_width == Arm7tdmiMemoryAccessWidth::Halfword {
+                    accumulate_lz77_cycle_count(
+                        &mut cycle_count,
+                        lz77_load_cycle_count(register_bank, copy_source_address & !1, Arm7tdmiMemoryAccessWidth::Halfword),
+                        "VRAM copy source load",
+                    )?;
+                    if destination_address & 0x1 != 0 {
+                        accumulate_lz77_cycle_count(
+                            &mut cycle_count,
+                            lz77_store_cycle_count(register_bank, destination_address ^ 1, Arm7tdmiMemoryAccessWidth::Halfword),
+                            "VRAM packed store",
+                        )?;
+                    }
+                    accumulate_lz77_cycle_count(&mut cycle_count, 4, "VRAM packing overhead")?;
+                } else {
+                    accumulate_lz77_cycle_count(
+                        &mut cycle_count,
+                        lz77_load_cycle_count(register_bank, copy_source_address, Arm7tdmiMemoryAccessWidth::Byte),
+                        "WRAM copy source load",
+                    )?;
+                    accumulate_lz77_cycle_count(
+                        &mut cycle_count,
+                        lz77_store_cycle_count(register_bank, destination_address, Arm7tdmiMemoryAccessWidth::Byte),
+                        "WRAM byte store",
+                    )?;
+                }
+
+                note_lz77_destination_byte(destination_access_width, destination_address, copied_byte, &mut pending_halfword_low_byte);
+                copy_source_address = checked_transfer_address(copy_source_address, 1, "Lz77 copy source")?;
+                destination_address = checked_transfer_address(destination_address, 1, "Lz77 destination")?;
+                copied_byte_count -= 1;
+                remaining_byte_count -= 1;
+            }
+        } else {
+            accumulate_lz77_cycle_count(
+                &mut cycle_count,
+                lz77_load_cycle_count(register_bank, source_address, Arm7tdmiMemoryAccessWidth::Byte),
+                "literal byte load",
+            )?;
+            let copied_byte = memory_map.read_u8(source_address)?;
+            source_address = checked_transfer_address(source_address, 1, "Lz77 source")?;
+            if destination_access_width == Arm7tdmiMemoryAccessWidth::Halfword {
+                if destination_address & 0x1 != 0 {
+                    accumulate_lz77_cycle_count(
+                        &mut cycle_count,
+                        lz77_store_cycle_count(register_bank, destination_address ^ 1, Arm7tdmiMemoryAccessWidth::Halfword),
+                        "literal VRAM packed store",
+                    )?;
+                }
+            } else {
+                accumulate_lz77_cycle_count(
+                    &mut cycle_count,
+                    lz77_store_cycle_count(register_bank, destination_address, Arm7tdmiMemoryAccessWidth::Byte),
+                    "literal WRAM byte store",
+                )?;
+            }
+
+            note_lz77_destination_byte(destination_access_width, destination_address, copied_byte, &mut pending_halfword_low_byte);
+            destination_address = checked_transfer_address(destination_address, 1, "Lz77 destination")?;
+            remaining_byte_count -= 1;
+        }
+
+        block_header <<= 1;
+        block_bit_count -= 1;
+    }
+
+    Ok(cycle_count)
+}
+
+fn lz77_load_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> u32 {
+    access_cycle_count(
+        register_bank,
+        address,
+        access_width,
+        GbaMachineArm7tdmiAccessSource::DataLoad,
+        GbaMachineArm7tdmiAccessKind::NonSequential,
+    )
+}
+
+fn lz77_store_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> u32 {
+    access_cycle_count(
+        register_bank,
+        address,
+        access_width,
+        GbaMachineArm7tdmiAccessSource::DataStore,
+        GbaMachineArm7tdmiAccessKind::NonSequential,
+    )
+}
+
+fn note_lz77_destination_byte(
+    destination_access_width: Arm7tdmiMemoryAccessWidth,
+    destination_address: u32,
+    byte: u8,
+    pending_halfword_low_byte: &mut Option<u8>,
+) {
+    if destination_access_width != Arm7tdmiMemoryAccessWidth::Halfword {
+        return;
+    }
+
+    if destination_address & 0x1 == 0 {
+        *pending_halfword_low_byte = Some(byte);
+    } else {
+        *pending_halfword_low_byte = None;
+    }
+}
+
+fn accumulate_lz77_cycle_count(
+    cycle_count: &mut u32,
+    additional_cycle_count: u32,
+    cycle_label: &str,
+) -> Result<(), DolrusError> {
+    *cycle_count = cycle_count
+        .checked_add(additional_cycle_count)
+        .ok_or_else(|| DolrusError::new(format!("gba machine Lz77 {cycle_label} cycle count overflowed")))?;
+    Ok(())
 }

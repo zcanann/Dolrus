@@ -1,0 +1,39 @@
+Implemented no-BIOS LZ77 SWI timing estimation so `Lz77UnCompWram` and `Lz77UnCompVram` now contribute BIOS-like extra cycles to the returned ARM7TDMI instruction step instead of decompressing as effectively zero-extra-time helpers.
+
+Capability advanced:
+- GBA timing fidelity.
+- GBA bootability for skip-BIOS paths that unpack graphics or data through LZ77 during startup.
+
+Why this task:
+- The current milestone still prioritizes real GBA bring-up through visible execution, and recent sessions already tightened no-BIOS SWI behavior for arithmetic and multiboot.
+- LZ77 decompression is a common early boot seam, and local mGBA reference code already carries explicit stall estimation for it, which made this a smaller and safer enabling task than inventing timing for a broader set of SWIs.
+- This work stays inside `emulation-gba-machine`, so it respects the dependency and placement guardrails.
+
+What changed:
+- Replaced the arithmetic-only HLE cycle hook with a general machine-side extra-cycle estimator used after successful HLE application.
+- Re-exported the ARM7TDMI access-cycle helpers at crate scope so HLE timing estimators can reuse the same bus timing model as instruction execution.
+- Added an mGBA-structured LZ77 extra-cycle estimator that:
+  - Accounts for header reads, block-header reads, literal/compressed block overhead, and per-byte decompression overhead.
+  - Uses the current register-bank waitstate configuration for data loads/stores.
+  - Distinguishes WRAM byte writes from VRAM packed halfword writes.
+  - Preserves the existing functional decompression behavior and register clobbers.
+- Added focused regression tests asserting the new instruction-step cycle counts for one WRAM and one VRAM LZ77 scenario.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/access_cycles.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_decompression_tests` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- Workspace verification still emits the existing dead-code warnings in `app-desktop` and `app-tas-studio`; no new failures were introduced.
+- The new LZ77 timing values are explicit regression points now:
+  - ARM no-BIOS `Lz77UnCompWram` test case returns `168` cycles.
+  - Thumb no-BIOS `Lz77UnCompVram` test case returns `194` cycles.

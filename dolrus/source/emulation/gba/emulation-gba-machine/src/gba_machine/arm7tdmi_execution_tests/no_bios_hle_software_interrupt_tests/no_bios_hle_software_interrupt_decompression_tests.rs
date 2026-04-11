@@ -292,6 +292,29 @@ fn arm_skip_bios_lz77_uncomp_wram_decodes_compressed_block_bytes_in_bios_order()
 }
 
 #[test]
+fn arm_skip_bios_lz77_uncomp_wram_instruction_step_includes_estimated_bios_stall_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_word(&mut machine, instruction_address, ARM_LZ77_UNCOMP_WRAM_OPCODE);
+    write_word(&mut machine, 0x0200_0100, 0x0000_0310);
+    machine.memory_map.write_u8(0x0200_0104, 0x00).unwrap();
+    machine.memory_map.write_u8(0x0200_0105, 0x12).unwrap();
+    machine.memory_map.write_u8(0x0200_0106, 0x34).unwrap();
+    machine.memory_map.write_u8(0x0200_0107, 0x56).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0200_0100)?;
+            register_file.write_register(1, 0x0200_0180)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 168);
+}
+
+#[test]
 fn arm_skip_bios_huff_uncomp_expands_eight_bit_symbols_and_keeps_arm_fallthrough_execution() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_HUFF_UNCOMP_OPCODE.to_le_bytes());
@@ -679,6 +702,50 @@ fn thumb_skip_bios_lz77_uncomp_vram_decodes_compressed_block_bytes_in_bios_order
     assert_eq!(fallthrough_step.instruction_address(), instruction_address + 2);
     assert_eq!(fallthrough_step.opcode_bits(), u32::from(THUMB_FALLTHROUGH_MOVS_R4_OPCODE));
     assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 6);
+}
+
+#[test]
+fn thumb_skip_bios_lz77_uncomp_vram_instruction_step_includes_estimated_bios_stall_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let compressed_source_address = 0x0200_0040;
+    let destination_address = 0x0600_0000;
+    write_halfword(&mut machine, instruction_address, THUMB_LZ77_UNCOMP_VRAM_OPCODE);
+    write_word(&mut machine, compressed_source_address, 0x0000_0410);
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 4, 0x00)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 5, 0xA1)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 6, 0xB2)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 7, 0xC3)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 8, 0xD4)
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, compressed_source_address)?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 194);
 }
 
 #[test]

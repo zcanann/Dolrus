@@ -5,19 +5,19 @@ use emulation_gba_io::{GbaGamePakWaitstateSlot, GbaIoRegisterBank, GbaWaitstateC
 pub(super) const GBA_GAME_PAK_START_ADDRESS: u32 = 0x0800_0000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiAccessKind {
+pub(crate) enum GbaMachineArm7tdmiAccessKind {
     NonSequential,
     Sequential,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiAccessSource {
+pub(crate) enum GbaMachineArm7tdmiAccessSource {
     InstructionFetch,
     DataLoad,
     DataStore,
 }
 
-pub(super) fn access_cycle_count(
+pub(crate) fn access_cycle_count(
     register_bank: &GbaIoRegisterBank,
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,

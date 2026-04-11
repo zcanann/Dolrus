@@ -12,7 +12,6 @@ use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
     thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
-use super::hle_software_interrupt::arithmetic_helpers::hle_arithmetic_extra_cycle_count;
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
@@ -199,7 +198,6 @@ impl GbaMachine {
                 .advance_after_sequential_execution(&mut self.memory_map, instruction_step.execution_mode(), instruction_step.instruction_address());
         }
         if let Some(pending_hle_software_interrupt) = instruction_step.hle_software_interrupt() {
-            let additional_hle_cycle_count = hle_arithmetic_extra_cycle_count(pending_hle_software_interrupt);
             synthesize_hle_software_interrupt_exception_state(
                 &mut self.arm7tdmi_register_file,
                 previous_program_status_register,
@@ -220,6 +218,7 @@ impl GbaMachine {
             self.arm7tdmi_execution_diagnostics
                 .clear_active_hle_software_interrupt();
             hle_result?;
+            let additional_hle_cycle_count = self.estimate_hle_software_interrupt_extra_cycle_count(pending_hle_software_interrupt)?;
             if let Some(additional_hle_cycle_count) = additional_hle_cycle_count {
                 instruction_step.try_add_cycle_count(additional_hle_cycle_count)?;
             }
