@@ -325,6 +325,7 @@ fn map_firmware_hle_software_interrupt(
             destination_address: register_file.read_register(1).unwrap_or(0),
         },
         GbaFirmwareHleSoftwareInterrupt::GetBiosChecksum => GbaMachineHleSoftwareInterrupt::GetBiosChecksum,
+        GbaFirmwareHleSoftwareInterrupt::Halt => GbaMachineHleSoftwareInterrupt::Halt,
         GbaFirmwareHleSoftwareInterrupt::HuffUnComp => GbaMachineHleSoftwareInterrupt::HuffUnComp {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
@@ -367,6 +368,7 @@ fn map_firmware_hle_software_interrupt(
             bias_level: register_file.read_register(0).unwrap_or(0),
         },
         GbaFirmwareHleSoftwareInterrupt::SoftReset => GbaMachineHleSoftwareInterrupt::SoftReset,
+        GbaFirmwareHleSoftwareInterrupt::Stop => GbaMachineHleSoftwareInterrupt::Stop,
         GbaFirmwareHleSoftwareInterrupt::Sqrt => GbaMachineHleSoftwareInterrupt::Sqrt {
             input: register_file.read_register(0).unwrap_or(0),
         },

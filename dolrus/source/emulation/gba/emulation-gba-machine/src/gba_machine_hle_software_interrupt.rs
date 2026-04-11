@@ -48,6 +48,7 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         source_address: u32,
     },
     GetBiosChecksum,
+    Halt,
     HuffUnComp {
         destination_address: u32,
         source_address: u32,
@@ -90,6 +91,7 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         bias_level: u32,
     },
     SoftReset,
+    Stop,
     Sqrt {
         input: u32,
     },

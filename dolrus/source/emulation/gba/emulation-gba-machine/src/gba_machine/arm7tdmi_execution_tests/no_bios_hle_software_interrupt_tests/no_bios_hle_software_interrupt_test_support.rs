@@ -18,6 +18,7 @@ pub(super) use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareI
 
 pub(super) const ARM_REGISTER_RAM_RESET_OPCODE: u32 = 0xEF00_0001;
 pub(super) const ARM_SOFT_RESET_OPCODE: u32 = 0xEF00_0000;
+pub(super) const ARM_HALT_OPCODE: u32 = 0xEF00_0002;
 pub(super) const ARM_BG_AFFINE_SET_OPCODE: u32 = 0xEF00_000E;
 pub(super) const ARM_BIT_UNPACK_OPCODE: u32 = 0xEF00_0010;
 pub(super) const ARM_CPU_SET_OPCODE: u32 = 0xEF00_000B;
@@ -31,9 +32,11 @@ pub(super) const ARM_OBJ_AFFINE_SET_OPCODE: u32 = 0xEF00_000F;
 pub(super) const ARM_ARC_TAN2_OPCODE: u32 = 0xEF00_000A;
 pub(super) const ARM_RL_UNCOMP_WRAM_OPCODE: u32 = 0xEF00_0014;
 pub(super) const ARM_SOUND_BIAS_OPCODE: u32 = 0xEF00_0019;
+pub(super) const ARM_STOP_OPCODE: u32 = 0xEF00_0003;
 pub(super) const ARM_SQRT_OPCODE: u32 = 0xEF00_0008;
 pub(super) const THUMB_REGISTER_RAM_RESET_OPCODE: u16 = 0xDF01;
 pub(super) const THUMB_SOFT_RESET_OPCODE: u16 = 0xDF00;
+pub(super) const THUMB_HALT_OPCODE: u16 = 0xDF02;
 pub(super) const THUMB_ARC_TAN_OPCODE: u16 = 0xDF09;
 pub(super) const THUMB_BIT_UNPACK_OPCODE: u16 = 0xDF10;
 pub(super) const THUMB_CPU_FAST_SET_OPCODE: u16 = 0xDF0C;
@@ -46,6 +49,7 @@ pub(super) const THUMB_LZ77_UNCOMP_VRAM_OPCODE: u16 = 0xDF12;
 pub(super) const THUMB_MIDI_KEY_2_FREQ_OPCODE: u16 = 0xDF1F;
 pub(super) const THUMB_RL_UNCOMP_VRAM_OPCODE: u16 = 0xDF15;
 pub(super) const THUMB_SOUND_BIAS_OPCODE: u16 = 0xDF19;
+pub(super) const THUMB_STOP_OPCODE: u16 = 0xDF03;
 pub(super) const THUMB_VBLANK_INTR_WAIT_OPCODE: u16 = 0xDF05;
 pub(super) const ARM_FALLTHROUGH_MOV_R1_OPCODE: u32 = 0xE3A0_1007;
 pub(super) const ARM_FALLTHROUGH_MOV_R4_OPCODE: u32 = 0xE3A0_4009;

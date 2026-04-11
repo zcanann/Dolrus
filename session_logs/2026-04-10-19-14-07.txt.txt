@@ -1,0 +1,22 @@
+Implemented no-BIOS GBA HLE support for the BIOS low-power SWIs `Halt` and `Stop`.
+
+What changed:
+- Added `Halt` (`0x02`) and `Stop` (`0x03`) to the firmware HLE software interrupt decoder for both ARM and Thumb SWI paths.
+- Mapped the new firmware SWIs into the machine HLE interrupt surface and added diagnostic names for both operations.
+- Added a dedicated low-power HLE helper module that enters the existing ARM7TDMI low-power states and synchronizes IRQ entry delay so no-BIOS execution follows the machine's existing wakeup behavior.
+- Added targeted no-BIOS regression coverage for ARM and Thumb `Halt`/`Stop` execution so both encodings are verified to enter the expected low-power state without mutating general-purpose registers.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/low_power_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_low_power_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+- Workspace still emits pre-existing dead-code warnings in `app-desktop` and `app-tas-studio`; this session did not add new warning classes.

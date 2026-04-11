@@ -12,6 +12,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     Diff8BitUnFilterVram,
     Diff8BitUnFilterWram,
     GetBiosChecksum,
+    Halt,
     HuffUnComp,
     IntrWait,
     Lz77UnCompVram,
@@ -23,6 +24,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     RlUnCompWram,
     SoundBias,
     SoftReset,
+    Stop,
     Sqrt,
     VBlankIntrWait,
 }
@@ -58,6 +60,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x17 => Some(Self::Diff8BitUnFilterVram),
             0x16 => Some(Self::Diff8BitUnFilterWram),
             0x0D => Some(Self::GetBiosChecksum),
+            0x02 => Some(Self::Halt),
             0x13 => Some(Self::HuffUnComp),
             0x04 => Some(Self::IntrWait),
             0x11 => Some(Self::Lz77UnCompWram),
@@ -69,6 +72,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x01 => Some(Self::RegisterRamReset),
             0x19 => Some(Self::SoundBias),
             0x00 => Some(Self::SoftReset),
+            0x03 => Some(Self::Stop),
             0x08 => Some(Self::Sqrt),
             0x05 => Some(Self::VBlankIntrWait),
             _ => None,
@@ -102,6 +106,22 @@ mod tests {
 
     #[test]
     fn decodes_interrupt_wait_helpers_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0002),
+            Some(GbaFirmwareHleSoftwareInterrupt::Halt)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF02),
+            Some(GbaFirmwareHleSoftwareInterrupt::Halt)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0003),
+            Some(GbaFirmwareHleSoftwareInterrupt::Stop)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF03),
+            Some(GbaFirmwareHleSoftwareInterrupt::Stop)
+        );
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0004),
             Some(GbaFirmwareHleSoftwareInterrupt::IntrWait)

@@ -3,6 +3,7 @@ use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 mod affine_helpers;
 mod arithmetic_helpers;
 mod decompression_helpers;
+mod low_power_helpers;
 mod memory_access_helpers;
 mod memory_transfer_helpers;
 mod register_reset_helpers;
@@ -103,6 +104,7 @@ impl GbaMachine {
                 Arm7tdmiMemoryAccessWidth::Byte,
             ),
             GbaMachineHleSoftwareInterrupt::GetBiosChecksum => self.apply_get_bios_checksum(),
+            GbaMachineHleSoftwareInterrupt::Halt => self.apply_halt(),
             GbaMachineHleSoftwareInterrupt::HuffUnComp {
                 destination_address,
                 source_address,
@@ -141,6 +143,7 @@ impl GbaMachine {
             } => self.apply_rl_uncomp(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Byte),
             GbaMachineHleSoftwareInterrupt::SoundBias { bias_level } => self.apply_sound_bias(bias_level),
             GbaMachineHleSoftwareInterrupt::SoftReset => self.apply_soft_reset(),
+            GbaMachineHleSoftwareInterrupt::Stop => self.apply_stop(),
             GbaMachineHleSoftwareInterrupt::Sqrt { input } => self.apply_sqrt(input),
             GbaMachineHleSoftwareInterrupt::VBlankIntrWait => self.apply_vblank_intr_wait(),
         }?;

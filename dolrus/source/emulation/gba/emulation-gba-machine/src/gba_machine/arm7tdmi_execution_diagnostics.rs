@@ -1464,6 +1464,7 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
         GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterVram { .. } => "Diff8BitUnFilterVram",
         GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterWram { .. } => "Diff8BitUnFilterWram",
         GbaMachineHleSoftwareInterrupt::GetBiosChecksum => "GetBiosChecksum",
+        GbaMachineHleSoftwareInterrupt::Halt => "Halt",
         GbaMachineHleSoftwareInterrupt::HuffUnComp { .. } => "HuffUnComp",
         GbaMachineHleSoftwareInterrupt::IntrWait { .. } => "IntrWait",
         GbaMachineHleSoftwareInterrupt::Lz77UnCompVram { .. } => "Lz77UnCompVram",
@@ -1475,6 +1476,7 @@ fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterru
         GbaMachineHleSoftwareInterrupt::RlUnCompVram { .. } => "RlUnCompVram",
         GbaMachineHleSoftwareInterrupt::RlUnCompWram { .. } => "RlUnCompWram",
         GbaMachineHleSoftwareInterrupt::SoftReset => "SoftReset",
+        GbaMachineHleSoftwareInterrupt::Stop => "Stop",
         GbaMachineHleSoftwareInterrupt::Sqrt { .. } => "Sqrt",
         GbaMachineHleSoftwareInterrupt::VBlankIntrWait => "VBlankIntrWait",
     }
