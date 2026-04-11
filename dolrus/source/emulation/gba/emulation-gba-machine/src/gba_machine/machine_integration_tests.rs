@@ -3,6 +3,7 @@ mod machine_cartridge_hardware_integration_tests;
 mod machine_display_input_integration_tests;
 mod machine_interrupt_integration_tests;
 mod machine_io_surface_integration_tests;
+mod machine_owner_rom_startup_integration_tests;
 mod machine_ppu_interrupt_integration_tests;
 mod machine_runtime_dma_activation_integration_tests;
 mod machine_runtime_dma_rewrite_integration_tests;
