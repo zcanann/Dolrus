@@ -81,7 +81,31 @@ pub(crate) fn format_final_machine_execution_diagnostic_lines(
         &mut diagnostic_lines,
         session_id,
         final_machine_media_view.console_index(),
+        execution_diagnostic_report.register_snapshot_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
         execution_diagnostic_report.current_fetch_window_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.recent_data_load_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.recent_general_register_write_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.recent_control_transfer_report(),
     );
     append_prefixed_execution_diagnostic_lines(
         &mut diagnostic_lines,
@@ -999,24 +1023,47 @@ mod tests {
             GbaMachineExecutionDiagnosticReport::new(
                 "current fetch window (Thumb, current=0x081DA756):\n=> 0x081DA756: 0x1C20",
                 "recent control transfer target windows:\n  Thumb target from Thumb 0x081DA7AC (current=0x081DA756):",
-            ),
+            )
+            .with_register_snapshot_report("registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F")
+            .with_recent_data_load_report("recent data loads:\n  Thumb 0x081DA82A: load16 0x0D000000 -> 0x00000001")
+            .with_recent_general_register_write_report("recent general register writes:\n  Thumb 0x081DA828: 0x0449 r1 0x00000001 -> 0x00000000")
+            .with_recent_control_transfer_report("recent control transfers:\n  Thumb 0x081DA83C: 0xD0F4 -> Thumb 0x081DA828"),
         ));
 
         let formatted_lines =
             format_final_machine_execution_diagnostic_lines(SessionId(225), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
-        assert_eq!(formatted_lines.len(), 4);
+        assert_eq!(formatted_lines.len(), 11);
         assert_eq!(
             formatted_lines[0],
+            "execution-diag session=225 console=0 registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F"
+        );
+        assert_eq!(
+            formatted_lines[1],
             "execution-diag session=225 console=0 current fetch window (Thumb, current=0x081DA756):"
         );
-        assert_eq!(formatted_lines[1], "execution-diag session=225 console=0 => 0x081DA756: 0x1C20");
+        assert_eq!(formatted_lines[2], "execution-diag session=225 console=0 => 0x081DA756: 0x1C20");
+        assert_eq!(formatted_lines[3], "execution-diag session=225 console=0 recent data loads:");
         assert_eq!(
-            formatted_lines[2],
+            formatted_lines[4],
+            "execution-diag session=225 console=0   Thumb 0x081DA82A: load16 0x0D000000 -> 0x00000001"
+        );
+        assert_eq!(formatted_lines[5], "execution-diag session=225 console=0 recent general register writes:");
+        assert_eq!(
+            formatted_lines[6],
+            "execution-diag session=225 console=0   Thumb 0x081DA828: 0x0449 r1 0x00000001 -> 0x00000000"
+        );
+        assert_eq!(formatted_lines[7], "execution-diag session=225 console=0 recent control transfers:");
+        assert_eq!(
+            formatted_lines[8],
+            "execution-diag session=225 console=0   Thumb 0x081DA83C: 0xD0F4 -> Thumb 0x081DA828"
+        );
+        assert_eq!(
+            formatted_lines[9],
             "execution-diag session=225 console=0 recent control transfer target windows:"
         );
         assert_eq!(
-            formatted_lines[3],
+            formatted_lines[10],
             "execution-diag session=225 console=0   Thumb target from Thumb 0x081DA7AC (current=0x081DA756):"
         );
     }

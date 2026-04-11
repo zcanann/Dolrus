@@ -1,0 +1,73 @@
+Session goal: GBA bootability.
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-10-40-33.txt.txt` and `session_logs/2026-04-11-10-18-15.txt.txt`.
+
+Capability advanced:
+- GBA bootability debugging on the real owner-ROM path. This session did not change emulation behavior directly, but it turned the current Mario & Luigi EEPROM-helper stall into a much tighter branch/load/register seam that can drive the next real behavior fix.
+
+Why this task:
+- The two most recent sessions had already moved the owner-ROM stall from a vague forced-blank report to a concrete EEPROM helper PC, but the runbook and README both push against repeated narrow speculation without new owner-visible leverage.
+- Local repo state already had richer ARM7TDMI execution provenance inside `emulation-gba-machine`; the highest-leverage bounded task was to thread that existing information into the headless final-media report instead of guessing at another EEPROM change.
+- The local `mgba-sdl` build in this workspace did not expose a usable scripted CLI-debugger path for this comparison, so improving the existing owner-facing Dolrus report was the smallest practical unblocker.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_execution_diagnostic_report.rs`.
+  - Expanded `GbaMachineExecutionDiagnosticReport` to carry:
+    - register snapshot text,
+    - recent data-load history,
+    - recent general-register-write history,
+    - recent control-transfer history,
+    - alongside the existing fetch window and recent control-transfer target windows.
+  - Kept the existing constructor shape and added builder-style setters so the report can grow without forcing noisy call-site churn.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Exposed crate-local wrappers for:
+    - ARM7TDMI register snapshot formatting,
+    - recent data-load formatting,
+    - recent general-register-write formatting,
+    - recent control-transfer formatting.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs`.
+  - Threaded the new diagnostic slices into `GbaMachine::execution_diagnostic_report()`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Appended the richer execution-diagnostic sections to `execution-diag` output before the existing target-window dump.
+  - Extended formatter regression coverage so the prefixed output includes the new sections in the expected order.
+- `cargo fmt --all` also reformatted one pre-existing test line in:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+  - No behavior changed there.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines`
+- From `dolrus/`: `cargo test -p emulation-gba-machine execution_diagnostic_report`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Owner-ROM spot check:
+- From `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --max-session-steps 80 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" | Select-String '^(final-media|execution-diag) '`
+- Result:
+  - The owner ROM still ends forced blank at `pc=0x081DA828`.
+  - The new report now shows the concrete post-EEPROM helper seam:
+    - register snapshot:
+      - `r0=0x05000000 r1=0x0000001F r2=0x03007C2E r3=0x00000005 r6=0x00000001 r13=0x03007C1C r14=0x081DA81D`
+    - recent data loads:
+      - the loop is reading halfwords from `0x03007C24`, `0x03007C26`, `0x03007C28`, `0x03007C2A`, and `0x03007C2C`, all returning `0x00000001`
+    - recent general register writes:
+      - each pass shifts/accumulates `r1` from `0x00000003 -> 0x00000007 -> 0x0000000F -> 0x0000001F`
+      - `r2` advances by `+2` each iteration
+      - `r3` advances to `0x00000005`
+    - recent control transfers:
+      - repeated `Thumb 0x081DA83C: 0xD9F4 -> Thumb 0x081DA828`
+- This materially narrows the next fix: the current stall is no longer an opaque EEPROM-read suspicion, but a concrete RAM-buffer consumption loop after the EEPROM helper returns.
+
+Why no ADR:
+- No layer ownership, dependency direction, or crate placement changed.
+- This stayed inside the existing `emulation-gba-machine` diagnostics surface and the `app-headless` reporting layer.
+
+Next likely task:
+- Compare the now-exposed `0x081DA828` RAM-buffer loop against mGBA or ROM expectations and determine why Dolrus reaches a five-iteration `0x0001` pattern in `0x03007C24..0x03007C2C` while forced blank remains set.
+- The most likely bounded follow-up is to inspect the producer of that `0x03007C24..0x03007C2C` buffer, not the raw EEPROM bitstream itself.

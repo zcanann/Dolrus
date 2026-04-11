@@ -1947,6 +1947,28 @@ fn format_arm7tdmi_register_snapshot(register_file: &ArmRegisterFile) -> String 
 }
 
 impl GbaMachine {
+    pub(crate) fn format_arm7tdmi_register_snapshot_report(&self) -> String {
+        format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file)
+    }
+
+    pub(crate) fn format_arm7tdmi_recent_data_load_report(&self) -> String {
+        self.arm7tdmi_execution_diagnostics
+            .recent_data_load_history
+            .format_for_error()
+    }
+
+    pub(crate) fn format_arm7tdmi_recent_general_register_write_report(&self) -> String {
+        self.arm7tdmi_execution_diagnostics
+            .recent_general_register_write_history
+            .format_for_error()
+    }
+
+    pub(crate) fn format_arm7tdmi_recent_control_transfer_report(&self) -> String {
+        self.arm7tdmi_execution_diagnostics
+            .recent_control_transfer_history
+            .format_for_error()
+    }
+
     fn format_arm7tdmi_link_register_word_window(&self) -> String {
         self.format_arm7tdmi_word_window("link-register word window", 14)
     }

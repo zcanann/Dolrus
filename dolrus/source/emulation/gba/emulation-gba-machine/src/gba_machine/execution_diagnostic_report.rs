@@ -6,9 +6,15 @@ impl GbaMachine {
             return None;
         }
 
-        Some(GbaMachineExecutionDiagnosticReport::new(
-            self.format_arm7tdmi_current_fetch_window(),
-            self.format_arm7tdmi_recent_control_transfer_target_windows(),
-        ))
+        Some(
+            GbaMachineExecutionDiagnosticReport::new(
+                self.format_arm7tdmi_current_fetch_window(),
+                self.format_arm7tdmi_recent_control_transfer_target_windows(),
+            )
+            .with_register_snapshot_report(self.format_arm7tdmi_register_snapshot_report())
+            .with_recent_data_load_report(self.format_arm7tdmi_recent_data_load_report())
+            .with_recent_general_register_write_report(self.format_arm7tdmi_recent_general_register_write_report())
+            .with_recent_control_transfer_report(self.format_arm7tdmi_recent_control_transfer_report()),
+        )
     }
 }

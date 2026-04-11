@@ -852,9 +852,7 @@ fn current_repository_root() -> PathBuf {
 
     current_executable_path
         .ancestors()
-        .find(|candidate_directory| {
-            candidate_directory.join("AGENTS.md").is_file() && candidate_directory.join("game_library").is_dir()
-        })
+        .find(|candidate_directory| candidate_directory.join("AGENTS.md").is_file() && candidate_directory.join("game_library").is_dir())
         .unwrap()
         .to_path_buf()
 }
