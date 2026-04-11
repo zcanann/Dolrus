@@ -935,3 +935,99 @@ fn thumb_skip_bios_rl_uncomp_vram_mixes_literal_and_repeated_blocks_before_word_
     assert_eq!(fallthrough_step.opcode_bits(), u32::from(THUMB_FALLTHROUGH_MOVS_R4_OPCODE));
     assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 6);
 }
+
+#[test]
+fn arm_skip_bios_diff_16bit_unfilter_instruction_step_includes_fixed_bios_return_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let compressed_source_address = 0x0200_0100;
+    write_word(&mut machine, instruction_address, ARM_DIFF_16BIT_UNFILTER_OPCODE);
+    write_word(&mut machine, compressed_source_address, 0x0000_0408);
+    write_halfword(&mut machine, compressed_source_address + 4, 0x1234);
+    write_halfword(&mut machine, compressed_source_address + 6, 0x0102);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, compressed_source_address)?;
+            register_file.write_register(1, 0x0200_01C0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 66);
+}
+
+#[test]
+fn arm_skip_bios_huff_uncomp_instruction_step_includes_fixed_bios_return_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let compressed_source_address = 0x0200_0100;
+    let destination_address = 0x0200_0180;
+    write_word(&mut machine, instruction_address, ARM_HUFF_UNCOMP_OPCODE);
+    write_word(&mut machine, compressed_source_address, 0x0000_0428);
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 4, 0x01)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 5, 0xC0)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 6, 0x11)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 7, 0x22)
+        .unwrap();
+    write_word(&mut machine, compressed_source_address + 8, 0x5000_0000);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, compressed_source_address)?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 66);
+}
+
+#[test]
+fn thumb_skip_bios_rl_uncomp_vram_instruction_step_includes_fixed_bios_return_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let compressed_source_address = 0x0200_0060;
+    let destination_address = 0x0600_0020;
+    write_halfword(&mut machine, instruction_address, THUMB_RL_UNCOMP_VRAM_OPCODE);
+    write_word(&mut machine, compressed_source_address, 0x0000_0230);
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 4, 0x01)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 5, 0x11)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(compressed_source_address + 6, 0x22)
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, compressed_source_address)?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 57);
+}

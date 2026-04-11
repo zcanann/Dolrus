@@ -1,0 +1,48 @@
+Extended no-BIOS GBA HLE timing coverage for the non-stalling decompression family, and carried the prior HLE decode/timing refactor through verification instead of leaving it uncommitted.
+
+Capability advanced:
+- GBA timing fidelity.
+- GBA bootability for skip-BIOS paths that use Huffman, RL, or Diff unfilter helpers during startup.
+
+Why this task:
+- The immediately previous sessions had already tightened no-BIOS SWI behavior and extracted the GBA-specific decode/timing logic out of `arm7tdmi_execution.rs`, but that refactor was still sitting uncommitted in the worktree.
+- Within the current hot area, the highest-leverage next step was to keep using the new timing seam and close an accuracy gap: non-stalling decompression SWIs still only paid the raw instruction baseline, while local mGBA reference behavior adds the fixed BIOS SWI/return cost for this class of calls.
+- This stays inside `emulation-gba-machine`, respects the dependency rules, and improves timing without inventing new architecture.
+
+What changed:
+- Kept the extracted no-BIOS SWI decode/timing helpers from the prior uncommitted session:
+  - `gba_machine/hle_software_interrupt/decode.rs`
+  - `gba_machine/hle_software_interrupt/timing.rs`
+- Extended the HLE timing entry point so it now receives the executing instruction address and mode, which lets timing logic account for the current fetch region.
+- Added fixed BIOS-return timing for the non-stalling decompression-family SWIs:
+  - `HuffUnComp`
+  - `RlUnCompWram`
+  - `RlUnCompVram`
+  - `Diff8BitUnFilterWram`
+  - `Diff8BitUnFilterVram`
+  - `Diff16BitUnFilter`
+- Kept the existing arithmetic and LZ77-specific extra-cycle estimators unchanged and layered the new fixed-return timing behind them.
+- Added focused regression tests for:
+  - ARM no-BIOS `Diff16BitUnFilter` fixed-return timing.
+  - ARM no-BIOS `HuffUnComp` fixed-return timing.
+  - Thumb no-BIOS `RlUnCompVram` fixed-return timing.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_decompression_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decode.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_decompression_tests` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- The new fixed-return regression points intentionally use EWRAM-hosted test instructions, so the expected totals include EWRAM fetch timing:
+  - ARM no-BIOS `Diff16BitUnFilter` test case returns `66` cycles.
+  - ARM no-BIOS `HuffUnComp` test case returns `66` cycles.
+  - Thumb no-BIOS `RlUnCompVram` test case returns `57` cycles.
+- Workspace verification still emits the existing dead-code warnings in `app-desktop` and `app-tas-studio`; no new failures were introduced.
+- No ADR was needed because this was a timing-model extension inside an existing GBA-machine seam, not a new architecture decision.

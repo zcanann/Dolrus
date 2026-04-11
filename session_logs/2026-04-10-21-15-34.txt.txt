@@ -1,0 +1,30 @@
+Refactored no-BIOS GBA HLE software interrupt plumbing so the ARM7TDMI executor no longer owns GBA-specific SWI decode/mapping and extra-cycle estimation details.
+
+Capability advanced:
+- GBA bootability.
+- GBA firmware-HLE bring-up velocity for future skip-BIOS SWI ports.
+
+Why this task:
+- The two most recent sessions added more no-BIOS SWI timing behavior, but the code was still split awkwardly: `arm7tdmi_execution.rs` contained both generic instruction stepping and a large GBA-specific SWI decode/mapping table.
+- Under the CODE CLEANUP runbook, this was the highest-leverage cleanup in the current hot area because it improves responsibility boundaries without inventing new architecture and makes the next SWI ports land in one subsystem instead of extending the executor monolith.
+- The change stays inside `emulation-gba-machine`, so it remains within the dependency and placement guardrails.
+
+What changed:
+- Added `gba_machine/hle_software_interrupt/decode.rs` and moved no-BIOS ARM/Thumb SWI decode plus firmware-to-machine argument mapping there.
+- Added `gba_machine/hle_software_interrupt/timing.rs` and moved HLE extra-cycle estimation there.
+- Re-exported the decoder helpers only to the internal `crate::gba_machine` scope so the executor can call them without widening crate surface area.
+- Removed the extracted SWI decode/mapping block from `gba_machine/arm7tdmi_execution.rs`, leaving that file focused on instruction execution flow, exception synthesis, and generic timing hooks.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decode.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- Workspace verification still emits the existing `dead_code` warnings in `app-desktop` and `app-tas-studio`; no new failures were introduced.
+- No ADR was needed because this was an internal file-boundary cleanup inside an existing crate, not an architecture change.

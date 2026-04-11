@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 mod affine_helpers;
 pub(super) mod arithmetic_helpers;
+mod decode;
 mod decompression_helpers;
 mod hard_reset_helpers;
 mod low_power_helpers;
@@ -12,24 +13,16 @@ mod register_reset_helpers;
 mod soft_reset_helpers;
 mod sound_helpers;
 mod stubbed_call_helpers;
+mod timing;
 
 use super::GbaMachine;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
+pub(in crate::gba_machine) use decode::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
+
 pub(super) const GBA_CPU_SET_R3_CLOBBER_VALUE: u32 = 0x0000_0170;
 
 impl GbaMachine {
-    pub(super) fn estimate_hle_software_interrupt_extra_cycle_count(
-        &self,
-        software_interrupt: GbaMachineHleSoftwareInterrupt,
-    ) -> Result<Option<u32>, DolrusError> {
-        if let Some(cycle_count) = arithmetic_helpers::hle_arithmetic_extra_cycle_count(software_interrupt) {
-            return Ok(Some(cycle_count));
-        }
-
-        decompression_helpers::hle_decompression_extra_cycle_count(self, software_interrupt)
-    }
-
     fn record_active_hle_work_ram_write(
         &mut self,
         access_width: Arm7tdmiMemoryAccessWidth,
