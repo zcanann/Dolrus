@@ -34,6 +34,12 @@ pub(super) fn run_mode_target_description(
             },
             TargetArgumentKind::CompletedFramePublications,
         ) => target_completed_frame_publication_count,
+        (
+            HeadlessGbaLinkedSessionRunMode::UntilVisibleFramePublicationCount {
+                target_visible_frame_publication_count,
+            },
+            TargetArgumentKind::CompletedFramePublications,
+        ) => target_visible_frame_publication_count,
         (HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count }, TargetArgumentKind::SessionSteps) => target_session_step_count,
         (
             HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWorkBatchCount {

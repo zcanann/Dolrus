@@ -264,6 +264,18 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
             target_completed_frame_publication_count,
             configuration.max_session_step_count(),
         )?,
+        HeadlessGbaLinkedSessionRunMode::UntilVisibleFramePublicationCount {
+            target_visible_frame_publication_count,
+        } => run_until_visible_frame_publication_count_with_scripts(
+            &mut linked_session_driver,
+            &owner_step_scripts,
+            &mut owner_step_cursor,
+            &mut run_report,
+            &mut owner_step_results,
+            configuration.elapsed_cycles_per_step(),
+            target_visible_frame_publication_count,
+            configuration.max_session_step_count(),
+        )?,
         HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count } => run_for_session_step_count_with_scripts(
             &mut linked_session_driver,
             &owner_step_scripts,
@@ -376,6 +388,55 @@ fn run_until_completed_frame_publication_count_with_scripts(
     }
 
     Ok(HeadlessGbaLinkedSessionRunTermination::CompletedFrameTargetReached)
+}
+
+fn run_until_visible_frame_publication_count_with_scripts(
+    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
+    owner_step_scripts: &HeadlessGbaLinkedSessionOwnerStepScripts<'_>,
+    owner_step_cursor: &mut HeadlessGbaLinkedSessionOwnerStepCursor,
+    run_report: &mut HeadlessGbaLinkedSessionRunReport,
+    owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
+    elapsed_cycles_per_step: u32,
+    target_visible_frame_publication_count: usize,
+    max_session_step_count: Option<usize>,
+) -> Result<HeadlessGbaLinkedSessionRunTermination, DolrusError> {
+    if target_visible_frame_publication_count == 0 {
+        return Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
+    }
+
+    if max_session_step_count.is_some_and(|max_session_step_count| run_report.session_step_count() >= max_session_step_count) {
+        return Ok(HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
+    }
+
+    if elapsed_cycles_per_step == 0 {
+        return Err(DolrusError::new(format!(
+            "app-headless cannot reach {target_visible_frame_publication_count} visible frame publications with a zero-cycle step size"
+        )));
+    }
+
+    let mut visible_frame_publication_count = 0;
+    while visible_frame_publication_count < target_visible_frame_publication_count {
+        if max_session_step_count.is_some_and(|max_session_step_count| run_report.session_step_count() >= max_session_step_count) {
+            return Ok(HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
+        }
+
+        apply_owner_updates_for_session_step(
+            linked_session_driver,
+            owner_step_scripts,
+            owner_step_cursor,
+            run_report.session_step_count(),
+            owner_step_results,
+        )?;
+
+        let previous_completed_frame_publication_count = run_report.completed_frame_publication_count();
+        execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
+        let new_completed_frame_publication_count = run_report.completed_frame_publication_count() - previous_completed_frame_publication_count;
+        if new_completed_frame_publication_count > 0 && any_loaded_machine_display_unblanked(linked_session_driver)? {
+            visible_frame_publication_count += new_completed_frame_publication_count;
+        }
+    }
+
+    Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached)
 }
 
 fn run_for_session_step_count_with_scripts(
@@ -550,4 +611,32 @@ fn collect_machine_cartridge_save_bytes(linked_session_driver: &HeadlessGbaLinke
         .len())
         .map(|console_index| linked_session_driver.cartridge_save_bytes(console_index))
         .collect()
+}
+
+fn any_loaded_machine_display_unblanked(linked_session_driver: &HeadlessGbaLinkedSessionDriver) -> Result<bool, DolrusError> {
+    let console_count = linked_session_driver
+        .linked_session()
+        .topology_summary()
+        .console_handles()
+        .len();
+
+    for console_index in 0..console_count {
+        if linked_session_driver
+            .current_machine_load_report(console_index)?
+            .is_none()
+        {
+            continue;
+        }
+
+        if !linked_session_driver
+            .linked_session()
+            .machine(console_index)?
+            .display_state()?
+            .forced_blank()
+        {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }

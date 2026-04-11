@@ -194,6 +194,47 @@ fn parse_gba_linked_run_command_accepts_a_maximum_session_step_limit() {
 }
 
 #[test]
+fn parse_gba_linked_run_command_accepts_visible_frame_targets() {
+    let command = HeadlessAppCommand::parse(&[
+        "gba-linked-run".to_owned(),
+        "--visible-frame-publications".to_owned(),
+        "2".to_owned(),
+        "--max-session-steps".to_owned(),
+        "25".to_owned(),
+    ])
+    .unwrap();
+
+    match command {
+        HeadlessAppCommand::RunGbaLinkedSession { configuration, .. } => {
+            assert_eq!(
+                configuration,
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_target_visible_frame_publication_count(2)
+                    .with_max_session_step_count(25)
+            );
+        }
+        other_command => panic!("expected a linked-session run command, received {other_command:?}"),
+    }
+}
+
+#[test]
+fn parse_rejects_mixing_completed_and_visible_frame_targets() {
+    let error = HeadlessAppCommand::parse(&[
+        "gba-linked-run".to_owned(),
+        "--completed-frame-publications".to_owned(),
+        "2".to_owned(),
+        "--visible-frame-publications".to_owned(),
+        "1".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected at most one of --completed-frame-publications or --visible-frame-publications for the same run"
+    );
+}
+
+#[test]
 fn parse_gba_linked_step_batch_command_accepts_explicit_configuration() {
     let arguments = vec![
         "gba-linked-step-batch".to_owned(),

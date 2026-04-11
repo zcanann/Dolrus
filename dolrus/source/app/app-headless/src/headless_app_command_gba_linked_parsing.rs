@@ -264,6 +264,7 @@ fn parse_gba_linked_command_arguments(
     let mut joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default();
     let mut joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default();
     let mut machine_count_was_explicitly_set = false;
+    let mut frame_target_flag = None;
     let mut pending_game_library_gba_save_console_indices = Vec::new();
     let mut pending_game_library_gba_save_steps = Vec::new();
     let mut pending_game_library_gba_save_output_console_indices = Vec::new();
@@ -306,11 +307,24 @@ fn parse_gba_linked_command_arguments(
                 argument_index += 2;
             }
             "--completed-frame-publications" if target_argument_kind == TargetArgumentKind::CompletedFramePublications => {
+                reject_conflicting_frame_target_flag(frame_target_flag, "--completed-frame-publications")?;
+                frame_target_flag = Some("--completed-frame-publications");
                 configuration = configuration.with_target_completed_frame_publication_count(parse_usize_argument(
                     arguments,
                     value_index,
                     "completed frame publication count",
                     "--completed-frame-publications",
+                )?);
+                argument_index += 2;
+            }
+            "--visible-frame-publications" if target_argument_kind == TargetArgumentKind::CompletedFramePublications => {
+                reject_conflicting_frame_target_flag(frame_target_flag, "--visible-frame-publications")?;
+                frame_target_flag = Some("--visible-frame-publications");
+                configuration = configuration.with_target_visible_frame_publication_count(parse_usize_argument(
+                    arguments,
+                    value_index,
+                    "visible frame publication count",
+                    "--visible-frame-publications",
                 )?);
                 argument_index += 2;
             }
@@ -648,6 +662,18 @@ fn parse_step_enabled_state(
         _ => Err(DolrusError::new(format!(
             "app-headless expected {flag} to use 0 or 1 for the enabled state, but received {scan_enabled_numeric}"
         ))),
+    }
+}
+
+fn reject_conflicting_frame_target_flag(
+    existing_flag: Option<&str>,
+    new_flag: &str,
+) -> Result<(), DolrusError> {
+    match existing_flag {
+        Some(existing_flag) if existing_flag != new_flag => Err(DolrusError::new(
+            "app-headless expected at most one of --completed-frame-publications or --visible-frame-publications for the same run",
+        )),
+        _ => Ok(()),
     }
 }
 

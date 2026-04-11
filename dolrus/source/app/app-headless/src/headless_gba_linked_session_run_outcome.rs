@@ -20,6 +20,7 @@ use crate::headless_gba_linked_session_session_step_view::HeadlessGbaLinkedSessi
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HeadlessGbaLinkedSessionRunTermination {
     CompletedFrameTargetReached,
+    VisibleFrameTargetReached,
     SessionStepTargetReached,
     JoybusHostWorkTargetReached,
     MaxSessionStepCountReached,

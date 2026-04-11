@@ -1,0 +1,53 @@
+Session: 2026-04-11 12:53:11
+
+Objective
+Add an owner-facing headless run target that waits past forced-blank startup so GBA launch flows can stop on visible-output progress instead of the first reset-era frame publication.
+
+Context Reviewed
+- AGENTS.md EXECUTION RUNBOOK
+- README.md delivery priorities
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-11-12-35-32.txt.txt
+- session_logs/2026-04-11-12-16-04.txt.txt
+
+Why This Task
+Recent diagnostics showed the Mario & Luigi owner ROM still published a forced-blank frame immediately and the default `gba-linked-run` stopped after that first publication. That made the current owner-facing headless path optimize for the blank probe instead of visible-output progress. The highest-leverage next task was to keep the existing blank probe available while adding a real run target that can wait until loaded media has actually cleared forced blank and produced a frame from that state.
+
+Work Completed
+- Added a new `app-headless` run mode and configuration seam for `--visible-frame-publications`.
+- Implemented visible-frame target execution logic in `headless_gba_linked_session_run_execution.rs`.
+  - The new mode only counts completed frame publications from steps where at least one loaded console has cleared the DISPCNT forced-blank bit.
+  - Blank probe publications from unloaded or still-forced-blank sessions do not satisfy the visible-frame target.
+  - `--max-session-steps` continues to cap this mode the same way it caps the existing completed-frame target.
+- Extended CLI parsing and help text.
+  - `gba-linked-run` now accepts `--visible-frame-publications N`.
+  - Parsing rejects mixing `--completed-frame-publications` with `--visible-frame-publications` in the same run.
+  - Help text now explains that `--visible-frame-publications` is the owner-facing target for waiting past startup blank frames.
+- Updated output/run plumbing so the new frame-target mode formats as the normal linked-session run path.
+- Added focused regressions:
+  - Parser acceptance for `--visible-frame-publications`.
+  - Parser rejection for conflicting frame-target flags.
+  - Runner success with a tiny multiboot payload that clears forced blank and sets a backdrop color.
+  - Runner failure case proving blank-probe publications alone do not satisfy the visible-frame target.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran focused tests:
+  - `cargo test -p app-headless parse_gba_linked_run_command_accepts_visible_frame_targets -- --nocapture`
+  - `cargo test -p app-headless parse_rejects_mixing_completed_and_visible_frame_targets -- --nocapture`
+  - `cargo test -p app-headless run_gba_linked_session_visible_frame_targets_wait_for_loaded_unblanked_output -- --nocapture`
+  - `cargo test -p app-headless run_gba_linked_session_visible_frame_targets_ignore_blank_probe_publications -- --nocapture`
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+
+Capability Advanced
+- Usable launch path.
+  - The owner-facing headless path can now target visible-output progress instead of stopping at the first forced-blank startup frame.
+
+Architecture Notes
+- No ADR needed.
+- The change stays in the app layer and uses existing machine/display state seams without moving responsibilities across layers.
+
+Next Likely Task
+- Re-run the owner ROM through `app-headless` with `--visible-frame-publications` plus a bounded `--max-session-steps` to measure whether it reaches an unblanked frame yet.
+- If it still fails to unblank, use that longer owner-facing run to choose the next smallest GBA hardware seam blocking real display init rather than adding more generic diagnostics.

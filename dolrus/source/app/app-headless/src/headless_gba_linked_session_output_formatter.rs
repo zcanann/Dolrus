@@ -40,7 +40,8 @@ fn format_run_summary(
 ) -> String {
     let summary_view = run_outcome.summary_view();
     let run_label = match run_mode {
-        HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount { .. } => "Dolrus headless linked-session run completed",
+        HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount { .. }
+        | HeadlessGbaLinkedSessionRunMode::UntilVisibleFramePublicationCount { .. } => "Dolrus headless linked-session run completed",
         HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { .. } => "Dolrus headless linked-session step batch completed",
         HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWorkBatchCount { .. } => "Dolrus headless linked-session JoyBus host-work wait completed",
     };
