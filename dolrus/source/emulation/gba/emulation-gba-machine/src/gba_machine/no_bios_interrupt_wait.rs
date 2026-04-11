@@ -7,7 +7,7 @@ use super::{
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
 };
 
-pub(super) const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
+pub(in crate::gba_machine) const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
 
 impl GbaMachine {
     pub(super) fn apply_vblank_intr_wait(&mut self) -> Result<(), DolrusError> {

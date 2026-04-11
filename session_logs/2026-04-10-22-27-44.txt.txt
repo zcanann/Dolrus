@@ -1,0 +1,38 @@
+Added no-BIOS `IntrWait` and `VBlankIntrWait` HLE timing coverage, so skip-BIOS interrupt-wait paths now pay for their real IME and acknowledge-flag memory traffic instead of executing as near-zero-cost SWIs.
+
+Capability advanced:
+- GBA bootability and timing fidelity for skip-BIOS main loops and wait paths that rely on BIOS interrupt-wait helpers.
+
+Why this task:
+- The last two sessions split between owner-facing artifact coverage and another narrow HLE timing seam, so the next highest-leverage move was to close a timing hole used by real no-BIOS runtime flow rather than keep polishing app-layer output.
+- Repo state showed `IntrWait` and `VBlankIntrWait` were fully decoded and behaviorally implemented, but their HLE timing path still returned no extra cycle estimate at all.
+- That gap matters more than a minor stub helper because interrupt-wait helpers sit directly on frame pacing and event-driven progression in skip-BIOS execution.
+
+What changed:
+- Added a dedicated interrupt-wait timing path in `emulation-gba-machine` HLE timing estimation before the fixed-return fallback.
+- Modeled the no-BIOS `IntrWait` / `VBlankIntrWait` extra cycles from the actual HLE side effects:
+  - IME disable MMIO halfword store.
+  - Acknowledge-flag IWRAM halfword load.
+  - Conditional acknowledge-flag IWRAM halfword store when discarding existing flags.
+  - Conditional acknowledge-flag IWRAM halfword store when rewriting the remaining requested mask after an immediately acknowledged interrupt.
+  - IME enable MMIO halfword store.
+- Reused the existing waitstate-aware nonsequential access timing helper so the estimator prices the accesses against the real memory regions rather than hard-coded constants.
+- Broadened the visibility of `GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS` within `gba_machine` so the timing seam can share the existing no-BIOS interrupt-wait location instead of duplicating the address.
+- Added focused cycle-count regression coverage for Thumb no-BIOS cases:
+  - `IntrWait` immediate-return path: `62` cycles.
+  - `IntrWait` no-acknowledged-flag halt-entry path: `61` cycles.
+  - `VBlankIntrWait` discard-existing halt-entry path: `62` cycles.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/no_bios_interrupt_wait.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_interrupt_wait_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_interrupt_wait_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- Workspace verification still emits the existing dead-code warnings in `app-desktop` and `app-tas-studio`; this session introduced no new failures.
+- No ADR was needed because this extends the existing GBA-machine HLE timing seam and does not change crate placement or dependency direction.

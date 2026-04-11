@@ -1,10 +1,11 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_gba_io::GbaIoRegisterBank;
+use emulation_gba_io::{GBA_IO_REGISTER_IME_OFFSET, GbaIoRegisterBank};
 
 use super::GbaMachine;
 use crate::gba_machine::arm7tdmi_timing::{GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count};
+use crate::gba_machine::no_bios_interrupt_wait::GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 const GBA_BIOS_REGION_REPRESENTATIVE_ADDRESS: u32 = 0x0000_0000;
@@ -42,6 +43,12 @@ impl GbaMachine {
         }
 
         if let Some(cycle_count) = self.estimate_affine_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)? {
+            return Ok(Some(cycle_count));
+        }
+
+        if let Some(cycle_count) =
+            self.estimate_interrupt_wait_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)?
+        {
             return Ok(Some(cycle_count));
         }
 
@@ -136,6 +143,27 @@ impl GbaMachine {
             )
             .map(Some)
         })
+    }
+
+    fn estimate_interrupt_wait_hle_software_interrupt_extra_cycle_count(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) -> Result<Option<u32>, DolrusError> {
+        let enters_halt_state = self.pending_no_bios_intr_wait_interrupt_mask.is_some();
+
+        self.memory_map
+            .with_io_register_bank(|register_bank| match software_interrupt {
+                GbaMachineHleSoftwareInterrupt::IntrWait { discard_existing, .. } => {
+                    estimate_intr_wait_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address, discard_existing, enters_halt_state)
+                        .map(Some)
+                }
+                GbaMachineHleSoftwareInterrupt::VBlankIntrWait => {
+                    estimate_intr_wait_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address, true, enters_halt_state).map(Some)
+                }
+                _ => Ok(None),
+            })
     }
 
     fn estimate_affine_hle_software_interrupt_extra_cycle_count(
@@ -699,6 +727,74 @@ fn estimate_bg_affine_set_extra_cycle_count_for_state(
     }
 
     Ok(cycle_count)
+}
+
+fn estimate_intr_wait_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    discard_existing: bool,
+    enters_halt_state: bool,
+) -> Result<u32, DolrusError> {
+    let ime_register_address = u32::from(GBA_IO_REGISTER_IME_OFFSET);
+    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        nonsequential_access_cycle_count(
+            register_bank,
+            ime_register_address,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            GbaMachineArm7tdmiAccessSource::DataStore,
+        ),
+        "IntrWait IME disable store",
+    )?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        nonsequential_access_cycle_count(
+            register_bank,
+            GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            GbaMachineArm7tdmiAccessSource::DataLoad,
+        ),
+        "IntrWait acknowledge-flag load",
+    )?;
+
+    if discard_existing {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            nonsequential_access_cycle_count(
+                register_bank,
+                GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                GbaMachineArm7tdmiAccessSource::DataStore,
+            ),
+            "IntrWait discard-existing acknowledge store",
+        )?;
+    }
+
+    if !enters_halt_state {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            nonsequential_access_cycle_count(
+                register_bank,
+                GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                GbaMachineArm7tdmiAccessSource::DataStore,
+            ),
+            "IntrWait acknowledged-flag rewrite",
+        )?;
+    }
+
+    checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        nonsequential_access_cycle_count(
+            register_bank,
+            ime_register_address,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            GbaMachineArm7tdmiAccessSource::DataStore,
+        ),
+        "IntrWait IME enable store",
+    )
 }
 
 fn estimate_obj_affine_set_extra_cycle_count_for_state(

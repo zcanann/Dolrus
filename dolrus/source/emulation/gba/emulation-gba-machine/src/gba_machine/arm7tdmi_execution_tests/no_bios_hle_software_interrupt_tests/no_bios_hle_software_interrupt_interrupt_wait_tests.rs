@@ -66,6 +66,7 @@ fn thumb_intr_wait_returns_immediately_when_the_requested_interrupt_was_already_
             .unwrap(),
         instruction_address + 6
     );
+    assert_eq!(instruction_step.cycle_count(), 62);
 }
 
 #[test]
@@ -124,6 +125,7 @@ fn thumb_intr_wait_rewrites_acknowledged_flags_to_the_remaining_requested_mask()
             .unwrap(),
         instruction_address + 6
     );
+    assert_eq!(instruction_step.cycle_count(), 62);
 }
 
 #[test]
@@ -189,4 +191,41 @@ fn thumb_vblank_intr_wait_discards_old_acknowledged_vblank_flags_and_enters_halt
             .unwrap(),
         instruction_address + 6
     );
+    assert_eq!(instruction_step.cycle_count(), 62);
+}
+
+#[test]
+fn thumb_intr_wait_without_acknowledged_flags_enters_halt_with_only_the_read_and_ime_access_costs() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0050;
+    write_halfword(&mut machine, instruction_address, THUMB_INTR_WAIT_OPCODE);
+    write_halfword(&mut machine, instruction_address + 2, THUMB_FALLTHROUGH_MOVS_R1_OPCODE);
+    write_halfword(&mut machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, 0);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 0))
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(1, u32::from(GbaInterruptKind::VBlank.bit_mask()))?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::IntrWait {
+            discard_existing: false,
+            interrupt_mask: GbaInterruptKind::VBlank.bit_mask(),
+        })
+    );
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Halt));
+    assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, Some(GbaInterruptKind::VBlank.bit_mask()));
+    assert_eq!(instruction_step.cycle_count(), 61);
 }
