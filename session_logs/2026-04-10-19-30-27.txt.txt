@@ -1,0 +1,51 @@
+Implemented no-BIOS GBA HLE support for the remaining mGBA-stubbed sound-driver SWIs, including `SoundDriverGetJumpList`.
+
+Capability advanced:
+- GBA bootability.
+
+Why this task:
+- The README and recent logs keep the project on Track 2 GBA bring-up, with the current near-term leverage in the no-BIOS execution path rather than app-shell polish.
+- Recent sessions finished the smaller no-BIOS low-power SWIs, but unsupported sound-driver BIOS wrappers could still kick skip-BIOS execution back into a missing BIOS path.
+- mGBA's local HLE BIOS provides a bounded reference here: most of these SWIs are stubbed no-op returns, while `SoundDriverGetJumpList` writes a callable jump table of `bx lr` stubs.
+
+What changed:
+- Extended `emulation-gba-firmware` SWI decoding to recognize the remaining stubbed sound-driver helpers:
+  - `SoundDriverInit`, `SoundDriverMode`, `SoundDriverMain`, `SoundDriverVsync`, `SoundChannelClear`
+  - `MusicPlayerOpen`, `MusicPlayerStart`, `MusicPlayerStop`, `MusicPlayerContinue`, `MusicPlayerFadeOut`
+  - `SoundDriverVsyncOff`, `SoundDriverVsyncOn`, `SoundDriverGetJumpList`
+- Added a synthetic no-BIOS BIOS-shadow `bx lr` stub address in `gba_hle_bios.rs` so `SoundDriverGetJumpList` can hand back callable entries instead of dead BIOS pointers.
+- Re-exported that BIOS-shadow stub address from `emulation-gba-firmware` for machine-side use.
+- Extended `emulation-gba-machine` HLE mapping and execution to:
+  - treat the stubbed sound-driver helpers as no-op returns,
+  - implement `SoundDriverGetJumpList` by writing 36 jump-table words pointing at the synthetic `bx lr` BIOS stub,
+  - match the key mGBA register side effects for `SoundDriverGetJumpList` by advancing `r0`, clearing `r1`, and clobbering `r3` with the stub address.
+- Added diagnostics labels for the new HLE software interrupts so recent-HLE history remains useful during future skip-BIOS debugging.
+- Added focused regression coverage for:
+  - firmware decoding of the newly supported SWIs,
+  - firmware visibility of the new BIOS-shadow `bx lr` stub,
+  - ARM no-op fallthrough for `SoundDriverInit`,
+  - Thumb no-op fallthrough for `SoundDriverMain`,
+  - `SoundDriverGetJumpList` jump-table contents and register clobbers.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_hle_bios.rs`
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/lib.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_sound_driver_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/sound_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+- Workspace still emits pre-existing dead-code warnings in `app-desktop` and `app-tas-studio`; this session did not add new warning classes.
+
+Notes:
+- This stays within the existing placement guardrails: firmware decoding remains in `emulation-gba-firmware`, while register/memory mutation stays in `emulation-gba-machine`.
+- I intentionally stopped after this one coherent no-BIOS sound-driver HLE unit rather than widening into unrelated BIOS stubs or a new owner-ROM investigation pass.

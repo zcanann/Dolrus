@@ -1,8 +1,8 @@
 use emulation_common_bus::BusDevice;
 
 use crate::{
-    GBA_DEBUG_BIOS_CHECKSUM, GBA_DS_BIOS_CHECKSUM, GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD, GBA_OFFICIAL_BIOS_CHECKSUM,
-    GbaFirmware, GbaFirmwareImageKind,
+    GBA_DEBUG_BIOS_CHECKSUM, GBA_DS_BIOS_CHECKSUM, GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD,
+    GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmware, GbaFirmwareImageKind,
 };
 
 #[test]
@@ -127,6 +127,12 @@ fn missing_bios_execution_reads_expose_the_hle_irq_vector_and_trampoline_bytes()
     assert_eq!(firmware.read_cpu_visible_word_aligned(0x0190, true).unwrap(), 0xE510_F004);
     assert_eq!(firmware.read_cpu_visible_word_aligned(0x0194, true).unwrap(), 0xE8BD_500F);
     assert_eq!(firmware.read_cpu_visible_word_aligned(0x0198, true).unwrap(), 0xE25E_F004);
+    assert_eq!(
+        firmware
+            .read_cpu_visible_word_aligned(GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS, true)
+            .unwrap(),
+        0xE12F_FF1E
+    );
     assert_eq!(firmware.read_cpu_visible_word_aligned(0x0200, true).unwrap(), 0x0000_0000);
 }
 

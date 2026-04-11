@@ -22,9 +22,22 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     RegisterRamReset,
     RlUnCompVram,
     RlUnCompWram,
+    SoundChannelClear,
     SoundBias,
+    SoundDriverGetJumpList,
+    SoundDriverInit,
+    SoundDriverMain,
+    SoundDriverMode,
+    SoundDriverVsync,
+    SoundDriverVsyncOff,
+    SoundDriverVsyncOn,
     SoftReset,
     Stop,
+    MusicPlayerContinue,
+    MusicPlayerFadeOut,
+    MusicPlayerOpen,
+    MusicPlayerStart,
+    MusicPlayerStop,
     Sqrt,
     VBlankIntrWait,
 }
@@ -70,9 +83,22 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x14 => Some(Self::RlUnCompWram),
             0x15 => Some(Self::RlUnCompVram),
             0x01 => Some(Self::RegisterRamReset),
+            0x1E => Some(Self::SoundChannelClear),
             0x19 => Some(Self::SoundBias),
+            0x2A => Some(Self::SoundDriverGetJumpList),
+            0x1A => Some(Self::SoundDriverInit),
+            0x1C => Some(Self::SoundDriverMain),
+            0x1B => Some(Self::SoundDriverMode),
+            0x1D => Some(Self::SoundDriverVsync),
+            0x28 => Some(Self::SoundDriverVsyncOff),
+            0x29 => Some(Self::SoundDriverVsyncOn),
             0x00 => Some(Self::SoftReset),
             0x03 => Some(Self::Stop),
+            0x23 => Some(Self::MusicPlayerContinue),
+            0x24 => Some(Self::MusicPlayerFadeOut),
+            0x20 => Some(Self::MusicPlayerOpen),
+            0x21 => Some(Self::MusicPlayerStart),
+            0x22 => Some(Self::MusicPlayerStop),
             0x08 => Some(Self::Sqrt),
             0x05 => Some(Self::VBlankIntrWait),
             _ => None,
@@ -257,6 +283,114 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF19),
             Some(GbaFirmwareHleSoftwareInterrupt::SoundBias)
+        );
+    }
+
+    #[test]
+    fn decodes_stubbed_sound_driver_helpers_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_001A),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverInit)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF1A),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverInit)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_001B),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverMode)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF1B),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverMode)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_001C),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverMain)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF1C),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverMain)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_001D),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverVsync)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF1D),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverVsync)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_001E),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundChannelClear)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF1E),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundChannelClear)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0020),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerOpen)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF20),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerOpen)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0021),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerStart)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF21),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerStart)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0022),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerStop)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF22),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerStop)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0023),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerContinue)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF23),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerContinue)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0024),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerFadeOut)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF24),
+            Some(GbaFirmwareHleSoftwareInterrupt::MusicPlayerFadeOut)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0028),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverVsyncOff)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF28),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverVsyncOff)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0029),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverVsyncOn)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF29),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverVsyncOn)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_002A),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverGetJumpList)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF2A),
+            Some(GbaFirmwareHleSoftwareInterrupt::SoundDriverGetJumpList)
         );
     }
 

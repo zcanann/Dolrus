@@ -12,3 +12,4 @@ pub use gba_firmware::{
 };
 pub use gba_firmware_hle_software_interrupt::GbaFirmwareHleSoftwareInterrupt;
 pub use gba_firmware_image_kind::GbaFirmwareImageKind;
+pub use gba_hle_bios::GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS;

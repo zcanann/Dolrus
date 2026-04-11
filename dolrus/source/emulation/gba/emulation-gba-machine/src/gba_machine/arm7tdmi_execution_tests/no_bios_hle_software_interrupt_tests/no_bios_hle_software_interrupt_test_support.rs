@@ -2,7 +2,9 @@ pub(super) use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidt
 pub(super) use emulation_arm_core::{
     ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode,
 };
-pub(super) use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD, GBA_OFFICIAL_BIOS_CHECKSUM};
+pub(super) use emulation_gba_firmware::{
+    GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD, GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS, GBA_OFFICIAL_BIOS_CHECKSUM,
+};
 pub(super) use emulation_gba_interrupts::GbaInterruptKind;
 pub(super) use emulation_gba_io::{
     GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET,
@@ -32,6 +34,8 @@ pub(super) const ARM_OBJ_AFFINE_SET_OPCODE: u32 = 0xEF00_000F;
 pub(super) const ARM_ARC_TAN2_OPCODE: u32 = 0xEF00_000A;
 pub(super) const ARM_RL_UNCOMP_WRAM_OPCODE: u32 = 0xEF00_0014;
 pub(super) const ARM_SOUND_BIAS_OPCODE: u32 = 0xEF00_0019;
+pub(super) const ARM_SOUND_DRIVER_GET_JUMP_LIST_OPCODE: u32 = 0xEF00_002A;
+pub(super) const ARM_SOUND_DRIVER_INIT_OPCODE: u32 = 0xEF00_001A;
 pub(super) const ARM_STOP_OPCODE: u32 = 0xEF00_0003;
 pub(super) const ARM_SQRT_OPCODE: u32 = 0xEF00_0008;
 pub(super) const THUMB_REGISTER_RAM_RESET_OPCODE: u16 = 0xDF01;
@@ -49,6 +53,7 @@ pub(super) const THUMB_LZ77_UNCOMP_VRAM_OPCODE: u16 = 0xDF12;
 pub(super) const THUMB_MIDI_KEY_2_FREQ_OPCODE: u16 = 0xDF1F;
 pub(super) const THUMB_RL_UNCOMP_VRAM_OPCODE: u16 = 0xDF15;
 pub(super) const THUMB_SOUND_BIAS_OPCODE: u16 = 0xDF19;
+pub(super) const THUMB_SOUND_DRIVER_MAIN_OPCODE: u16 = 0xDF1C;
 pub(super) const THUMB_STOP_OPCODE: u16 = 0xDF03;
 pub(super) const THUMB_VBLANK_INTR_WAIT_OPCODE: u16 = 0xDF05;
 pub(super) const ARM_FALLTHROUGH_MOV_R1_OPCODE: u32 = 0xE3A0_1007;
