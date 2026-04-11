@@ -253,9 +253,11 @@ mod tests {
         AppDesktopGbaLaunchPlan {
             console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
                 console_index: 0,
-                bios_file_path: temporary_repository_root
-                    .join("game_library")
-                    .join("gba_bios.bin"),
+                bios_file_path: Some(
+                    temporary_repository_root
+                        .join("game_library")
+                        .join("gba_bios.bin"),
+                ),
                 cartridge_rom_file_path: temporary_repository_root
                     .join("game_library")
                     .join("gba")

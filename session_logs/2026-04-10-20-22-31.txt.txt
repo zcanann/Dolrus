@@ -1,0 +1,40 @@
+Implemented BIOS-optional desktop GBA launch planning so the docked browse/open flow can still launch through `app-headless` when `game_library/gba_bios.bin` is absent.
+
+Capability advanced:
+- Usable launch path.
+
+Why this task:
+- The recent sessions improved no-BIOS machine behavior, but the owner-facing desktop launcher still hard-required the repo BIOS file before it would even build a launch plan.
+- That made the current browse/open shell less useful than the underlying runtime, because `app-headless` and the machine boot path already support skip-BIOS cartridge boot.
+- Wiring the desktop launch surface through that existing capability is a higher-leverage milestone step than adding another isolated HLE edge case because it directly improves launchability without inventing new architecture beyond the app layer.
+
+What changed:
+- Changed the deprecated desktop GBA launch plan to treat BIOS media as optional instead of mandatory.
+- Updated headless bridge command construction to omit `--bios-file` entirely for skip-BIOS launches.
+- Updated desktop launch output formatting so launch summaries explicitly report `bios=<none>` when no BIOS file is staged.
+- Added repository-root discovery for default bitmap capture output so desktop previews still produce a stable capture path when launched from nested working directories, and fall back to the current working directory when no repo root can be identified.
+- Expanded desktop regression coverage to prove:
+  - launch plans still build when the repo BIOS file is missing,
+  - headless bridge command previews omit BIOS flags for skip-BIOS launches,
+  - formatted launch output reports the missing BIOS clearly, and
+  - main-window command previews remain available without a resolved repo root.
+
+Files:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_cli_command.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_runner.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_viewer_process.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p app-desktop-deprecated` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+- Workspace still emits the pre-existing dead-code warnings in `app-desktop` and `app-tas-studio`; this session did not add new warning classes.
+
+Notes:
+- This stays within the dependency guardrails because the change is confined to the app-desktop launch surface and reuses the existing BIOS-optional headless/machine boot path.
+- This unit intentionally stopped at desktop launch planning and preview/reporting. It does not add new emulation behavior; it removes a launcher-side blocker so future porting work is easier to exercise from the owner-visible shell.

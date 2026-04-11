@@ -4,6 +4,8 @@ use app_gba_game_library::resolve_game_library_gba_bios_file_path;
 use common_errors::DolrusError;
 use serde::{Deserialize, Serialize};
 
+const GAME_LIBRARY_DIRECTORY_NAME: &str = "game_library";
+const REPOSITORY_MARKER_FILE_NAME: &str = "AGENTS.md";
 const DEFAULT_BITMAP_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.bmp";
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -31,12 +33,10 @@ impl AppDesktopGbaLaunchPlan {
         ];
 
         for console_launch_plan in &self.console_launch_plans {
-            command_arguments.push("--bios-file".to_owned());
-            command_arguments.push(format!(
-                "{}={}",
-                console_launch_plan.console_index,
-                console_launch_plan.bios_file_path.display()
-            ));
+            if let Some(bios_file_path) = &console_launch_plan.bios_file_path {
+                command_arguments.push("--bios-file".to_owned());
+                command_arguments.push(format!("{}={}", console_launch_plan.console_index, bios_file_path.display()));
+            }
             command_arguments.push("--cartridge-rom-file".to_owned());
             command_arguments.push(format!(
                 "{}={}",
@@ -58,7 +58,7 @@ impl AppDesktopGbaLaunchPlan {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AppDesktopGbaConsoleLaunchPlan {
     pub(crate) console_index: usize,
-    pub(crate) bios_file_path: PathBuf,
+    pub(crate) bios_file_path: Option<PathBuf>,
     pub(crate) cartridge_rom_file_path: PathBuf,
     pub(crate) cartridge_save_output_file_path: PathBuf,
 }
@@ -68,8 +68,8 @@ impl AppDesktopGbaConsoleLaunchPlan {
         self.console_index
     }
 
-    pub fn bios_file_path(&self) -> &Path {
-        &self.bios_file_path
+    pub fn bios_file_path(&self) -> Option<&Path> {
+        self.bios_file_path.as_deref()
     }
 
     pub fn cartridge_rom_file_path(&self) -> &Path {
@@ -96,11 +96,9 @@ pub fn build_gba_open_launch_plan(
         .iter()
         .enumerate()
         .map(|(console_index, cartridge_rom_file_path)| {
-            let bios_file_path = PathBuf::from(resolve_game_library_gba_bios_file_path(
-                working_directory,
-                console_index,
-                "--open-gba-rom-file",
-            )?);
+            let bios_file_path = resolve_game_library_gba_bios_file_path(working_directory, console_index, "--open-gba-rom-file")
+                .ok()
+                .map(PathBuf::from);
             let cartridge_save_output_file_path = derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path)?;
 
             Ok(AppDesktopGbaConsoleLaunchPlan {
@@ -114,7 +112,7 @@ pub fn build_gba_open_launch_plan(
 
     let bitmap_output_file_path = bitmap_output_file_path
         .map(PathBuf::from)
-        .unwrap_or_else(|| default_bitmap_output_file_path(&console_launch_plans[0].bios_file_path));
+        .unwrap_or_else(|| default_bitmap_output_file_path(working_directory));
 
     Ok(AppDesktopGbaLaunchPlan {
         console_launch_plans,
@@ -142,17 +140,28 @@ fn derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path: &Path
     Ok(cartridge_rom_parent_directory.join(format!("{cartridge_rom_file_stem}.sav")))
 }
 
-fn default_bitmap_output_file_path(bios_file_path: &Path) -> PathBuf {
-    let Some(game_library_directory) = bios_file_path.parent() else {
-        return PathBuf::from(DEFAULT_BITMAP_OUTPUT_FILE_NAME);
-    };
-    let Some(repository_root) = game_library_directory.parent() else {
-        return PathBuf::from(DEFAULT_BITMAP_OUTPUT_FILE_NAME);
-    };
+fn default_bitmap_output_file_path(working_directory: &Path) -> PathBuf {
+    if let Some(repository_root) = discover_repository_root(working_directory) {
+        return repository_root
+            .join("captures")
+            .join(DEFAULT_BITMAP_OUTPUT_FILE_NAME);
+    }
 
-    repository_root
+    working_directory
         .join("captures")
         .join(DEFAULT_BITMAP_OUTPUT_FILE_NAME)
+}
+
+fn discover_repository_root(working_directory: &Path) -> Option<PathBuf> {
+    for candidate_directory in working_directory.ancestors() {
+        let agents_file_path = candidate_directory.join(REPOSITORY_MARKER_FILE_NAME);
+        let game_library_directory = candidate_directory.join(GAME_LIBRARY_DIRECTORY_NAME);
+        if agents_file_path.is_file() && game_library_directory.is_dir() {
+            return Some(candidate_directory.to_path_buf());
+        }
+    }
+
+    None
 }
 
 #[cfg(test)]
@@ -178,6 +187,15 @@ mod tests {
 
         assert_eq!(launch_plan.console_launch_plans().len(), 2);
         assert_eq!(launch_plan.console_launch_plans()[0].console_index(), 0);
+        assert_eq!(
+            launch_plan.console_launch_plans()[0].bios_file_path(),
+            Some(
+                temporary_repository_root
+                    .join("game_library")
+                    .join("gba_bios.bin")
+                    .as_path()
+            )
+        );
         assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), first_rom_file_path.as_path());
         assert_eq!(
             launch_plan.console_launch_plans()[0].cartridge_save_output_file_path(),
@@ -267,6 +285,53 @@ mod tests {
         assert_eq!(
             launch_plan.console_launch_plans()[0].cartridge_save_output_file_path(),
             external_rom_directory.join("Golden Sun.sav").as_path()
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_gba_open_launch_plan_omits_bios_media_when_the_repo_bios_is_missing() {
+        let temporary_repository_root = create_temporary_repository_layout("launch-plan-without-bios");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::remove_file(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin"),
+        )
+        .unwrap();
+
+        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], None).unwrap();
+
+        assert_eq!(launch_plan.console_launch_plans()[0].bios_file_path(), None);
+        assert_eq!(
+            launch_plan.bitmap_output_file_path(),
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.bmp")
+                .as_path()
+        );
+        assert_eq!(
+            launch_plan.to_headless_command_arguments(),
+            vec![
+                "gba-linked-run".to_owned(),
+                "--gba-count".to_owned(),
+                "1".to_owned(),
+                "--render-bitmap-file".to_owned(),
+                temporary_repository_root
+                    .join("captures")
+                    .join("app-desktop-gba-session.bmp")
+                    .display()
+                    .to_string(),
+                "--cartridge-rom-file".to_owned(),
+                format!("0={}", rom_file_path.display()),
+                "--cartridge-save-output-file".to_owned(),
+                format!("0={}", gba_game_library_directory.join("Golden Sun.sav").display()),
+            ]
         );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();

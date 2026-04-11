@@ -56,7 +56,7 @@ mod tests {
         let launch_plan = AppDesktopGbaLaunchPlan {
             console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
                 console_index: 0,
-                bios_file_path: "C:/Projects/Dolrus/game_library/gba_bios.bin".into(),
+                bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
             }],

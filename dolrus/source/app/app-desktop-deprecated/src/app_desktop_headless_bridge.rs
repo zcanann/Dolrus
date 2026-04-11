@@ -143,7 +143,7 @@ mod tests {
         let launch_plan = AppDesktopGbaLaunchPlan {
             console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
                 console_index: 0,
-                bios_file_path: "C:/Projects/Dolrus/game_library/gba bios.bin".into(),
+                bios_file_path: Some("C:/Projects/Dolrus/game_library/gba bios.bin".into()),
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba".into(),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav".into(),
             }],
@@ -181,11 +181,62 @@ mod tests {
         AppDesktopGbaLaunchPlan {
             console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
                 console_index: 0,
-                bios_file_path: "C:/Projects/Dolrus/game_library/gba_bios.bin".into(),
+                bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
             }],
             bitmap_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into(),
         }
+    }
+
+    #[test]
+    fn build_gba_headless_bridge_command_arguments_omit_bios_media_for_skip_bios_launches() {
+        let launch_plan = AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: None,
+                cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
+                cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
+            }],
+            bitmap_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into(),
+        };
+
+        assert_eq!(
+            build_gba_headless_bridge_command_arguments(&launch_plan),
+            vec![
+                "run".to_owned(),
+                "-q".to_owned(),
+                "-p".to_owned(),
+                "app-headless".to_owned(),
+                "--".to_owned(),
+                "gba-linked-run".to_owned(),
+                "--gba-count".to_owned(),
+                "1".to_owned(),
+                "--render-bitmap-file".to_owned(),
+                "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+                "--cartridge-rom-file".to_owned(),
+                "0=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+                "--cartridge-save-output-file".to_owned(),
+                "0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn build_gba_headless_bridge_command_line_omits_bios_media_for_skip_bios_launches() {
+        let launch_plan = AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: None,
+                cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba".into(),
+                cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav".into(),
+            }],
+            bitmap_output_file_path: "C:/Projects/Dolrus/captures/app desktop session.bmp".into(),
+        };
+
+        assert_eq!(
+            build_gba_headless_bridge_command_line(&launch_plan),
+            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\" --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\""
+        );
     }
 }

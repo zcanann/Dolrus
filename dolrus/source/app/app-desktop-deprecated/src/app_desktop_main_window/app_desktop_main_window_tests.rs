@@ -390,9 +390,11 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     let expected_launch_plan = AppDesktopGbaLaunchPlan {
         console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
             console_index: 0,
-            bios_file_path: temporary_repository_root
-                .join("game_library")
-                .join("gba_bios.bin"),
+            bios_file_path: Some(
+                temporary_repository_root
+                    .join("game_library")
+                    .join("gba_bios.bin"),
+            ),
             cartridge_rom_file_path: rom_file_path.clone(),
             cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
         }],
@@ -606,7 +608,7 @@ fn build_selected_repo_command_preview_returns_desktop_and_headless_commands_for
 }
 
 #[test]
-fn build_selected_repo_command_preview_reports_headless_preview_failures_without_hiding_the_desktop_command() {
+fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_available_without_a_repo_root() {
     let browse_catalog = build_test_browse_catalog();
     let selected_repo_rom_file_paths = vec![PathBuf::from(
         "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
@@ -619,22 +621,41 @@ fn build_selected_repo_command_preview_reports_headless_preview_failures_without
         command_preview.selection_summary_lines,
         vec![
             "Game Library Selection: 1 game.".to_owned(),
-            "Golden Sun.gba".to_owned(),
+            "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            format!(
+                "Bitmap: {}",
+                isolated_working_directory
+                    .join("captures")
+                    .join("app-desktop-gba-session.bmp")
+                    .display()
+            ),
         ]
     );
-    assert_eq!(command_preview.command_lines.len(), 1);
+    assert_eq!(command_preview.command_lines.len(), 2);
     assert_eq!(command_preview.command_lines[0].label, "desktop-selection");
     assert_eq!(
         command_preview.command_lines[0].command_line,
         "cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\""
     );
-    assert_eq!(
-        command_preview.preview_message,
-        Some(format!(
-            "Current selection headless preview unavailable: app-headless could not find the repo root while resolving --open-gba-rom-file from '{}'",
-            isolated_working_directory.display()
-        ))
+    assert_eq!(command_preview.command_lines[1].label, "headless-selection");
+    assert!(
+        command_preview.command_lines[1]
+            .command_line
+            .contains("cargo run -q -p app-headless -- gba-linked-run --gba-count 1")
     );
+    assert!(command_preview.command_lines[1].command_line.contains(&format!(
+                "--render-bitmap-file {}",
+                isolated_working_directory
+                    .join("captures")
+                    .join("app-desktop-gba-session.bmp")
+                    .display()
+            )));
+    assert!(
+        !command_preview.command_lines[1]
+            .command_line
+            .contains("--bios-file")
+    );
+    assert!(command_preview.preview_message.is_none());
 }
 
 #[test]
@@ -689,7 +710,7 @@ fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_c
 }
 
 #[test]
-fn build_selected_direct_rom_file_command_preview_reports_headless_preview_failures_without_hiding_the_desktop_command() {
+fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_preview_available_without_a_repo_root() {
     let selected_direct_rom_file_paths = vec![PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba")];
     let isolated_working_directory = std::env::temp_dir().join("dolrus-app-desktop-direct-preview-missing-root");
 
@@ -700,21 +721,40 @@ fn build_selected_direct_rom_file_command_preview_reports_headless_preview_failu
         vec![
             "Picked Files: 1 game.".to_owned(),
             "C:/Projects/Dolrus/external-roms/Golden Sun.gba".to_owned(),
+            format!(
+                "Bitmap: {}",
+                isolated_working_directory
+                    .join("captures")
+                    .join("app-desktop-gba-session.bmp")
+                    .display()
+            ),
         ]
     );
-    assert_eq!(command_preview.command_lines.len(), 1);
+    assert_eq!(command_preview.command_lines.len(), 2);
     assert_eq!(command_preview.command_lines[0].label, "desktop-picked-files");
     assert_eq!(
         command_preview.command_lines[0].command_line,
         "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Golden Sun.gba\""
     );
-    assert_eq!(
-        command_preview.preview_message,
-        Some(format!(
-            "Current picked-file headless preview unavailable: app-headless could not find the repo root while resolving --open-gba-rom-file from '{}'",
-            isolated_working_directory.display()
-        ))
+    assert_eq!(command_preview.command_lines[1].label, "headless-picked-files");
+    assert!(
+        command_preview.command_lines[1]
+            .command_line
+            .contains("cargo run -q -p app-headless -- gba-linked-run --gba-count 1")
     );
+    assert!(command_preview.command_lines[1].command_line.contains(&format!(
+                "--render-bitmap-file {}",
+                isolated_working_directory
+                    .join("captures")
+                    .join("app-desktop-gba-session.bmp")
+                    .display()
+            )));
+    assert!(
+        !command_preview.command_lines[1]
+            .command_line
+            .contains("--bios-file")
+    );
+    assert!(command_preview.preview_message.is_none());
 }
 
 #[test]
@@ -844,13 +884,13 @@ fn build_test_launch_plan() -> AppDesktopGbaLaunchPlan {
         console_launch_plans: vec![
             AppDesktopGbaConsoleLaunchPlan {
                 console_index: 0,
-                bios_file_path: "C:/Projects/Dolrus/game_library/gba_bios.bin".into(),
+                bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
             },
             AppDesktopGbaConsoleLaunchPlan {
                 console_index: 1,
-                bios_file_path: "C:/Projects/Dolrus/game_library/gba_bios.bin".into(),
+                bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".into(),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.sav".into(),
             },
