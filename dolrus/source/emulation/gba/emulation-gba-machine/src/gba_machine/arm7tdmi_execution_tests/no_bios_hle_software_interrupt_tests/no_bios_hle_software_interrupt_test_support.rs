@@ -46,6 +46,7 @@ pub(super) const THUMB_HALT_OPCODE: u16 = 0xDF02;
 pub(super) const THUMB_ARC_TAN_OPCODE: u16 = 0xDF09;
 pub(super) const THUMB_BIT_UNPACK_OPCODE: u16 = 0xDF10;
 pub(super) const THUMB_CUSTOM_HALT_OPCODE: u16 = 0xDF27;
+pub(super) const THUMB_CPU_SET_OPCODE: u16 = 0xDF0B;
 pub(super) const THUMB_CPU_FAST_SET_OPCODE: u16 = 0xDF0C;
 pub(super) const THUMB_DIV_ARM_OPCODE: u16 = 0xDF07;
 pub(super) const THUMB_DIFF_8BIT_UNFILTER_VRAM_OPCODE: u16 = 0xDF17;

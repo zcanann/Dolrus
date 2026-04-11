@@ -1,0 +1,42 @@
+Confirmed that no-BIOS halfword `CpuSet` should preserve the caller's original `r0`/`r1` while still transferring through aligned internal addresses, then locked that behavior down with Thumb-path regression coverage.
+
+Capability advanced:
+- GBA bootability. This did not produce pixels by itself, but it removed ambiguity in a live startup seam the owner ROM is actively exercising and prevents future churn in the no-BIOS HLE path.
+
+Why this task:
+- `README.md` still prioritizes real bootability and visible-output progress over more shell work.
+- The most recent session had speculated that halfword `CpuSet` should advance `r0`/`r1`, but the repo state was still uncommitted and the owner ROM remained stuck in forced blank at the same later `CpuSet` cluster.
+- A local reference check against `mgba/src/gba/hle-bios.s` showed that halfword `CpuSet` uses aligned scratch registers (`r12`/`r5`) internally and only word-mode paths write back advanced pointers to `r0`/`r1`.
+- That made the highest-leverage bounded task a regression pass inside `emulation-gba-machine`, consistent with `docs/architecture/dependency-rules.md` and the current GBA bring-up order.
+
+What changed:
+- Added Thumb no-BIOS regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_memory_transfer_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_test_support.rs`
+- New tests assert that halfword `CpuSet`:
+  - copies and fills through aligned halfword addresses even when the caller passes odd `r0`/`r1`,
+  - preserves the original caller-visible `r0` and `r1` values instead of performing word-style writeback,
+  - still clobbers `r3` and returns to the correct Thumb fallthrough path.
+- The machine implementation itself did not need a repo-visible code change once the speculative working-tree writeback change was discarded; the useful outcome of this session was codifying the correct behavior so it stops regressing.
+
+Owner-ROM probe after locking the behavior down:
+- From `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result is still the same forced-blank point:
+  - `display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0x0000,dispstat=0x0001,vcount=188)`
+  - `cpu(exec=1,pc=0x081DA756,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)`
+  - recent HLE still shows the later startup `CpuSet` cluster rooted at `Thumb@0x081DA69C`.
+- So this session closes the `CpuSet` register-postcondition dispute, but the next visible blocker is downstream of that cluster rather than inside this helper.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_memory_transfer`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+- Result: passed.
+
+Why no ADR:
+- No layer placement, dependency direction, or crate ownership changed. This stayed within existing GBA machine tests and no-BIOS HLE behavior.
+
+Next likely task:
+- Stay on the same owner-ROM bootability seam, but move one step past `CpuSet`: inspect the code/data dependency around `PC=0x081DA756` after the startup `CpuSet` cluster to find the next missing hardware behavior or startup assumption that keeps `DISPCNT` in forced blank.
