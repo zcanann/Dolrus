@@ -1,0 +1,50 @@
+Session: 2026-04-11 14:58:36
+
+Objective
+- Follow the execution runbook and choose the highest-leverage next GBA task from current repo state.
+- Keep the work aligned with the current README milestone: owner-visible progress toward stable GBA bootability and visible output.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-13-19-06.txt.txt`
+- `session_logs/2026-04-11-12-53-11.txt.txt`
+
+Why This Task
+- Recent logs narrowed the Mario & Luigi forced-blank failure to the EEPROM helper path.
+- The most useful next step was not another broad behavioral guess, but a regression that executes the same helper shape the owner ROM uses through the real CPU, DMA, memory-map, and EEPROM layers.
+- This fits the dependency rules: cartridge save behavior remains in emulation crates, and the new coverage lives in machine integration tests rather than app-layer diagnostics.
+
+Work Completed
+- Inspected the EEPROM save-device path, GBA DMA memory view, memory map, and machine DMA integration tests.
+- Compared Dolrus EEPROM behavior with the local mGBA savedata implementation.
+- Re-ran the owner ROM repro through `app-headless` with visible-frame and diagnostic reporting enabled.
+- Confirmed the save was loading (`loaded_save_bytes=8192`) while the session still stayed forced blank at `pc=0x081DA756`.
+- Confirmed the EEPROM transport state during the stall was already in a read command with `read_bits_remaining=68` and `read_bit_addr=0x000074C0`.
+- Disassembled the owner ROM helper region around `0x081DA72C..0x081DA84C` and identified:
+- `0x081DA72C`: DMA3 helper
+- `0x081DA7AC`: EEPROM read helper that prepares the command, performs two DMA transfers, and reconstructs destination halfwords from the 68-halfword reply buffer
+- Added a new machine integration regression in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+- Embedded the extracted owner-ROM helper bytes at their original ROM addresses inside a synthetic cartridge image.
+- Configured the machine to execute the helper in Thumb mode with a synthetic 8 KiB EEPROM save image and verified the helper reconstructs the expected destination halfwords through the real CPU + DMA + EEPROM path.
+- Corrected the expected output ordering after observing that the helper writes reconstructed halfwords in descending destination order.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_eeprom_read_helper_reconstructs_expected_halfwords_through_cpu_dma_and_eeprom_layers -- --nocapture`
+- `cargo test -p emulation-gba-machine services_owner_rom_like_high_block_dma3_eeprom_round_trips_and_reports_the_expected_bit_address -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`
+
+Capability Advanced
+- The owner ROM's EEPROM read helper path is now covered at the full machine integration level.
+- This removes a major uncertainty: the current forced-blank failure is unlikely to be caused by the basic CPU/DMA/EEPROM transport or by the helper's word reconstruction logic.
+
+Next Likely Task
+- Continue from the same Mario & Luigi boot path, but move the investigation boundary forward to the logic immediately after the helper returns.
+- The next high-leverage target is to compare register, memory, and branch behavior after the helper completes, since the helper transport itself now round-trips correctly under machine execution.

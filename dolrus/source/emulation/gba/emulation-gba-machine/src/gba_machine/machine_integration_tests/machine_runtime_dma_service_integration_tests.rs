@@ -1,5 +1,5 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::GbaKey;
@@ -20,6 +20,13 @@ use super::machine_test_support::{
 };
 
 const GBA_EEPROM_SETTLE_CYCLES: u32 = 115_000;
+const OWNER_ROM_DMA_HELPER_START_ADDRESS: u32 = 0x081D_A72C;
+const OWNER_ROM_EEPROM_READ_HELPER_ADDRESS: u32 = 0x081D_A7AC;
+const OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS: u32 = 0x081D_A900;
+const OWNER_ROM_HELPER_CONFIG_POINTER_ADDRESS: u32 = 0x0300_1BD0;
+const OWNER_ROM_HELPER_CONFIG_ADDRESS: u32 = 0x0200_0300;
+const OWNER_ROM_HELPER_STACK_POINTER: u32 = 0x0300_7CB4;
+const OWNER_ROM_HELPER_BYTE_COUNT: usize = 0x0138;
 
 #[test]
 fn services_immediate_dma_transfers_through_the_machine_memory_map() {
@@ -266,6 +273,61 @@ fn machine_step_advances_eeprom_busy_status_until_the_settle_window_elapses() {
             .unwrap(),
         1
     );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_eeprom_read_helper_reconstructs_expected_halfwords_through_cpu_dma_and_eeprom_layers() {
+    let mut machine = GbaMachine::new().unwrap();
+    let helper_block_index: u16 = 0x01D3;
+    let destination_address = 0x0200_0100;
+    let source_block_bytes = [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0];
+    let expected_destination_halfwords = [0xDEF0, 0x9ABC, 0x5678, 0x1234];
+    let mut rom_bytes = build_test_cartridge_rom((OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS - 0x0800_0000 + 4) as usize);
+    let mut save_bytes = vec![0xFF; 0x2000];
+
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+    copy_owner_rom_eeprom_helper_bytes(&mut rom_bytes);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS, 0x46C0);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS + 2, 0xE7FE);
+
+    let block_byte_offset = usize::from(helper_block_index) * 8;
+    save_bytes[block_byte_offset..block_byte_offset + source_block_bytes.len()].copy_from_slice(&source_block_bytes);
+
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.load_cartridge_save_bytes(&save_bytes).unwrap();
+
+    write_word(&mut machine, OWNER_ROM_HELPER_CONFIG_POINTER_ADDRESS, OWNER_ROM_HELPER_CONFIG_ADDRESS);
+    write_halfword(&mut machine, OWNER_ROM_HELPER_CONFIG_ADDRESS + 4, 0x0400);
+    write_halfword(&mut machine, OWNER_ROM_HELPER_CONFIG_ADDRESS + 6, 0x0300);
+    machine
+        .memory_map
+        .write_u8(OWNER_ROM_HELPER_CONFIG_ADDRESS + 8, 10)
+        .unwrap();
+
+    machine.arm7tdmi_execution_enabled = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(13, OWNER_ROM_HELPER_STACK_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS | 1)?;
+            register_file.write_register(0, u32::from(helper_block_index))?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_EEPROM_READ_HELPER_ADDRESS + 4)
+        })
+        .unwrap();
+
+    let reached_return_sentinel = step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS, 4096);
+
+    assert!(reached_return_sentinel);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
+    assert_eq!(read_halfword(&machine, destination_address), expected_destination_halfwords[0]);
+    assert_eq!(read_halfword(&machine, destination_address + 2), expected_destination_halfwords[1]);
+    assert_eq!(read_halfword(&machine, destination_address + 4), expected_destination_halfwords[2]);
+    assert_eq!(read_halfword(&machine, destination_address + 6), expected_destination_halfwords[3]);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_IME_OFFSET), 0);
     assert_no_pending_dma(&machine);
 }
 
@@ -1191,6 +1253,20 @@ fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
     rom_bytes
 }
 
+fn copy_owner_rom_eeprom_helper_bytes(rom_bytes: &mut [u8]) {
+    let helper_offset = (OWNER_ROM_DMA_HELPER_START_ADDRESS - 0x0800_0000) as usize;
+    rom_bytes[helper_offset..helper_offset + OWNER_ROM_HELPER_BYTE_COUNT].copy_from_slice(&OWNER_ROM_EEPROM_HELPER_BYTES);
+}
+
+fn write_halfword_bytes_to_rom(
+    rom_bytes: &mut [u8],
+    address: u32,
+    value: u16,
+) {
+    let offset = (address - 0x0800_0000) as usize;
+    rom_bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+}
+
 fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
     let header_sum = rom_bytes[0x00A0..=0x00BC]
         .iter()
@@ -1256,3 +1332,34 @@ fn read_dma_eeprom_response_block_bytes(
 
     block_bytes
 }
+
+fn step_machine_until_current_instruction_address(
+    machine: &mut GbaMachine,
+    target_instruction_address: u32,
+    max_step_count: usize,
+) -> bool {
+    for _step_index in 0..max_step_count {
+        if machine.runtime_state().unwrap().current_instruction_address() == Some(target_instruction_address) {
+            return true;
+        }
+
+        machine.step(1).unwrap();
+    }
+
+    machine.runtime_state().unwrap().current_instruction_address() == Some(target_instruction_address)
+}
+
+const OWNER_ROM_EEPROM_HELPER_BYTES: [u8; OWNER_ROM_HELPER_BYTE_COUNT] = [
+    0x70, 0xB5, 0x12, 0x04, 0x12, 0x0C, 0x16, 0x4C, 0x23, 0x88, 0x1E, 0x1C, 0x00, 0x23, 0x23, 0x80, 0x14, 0x4D, 0x2C, 0x88, 0x14, 0x4B, 0x1C, 0x40, 0x14, 0x4B,
+    0x1B, 0x68, 0xDB, 0x88, 0x1C, 0x43, 0x2C, 0x80, 0x13, 0x4B, 0x18, 0x60, 0x13, 0x48, 0x01, 0x60, 0x13, 0x49, 0x80, 0x20, 0x00, 0x06, 0x02, 0x43, 0x0A, 0x60,
+    0x02, 0x31, 0x80, 0x22, 0x12, 0x02, 0x10, 0x1C, 0x09, 0x88, 0x08, 0x40, 0x00, 0x28, 0x07, 0xD0, 0x0D, 0x4A, 0x80, 0x20, 0x00, 0x02, 0x01, 0x1C, 0x10, 0x88,
+    0x08, 0x40, 0x00, 0x28, 0xFB, 0xD1, 0x02, 0x48, 0x06, 0x80, 0x70, 0xBC, 0x01, 0xBC, 0x00, 0x47, 0x00, 0x00, 0x08, 0x02, 0x00, 0x04, 0x04, 0x02, 0x00, 0x04,
+    0xFF, 0xF8, 0x00, 0x00, 0xD0, 0x1B, 0x00, 0x03, 0xD4, 0x00, 0x00, 0x04, 0xD8, 0x00, 0x00, 0x04, 0xDC, 0x00, 0x00, 0x04, 0xDE, 0x00, 0x00, 0x04, 0x70, 0xB5,
+    0xA2, 0xB0, 0x0D, 0x1C, 0x00, 0x04, 0x03, 0x0C, 0x03, 0x48, 0x00, 0x68, 0x80, 0x88, 0x83, 0x42, 0x05, 0xD3, 0x01, 0x48, 0x44, 0xE0, 0xD0, 0x1B, 0x00, 0x03,
+    0xFF, 0x80, 0x00, 0x00, 0x22, 0x48, 0x06, 0x1C, 0x00, 0x68, 0x01, 0x7A, 0x48, 0x00, 0x6C, 0x46, 0x02, 0x19, 0x02, 0x32, 0x00, 0x24, 0x8C, 0x42, 0x09, 0xD2,
+    0x13, 0x80, 0x02, 0x3A, 0x5B, 0x08, 0x60, 0x1C, 0x00, 0x06, 0x04, 0x0E, 0x30, 0x68, 0x00, 0x7A, 0x84, 0x42, 0xF5, 0xD3, 0x01, 0x20, 0x10, 0x80, 0x02, 0x3A,
+    0x10, 0x80, 0xD0, 0x24, 0x24, 0x05, 0x15, 0x48, 0x00, 0x68, 0x02, 0x7A, 0x03, 0x32, 0x68, 0x46, 0x21, 0x1C, 0xFF, 0xF7, 0x8D, 0xFF, 0x20, 0x1C, 0x69, 0x46,
+    0x44, 0x22, 0xFF, 0xF7, 0x88, 0xFF, 0x02, 0xAA, 0x06, 0x35, 0x00, 0x24, 0x01, 0x26, 0x00, 0x21, 0x00, 0x23, 0x49, 0x04, 0x10, 0x88, 0x30, 0x40, 0x09, 0x0C,
+    0x01, 0x43, 0x02, 0x32, 0x58, 0x1C, 0x00, 0x06, 0x03, 0x0E, 0x0F, 0x2B, 0xF4, 0xD9, 0x29, 0x80, 0x02, 0x3D, 0x60, 0x1C, 0x00, 0x06, 0x04, 0x0E, 0x03, 0x2C,
+    0xEB, 0xD9, 0x00, 0x20, 0x22, 0xB0, 0x70, 0xBC, 0x02, 0xBC, 0x08, 0x47, 0x00, 0x00, 0xD0, 0x1B, 0x00, 0x03, 0x00, 0xB5, 0x00, 0x04, 0x00, 0x0C, 0x01, 0x22,
+];
