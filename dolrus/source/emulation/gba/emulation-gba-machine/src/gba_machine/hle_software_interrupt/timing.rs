@@ -9,6 +9,12 @@ use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 const GBA_BIOS_REGION_REPRESENTATIVE_ADDRESS: u32 = 0x0000_0000;
 const HLE_SOFTWARE_INTERRUPT_FIXED_RETURN_OVERHEAD_CYCLE_COUNT: u32 = 45;
+const GBA_CPU_SET_FILL_CONTROL_MASK: u32 = 0x0100_0000;
+const GBA_CPU_SET_WORD_TRANSFER_CONTROL_MASK: u32 = 0x0400_0000;
+const GBA_CPU_SET_TRANSFER_UNIT_COUNT_MASK: u32 = 0x000F_FFFF;
+const GBA_CPU_SET_STACK_TRANSFER_WORD_COUNT: u32 = 3;
+const GBA_CPU_FAST_SET_STACK_TRANSFER_WORD_COUNT: u32 = 8;
+const GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT: u32 = 8;
 const SOUND_DRIVER_GET_JUMP_LIST_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT: u32 = 16;
 const SOUND_DRIVER_GET_JUMP_LIST_STACK_TRANSFER_WORD_COUNT: u32 = 7;
 const SOUND_DRIVER_GET_JUMP_LIST_JUMP_TABLE_TRANSFER_WORD_COUNT: u32 = 8;
@@ -26,6 +32,12 @@ impl GbaMachine {
         }
 
         if let Some(cycle_count) = super::decompression_helpers::hle_decompression_extra_cycle_count(self, software_interrupt)? {
+            return Ok(Some(cycle_count));
+        }
+
+        if let Some(cycle_count) =
+            self.estimate_memory_transfer_hle_software_interrupt_extra_cycle_count(execution_mode, instruction_address, software_interrupt)?
+        {
             return Ok(Some(cycle_count));
         }
 
@@ -52,6 +64,49 @@ impl GbaMachine {
         self.memory_map.with_io_register_bank(|register_bank| {
             estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)
         })
+    }
+
+    fn estimate_memory_transfer_hle_software_interrupt_extra_cycle_count(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) -> Result<Option<u32>, DolrusError> {
+        let stack_pointer = self
+            .arm7tdmi_register_file
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)?;
+        self.memory_map
+            .with_io_register_bank(|register_bank| match software_interrupt {
+                GbaMachineHleSoftwareInterrupt::CpuFastSet {
+                    control,
+                    destination_address,
+                    source_address,
+                } => estimate_cpu_fast_set_extra_cycle_count_for_state(
+                    register_bank,
+                    execution_mode,
+                    instruction_address,
+                    stack_pointer,
+                    source_address,
+                    destination_address,
+                    control,
+                )
+                .map(Some),
+                GbaMachineHleSoftwareInterrupt::CpuSet {
+                    control,
+                    destination_address,
+                    source_address,
+                } => estimate_cpu_set_extra_cycle_count_for_state(
+                    register_bank,
+                    execution_mode,
+                    instruction_address,
+                    stack_pointer,
+                    source_address,
+                    destination_address,
+                    control,
+                )
+                .map(Some),
+                _ => Ok(None),
+            })
     }
 
     fn estimate_sound_driver_hle_software_interrupt_extra_cycle_count(
@@ -162,6 +217,310 @@ fn estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(
     )
 }
 
+fn estimate_cpu_set_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    stack_pointer: u32,
+    source_address: u32,
+    destination_address: u32,
+    control: u32,
+) -> Result<u32, DolrusError> {
+    let fill_operation = control & GBA_CPU_SET_FILL_CONTROL_MASK != 0;
+    let word_transfer = control & GBA_CPU_SET_WORD_TRANSFER_CONTROL_MASK != 0;
+    let transfer_access_width = if word_transfer {
+        Arm7tdmiMemoryAccessWidth::Word
+    } else {
+        Arm7tdmiMemoryAccessWidth::Halfword
+    };
+    let transfer_unit_count = control & GBA_CPU_SET_TRANSFER_UNIT_COUNT_MASK;
+    let aligned_source_address = source_address & !transfer_access_width.byte_count().wrapping_sub(1);
+    let aligned_destination_address = destination_address & !transfer_access_width.byte_count().wrapping_sub(1);
+    let additional_instruction_fetch_count = match (fill_operation, word_transfer) {
+        (true, true) => 14u32
+            .checked_add(
+                transfer_unit_count
+                    .checked_mul(3)
+                    .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet word fill instruction fetch count overflowed"))?,
+            )
+            .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet word fill instruction fetch count overflowed"))?,
+        (true, false) => 16u32
+            .checked_add(
+                transfer_unit_count
+                    .checked_mul(3)
+                    .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet halfword fill instruction fetch count overflowed"))?,
+            )
+            .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet halfword fill instruction fetch count overflowed"))?,
+        (false, true) => 13u32
+            .checked_add(
+                transfer_unit_count
+                    .checked_mul(4)
+                    .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet word copy instruction fetch count overflowed"))?,
+            )
+            .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet word copy instruction fetch count overflowed"))?,
+        (false, false) => 12u32
+            .checked_add(
+                transfer_unit_count
+                    .checked_mul(4)
+                    .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet halfword copy instruction fetch count overflowed"))?,
+            )
+            .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet halfword copy instruction fetch count overflowed"))?,
+    };
+    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        checked_bios_instruction_fetch_cycle_count(register_bank, additional_instruction_fetch_count, "CpuSet")?,
+        "CpuSet BIOS instruction fetches",
+    )?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        block_transfer_body_cycle_count(
+            register_bank,
+            stack_pointer,
+            GbaMachineArm7tdmiAccessSource::DataStore,
+            GBA_CPU_SET_STACK_TRANSFER_WORD_COUNT,
+        )?,
+        "CpuSet stack push",
+    )?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        block_transfer_body_cycle_count(
+            register_bank,
+            stack_pointer,
+            GbaMachineArm7tdmiAccessSource::DataLoad,
+            GBA_CPU_SET_STACK_TRANSFER_WORD_COUNT,
+        )?,
+        "CpuSet stack pop",
+    )?;
+
+    if word_transfer {
+        if fill_operation {
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                block_transfer_body_cycle_count(register_bank, aligned_source_address, GbaMachineArm7tdmiAccessSource::DataLoad, 1)?,
+                "CpuSet word fill source load",
+            )?;
+            for transfer_unit_index in 0..transfer_unit_count {
+                let store_address = checked_transfer_cycle_address(
+                    aligned_destination_address,
+                    transfer_unit_index
+                        .checked_mul(Arm7tdmiMemoryAccessWidth::Word.byte_count())
+                        .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet word fill destination overflowed"))?,
+                    "CpuSet word fill destination",
+                )?;
+                cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                    cycle_count,
+                    block_transfer_body_cycle_count(register_bank, store_address, GbaMachineArm7tdmiAccessSource::DataStore, 1)?,
+                    "CpuSet word fill destination store",
+                )?;
+            }
+        } else {
+            for transfer_unit_index in 0..transfer_unit_count {
+                let byte_offset = transfer_unit_index
+                    .checked_mul(Arm7tdmiMemoryAccessWidth::Word.byte_count())
+                    .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet word copy offset overflowed"))?;
+                let load_address = checked_transfer_cycle_address(aligned_source_address, byte_offset, "CpuSet word copy source")?;
+                let store_address = checked_transfer_cycle_address(aligned_destination_address, byte_offset, "CpuSet word copy destination")?;
+                cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                    cycle_count,
+                    block_transfer_body_cycle_count(register_bank, load_address, GbaMachineArm7tdmiAccessSource::DataLoad, 1)?,
+                    "CpuSet word copy source load",
+                )?;
+                cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                    cycle_count,
+                    block_transfer_body_cycle_count(register_bank, store_address, GbaMachineArm7tdmiAccessSource::DataStore, 1)?,
+                    "CpuSet word copy destination store",
+                )?;
+            }
+        }
+    } else if fill_operation {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            access_cycle_count(
+                register_bank,
+                aligned_source_address,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                GbaMachineArm7tdmiAccessSource::DataLoad,
+                GbaMachineArm7tdmiAccessKind::NonSequential,
+            ),
+            "CpuSet halfword fill source load",
+        )?;
+        for transfer_unit_index in 0..transfer_unit_count {
+            let store_address = checked_transfer_cycle_address(
+                aligned_destination_address,
+                transfer_unit_index
+                    .checked_mul(Arm7tdmiMemoryAccessWidth::Halfword.byte_count())
+                    .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet halfword fill destination overflowed"))?,
+                "CpuSet halfword fill destination",
+            )?;
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                access_cycle_count(
+                    register_bank,
+                    store_address,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    GbaMachineArm7tdmiAccessSource::DataStore,
+                    GbaMachineArm7tdmiAccessKind::NonSequential,
+                ),
+                "CpuSet halfword fill destination store",
+            )?;
+        }
+    } else {
+        for transfer_unit_index in 0..transfer_unit_count {
+            let byte_offset = transfer_unit_index
+                .checked_mul(Arm7tdmiMemoryAccessWidth::Halfword.byte_count())
+                .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet halfword copy offset overflowed"))?;
+            let load_address = checked_transfer_cycle_address(aligned_source_address, byte_offset, "CpuSet halfword copy source")?;
+            let store_address = checked_transfer_cycle_address(aligned_destination_address, byte_offset, "CpuSet halfword copy destination")?;
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                access_cycle_count(
+                    register_bank,
+                    load_address,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    GbaMachineArm7tdmiAccessSource::DataLoad,
+                    GbaMachineArm7tdmiAccessKind::NonSequential,
+                ),
+                "CpuSet halfword copy source load",
+            )?;
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                access_cycle_count(
+                    register_bank,
+                    store_address,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    GbaMachineArm7tdmiAccessSource::DataStore,
+                    GbaMachineArm7tdmiAccessKind::NonSequential,
+                ),
+                "CpuSet halfword copy destination store",
+            )?;
+        }
+    }
+
+    Ok(cycle_count)
+}
+
+fn estimate_cpu_fast_set_extra_cycle_count_for_state(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    stack_pointer: u32,
+    source_address: u32,
+    destination_address: u32,
+    control: u32,
+) -> Result<u32, DolrusError> {
+    let fill_operation = control & GBA_CPU_SET_FILL_CONTROL_MASK != 0;
+    let transfer_word_count = round_up_cpu_fast_set_transfer_word_count(control & GBA_CPU_SET_TRANSFER_UNIT_COUNT_MASK)?;
+    let transfer_block_count = transfer_word_count / GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT;
+    let aligned_source_address = source_address & !0x3;
+    let aligned_destination_address = destination_address & !0x3;
+    let additional_instruction_fetch_count = if fill_operation {
+        16u32
+            .checked_add(
+                transfer_block_count
+                    .checked_mul(3)
+                    .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuFastSet fill instruction fetch count overflowed"))?,
+            )
+            .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuFastSet fill instruction fetch count overflowed"))?
+    } else {
+        7u32.checked_add(
+            transfer_block_count
+                .checked_mul(4)
+                .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuFastSet copy instruction fetch count overflowed"))?,
+        )
+        .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuFastSet copy instruction fetch count overflowed"))?
+    };
+    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        checked_bios_instruction_fetch_cycle_count(register_bank, additional_instruction_fetch_count, "CpuFastSet")?,
+        "CpuFastSet BIOS instruction fetches",
+    )?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        block_transfer_body_cycle_count(
+            register_bank,
+            stack_pointer,
+            GbaMachineArm7tdmiAccessSource::DataStore,
+            GBA_CPU_FAST_SET_STACK_TRANSFER_WORD_COUNT,
+        )?,
+        "CpuFastSet stack push",
+    )?;
+    cycle_count = checked_add_hle_software_interrupt_cycle_count(
+        cycle_count,
+        block_transfer_body_cycle_count(
+            register_bank,
+            stack_pointer,
+            GbaMachineArm7tdmiAccessSource::DataLoad,
+            GBA_CPU_FAST_SET_STACK_TRANSFER_WORD_COUNT,
+        )?,
+        "CpuFastSet stack pop",
+    )?;
+
+    if fill_operation {
+        cycle_count = checked_add_hle_software_interrupt_cycle_count(
+            cycle_count,
+            access_cycle_count(
+                register_bank,
+                aligned_source_address,
+                Arm7tdmiMemoryAccessWidth::Word,
+                GbaMachineArm7tdmiAccessSource::DataLoad,
+                GbaMachineArm7tdmiAccessKind::NonSequential,
+            ),
+            "CpuFastSet fill source load",
+        )?;
+        for transfer_block_index in 0..transfer_block_count {
+            let block_store_address = checked_transfer_cycle_address(
+                aligned_destination_address,
+                transfer_block_index
+                    .checked_mul(GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT * 4)
+                    .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuFastSet fill destination overflowed"))?,
+                "CpuFastSet fill destination",
+            )?;
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                block_transfer_body_cycle_count(
+                    register_bank,
+                    block_store_address,
+                    GbaMachineArm7tdmiAccessSource::DataStore,
+                    GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT,
+                )?,
+                "CpuFastSet fill destination store",
+            )?;
+        }
+    } else {
+        for transfer_block_index in 0..transfer_block_count {
+            let block_byte_offset = transfer_block_index
+                .checked_mul(GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT * 4)
+                .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuFastSet copy offset overflowed"))?;
+            let block_load_address = checked_transfer_cycle_address(aligned_source_address, block_byte_offset, "CpuFastSet copy source")?;
+            let block_store_address = checked_transfer_cycle_address(aligned_destination_address, block_byte_offset, "CpuFastSet copy destination")?;
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                block_transfer_body_cycle_count(
+                    register_bank,
+                    block_load_address,
+                    GbaMachineArm7tdmiAccessSource::DataLoad,
+                    GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT,
+                )?,
+                "CpuFastSet copy source load",
+            )?;
+            cycle_count = checked_add_hle_software_interrupt_cycle_count(
+                cycle_count,
+                block_transfer_body_cycle_count(
+                    register_bank,
+                    block_store_address,
+                    GbaMachineArm7tdmiAccessSource::DataStore,
+                    GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT,
+                )?,
+                "CpuFastSet copy destination store",
+            )?;
+        }
+    }
+
+    Ok(cycle_count)
+}
+
 fn estimate_sound_driver_get_jump_list_extra_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
     execution_mode: ArmExecutionMode,
@@ -241,6 +600,20 @@ fn bios_literal_load_cycle_count(register_bank: &GbaIoRegisterBank) -> u32 {
     )
 }
 
+fn checked_bios_instruction_fetch_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    instruction_fetch_count: u32,
+    software_interrupt_label: &str,
+) -> Result<u32, DolrusError> {
+    instruction_fetch_count
+        .checked_mul(bios_instruction_fetch_cycle_count(register_bank))
+        .ok_or_else(|| {
+            DolrusError::new(format!(
+                "gba machine HLE software interrupt {software_interrupt_label} instruction fetch cycle count overflowed"
+            ))
+        })
+}
+
 fn block_transfer_body_cycle_count(
     register_bank: &GbaIoRegisterBank,
     representative_address: u32,
@@ -275,6 +648,27 @@ fn block_transfer_body_cycle_count(
         .checked_sub(transfer_word_count)
         .and_then(|cycle_count| cycle_count.checked_add(1))
         .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt block-transfer load cycle count overflowed"))
+}
+
+fn round_up_cpu_fast_set_transfer_word_count(transfer_word_count: u32) -> Result<u32, DolrusError> {
+    if transfer_word_count == 0 {
+        return Ok(0);
+    }
+
+    let rounded_transfer_word_count = transfer_word_count
+        .checked_add(GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT - 1)
+        .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuFastSet transfer word count overflowed"))?;
+    Ok(rounded_transfer_word_count & !(GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT - 1))
+}
+
+fn checked_transfer_cycle_address(
+    address: u32,
+    byte_offset: u32,
+    address_label: &str,
+) -> Result<u32, DolrusError> {
+    address
+        .checked_add(byte_offset)
+        .ok_or_else(|| DolrusError::new(format!("gba machine HLE software interrupt {address_label} overflowed")))
 }
 
 fn checked_add_hle_software_interrupt_cycle_count(

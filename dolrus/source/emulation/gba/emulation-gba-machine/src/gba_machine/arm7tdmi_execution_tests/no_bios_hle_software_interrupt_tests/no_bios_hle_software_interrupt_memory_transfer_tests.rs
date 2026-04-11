@@ -108,6 +108,54 @@ fn thumb_skip_bios_cpu_fast_set_fill_rounds_up_to_eight_words_and_keeps_thumb_fa
 }
 
 #[test]
+fn arm_skip_bios_cpu_set_instruction_step_includes_hle_bios_body_cycles() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_CPU_SET_OPCODE.to_le_bytes());
+    rom_bytes[0x0100..0x0104].copy_from_slice(&0x1122_3344u32.to_le_bytes());
+    rom_bytes[0x0104..0x0108].copy_from_slice(&0x5566_7788u32.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0800_0100)?;
+            register_file.write_register(1, 0x0200_0100)?;
+            register_file.write_register(2, 0x0400_0002)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 122);
+}
+
+#[test]
+fn thumb_skip_bios_cpu_fast_set_instruction_step_includes_hle_bios_body_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let source_address = 0x0200_0040;
+    let destination_address = 0x0200_0100;
+    write_halfword(&mut machine, instruction_address, THUMB_CPU_FAST_SET_OPCODE);
+    write_word(&mut machine, source_address, 0xA1B2_C3D4);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, source_address)?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(2, 0x0100_0001)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.cycle_count(), 148);
+}
+
+#[test]
 fn arm_skip_bios_bit_unpack_expands_packed_two_bit_values_and_keeps_arm_fallthrough_execution() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_BIT_UNPACK_OPCODE.to_le_bytes());

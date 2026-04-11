@@ -1,0 +1,44 @@
+Extended no-BIOS GBA HLE timing coverage to `CpuSet` and `CpuFastSet`, so skip-BIOS execution now pays for the real HLE BIOS memory-transfer bodies instead of only the flat SWI return overhead.
+
+Capability advanced:
+- GBA timing fidelity.
+- GBA bootability for skip-BIOS paths that rely on BIOS memory transfer helpers during startup and asset setup.
+
+Why this task:
+- The two most recent sessions stayed in the no-BIOS HLE timing seam and already covered the fixed-return helper family plus `SoundDriverGetJumpList`.
+- Repo state still left `CpuSet` and `CpuFastSet` as functionally ported but temporally under-modeled startup helpers, which is a more meaningful bootability gap than extending another no-op stub.
+- Local mGBA reference behavior routes `CpuSet` and `CpuFastSet` through dedicated HLE BIOS bodies in `mgba/src/gba/hle-bios.s`, so timing them inside `emulation-gba-machine` fit the existing architecture without inventing a new seam.
+
+What changed:
+- Added a dedicated memory-transfer timing path in `gba_machine/hle_software_interrupt/timing.rs` ahead of the shared fixed-return classifier.
+- Modeled `CpuSet` timing for all four BIOS body shapes:
+  - word fill,
+  - halfword fill,
+  - word copy,
+  - halfword copy.
+- Modeled `CpuFastSet` timing for both BIOS body shapes:
+  - fill,
+  - copy.
+- Reused the existing address-sensitive access timing helpers so the estimator prices:
+  - BIOS instruction fetches,
+  - supervisor stack push/pop block transfers,
+  - source loads,
+  - destination stores,
+  - and block-transfer bodies using the actual source and destination regions instead of hard-coded costs.
+- Added focused regression tests locking the resulting instruction-step totals at:
+  - ARM `CpuSet` ROM-to-EWRAM word copy of two words: `122` cycles.
+  - Thumb `CpuFastSet` EWRAM fill rounded to one 8-word block: `148` cycles.
+
+Files:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/timing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_memory_transfer_tests.rs`
+
+Verification:
+- From `dolrus/`, ran `cargo fmt --all`.
+- From `dolrus/`, ran `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_memory_transfer_tests -- --nocapture` successfully.
+- From `dolrus/`, ran `cargo test --workspace` successfully.
+
+Notes:
+- `BitUnPack` was intentionally left on the fixed-return path for this session because the local mGBA HLE BIOS reference still routes it through the shared no-op entry instead of a dedicated BIOS body, unlike `CpuSet` and `CpuFastSet`.
+- Workspace verification still emits the existing dead-code warnings in `app-desktop` and `app-tas-studio`; no new failures were introduced.
+- No ADR was needed because this extends timing inside the existing GBA-machine HLE seam rather than changing crate placement or dependency direction.
