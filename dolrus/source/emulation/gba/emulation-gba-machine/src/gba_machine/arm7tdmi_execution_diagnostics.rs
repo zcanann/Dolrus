@@ -2270,7 +2270,7 @@ impl GbaMachine {
         formatted_history
     }
 
-    fn format_arm7tdmi_current_stack_window_producer_instruction_windows(&self) -> String {
+    pub(crate) fn format_arm7tdmi_current_stack_window_producer_instruction_windows(&self) -> String {
         let Some(current_stack_window_addresses) = self.arm7tdmi_current_stack_halfword_window_addresses() else {
             return "current stack window producer instruction windows: unavailable".to_owned();
         };
@@ -2281,7 +2281,7 @@ impl GbaMachine {
         self.format_arm7tdmi_work_ram_write_producer_instruction_windows("current stack window producer instruction windows", current_stack_latest_writes)
     }
 
-    fn format_arm7tdmi_current_stack_window_producer_source_loads(&self) -> String {
+    pub(crate) fn format_arm7tdmi_current_stack_window_producer_source_loads(&self) -> String {
         let Some(current_stack_window_addresses) = self.arm7tdmi_current_stack_halfword_window_addresses() else {
             return "current stack window producer source loads: unavailable".to_owned();
         };

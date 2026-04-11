@@ -14,6 +14,9 @@ impl GbaMachine {
             .with_register_snapshot_report(self.format_arm7tdmi_register_snapshot_report())
             .with_recent_data_load_report(self.format_arm7tdmi_recent_data_load_report())
             .with_recent_general_register_write_report(self.format_arm7tdmi_recent_general_register_write_report())
+            .with_current_stack_window_producer_instruction_windows_report(self.format_arm7tdmi_current_stack_window_producer_instruction_windows())
+            .with_current_stack_window_producer_write_provenance_report(self.format_arm7tdmi_current_stack_window_producer_write_provenances())
+            .with_current_stack_window_producer_source_loads_report(self.format_arm7tdmi_current_stack_window_producer_source_loads())
             .with_recent_control_transfer_report(self.format_arm7tdmi_recent_control_transfer_report()),
         )
     }

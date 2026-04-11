@@ -4,6 +4,9 @@ pub struct GbaMachineExecutionDiagnosticReport {
     current_fetch_window_report: String,
     recent_data_load_report: String,
     recent_general_register_write_report: String,
+    current_stack_window_producer_instruction_windows_report: String,
+    current_stack_window_producer_write_provenance_report: String,
+    current_stack_window_producer_source_loads_report: String,
     recent_control_transfer_report: String,
     recent_control_transfer_target_windows_report: String,
 }
@@ -18,6 +21,9 @@ impl GbaMachineExecutionDiagnosticReport {
             current_fetch_window_report: current_fetch_window_report.into(),
             recent_data_load_report: String::new(),
             recent_general_register_write_report: String::new(),
+            current_stack_window_producer_instruction_windows_report: String::new(),
+            current_stack_window_producer_write_provenance_report: String::new(),
+            current_stack_window_producer_source_loads_report: String::new(),
             recent_control_transfer_report: String::new(),
             recent_control_transfer_target_windows_report: recent_control_transfer_target_windows_report.into(),
         }
@@ -55,6 +61,30 @@ impl GbaMachineExecutionDiagnosticReport {
         self
     }
 
+    pub fn with_current_stack_window_producer_instruction_windows_report(
+        mut self,
+        current_stack_window_producer_instruction_windows_report: impl Into<String>,
+    ) -> Self {
+        self.current_stack_window_producer_instruction_windows_report = current_stack_window_producer_instruction_windows_report.into();
+        self
+    }
+
+    pub fn with_current_stack_window_producer_write_provenance_report(
+        mut self,
+        current_stack_window_producer_write_provenance_report: impl Into<String>,
+    ) -> Self {
+        self.current_stack_window_producer_write_provenance_report = current_stack_window_producer_write_provenance_report.into();
+        self
+    }
+
+    pub fn with_current_stack_window_producer_source_loads_report(
+        mut self,
+        current_stack_window_producer_source_loads_report: impl Into<String>,
+    ) -> Self {
+        self.current_stack_window_producer_source_loads_report = current_stack_window_producer_source_loads_report.into();
+        self
+    }
+
     pub fn register_snapshot_report(&self) -> &str {
         &self.register_snapshot_report
     }
@@ -69,6 +99,18 @@ impl GbaMachineExecutionDiagnosticReport {
 
     pub fn recent_general_register_write_report(&self) -> &str {
         &self.recent_general_register_write_report
+    }
+
+    pub fn current_stack_window_producer_instruction_windows_report(&self) -> &str {
+        &self.current_stack_window_producer_instruction_windows_report
+    }
+
+    pub fn current_stack_window_producer_write_provenance_report(&self) -> &str {
+        &self.current_stack_window_producer_write_provenance_report
+    }
+
+    pub fn current_stack_window_producer_source_loads_report(&self) -> &str {
+        &self.current_stack_window_producer_source_loads_report
     }
 
     pub fn recent_control_transfer_report(&self) -> &str {

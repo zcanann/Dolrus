@@ -1,0 +1,60 @@
+Session goal: GBA bootability debugging on the real owner-ROM path.
+
+Context reviewed:
+- `AGENTS.md` EXECUTION RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-11-15-43.txt.txt` and `session_logs/2026-04-11-10-56-14.txt.txt`.
+
+Capability advanced:
+- GBA bootability debugging on the owner-visible headless path. This session did not change emulation behavior directly, but it exposed the exact stack-window producer chain for the EEPROM response buffer that the Mario & Luigi owner ROM is consuming while the display remains forced blank.
+
+Why this task:
+- The previous execution-diagnostic work narrowed the owner-ROM path to a post-EEPROM helper loop at `0x081DA828`, but the final headless report still did not show who wrote the `0x03007C24..0x03007C2C` buffer being consumed there.
+- The machine already tracked current stack-window producer instruction windows, write provenance, and source-load provenance internally, so the highest-leverage bounded task was to thread those existing diagnostics into the owner-facing report instead of guessing at another EEPROM behavior change.
+- This stayed inside existing architecture boundaries: deterministic machine diagnostics remained in `emulation-gba-machine`, and formatting stayed in `app-headless`.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_execution_diagnostic_report.rs`.
+  - Extended `GbaMachineExecutionDiagnosticReport` with:
+    - current stack-window producer instruction windows,
+    - current stack-window producer write provenance,
+    - current stack-window producer source loads.
+  - Added builder-style setters and accessors for the new sections.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs`.
+  - Threaded the new producer-focused diagnostics into `GbaMachine::execution_diagnostic_report()`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Promoted the existing current stack-window producer instruction-window and source-load formatters to `pub(crate)` so the execution-diagnostic report builder could use them.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Appended the new producer-focused sections to `execution-diag` output between recent register writes and recent control transfers.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`.
+  - Extended the formatter regression to lock the new section ordering and line prefixes.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines`
+- From `dolrus/`: `cargo test -p emulation-gba-machine execution_diagnostic_report`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Owner-ROM spot check:
+- From `dolrus/`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --max-session-steps 80 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --game-library-gba-save 0 | Select-String '^(execution-diag .*current stack window producer|execution-diag .*producer for 0x03007C|execution-diag .*source loads for 0x03007C|execution-diag .*provenance: DMA Dma3 transferred .*0x03007C)'`
+- Result:
+  - The stack window now shows the exact buffer writers.
+  - `0x03007C24..0x03007C32` is being filled by DMA3 reads from the EEPROM response stream at `0x0D000008..0x0D000016`.
+  - The preceding entries `0x03007C1C..0x03007C22` come from `0x0D000000..0x0D000006` and are `0`, which matches the EEPROM read-response padding phase.
+  - The entries starting at `0x03007C24` are `1`, confirming that the currently exposed loop is consuming the post-padding serial response bits rather than some unrelated RAM corruption.
+  - The producer-source report also confirms the helper frame at `0x081DA72C` that seeded the stack locals used by the DMA helper call.
+
+Why no ADR:
+- No layer ownership, dependency direction, or crate placement changed.
+- This was a diagnostics-surface expansion across existing `emulation-gba-machine` and `app-headless` seams.
+
+Next likely task:
+- Compare the helper at `0x081DA81C..0x081DA84A` against the now-confirmed 68-halfword DMA response shape and determine whether the remaining blank-screen path is caused by:
+  - incorrect EEPROM read-response semantics after the four padding bits,
+  - incorrect CPU/DMA caller expectations around how many bits are consumed into the stack buffer,
+  - or a later interpretation bug after the response buffer is populated.
+- The next bounded move should be to inspect the caller logic now that the exact producer chain is visible, not to add more generic formatter output.

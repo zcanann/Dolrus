@@ -1,0 +1,38 @@
+Session goal: Keep recent GBA owner-reporting work maintainable enough for follow-on porting and diagnostics.
+
+Context reviewed:
+- `AGENTS.md` CODE CLEANUP RUNBOOK.
+- `README.md`.
+- `docs/architecture/dependency-rules.md`.
+- `docs/architecture/gba-porting-order.md`.
+- Recent logs `session_logs/2026-04-11-10-56-14.txt.txt` and `session_logs/2026-04-11-10-40-33.txt.txt`.
+
+Capability advanced:
+- Stabilization of the headless GBA owner-reporting path. This was cleanup work rather than new emulation behavior, but it removes a high-churn structural hotspot in the exact formatter path that recent EEPROM and execution-diagnostic work has been landing in.
+
+Why this task:
+- The two most recent sessions both expanded `app-headless` reporting around final machine media and execution diagnostics.
+- In the current milestone, that reporting path is still important because it is the main owner-visible surface for understanding GBA bootability failures.
+- The highest-leverage cleanup step in the touched area was to split the formatter’s large inline test module out of the production formatter file so further reporting changes do not keep compounding one monolithic source file.
+
+Work completed:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Removed the large inline `#[cfg(test)] mod tests` block.
+  - Kept the production formatter implementation in place.
+  - Pointed the module at a dedicated `tests.rs` file instead.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`.
+  - Moved the formatter’s existing regression coverage into a dedicated sibling test file under the formatter module directory.
+  - Preserved the existing test surface and assertions.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless headless_gba_linked_session_program_media_output_formatter`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Why no ADR:
+- No layer ownership, dependency direction, or crate placement changed.
+- This was an internal module-boundary cleanup inside `app-headless`.
+
+Next likely task:
+- Continue splitting the same recent owner-reporting path by responsibility, most likely by extracting cartridge-hardware formatting helpers out of `headless_gba_linked_session_program_media_output_formatter.rs` so production formatting logic is no longer concentrated in one file.
