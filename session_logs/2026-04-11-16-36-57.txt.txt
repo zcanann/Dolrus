@@ -1,0 +1,66 @@
+Session: 2026-04-11 16:36:57
+
+Objective
+- Follow the execution runbook and choose the highest-leverage next GBA task from current repo state.
+- Keep the work aligned with the current README milestone: owner-visible progress toward stable GBA bootability and visible output.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-16-07-24.txt.txt`
+- `session_logs/2026-04-11-15-42-38.txt.txt`
+
+Why This Task
+- The previous session stopped at an isolated regression for the Mario owner ROM blank-save initialization routine at `0x08018BC0`.
+- A fresh bounded live probe against the repo-local Mario & Luigi ROM and save showed the current owner-facing path lands directly on that same seam:
+  - at 120 session steps the run ended inside the second blank-save `CpuSet` return stub at `pc=0x081DA69E`,
+  - and at 140 session steps the run had looped back through `SoftReset` into the post-reset startup prologue around `0x08017A00`, again headed toward the same initialization path.
+- That made another generic subsystem guess lower leverage than a caller-level regression. The smallest architecture-safe enabling task was to lock in the real post-`SoftReset` owner-ROM startup caller that reaches the blank-save initialization routine and returns cleanly.
+
+Work Completed
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`.
+- Added a new machine integration regression:
+  - `owner_rom_post_soft_reset_startup_reaches_blank_save_init_and_returns_with_expected_mmio_and_memory_state`
+- The new regression:
+  - builds a synthetic ROM spanning the real owner-ROM startup addresses,
+  - copies the real Mario startup prologue bytes from `0x08017A00..0x08017AF0`,
+  - copies the real literal pool bytes used by that prologue from `0x08017D24..0x08017D7C`,
+  - reuses the existing extracted blank-save initialization routine at `0x08018BC0`,
+  - installs minimal HLE stubs for the owner ROM `RegisterRamReset` and `CpuSet` calls at their real addresses,
+  - seeds the same global pointer table and `"FREE"` tag path the owner ROM uses,
+  - starts execution directly in Thumb mode at `0x08017A00`,
+  - steps until the caller regains control at `0x08017AEA` after the blank-save init call returns,
+  - verifies `WAITCNT` is configured, audio control stays cleared in this synthetic setup, the large zero-fill regions are cleared with correct end boundaries, `"FREE"` metadata is branded into work RAM, and no DMA remains pending.
+
+Why This Helps
+- Dolrus now has a direct caller-level regression for the current Mario startup seam instead of only a callee-only regression for `0x08018BC0`.
+- This narrows future bootability work again:
+  - the post-`SoftReset` owner-ROM startup prologue,
+  - its literal-pool configuration,
+  - its `RegisterRamReset` and `CpuSet` plumbing,
+  - and the full call into blank-save initialization
+  are now locked together in one machine-level seam.
+- Future work can focus on what the owner ROM does after control returns from `0x08018BC0`, instead of re-questioning whether startup reaches and survives that initialization path correctly.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_reaches_blank_save_init_and_returns_with_expected_mmio_and_memory_state -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- This session still did not produce visible pixels by itself, but it advanced the locked-in owner seam from an isolated blank-save callee to the real post-`SoftReset` caller path that reaches it and returns.
+
+Why No ADR
+- No layer boundaries, crate placement, or dependency direction changed.
+- The work stayed inside existing GBA machine integration tests and existing machine/HLE seams.
+
+Next Likely Task
+- Continue from the same Mario owner-ROM path after the `0x08018BC0` return point now covered here.
+- The next high-leverage target is the caller logic immediately after `0x08017AEA`, so the remaining forced-blank startup loop can be narrowed toward the first real display unblank / visible-output transition.
