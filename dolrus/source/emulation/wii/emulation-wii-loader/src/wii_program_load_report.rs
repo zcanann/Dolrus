@@ -1,4 +1,4 @@
-use emulation_common_loader::GcWiiOpticalDiscLoadReport;
+use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoadReport};
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
@@ -16,6 +16,7 @@ pub struct WiiProgramLoadReport {
     decrypted_partition_boot_metadata: Option<WiiDecryptedPartitionBootMetadata>,
     apploader_image: Option<WiiApploaderImage>,
     apploader_bootstrap_image: Option<WiiApploaderBootstrapImage>,
+    main_dol_image: Option<GcWiiExecutableDolImage>,
     cpu_model: BroadwayModel,
 }
 
@@ -29,6 +30,7 @@ impl WiiProgramLoadReport {
         decrypted_partition_boot_metadata: Option<WiiDecryptedPartitionBootMetadata>,
         apploader_image: Option<WiiApploaderImage>,
         apploader_bootstrap_image: Option<WiiApploaderBootstrapImage>,
+        main_dol_image: Option<GcWiiExecutableDolImage>,
         cpu_model: BroadwayModel,
     ) -> Self {
         Self {
@@ -40,6 +42,7 @@ impl WiiProgramLoadReport {
             decrypted_partition_boot_metadata,
             apploader_image,
             apploader_bootstrap_image,
+            main_dol_image,
             cpu_model,
         }
     }
@@ -74,6 +77,10 @@ impl WiiProgramLoadReport {
 
     pub fn apploader_bootstrap_image(&self) -> Option<&WiiApploaderBootstrapImage> {
         self.apploader_bootstrap_image.as_ref()
+    }
+
+    pub fn main_dol_image(&self) -> Option<&GcWiiExecutableDolImage> {
+        self.main_dol_image.as_ref()
     }
 
     pub const fn cpu_model(&self) -> BroadwayModel {

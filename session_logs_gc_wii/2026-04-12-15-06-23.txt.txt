@@ -1,0 +1,39 @@
+Session: 2026-04-12 15:06:23
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a shared typed `GcWiiExecutableDolImage` parser in `emulation-common-loader` so GC/Wii executable DOLs can be represented as sectioned payloads instead of raw partition offsets.
+- Extended `WiiProgramLoadReport` to carry a parsed `main_dol_image` when decrypted Wii partition data is available, and taught `WiiProgramLoader` to extract that DOL from the boot metadata's `main.dol` offset.
+- Added `WiiMachine::stage_main_dol_from_load_report` so the Wii bootstrap flow can copy the typed DOL sections into MEM1 during the `BootDol` phase, zero the typed BSS range, and reject mismatched apploader-close entry points before the first post-apploader Broadway state is modeled.
+- Replaced the placeholder bytes at the test fixture `main.dol` offset with a tiny valid DOL image and added focused coverage for shared parsing, loader extraction, MEM1 staging, and close-result/DOL entry-point mismatch rejection.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_executable_dol_image.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-common-loader` passed.
+- `cargo test -p emulation-wii-loader` passed.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- The DOL parser lives in `emulation-common-loader` instead of the Wii crates so this boot-image surface can be reused for GameCube bring-up without re-parsing the same format in a console-specific layer.
+- The Wii machine still does not execute the DOL; this burn only stages typed sections/BSS into MEM1 and validates that the apploader close callback handed back the same entry point the typed DOL advertises.
+
+Most likely next step:
+- Use the staged typed `main.dol` sections and `BootDol` PC to begin modeling the first concrete Broadway post-apploader execution boundary, likely starting with a small typed surface for post-apploader register/stack conventions or the first DOL-owned bootstrap transition.

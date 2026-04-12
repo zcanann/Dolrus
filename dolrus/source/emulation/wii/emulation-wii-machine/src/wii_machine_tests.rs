@@ -490,6 +490,97 @@ fn completes_an_apploader_close_call_by_staging_the_returned_main_dol_entry_poin
 }
 
 #[test]
+fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000))
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.begin_apploader_main_call().unwrap();
+    machine
+        .write_apploader_main_call_result(WiiMachineApploaderMainCallResult::new(
+            false,
+            WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00),
+        ))
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+    machine
+        .write_apploader_close_call_result(WiiMachineApploaderCloseCallResult::new(0x8000_3100))
+        .unwrap();
+    machine.complete_apploader_close_call().unwrap();
+
+    machine.stage_main_dol_from_load_report(&load_report).unwrap();
+
+    assert_eq!(machine.read_main_ram_bytes(0x8000_3100, 4).unwrap(), &[0x10, 0x11, 0x12, 0x13]);
+    assert_eq!(machine.read_main_ram_bytes(0x8000_3200, 6).unwrap(), &[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
+    assert_eq!(machine.read_main_ram_bytes(0x8000_3300, 0x20).unwrap(), &[0; 0x20]);
+}
+
+#[test]
+fn rejects_staging_a_main_dol_when_the_close_callback_entry_point_disagrees_with_the_typed_image() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000))
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.begin_apploader_main_call().unwrap();
+    machine
+        .write_apploader_main_call_result(WiiMachineApploaderMainCallResult::new(
+            false,
+            WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00),
+        ))
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+    machine
+        .write_apploader_close_call_result(WiiMachineApploaderCloseCallResult::new(0x8000_3400))
+        .unwrap();
+    machine.complete_apploader_close_call().unwrap();
+
+    let stage_error = machine
+        .stage_main_dol_from_load_report(&load_report)
+        .unwrap_err();
+
+    assert_eq!(
+        stage_error.message(),
+        "wii machine boot-dol entry point 0x80003400 does not match the typed main DOL entry point 0x80003100"
+    );
+}
+
+#[test]
 fn rejects_writing_or_completing_an_apploader_main_call_result_outside_the_main_phase() {
     let common_key_bytes = [0x42; 16];
     let title_key_bytes = [0x24; 16];
@@ -799,9 +890,7 @@ impl EncryptedPartitionBootMetadataFixture {
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, 0x8123_4560);
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, 0x1800);
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, 0x80);
-        for partition_byte_index in 0x3000..0x3030 {
-            logical_partition_user_data_bytes[partition_byte_index] = 0x40 | ((partition_byte_index - 0x3000) as u8);
-        }
+        write_main_dol_bytes(&mut logical_partition_user_data_bytes, 0x3000);
 
         let cluster_user_data_byte_count = 0x7C00usize;
         let cluster_count = logical_partition_user_data_bytes
@@ -863,6 +952,30 @@ fn write_big_endian_u64(
     value: u64,
 ) {
     disc_bytes[byte_offset..byte_offset + 8].copy_from_slice(&value.to_be_bytes());
+}
+
+fn write_main_dol_bytes(
+    partition_user_data_bytes: &mut [u8],
+    main_dol_offset: usize,
+) {
+    let main_dol_bytes = build_sample_main_dol_bytes();
+    partition_user_data_bytes[main_dol_offset..main_dol_offset + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
+}
+
+fn build_sample_main_dol_bytes() -> Vec<u8> {
+    let mut dol_bytes = vec![0; 0x126];
+    write_big_endian_u32(&mut dol_bytes, 0x00, 0x100);
+    write_big_endian_u32(&mut dol_bytes, 0x1C, 0x120);
+    write_big_endian_u32(&mut dol_bytes, 0x48, 0x8000_3100);
+    write_big_endian_u32(&mut dol_bytes, 0x64, 0x8000_3200);
+    write_big_endian_u32(&mut dol_bytes, 0x90, 4);
+    write_big_endian_u32(&mut dol_bytes, 0xAC, 6);
+    write_big_endian_u32(&mut dol_bytes, 0xD8, 0x8000_3300);
+    write_big_endian_u32(&mut dol_bytes, 0xDC, 0x20);
+    write_big_endian_u32(&mut dol_bytes, 0xE0, 0x8000_3100);
+    dol_bytes[0x100..0x104].copy_from_slice(&[0x10, 0x11, 0x12, 0x13]);
+    dol_bytes[0x120..0x126].copy_from_slice(&[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
+    dol_bytes
 }
 
 fn encrypt_title_key_bytes(

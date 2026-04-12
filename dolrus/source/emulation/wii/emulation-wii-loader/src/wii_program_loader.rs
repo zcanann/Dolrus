@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_common_disc::{DiscFormat, WiiPartitionHeader, WiiPartitionKind, WiiPartitionTable};
-use emulation_common_loader::GcWiiOpticalDiscLoader;
+use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoader};
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
@@ -59,6 +59,10 @@ impl WiiProgramLoader {
             Some(apploader_image) => Some(WiiApploaderBootstrapImage::from_disc_image(apploader_image)?),
             None => None,
         };
+        let main_dol_image = match (data_partition_image.as_ref(), decrypted_partition_boot_metadata) {
+            (Some(partition_data_image), Some(boot_metadata)) => Some(read_main_dol_image(partition_data_image, boot_metadata.main_dol_offset_bytes())?),
+            _ => None,
+        };
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
@@ -69,9 +73,27 @@ impl WiiProgramLoader {
             decrypted_partition_boot_metadata,
             apploader_image,
             apploader_bootstrap_image,
+            main_dol_image,
             BroadwayModel::new(),
         ))
     }
+}
+
+fn read_main_dol_image(
+    partition_data_image: &crate::WiiPartitionDataImage,
+    main_dol_offset_bytes: u64,
+) -> Result<GcWiiExecutableDolImage, DolrusError> {
+    let remaining_partition_byte_count = (partition_data_image.byte_count() as u64)
+        .checked_sub(main_dol_offset_bytes)
+        .ok_or_else(|| {
+            DolrusError::new(format!(
+                "wii program loader main DOL offset {main_dol_offset_bytes} exceeds the decrypted partition size {}",
+                partition_data_image.byte_count()
+            ))
+        })?;
+    let main_dol_source_bytes = partition_data_image.read_bytes(main_dol_offset_bytes, remaining_partition_byte_count)?;
+
+    GcWiiExecutableDolImage::parse(main_dol_source_bytes)
 }
 
 #[cfg(test)]
@@ -201,6 +223,7 @@ mod tests {
         assert!(load_report.decrypted_partition_boot_metadata().is_none());
         assert!(load_report.data_partition_image().is_none());
         assert!(load_report.apploader_bootstrap_image().is_none());
+        assert!(load_report.main_dol_image().is_none());
         assert_eq!(
             load_report
                 .data_partition_metadata()
@@ -252,6 +275,7 @@ mod tests {
         let load_report = WiiProgramLoader::build_load_report(load_request).unwrap();
         let boot_metadata = load_report.decrypted_partition_boot_metadata().unwrap();
         let data_partition_image = load_report.data_partition_image().unwrap();
+        let main_dol_image = load_report.main_dol_image().unwrap();
 
         assert_eq!(boot_metadata.main_dol_offset_bytes(), 0x3000);
         assert_eq!(boot_metadata.main_dol_absolute_offset_bytes(), 0x73000);
@@ -287,8 +311,23 @@ mod tests {
         assert_eq!(apploader_bootstrap_image.entry_point_address(), 0x8123_4560);
         assert_eq!(apploader_bootstrap_image.byte_count(), 0x1880);
         assert_eq!(&apploader_bootstrap_image.bytes()[..0x20], &apploader_image.bytes()[0x20..0x40]);
+        assert_eq!(main_dol_image.entry_point_address(), 0x8000_3100);
+        assert_eq!(main_dol_image.bss_start_address(), 0x8000_3300);
+        assert_eq!(main_dol_image.bss_byte_count(), 0x20);
+        assert_eq!(main_dol_image.byte_count(), 0x126);
+        assert_eq!(main_dol_image.sections().len(), 2);
+        assert_eq!(main_dol_image.sections()[0].load_address(), 0x8000_3100);
+        assert_eq!(main_dol_image.sections()[0].bytes(), &[0x10, 0x11, 0x12, 0x13]);
+        assert_eq!(main_dol_image.sections()[1].load_address(), 0x8000_3200);
+        assert_eq!(main_dol_image.sections()[1].bytes(), &[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
         assert_eq!(data_partition_image.byte_count(), 0x40000);
         assert_eq!(data_partition_image.read_bytes(0x2440, 0x20).unwrap(), &apploader_image.bytes()[..0x20]);
+        assert_eq!(
+            data_partition_image
+                .read_bytes(0x3000, main_dol_image.byte_count() as u64)
+                .unwrap(),
+            &build_sample_main_dol_bytes()[..]
+        );
     }
 
     #[test]
@@ -509,6 +548,7 @@ mod tests {
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, 0x8123_4560);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, 0x1800);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, 0x80);
+            write_main_dol_bytes(&mut logical_partition_user_data_bytes, 0x3000);
 
             let cluster_user_data_byte_count = 0x7C00usize;
             let cluster_count = logical_partition_user_data_bytes
@@ -570,6 +610,30 @@ mod tests {
         value: u64,
     ) {
         disc_bytes[byte_offset..byte_offset + 8].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn write_main_dol_bytes(
+        partition_user_data_bytes: &mut [u8],
+        main_dol_offset: usize,
+    ) {
+        let main_dol_bytes = build_sample_main_dol_bytes();
+        partition_user_data_bytes[main_dol_offset..main_dol_offset + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
+    }
+
+    fn build_sample_main_dol_bytes() -> Vec<u8> {
+        let mut dol_bytes = vec![0; 0x126];
+        write_big_endian_u32(&mut dol_bytes, 0x00, 0x100);
+        write_big_endian_u32(&mut dol_bytes, 0x1C, 0x120);
+        write_big_endian_u32(&mut dol_bytes, 0x48, 0x8000_3100);
+        write_big_endian_u32(&mut dol_bytes, 0x64, 0x8000_3200);
+        write_big_endian_u32(&mut dol_bytes, 0x90, 4);
+        write_big_endian_u32(&mut dol_bytes, 0xAC, 6);
+        write_big_endian_u32(&mut dol_bytes, 0xD8, 0x8000_3300);
+        write_big_endian_u32(&mut dol_bytes, 0xDC, 0x20);
+        write_big_endian_u32(&mut dol_bytes, 0xE0, 0x8000_3100);
+        dol_bytes[0x100..0x104].copy_from_slice(&[0x10, 0x11, 0x12, 0x13]);
+        dol_bytes[0x120..0x126].copy_from_slice(&[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
+        dol_bytes
     }
 
     fn encrypt_title_key_bytes(
