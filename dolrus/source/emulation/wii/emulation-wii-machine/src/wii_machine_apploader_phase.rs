@@ -5,6 +5,7 @@ pub enum WiiMachineApploaderPhase {
     Init,
     Main,
     Close,
+    BootDol,
 }
 
 impl WiiMachineApploaderPhase {
@@ -15,6 +16,7 @@ impl WiiMachineApploaderPhase {
             Self::Init => "init",
             Self::Main => "main",
             Self::Close => "close",
+            Self::BootDol => "boot-dol",
         }
     }
 }
@@ -30,5 +32,6 @@ mod tests {
         assert_eq!(WiiMachineApploaderPhase::Init.as_str(), "init");
         assert_eq!(WiiMachineApploaderPhase::Main.as_str(), "main");
         assert_eq!(WiiMachineApploaderPhase::Close.as_str(), "close");
+        assert_eq!(WiiMachineApploaderPhase::BootDol.as_str(), "boot-dol");
     }
 }

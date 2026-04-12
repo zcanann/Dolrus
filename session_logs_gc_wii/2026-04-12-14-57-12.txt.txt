@@ -1,0 +1,35 @@
+Session: 2026-04-12 14:57:12
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a typed `WiiMachineApploaderCloseCallResult` so the Wii machine can model the apploader `close` callback return as a real boot surface instead of leaving the returned DOL entry point as an untyped `r3` value.
+- Added `WiiMachine::read_apploader_close_call_result`, `write_apploader_close_call_result`, and `complete_apploader_close_call` so the close callback can now be completed through the machine API and consumed into the next bootstrap state.
+- Extended `WiiMachineApploaderPhase` with `BootDol` and taught `WiiMachineBroadwayBootState` to retarget the Broadway program counter to the returned main DOL entry point once `close` completes.
+- Added focused tests for the close-result type, the close-to-boot-DOL Broadway transition, the machine-level close completion path, and rejection when close results are written or completed outside the `Close` phase.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_close_call_result.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_phase.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- This keeps the deterministic Wii bootstrap flow inside `emulation-wii-machine`, which matches the dependency rules by avoiding runtime/app-layer involvement in apploader callback sequencing.
+- The new `BootDol` phase only stages the returned entry point. It does not invent DOL parsing, post-apploader OS handoff, or broader Broadway execution semantics beyond the next boot address.
+
+Most likely next step:
+- Load the main DOL into a typed Wii machine surface and use the staged `BootDol` entry point to begin modeling the first post-apploader Broadway execution state without widening the bootstrap API back into raw/manual transitions.

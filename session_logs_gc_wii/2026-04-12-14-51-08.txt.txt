@@ -1,0 +1,33 @@
+Session: 2026-04-12 14:51:08
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Removed the redundant public `WiiMachine::begin_apploader_close_call` hook so `emulation-wii-machine` now stages the apploader close callback only through the typed `complete_apploader_main_call_from_load_report` flow.
+- Narrowed `WiiMachineBroadwayBootState::begin_apploader_close` to accept only the close callback address, which removes the unnecessary dependence on the full apploader entry-function table once `main` has already decided to advance.
+- Deleted adjacent unused bootstrap surface and boot-state accessors (`entry_function_table_address` and stored `cpu_model`) that no longer carried owner-meaningful state in this bring-up path.
+- Replaced the removed manual-close tests with coverage on the real typed transition, including the missing-close-address guard when a finished `main` callback tries to advance toward `close`.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_bootstrap_surface.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- This burn keeps the deterministic apploader bootstrap path inside `emulation-wii-machine` and trims machine APIs that were no longer the true control surface after the typed `AdvanceToClose` work.
+- The cut intentionally avoids inventing close-return or DOL handoff semantics. It only removes redundant scaffolding around the existing typed transition.
+
+Most likely next step:
+- Model the completed apploader close callback as a typed outcome so the Wii machine can consume the returned entry point for the boot DOL path without reintroducing broad or manual transition hooks.

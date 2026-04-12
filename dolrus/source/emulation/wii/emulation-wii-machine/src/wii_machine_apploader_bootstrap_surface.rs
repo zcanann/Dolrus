@@ -18,10 +18,6 @@ impl WiiMachineApploaderBootstrapSurface {
         }
     }
 
-    pub const fn entry_function_table_address(&self) -> u32 {
-        self.entry_function_table_address
-    }
-
     pub const fn init_function_pointer_address(&self) -> u32 {
         self.entry_function_table_address
     }
@@ -65,7 +61,6 @@ mod tests {
     fn exposes_dolphin_compatible_apploader_callback_addresses() {
         let surface = WiiMachineApploaderBootstrapSurface::new();
 
-        assert_eq!(surface.entry_function_table_address(), 0x8000_4000);
         assert_eq!(surface.init_function_pointer_address(), 0x8000_4000);
         assert_eq!(surface.main_function_pointer_address(), 0x8000_4004);
         assert_eq!(surface.close_function_pointer_address(), 0x8000_4008);

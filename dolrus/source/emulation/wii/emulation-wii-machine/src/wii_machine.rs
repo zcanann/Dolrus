@@ -2,8 +2,9 @@ use common_errors::DolrusError;
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use crate::{
-    WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainCallResult, WiiMachineApploaderMainLoopDisposition,
-    WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam,
+    WiiMachineApploaderBootstrapSurface, WiiMachineApploaderCloseCallResult, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainCallResult,
+    WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest, WiiMachineBroadwayBootState,
+    wii_main_ram::WiiMainRam,
 };
 
 const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
@@ -84,22 +85,6 @@ impl WiiMachine {
 
         self.broadway_boot_state
             .begin_apploader_main(self.apploader_bootstrap_surface, function_table);
-        Ok(())
-    }
-
-    pub fn begin_apploader_close_call(&mut self) -> Result<(), DolrusError> {
-        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Main {
-            return Err(DolrusError::new(format!(
-                "wii machine can only begin the apploader close call from the main phase but the current phase is {}",
-                self.broadway_boot_state.apploader_phase().as_str()
-            )));
-        }
-
-        let function_table = self.read_apploader_entry_function_table_with_close_function(
-            "wii machine cannot begin the apploader close call before the entry callback populates the close function address",
-        )?;
-
-        self.broadway_boot_state.begin_apploader_close(function_table);
         Ok(())
     }
 
@@ -199,6 +184,26 @@ impl WiiMachine {
         Ok(())
     }
 
+    pub fn read_apploader_close_call_result(&self) -> Result<WiiMachineApploaderCloseCallResult, DolrusError> {
+        Ok(WiiMachineApploaderCloseCallResult::new(self.broadway_boot_state.try_call_return_value()?))
+    }
+
+    pub fn write_apploader_close_call_result(
+        &mut self,
+        close_call_result: WiiMachineApploaderCloseCallResult,
+    ) -> Result<(), DolrusError> {
+        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Close {
+            return Err(DolrusError::new(format!(
+                "wii machine can only write an apploader close call result during the close phase but the current phase is {}",
+                self.broadway_boot_state.apploader_phase().as_str()
+            )));
+        }
+
+        self.broadway_boot_state
+            .set_call_return_value(close_call_result.main_dol_entry_point_address());
+        Ok(())
+    }
+
     pub fn complete_apploader_main_call_from_load_report(
         &mut self,
         load_report: &WiiProgramLoadReport,
@@ -212,10 +217,11 @@ impl WiiMachine {
 
         let main_call_result = self.read_apploader_main_call_result()?;
         if !main_call_result.should_continue_loading() {
-            let function_table = self.read_apploader_entry_function_table_with_close_function(
+            let close_function_address = self.read_apploader_close_function_address(
                 "wii machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address",
             )?;
-            self.broadway_boot_state.begin_apploader_close(function_table);
+            self.broadway_boot_state
+                .begin_apploader_close(close_function_address);
             return Ok(WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
         }
 
@@ -223,6 +229,21 @@ impl WiiMachine {
         self.begin_apploader_main_call()?;
 
         Ok(WiiMachineApploaderMainLoopDisposition::Continue)
+    }
+
+    pub fn complete_apploader_close_call(&mut self) -> Result<WiiMachineApploaderCloseCallResult, DolrusError> {
+        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Close {
+            return Err(DolrusError::new(format!(
+                "wii machine can only complete an apploader close call from the close phase but the current phase is {}",
+                self.broadway_boot_state.apploader_phase().as_str()
+            )));
+        }
+
+        let close_call_result = self.read_apploader_close_call_result()?;
+        self.broadway_boot_state
+            .begin_main_dol(close_call_result.main_dol_entry_point_address());
+
+        Ok(close_call_result)
     }
 
     pub fn satisfy_apploader_transfer_request_from_load_report(
@@ -264,16 +285,16 @@ impl WiiMachine {
 }
 
 impl WiiMachine {
-    fn read_apploader_entry_function_table_with_close_function(
+    fn read_apploader_close_function_address(
         &self,
         missing_close_function_message: &str,
-    ) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {
+    ) -> Result<u32, DolrusError> {
         let function_table = self.read_apploader_entry_function_table()?;
         if function_table.close_function_address() == 0 {
             return Err(DolrusError::new(missing_close_function_message));
         }
 
-        Ok(function_table)
+        Ok(function_table.close_function_address())
     }
 }
 
