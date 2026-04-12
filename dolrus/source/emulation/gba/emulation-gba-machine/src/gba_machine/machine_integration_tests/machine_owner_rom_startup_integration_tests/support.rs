@@ -10,8 +10,8 @@ mod rom_bytes;
 
 pub(super) use rom_bytes::{
     copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_startup_follow_on_bytes, copy_owner_rom_startup_hardware_setup_bytes,
-    copy_owner_rom_startup_loop_front_bytes, copy_owner_rom_startup_loop_tail_bytes, copy_owner_rom_startup_mode_branch_bytes,
-    copy_owner_rom_startup_prologue_continuation_bytes, copy_owner_rom_startup_prologue_function_bytes,
+    copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_front_bytes, copy_owner_rom_startup_loop_tail_bytes,
+    copy_owner_rom_startup_mode_branch_bytes, copy_owner_rom_startup_prologue_continuation_bytes, copy_owner_rom_startup_prologue_function_bytes,
 };
 
 pub(super) const OWNER_ROM_STARTUP_PROLOGUE_FUNCTION_ADDRESS: u32 = 0x0801_7A00;
@@ -87,10 +87,15 @@ pub(super) const OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_R
 pub(super) const OWNER_ROM_RUNTIME_HARDWARE_STATUS_WORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0884;
 pub(super) const OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0888;
 pub(super) const OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_088A;
+pub(super) const OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_TRIGGER_MASK_BYTE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_088B;
 pub(super) const OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_08C1;
 pub(super) const OWNER_ROM_FIRST_FOLLOW_ON_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_08C8;
 pub(super) const OWNER_ROM_SECOND_FOLLOW_ON_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_08CC;
 pub(super) const OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_08D0;
+pub(super) const OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_OUTPUT_FLAG_BYTE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_09CC;
+pub(super) const OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_09DC;
+pub(super) const OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_RELOAD_HALFWORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS + 2;
+pub(super) const OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS + 4;
 pub(super) const OWNER_ROM_STARTUP_FLAG_BASE_ADDRESS: u32 = 0x0203_FFF8;
 pub(super) const OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS: u32 = OWNER_ROM_STARTUP_FLAG_BASE_ADDRESS + 6;
 pub(super) const OWNER_ROM_STARTUP_MODE_FLAG_ADDRESS: u32 = OWNER_ROM_STARTUP_FLAG_BASE_ADDRESS + 7;
