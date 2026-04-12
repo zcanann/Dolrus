@@ -1,7 +1,7 @@
 use emulation_common_loader::GcWiiOpticalDiscLoadReport;
 use emulation_powerpc_broadway::BroadwayModel;
 
-use crate::{WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity};
+use crate::{WiiBootPath, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiDiscIdentity};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WiiProgramLoadReport {
@@ -9,6 +9,7 @@ pub struct WiiProgramLoadReport {
     disc_load_report: GcWiiOpticalDiscLoadReport,
     disc_identity: WiiDiscIdentity,
     data_partition_metadata: WiiDataPartitionLoadMetadata,
+    decrypted_partition_boot_metadata: Option<WiiDecryptedPartitionBootMetadata>,
     cpu_model: BroadwayModel,
 }
 
@@ -18,6 +19,7 @@ impl WiiProgramLoadReport {
         disc_load_report: GcWiiOpticalDiscLoadReport,
         disc_identity: WiiDiscIdentity,
         data_partition_metadata: WiiDataPartitionLoadMetadata,
+        decrypted_partition_boot_metadata: Option<WiiDecryptedPartitionBootMetadata>,
         cpu_model: BroadwayModel,
     ) -> Self {
         Self {
@@ -25,6 +27,7 @@ impl WiiProgramLoadReport {
             disc_load_report,
             disc_identity,
             data_partition_metadata,
+            decrypted_partition_boot_metadata,
             cpu_model,
         }
     }
@@ -43,6 +46,10 @@ impl WiiProgramLoadReport {
 
     pub const fn data_partition_metadata(&self) -> WiiDataPartitionLoadMetadata {
         self.data_partition_metadata
+    }
+
+    pub const fn decrypted_partition_boot_metadata(&self) -> Option<WiiDecryptedPartitionBootMetadata> {
+        self.decrypted_partition_boot_metadata
     }
 
     pub const fn cpu_model(&self) -> BroadwayModel {

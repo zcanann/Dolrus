@@ -1,0 +1,26 @@
+Session: 2026-04-12 13:06:50
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Performed a controlled burn in `emulation-wii-loader` by narrowing `WiiPartitionTicket` to only the metadata the next encrypted-partition reader actually needs: encrypted title key bytes, title ID, common-key index, and the derived title-key IV helper.
+- Removed speculative ticket fields and related assertions for ticket format version, ticket ID, console ID, and title version because nothing in the workspace consumes them and they unnecessarily widened the Wii loader seam right before the decryption step.
+- Kept the loader behavior and validation unchanged: the Wii loader still rejects truncated tickets, still enforces the expected RSA-2048 signature type, and still threads ticket plus partition-header metadata through the selected data-partition load report.
+- Trimmed the focused unit tests and test-fixture builders so they only construct and assert the ticket data that survives this reduced seam.
+
+Files changed:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_partition_ticket.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_data_partition_load_metadata.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- This was the highest-leverage controlled-burn follow-up to the last two Wii metadata sessions because the next planned task is encrypted partition-data reading, and that work only needs the reduced ticket surface kept here.
+- No ADR was needed because this is API narrowing inside the existing Wii loader boundary, not a new placement or layering decision.
+
+Most likely next step:
+- Build the smallest read-only Wii encrypted partition-data reader that consumes the reduced `WiiPartitionTicket` plus `WiiPartitionHeader`, decrypts cluster user data, and exposes decrypted boot/apploader pointers without re-expanding the loader seam speculatively.

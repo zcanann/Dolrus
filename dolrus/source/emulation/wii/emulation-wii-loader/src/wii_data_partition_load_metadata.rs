@@ -99,14 +99,10 @@ mod tests {
     fn captures_selected_data_partition_coordinates() {
         let partition_entry = WiiPartitionTableEntry::new(0, 1, 0x40028, 0x50000, WiiPartitionKind::Data);
         let partition_ticket = WiiPartitionTicket::new(
-            0,
             [
                 0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0xFE, 0x55, 0x44, 0x33, 0x22, 0x11, 0xAA, 0xBB, 0xCC,
             ],
-            0x0123_4567_89AB_CDEF,
-            0x89AB_CDEF,
             0x0001_0000_524D_4745,
-            3,
             1,
         );
         let partition_header = WiiPartitionHeader::new(0x100, 0x2C0, 0x80, 0x400, 0x1000, 0x20000, 0x40000);

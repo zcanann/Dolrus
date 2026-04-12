@@ -1,0 +1,27 @@
+Session: 2026-04-12 13:31:23
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Extended the decrypted Wii partition boot seam with explicit apploader metadata so the loader now captures the apploader build-date field, entry point, and byte-count metadata instead of only exposing raw offsets.
+- Added `WiiApploaderLoadMetadata` and threaded it through `WiiDecryptedPartitionBootMetadata`, while preserving the existing convenience getters on the boot metadata surface for the already-covered offset and size fields.
+- Updated the encrypted first-cluster reader and loader-level test fixtures to populate and validate apploader header bytes from decrypted partition data, covering the new build-date and entry-point fields without widening the loader seam beyond what the current Wii bring-up needs.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_load_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_decrypted_partition_boot_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The lane already contained uncommitted Wii loader seam work from the immediately previous sessions; this session treated that state as the active baseline and extended it rather than resetting or rebasing the worktree mid-lane.
+- The new apploader metadata stays inside `emulation-wii-loader` so we do not prematurely invent a broader Wii executable-loading abstraction before there is a consumer for it.
+
+Most likely next step:
+- Use the parsed apploader entry point plus multi-cluster decrypted partition reads to expose the actual apploader header/body bytes as a boot-program input for the first Wii machine bring-up path.

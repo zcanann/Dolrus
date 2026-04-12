@@ -3,7 +3,10 @@ use emulation_common_disc::{DiscFormat, WiiPartitionHeader, WiiPartitionKind, Wi
 use emulation_common_loader::GcWiiOpticalDiscLoader;
 use emulation_powerpc_broadway::BroadwayModel;
 
-use crate::{WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiPartitionTicket, WiiProgramLoadReport, WiiProgramLoadRequest};
+use crate::{
+    WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiEncryptedPartitionDataReader, WiiPartitionTicket, WiiProgramLoadReport,
+    WiiProgramLoadRequest,
+};
 
 #[derive(Debug, Default)]
 pub struct WiiProgramLoader;
@@ -27,12 +30,21 @@ impl WiiProgramLoader {
         let data_partition_header = WiiPartitionHeader::parse(load_request.disc_bytes(), data_partition_entry.partition_offset_bytes())?;
         let data_partition_metadata =
             WiiDataPartitionLoadMetadata::from_partition_table_entry_and_header(data_partition_entry, data_partition_ticket, data_partition_header);
+        let decrypted_partition_boot_metadata = match load_request.partition_decryption_keys() {
+            Some(partition_decryption_keys) => Some(WiiEncryptedPartitionDataReader::read_boot_metadata(
+                load_request.disc_bytes(),
+                data_partition_metadata,
+                partition_decryption_keys,
+            )?),
+            None => None,
+        };
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
             disc_load_report,
             disc_identity,
             data_partition_metadata,
+            decrypted_partition_boot_metadata,
             BroadwayModel::new(),
         ))
     }
@@ -40,17 +52,18 @@ impl WiiProgramLoader {
 
 #[cfg(test)]
 mod tests {
+    use aes::cipher::{BlockEncrypt, KeyInit};
     use common_crypto::{DigestAlgorithm, DigestDescriptor};
     use common_filesystem::VirtualPath;
     use emulation_common_disc::{DISC_HEADER_REQUIRED_BYTE_COUNT, DiscFormat};
     use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
     use super::WiiProgramLoader;
-    use crate::{WiiBootPath, WiiProgramLoadRequest};
+    use crate::{WiiBootPath, WiiPartitionDecryptionKeys, WiiProgramLoadRequest};
 
     #[test]
     fn builds_wii_optical_disc_load_reports() {
-        let disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0), (0x60000, 1)]);
+        let disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0), (0x60000, 1)], None);
         let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
             .with_digest(DigestDescriptor::new(DigestAlgorithm::Sha1, vec![0xAB, 0xCD]));
 
@@ -84,13 +97,6 @@ mod tests {
             load_report
                 .data_partition_metadata()
                 .partition_ticket()
-                .format_version(),
-            0
-        );
-        assert_eq!(
-            load_report
-                .data_partition_metadata()
-                .partition_ticket()
                 .encrypted_title_key_bytes(),
             [
                 0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0xFE, 0x55, 0x44, 0x33, 0x22, 0x11, 0xAA, 0xBB, 0xCC
@@ -100,29 +106,8 @@ mod tests {
             load_report
                 .data_partition_metadata()
                 .partition_ticket()
-                .ticket_id(),
-            0x0123_4567_89AB_CDEF
-        );
-        assert_eq!(
-            load_report
-                .data_partition_metadata()
-                .partition_ticket()
-                .console_id(),
-            0x89AB_CDEF
-        );
-        assert_eq!(
-            load_report
-                .data_partition_metadata()
-                .partition_ticket()
                 .title_id(),
             0x0001_0000_524D_4745
-        );
-        assert_eq!(
-            load_report
-                .data_partition_metadata()
-                .partition_ticket()
-                .title_version(),
-            3
         );
         assert_eq!(
             load_report
@@ -189,6 +174,7 @@ mod tests {
                 .data_size_bytes(),
             0x40000
         );
+        assert!(load_report.decrypted_partition_boot_metadata().is_none());
         assert_eq!(
             load_report
                 .data_partition_metadata()
@@ -224,6 +210,60 @@ mod tests {
     }
 
     #[test]
+    fn builds_wii_load_reports_with_decrypted_partition_boot_metadata_when_common_keys_are_available() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+        );
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes));
+
+        let load_report = WiiProgramLoader::build_load_report(load_request).unwrap();
+        let boot_metadata = load_report.decrypted_partition_boot_metadata().unwrap();
+
+        assert_eq!(boot_metadata.main_dol_offset_bytes(), 0x3000);
+        assert_eq!(boot_metadata.main_dol_absolute_offset_bytes(), 0x73000);
+        assert_eq!(boot_metadata.fst_offset_bytes(), 0x4000);
+        assert_eq!(boot_metadata.fst_absolute_offset_bytes(), 0x74000);
+        assert_eq!(boot_metadata.fst_size_bytes(), 0x500);
+        assert_eq!(boot_metadata.fst_maximum_size_bytes(), 0x900);
+        assert_eq!(boot_metadata.apploader_offset_bytes(), 0x2440);
+        assert_eq!(boot_metadata.apploader_absolute_offset_bytes(), 0x72440);
+        assert_eq!(
+            boot_metadata.apploader_build_date_bytes(),
+            [
+                b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
+            ]
+        );
+        assert_eq!(boot_metadata.apploader_build_date_text(), "2006/08/10");
+        assert_eq!(boot_metadata.apploader_entry_point_address(), 0x8123_4560);
+        assert_eq!(boot_metadata.apploader_code_size_bytes(), 0x1800);
+        assert_eq!(boot_metadata.apploader_trailer_size_bytes(), 0x80);
+        assert_eq!(boot_metadata.apploader_total_byte_count(), 0x18A0);
+    }
+
+    #[test]
+    fn rejects_wii_load_reports_when_partition_decryption_keys_are_missing_the_needed_common_key() {
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(EncryptedPartitionBootMetadataFixture::new([0x42; 16], [0x24; 16], 0x0001_0000_524D_4745, 1)),
+        );
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(0, [0x55; 16]));
+
+        let load_error = WiiProgramLoader::build_load_report(load_request).unwrap_err();
+
+        assert_eq!(load_error.message(), "wii encrypted partition data reader requires a common key for index 1");
+    }
+
+    #[test]
     fn rejects_gamecube_discs() {
         let disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
         let load_error = WiiProgramLoader::build_load_report(WiiProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes)).unwrap_err();
@@ -236,7 +276,7 @@ mod tests {
 
     #[test]
     fn rejects_wii_discs_without_a_data_partition() {
-        let disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x60000, 1)]);
+        let disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x60000, 1)], None);
         let load_error =
             WiiProgramLoader::build_load_report(WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())).unwrap_err();
 
@@ -248,7 +288,7 @@ mod tests {
 
     #[test]
     fn rejects_wii_discs_with_truncated_data_partition_headers() {
-        let mut disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0)]);
+        let mut disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0)], None);
         disc_bytes.truncate(0x50000 + 0x2BF);
 
         let load_error =
@@ -259,7 +299,7 @@ mod tests {
 
     #[test]
     fn rejects_wii_discs_with_truncated_data_partition_tickets() {
-        let mut disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0)]);
+        let mut disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0)], None);
         disc_bytes.truncate(0x50000 + 0x2A3);
 
         let load_error =
@@ -297,6 +337,7 @@ mod tests {
         disc_id_bytes: [u8; 6],
         game_title_text: &str,
         partition_entries: &[(u32, u32)],
+        encrypted_partition_boot_metadata_fixture: Option<EncryptedPartitionBootMetadataFixture>,
     ) -> Vec<u8> {
         let partition_table_offset = 0x40020usize;
         let maximum_partition_offset = partition_entries
@@ -304,7 +345,12 @@ mod tests {
             .map(|(partition_offset_bytes, _)| *partition_offset_bytes as usize)
             .max()
             .unwrap_or(0);
-        let disc_byte_count = (maximum_partition_offset + 0x20001).max(partition_table_offset + (partition_entries.len() * 8));
+        let encrypted_partition_cluster_required_byte_count = if encrypted_partition_boot_metadata_fixture.is_some() {
+            maximum_partition_offset + 0x20000 + 0x8000
+        } else {
+            maximum_partition_offset + 0x20001
+        };
+        let disc_byte_count = encrypted_partition_cluster_required_byte_count.max(partition_table_offset + (partition_entries.len() * 8));
         let mut disc_bytes = vec![0u8; disc_byte_count];
 
         disc_bytes[..DISC_HEADER_REQUIRED_BYTE_COUNT].copy_from_slice(&build_disc_header_bytes(DiscFormat::WiiOpticalDisc, disc_id_bytes, game_title_text));
@@ -316,6 +362,9 @@ mod tests {
             write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset, partition_offset_bytes >> 2);
             write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset + 4, *partition_kind_type_code);
             write_partition_header_bytes(&mut disc_bytes, *partition_offset_bytes as usize);
+            if let Some(encrypted_partition_boot_metadata_fixture) = encrypted_partition_boot_metadata_fixture {
+                write_encrypted_partition_boot_metadata_cluster(&mut disc_bytes, *partition_offset_bytes as usize, encrypted_partition_boot_metadata_fixture);
+            }
         }
 
         disc_bytes
@@ -326,14 +375,10 @@ mod tests {
         partition_offset: usize,
     ) {
         write_big_endian_u32(disc_bytes, partition_offset, 0x0001_0001);
-        disc_bytes[partition_offset + 0x1BC] = 0;
         disc_bytes[partition_offset + 0x1BF..partition_offset + 0x1CF].copy_from_slice(&[
             0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0xFE, 0x55, 0x44, 0x33, 0x22, 0x11, 0xAA, 0xBB, 0xCC,
         ]);
-        write_big_endian_u64(disc_bytes, partition_offset + 0x1D0, 0x0123_4567_89AB_CDEF);
-        write_big_endian_u32(disc_bytes, partition_offset + 0x1D8, 0x89AB_CDEF);
         write_big_endian_u64(disc_bytes, partition_offset + 0x1DC, 0x0001_0000_524D_4745);
-        write_big_endian_u16(disc_bytes, partition_offset + 0x1E6, 3);
         disc_bytes[partition_offset + 0x1F1] = 1;
         write_big_endian_u32(disc_bytes, partition_offset + 0x2A4, 0x100);
         write_big_endian_u32(disc_bytes, partition_offset + 0x2A8, 0x2C0 >> 2);
@@ -344,6 +389,88 @@ mod tests {
         write_big_endian_u32(disc_bytes, partition_offset + 0x2BC, 0x40000 >> 2);
     }
 
+    fn write_encrypted_partition_boot_metadata_cluster(
+        disc_bytes: &mut [u8],
+        partition_offset: usize,
+        encrypted_partition_boot_metadata_fixture: EncryptedPartitionBootMetadataFixture,
+    ) {
+        disc_bytes[partition_offset + 0x1BF..partition_offset + 0x1CF].copy_from_slice(&encrypted_partition_boot_metadata_fixture.encrypted_title_key_bytes());
+        write_big_endian_u64(disc_bytes, partition_offset + 0x1DC, encrypted_partition_boot_metadata_fixture.title_id());
+        disc_bytes[partition_offset + 0x1F1] = encrypted_partition_boot_metadata_fixture.common_key_index();
+
+        let data_cluster_offset = partition_offset + 0x20000;
+        let encrypted_cluster_bytes = encrypted_partition_boot_metadata_fixture.encrypted_cluster_bytes();
+        disc_bytes[data_cluster_offset..data_cluster_offset + encrypted_cluster_bytes.len()].copy_from_slice(&encrypted_cluster_bytes);
+    }
+
+    #[derive(Clone, Copy)]
+    struct EncryptedPartitionBootMetadataFixture {
+        encrypted_title_key_bytes: [u8; 16],
+        title_id: u64,
+        common_key_index: u8,
+        cluster_user_data_iv_bytes: [u8; 16],
+        title_key_bytes: [u8; 16],
+    }
+
+    impl EncryptedPartitionBootMetadataFixture {
+        fn new(
+            common_key_bytes: [u8; 16],
+            title_key_bytes: [u8; 16],
+            title_id: u64,
+            common_key_index: u8,
+        ) -> Self {
+            let cluster_user_data_iv_bytes = [
+                0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F,
+            ];
+            let encrypted_title_key_bytes = encrypt_title_key_bytes(common_key_bytes, title_id, title_key_bytes);
+
+            Self {
+                encrypted_title_key_bytes,
+                title_id,
+                common_key_index,
+                cluster_user_data_iv_bytes,
+                title_key_bytes,
+            }
+        }
+
+        const fn encrypted_title_key_bytes(self) -> [u8; 16] {
+            self.encrypted_title_key_bytes
+        }
+
+        const fn title_id(self) -> u64 {
+            self.title_id
+        }
+
+        const fn common_key_index(self) -> u8 {
+            self.common_key_index
+        }
+
+        fn encrypted_cluster_bytes(self) -> Vec<u8> {
+            let mut cluster_hash_plaintext_bytes = vec![0u8; 0x400];
+            cluster_hash_plaintext_bytes[0x3D0..0x3E0].copy_from_slice(&self.cluster_user_data_iv_bytes);
+            let mut cluster_user_data_plaintext_bytes = vec![0u8; 0x7C00];
+            write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x420, 0x3000);
+            write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x424, 0x4000);
+            write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x428, 0x500);
+            write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x42C, 0x900);
+            cluster_user_data_plaintext_bytes[0x2440..0x2450].copy_from_slice(&[
+                b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
+            ]);
+            write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x2450, 0x8123_4560);
+            write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x2454, 0x1800);
+            write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x2458, 0x80);
+
+            let mut encrypted_cluster_bytes = Vec::with_capacity(0x8000);
+            encrypted_cluster_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(self.title_key_bytes, [0; 16], &cluster_hash_plaintext_bytes));
+            encrypted_cluster_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(
+                self.title_key_bytes,
+                self.cluster_user_data_iv_bytes,
+                &cluster_user_data_plaintext_bytes,
+            ));
+            encrypted_cluster_bytes
+        }
+    }
+
     fn write_big_endian_u32(
         disc_bytes: &mut [u8],
         byte_offset: usize,
@@ -352,19 +479,49 @@ mod tests {
         disc_bytes[byte_offset..byte_offset + 4].copy_from_slice(&value.to_be_bytes());
     }
 
-    fn write_big_endian_u16(
-        disc_bytes: &mut [u8],
-        byte_offset: usize,
-        value: u16,
-    ) {
-        disc_bytes[byte_offset..byte_offset + 2].copy_from_slice(&value.to_be_bytes());
-    }
-
     fn write_big_endian_u64(
         disc_bytes: &mut [u8],
         byte_offset: usize,
         value: u64,
     ) {
         disc_bytes[byte_offset..byte_offset + 8].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn encrypt_title_key_bytes(
+        common_key_bytes: [u8; 16],
+        title_id: u64,
+        title_key_bytes: [u8; 16],
+    ) -> [u8; 16] {
+        let mut title_key_initialization_vector_bytes = [0u8; 16];
+        title_key_initialization_vector_bytes[..8].copy_from_slice(&title_id.to_be_bytes());
+        let encrypted_title_key_bytes = aes128_cbc_encrypt_no_padding(common_key_bytes, title_key_initialization_vector_bytes, &title_key_bytes);
+        let mut fixed_encrypted_title_key_bytes = [0u8; 16];
+        fixed_encrypted_title_key_bytes.copy_from_slice(&encrypted_title_key_bytes);
+        fixed_encrypted_title_key_bytes
+    }
+
+    fn aes128_cbc_encrypt_no_padding(
+        key_bytes: [u8; 16],
+        initialization_vector_bytes: [u8; 16],
+        plaintext_bytes: &[u8],
+    ) -> Vec<u8> {
+        let cipher = aes::Aes128::new(aes::cipher::generic_array::GenericArray::from_slice(&key_bytes));
+        let mut previous_ciphertext_block_bytes = initialization_vector_bytes;
+        let mut encrypted_bytes = vec![0u8; plaintext_bytes.len()];
+
+        for (block_index, plaintext_block_bytes) in plaintext_bytes.chunks_exact(16).enumerate() {
+            let encrypted_block_offset = block_index * 16;
+            let mut xored_block_bytes = [0u8; 16];
+            for byte_index in 0..16 {
+                xored_block_bytes[byte_index] = plaintext_block_bytes[byte_index] ^ previous_ciphertext_block_bytes[byte_index];
+            }
+
+            let mut encrypted_block = aes::cipher::generic_array::GenericArray::clone_from_slice(&xored_block_bytes);
+            cipher.encrypt_block(&mut encrypted_block);
+            encrypted_bytes[encrypted_block_offset..encrypted_block_offset + 16].copy_from_slice(&encrypted_block);
+            previous_ciphertext_block_bytes.copy_from_slice(&encrypted_block);
+        }
+
+        encrypted_bytes
     }
 }

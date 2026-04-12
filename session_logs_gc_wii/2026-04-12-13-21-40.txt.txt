@@ -1,0 +1,33 @@
+Session: 2026-04-12 13:21:40
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a narrow Wii encrypted partition-data seam in `emulation-wii-loader` that can decrypt the first data cluster of a selected Wii data partition and extract boot metadata from the decrypted partition payload.
+- Introduced optional Wii partition decryption key plumbing on `WiiProgramLoadRequest`, plus `WiiPartitionDecryptionKeys`, so callers can provide the common-key material needed to unwrap the partition title key without hardcoding console secrets into the repo.
+- Added `WiiEncryptedPartitionDataReader` and `WiiDecryptedPartitionBootMetadata` so the loader can now expose decrypted main DOL, FST, and apploader coordinates when decryption keys are available, while preserving the existing load-report path when they are not.
+- Covered the new seam with focused tests for successful decryption, missing-key rejection, truncated encrypted clusters, and partition-data bounds validation, plus loader-level coverage for keyed and unkeyed Wii load reports.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/wii/emulation-wii-loader/Cargo.toml`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_request.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_decrypted_partition_boot_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_partition_decryption_keys.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The lane already contained uncommitted Wii ticket/header seam narrowing changes from the immediately previous session; this session treated that state as the active baseline and built the encrypted-cluster reader on top of it rather than resetting the worktree.
+- The new decryption seam intentionally stays inside `emulation-wii-loader` so we do not prematurely invent shared common-key or generic crypto plumbing above what the current Wii loader actually consumes.
+
+Most likely next step:
+- Use the decrypted first-cluster metadata to read and parse the apploader header/body or the partition boot header more explicitly, then start threading that boot program information into an actual Wii machine bring-up path.
