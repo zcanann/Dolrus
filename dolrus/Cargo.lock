@@ -1304,6 +1304,18 @@ name = "emulation-common-serialization"
 version = "0.1.0"
 
 [[package]]
+name = "emulation-gamecube-loader"
+version = "0.1.0"
+dependencies = [
+ "common-crypto",
+ "common-errors",
+ "common-filesystem",
+ "emulation-common-disc",
+ "emulation-common-loader",
+ "emulation-powerpc-gekko",
+]
+
+[[package]]
 name = "emulation-gba-audio"
 version = "0.1.0"
 dependencies = [

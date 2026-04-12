@@ -1,0 +1,51 @@
+use emulation_common_loader::GcWiiOpticalDiscLoadReport;
+use emulation_powerpc_gekko::GekkoModel;
+
+use crate::{GameCubeBootPath, GameCubeDiscIdentity, GameCubeIplLoadMetadata};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GameCubeProgramLoadReport {
+    boot_path: GameCubeBootPath,
+    disc_load_report: GcWiiOpticalDiscLoadReport,
+    disc_identity: GameCubeDiscIdentity,
+    ipl_metadata: Option<GameCubeIplLoadMetadata>,
+    cpu_model: GekkoModel,
+}
+
+impl GameCubeProgramLoadReport {
+    pub fn new(
+        boot_path: GameCubeBootPath,
+        disc_load_report: GcWiiOpticalDiscLoadReport,
+        disc_identity: GameCubeDiscIdentity,
+        ipl_metadata: Option<GameCubeIplLoadMetadata>,
+        cpu_model: GekkoModel,
+    ) -> Self {
+        Self {
+            boot_path,
+            disc_load_report,
+            disc_identity,
+            ipl_metadata,
+            cpu_model,
+        }
+    }
+
+    pub const fn boot_path(&self) -> GameCubeBootPath {
+        self.boot_path
+    }
+
+    pub const fn disc_load_report(&self) -> &GcWiiOpticalDiscLoadReport {
+        &self.disc_load_report
+    }
+
+    pub const fn disc_identity(&self) -> &GameCubeDiscIdentity {
+        &self.disc_identity
+    }
+
+    pub const fn ipl_metadata(&self) -> Option<&GameCubeIplLoadMetadata> {
+        self.ipl_metadata.as_ref()
+    }
+
+    pub const fn cpu_model(&self) -> GekkoModel {
+        self.cpu_model
+    }
+}

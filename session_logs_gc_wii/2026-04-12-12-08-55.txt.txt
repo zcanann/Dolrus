@@ -1,0 +1,37 @@
+Session: 2026-04-12 12:08:55
+Lane: gc_wii
+Capability advanced: GC bring-up and stabilization.
+
+Summary:
+- Added the first console-specific GC loader crate in `emulation/gamecube/*` so GameCube disc boot metadata now has its own boundary above the shared GC/Wii optical-disc seam.
+- Introduced `GameCubeProgramLoadRequest`, `GameCubeProgramLoadReport`, `GameCubeBootPath`, `GameCubeDiscIdentity`, and `GameCubeIplLoadMetadata` so future GameCube bring-up can distinguish direct disc boot from IPL-assisted boot without committing to machine construction yet.
+- Implemented `GameCubeProgramLoader::build_load_report(...)` to compose `GcWiiOpticalDiscLoader`, reject Wii optical discs, preserve shared disc metadata, expose parsed GameCube disc identity fields, and attach the default Gekko model as console-specific boot metadata.
+- Added focused unit coverage for request storage, disc identity parsing, direct-disc load reports, IPL-backed load reports, and Wii-disc rejection.
+- Fixed pre-existing `app-desktop-deprecated` `include_bytes!` paths that were one directory short of the repo-root `squalr_workspace` mirror in this lane worktree, which was blocking the required workspace verification.
+
+Files changed:
+- `dolrus/Cargo.toml`
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/Cargo.toml`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_boot_path.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_disc_identity.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_load_metadata.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_load_report.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_load_request.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The deprecated desktop asset-path fix was a verification unblock only; it does not change the chosen GC/Wii milestone and should not be treated as a frontend direction change.
+- The new GameCube loader crate stays in `emulation/gamecube/*` because it is deterministic console-specific boot metadata and format validation, not shared loader plumbing or runtime behavior.
+
+Most likely next step:
+- Add the first Wii-side loader crate or extend the GameCube loader seam to parse the next owner-visible boot artifact after the disc header, such as apploader/DOL entry metadata, while still stopping short of full machine bring-up.

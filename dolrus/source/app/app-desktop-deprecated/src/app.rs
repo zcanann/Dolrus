@@ -14,7 +14,7 @@ use crate::ui::theme::AppDesktopTheme;
 use crate::views::main_window::app_desktop_main_window_view::AppDesktopMainWindowView;
 
 const APP_NAME: &str = "Dolrus Desktop";
-static ICON_APP: &[u8] = include_bytes!("../../../../../../squalr_workspace/squalr/images/app/app_icon.png");
+static ICON_APP: &[u8] = include_bytes!("../../../../../../../squalr_workspace/squalr/images/app/app_icon.png");
 
 #[derive(Clone)]
 pub struct App {
