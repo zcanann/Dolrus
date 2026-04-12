@@ -55,34 +55,25 @@ def build_lane_focus_instruction(lane_name: str) -> str:
     normalized_lane_name = lane_name.lower()
     if normalized_lane_name == "main":
         return (
-            "Lane focus: prioritize the current main milestone end to end. That includes GBA "
-            "bring-up, visible output, launchability, browse/open usability, multi-device or "
-            "cross-device orchestration, session plumbing, apps, and any shared infrastructure that is "
-            "the smallest real unblocker for owner-visible progress. Another agent may be working on GC/Wii "
-            "simultaneously, so avoid touching those specific internals unless blocked, and instead work on milestones."
+            "Work on current milestones. Another agent may be working on GC/Wii, so avoid those "
+            "specific internals unless they are the smallest real unblocker."
         )
 
     if "gba" in normalized_lane_name:
         return (
-            "Lane focus: prioritize GBA and shared plumbing that directly unblocks GBA "
-            "bring-up, bootability, visible output, input, link behavior, or owner-visible "
-            "launchability. Avoid opening work outside GBA unless the smallest real "
-            "shared infrastructure. Otherwise, assume that it will be picked up by the agent working on milestones."
+            "Work on GBA and closely related shared plumbing. Avoid GC/Wii work unless they "
+            "are the smallest real unblocker. Another agent may be working on these separately."
         )
 
     if any(keyword in normalized_lane_name for keyword in ("gc", "wii", "gekko", "broadway")):
         return (
-            "Lane focus: prioritize GameCube/Wii and shared PowerPC/session/plumbing work that "
-            "directly unblocks GameCube or Wii bring-up. This lane is intentionally reserved for "
-            "GameCube/Wii-side progress even while other lanes continue the main milestones. "
-            "Avoid opening work outside GC/Wii unless the smallest real unblocker clearly lives in "
-            "shared infrastructure. Otherwise, assume that it will be picked up by the agent working on milestones."
+            "Work on GC/Wii and closely related shared plumbing. Another agent may be working on "
+            "main milestones, so avoid unrelated areas unless they are the smallest real unblocker."
         )
 
     return (
-        f"Lane focus: stay coherent with the `{lane_name}` lane name, prefer owner-visible "
-        "progress inside that lane, and avoid duplicating work from other active lanes unless "
-        "the work is clearly shared infrastructure."
+        f"Work in the `{lane_name}` lane and avoid unrelated areas unless they are the smallest "
+        "real unblocker."
     )
 
 
@@ -194,29 +185,14 @@ def build_prompt(lane: LaneConfig, task_name: str, verification_command: str) ->
         else f"no prior session logs exist yet in {lane.session_logs_dir}"
     )
     lane_focus_instruction = build_lane_focus_instruction(lane.name)
-    lane_git_instruction = (
-        f"You are operating from the dedicated `{lane.branch_name}` worktree lane at "
-        f"{lane.repo_root}. Assume other lanes may land changes in parallel. Before pushing, "
-        "pull the latest `master`, integrate it cleanly without force-pushing, and then push your "
-        "current lane tip back to `master`."
-        if lane.branch_name
-        else (
-            "You are operating in the primary repo checkout. Keep coherent carry-forward work when "
-            "it matches the recent logs, and do not overwrite unrelated changes."
-        )
-    )
     return (
         f"Read {', '.join(prompt_read_paths)}. "
-        f"Use the README as the source of high-level objectives and dependency-rules.md as the placement "
-        f"guardrail. Review up to the two most recent lane session logs: {session_log_instructions}. "
-        f"Follow the {runbook} in {agents_path}. {lane_focus_instruction} {lane_git_instruction} "
-        f"Determine the highest-leverage next concrete task yourself from repo state, the current milestone, "
-        f"the architecture docs, and the recent logs. Prefer implementation, tests, or decision-record work "
-        f"that unblocks future porting over meta-work. If the most obvious task is blocked, choose the next "
-        f"smallest enabling task instead of stopping, unless doing so would require inventing architecture "
-        f"that conflicts with the docs. If you modify Rust code, verify from {workspace_path} with "
-        f"`{verification_command}` and report the result. Stop after one coherent unit of work and write a "
-        f"session log to {lane.session_logs_dir}/yyyy-mm-dd-HH-MM-SS.txt.txt."
+        f"Review up to the two most recent lane session logs: {session_log_instructions}. "
+        f"Follow the {runbook} in {agents_path}. {lane_focus_instruction} "
+        f"Pick the next highest-leverage concrete task from repo state, the current milestone, the docs, "
+        f"and the recent logs. If you modify Rust code, verify from {workspace_path} with "
+        f"`{verification_command}`. Stop after one coherent unit of work and write a session log to "
+        f"{lane.session_logs_dir}/yyyy-mm-dd-HH-MM-SS.txt.txt."
     )
 
 
