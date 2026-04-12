@@ -283,6 +283,7 @@ impl WiiMachine {
                 .write_bytes(main_dol_image.bss_start_address(), &vec![0; bss_byte_count])?;
         }
 
+        self.broadway_boot_state.complete_main_dol_staging()?;
         Ok(())
     }
 

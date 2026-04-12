@@ -94,6 +94,18 @@ impl WiiMachineBroadwayBootState {
         self.link_register = 0;
     }
 
+    pub(crate) fn complete_main_dol_staging(&mut self) -> Result<(), DolrusError> {
+        if self.apploader_phase != WiiMachineApploaderPhase::BootDol {
+            return Err(DolrusError::new(format!(
+                "wii machine broadway boot state can only complete main DOL staging from the boot-dol phase but the current phase is {}",
+                self.apploader_phase.as_str()
+            )));
+        }
+
+        self.apploader_phase = WiiMachineApploaderPhase::MainDolReady;
+        Ok(())
+    }
+
     pub const fn apploader_phase(&self) -> WiiMachineApploaderPhase {
         self.apploader_phase
     }
@@ -246,6 +258,32 @@ mod tests {
         assert_eq!(
             read_error.message(),
             "wii machine broadway boot state does not have a completed call return value available yet"
+        );
+    }
+
+    #[test]
+    fn marks_the_main_dol_as_ready_after_payload_staging_completes() {
+        let mut boot_state = WiiMachineBroadwayBootState::new(emulation_powerpc_broadway::BroadwayModel::new());
+
+        boot_state.set_call_return_value(0x8000_3100);
+        boot_state.begin_main_dol(0x8000_3100);
+        boot_state.complete_main_dol_staging().unwrap();
+
+        assert_eq!(boot_state.apploader_phase(), WiiMachineApploaderPhase::MainDolReady);
+        assert_eq!(boot_state.program_counter(), 0x8000_3100);
+        assert_eq!(boot_state.link_register(), 0);
+        assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
+    }
+
+    #[test]
+    fn rejects_completing_main_dol_staging_outside_the_boot_dol_phase() {
+        let mut boot_state = WiiMachineBroadwayBootState::new(emulation_powerpc_broadway::BroadwayModel::new());
+
+        let phase_error = boot_state.complete_main_dol_staging().unwrap_err();
+
+        assert_eq!(
+            phase_error.message(),
+            "wii machine broadway boot state can only complete main DOL staging from the boot-dol phase but the current phase is not-started"
         );
     }
 

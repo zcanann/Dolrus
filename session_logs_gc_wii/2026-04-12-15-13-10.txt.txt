@@ -1,0 +1,32 @@
+Session: 2026-04-12 15:13:10
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added an explicit `MainDolReady` Wii machine phase so the HLE apploader flow now distinguishes between "close returned the DOL entry point" and "the typed main DOL payload has actually been staged into MEM1".
+- Extended `WiiMachineBroadwayBootState` with `complete_main_dol_staging` and taught `WiiMachine::stage_main_dol_from_load_report` to advance into that post-apploader launch boundary once text/data sections and BSS have been copied.
+- Added focused coverage for the new boot-phase name, the successful `boot-dol` to `main-dol-ready` transition, rejection when that transition is attempted outside `boot-dol`, and rejection when code tries to restage the DOL after the launch boundary is already ready.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_phase.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- This keeps the deterministic handoff inside `emulation-wii-machine`, which matches the dependency rules by avoiding runtime/app involvement in the first post-apploader execution boundary.
+- The Broadway boot state still does not execute the DOL yet; this burn makes the launch boundary explicit so the next step can consume `MainDolReady` without having to infer whether the payload has already been staged.
+
+Most likely next step:
+- Use `MainDolReady` as the handoff point for the first concrete Broadway-owned post-apploader execution model, likely by attaching a small typed launch surface or initial CPU-state transfer that consumes the staged entry point and MEM1 payload.
