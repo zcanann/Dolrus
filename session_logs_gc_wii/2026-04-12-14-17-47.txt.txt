@@ -1,0 +1,27 @@
+Session: 2026-04-12 14:17:47
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Extended `emulation-wii-machine` to model the fixed Wii apploader callback surfaces as typed machine-facing seams instead of leaving them as ad hoc RAM words.
+- Seeded the Wii apploader report stub at `0x81300000` with the Dolphin-compatible `blr` instruction (`0x4E800020`) while keeping the transfer-request words zeroed for the first callback-driven phase.
+- Added typed read/write support for the entry-populated init/main/close function table at `0x80004000` and the apploader transfer-request surface at `0x81300004..0x8130000C`, with focused tests covering both the initial bootstrap state and later callback-populated updates.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_entry_function_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_transfer_request.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The report-stub behavior and fixed callback addresses were aligned with local Dolphin reference behavior in `C:\Projects\Dolrus\dolphin\Source\Core\Core\Boot\Boot_BS2Emu.cpp`, where Wii boot writes `blr` to `0x81300000`, passes the init/main/close pointer table at `0x80004000`, and uses `0x81300004..0x8130000C` as the apploader transfer-request surface.
+- This keeps the work in the Wii machine layer and avoids pretending the Broadway interpreter already exists, while still giving the next step a concrete memory seam to target.
+
+Most likely next step:
+- Use these typed bootstrap surfaces to drive the next apploader phase in `emulation-wii-machine`: consume an entry-populated init/main/close table, model the first init/main call state transitions, and start satisfying the first callback-driven transfer requests against decrypted Wii boot media data.

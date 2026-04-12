@@ -1,7 +1,12 @@
 use common_errors::DolrusError;
 use emulation_wii_loader::WiiProgramLoadReport;
 
-use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
+use crate::{
+    WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest, WiiMachineBroadwayBootState,
+    wii_main_ram::WiiMainRam,
+};
+
+const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
 
 #[derive(Debug)]
 pub struct WiiMachine {
@@ -40,6 +45,78 @@ impl WiiMachine {
         &self.broadway_boot_state
     }
 
+    pub fn read_apploader_entry_function_table(&self) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {
+        Ok(WiiMachineApploaderEntryFunctionTable::new(
+            self.main_ram
+                .read_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
+            self.main_ram
+                .read_u32(self.apploader_bootstrap_surface.main_function_pointer_address())?,
+            self.main_ram.read_u32(
+                self.apploader_bootstrap_surface
+                    .close_function_pointer_address(),
+            )?,
+        ))
+    }
+
+    pub fn write_apploader_entry_function_table(
+        &mut self,
+        function_table: WiiMachineApploaderEntryFunctionTable,
+    ) -> Result<(), DolrusError> {
+        self.main_ram.write_u32(
+            self.apploader_bootstrap_surface.init_function_pointer_address(),
+            function_table.init_function_address(),
+        )?;
+        self.main_ram.write_u32(
+            self.apploader_bootstrap_surface.main_function_pointer_address(),
+            function_table.main_function_address(),
+        )?;
+        self.main_ram.write_u32(
+            self.apploader_bootstrap_surface
+                .close_function_pointer_address(),
+            function_table.close_function_address(),
+        )?;
+        Ok(())
+    }
+
+    pub fn read_apploader_transfer_request(&self) -> Result<WiiMachineApploaderTransferRequest, DolrusError> {
+        Ok(WiiMachineApploaderTransferRequest::new(
+            self.main_ram.read_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_target_pointer_address(),
+            )?,
+            self.main_ram.read_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_length_pointer_address(),
+            )?,
+            self.main_ram.read_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_disc_offset_pointer_address(),
+            )?,
+        ))
+    }
+
+    pub fn write_apploader_transfer_request(
+        &mut self,
+        transfer_request: WiiMachineApploaderTransferRequest,
+    ) -> Result<(), DolrusError> {
+        self.main_ram.write_u32(
+            self.apploader_bootstrap_surface
+                .transfer_target_pointer_address(),
+            transfer_request.target_address(),
+        )?;
+        self.main_ram.write_u32(
+            self.apploader_bootstrap_surface
+                .transfer_length_pointer_address(),
+            transfer_request.byte_count(),
+        )?;
+        self.main_ram.write_u32(
+            self.apploader_bootstrap_surface
+                .transfer_disc_offset_pointer_address(),
+            transfer_request.disc_offset_word_units(),
+        )?;
+        Ok(())
+    }
+
     pub fn read_main_ram_bytes(
         &self,
         start_address: u32,
@@ -65,13 +142,16 @@ fn seed_apploader_bootstrap_surface(
         apploader_bootstrap_surface.init_function_pointer_address(),
         apploader_bootstrap_surface.main_function_pointer_address(),
         apploader_bootstrap_surface.close_function_pointer_address(),
-        apploader_bootstrap_surface.report_stub_address(),
         apploader_bootstrap_surface.transfer_target_pointer_address(),
         apploader_bootstrap_surface.transfer_length_pointer_address(),
         apploader_bootstrap_surface.transfer_disc_offset_pointer_address(),
     ] {
         main_ram.write_u32(callback_table_address, 0)?;
     }
+    main_ram.write_u32(
+        apploader_bootstrap_surface.report_stub_address(),
+        WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION,
+    )?;
 
     Ok(())
 }

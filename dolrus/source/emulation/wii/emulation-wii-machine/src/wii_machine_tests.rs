@@ -3,7 +3,7 @@ use common_filesystem::VirtualPath;
 use emulation_common_disc::{DISC_HEADER_REQUIRED_BYTE_COUNT, DiscFormat};
 use emulation_wii_loader::{WiiPartitionDecryptionKeys, WiiProgramLoadRequest, WiiProgramLoader};
 
-use crate::WiiMachine;
+use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
 
 #[test]
 fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
@@ -67,46 +67,87 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
         apploader_bootstrap_surface.close_function_pointer_address()
     );
     assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.init_function_pointer_address())
-            .unwrap(),
-        0
-    );
-    assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.main_function_pointer_address())
-            .unwrap(),
-        0
-    );
-    assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.close_function_pointer_address())
-            .unwrap(),
-        0
+        machine.read_apploader_entry_function_table().unwrap(),
+        WiiMachineApploaderEntryFunctionTable::new(0, 0, 0)
     );
     assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.report_stub_address())
             .unwrap(),
-        0
+        0x4E80_0020
+    );
+    assert_eq!(
+        machine.read_apploader_transfer_request().unwrap(),
+        WiiMachineApploaderTransferRequest::new(0, 0, 0)
+    );
+}
+
+#[test]
+fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstrap_surfaces() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let apploader_bootstrap_surface = machine.apploader_bootstrap_surface();
+    let function_table = WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000);
+    let transfer_request = WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x240, 0x1C00);
+
+    machine
+        .write_apploader_entry_function_table(function_table)
+        .unwrap();
+    machine
+        .write_apploader_transfer_request(transfer_request)
+        .unwrap();
+
+    assert_eq!(machine.read_apploader_entry_function_table().unwrap(), function_table);
+    assert_eq!(machine.read_apploader_transfer_request().unwrap(), transfer_request);
+    assert_eq!(
+        machine
+            .read_main_ram_u32(apploader_bootstrap_surface.init_function_pointer_address())
+            .unwrap(),
+        0x8123_1000
+    );
+    assert_eq!(
+        machine
+            .read_main_ram_u32(apploader_bootstrap_surface.main_function_pointer_address())
+            .unwrap(),
+        0x8123_2000
+    );
+    assert_eq!(
+        machine
+            .read_main_ram_u32(apploader_bootstrap_surface.close_function_pointer_address())
+            .unwrap(),
+        0x8123_3000
     );
     assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.transfer_target_pointer_address())
             .unwrap(),
-        0
+        0x8000_3100
     );
     assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.transfer_length_pointer_address())
             .unwrap(),
-        0
+        0x240
     );
     assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.transfer_disc_offset_pointer_address())
             .unwrap(),
-        0
+        0x1C00
     );
 }
 
