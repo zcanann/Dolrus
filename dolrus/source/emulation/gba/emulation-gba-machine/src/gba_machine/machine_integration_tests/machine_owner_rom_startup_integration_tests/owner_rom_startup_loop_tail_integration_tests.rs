@@ -1,5 +1,5 @@
-use super::owner_rom_startup_loop_test_support::{build_initialized_owner_rom_startup_loop_tail_machine, seed_owner_rom_tail_prepare_context_and_output};
-use super::support::{
+use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_word, write_halfword, write_word};
+use super::owner_rom_startup_addresses::{
     OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS, OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP0_REPEAT_COUNTDOWN_BYTE_ADDRESS,
@@ -12,9 +12,10 @@ use super::support::{
     OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_TRANSFORM_FLAGS_BYTE_ADDRESS, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_MODE_TWO_RETURN_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS,
-    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, read_halfword, read_word, step_machine_until_current_instruction_address, write_halfword,
-    write_word,
+    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
+use super::owner_rom_startup_loop_test_support::{build_initialized_owner_rom_startup_loop_tail_machine, seed_owner_rom_tail_prepare_context_and_output};
+use super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address;
 
 #[test]
 fn owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state() {

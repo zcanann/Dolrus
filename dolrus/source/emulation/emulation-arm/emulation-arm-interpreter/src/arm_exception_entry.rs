@@ -47,7 +47,7 @@ mod tests {
             .apply_cpsr(current_program_status_register)
             .unwrap();
         register_file
-            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0102)
+            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0104)
             .unwrap();
 
         enter_exception(&mut register_file, ArmExceptionKind::InterruptRequest, 0x0000_0018).unwrap();
@@ -80,7 +80,7 @@ mod tests {
             .apply_cpsr(current_program_status_register)
             .unwrap();
         register_file
-            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0108)
+            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_010C)
             .unwrap();
 
         enter_exception(&mut register_file, ArmExceptionKind::SoftwareInterrupt, 0x0000_0008).unwrap();
@@ -92,7 +92,7 @@ mod tests {
                 .unwrap(),
             ArmPrivilegeMode::Supervisor
         );
-        assert_eq!(register_file.read_register(ARM_LINK_REGISTER_INDEX).unwrap(), 0x0800_0104);
+        assert_eq!(register_file.read_register(ARM_LINK_REGISTER_INDEX).unwrap(), 0x0800_0108);
         assert!(register_file.program_status_register().irq_disabled());
         assert!(register_file.program_status_register().fiq_disabled());
         assert_eq!(

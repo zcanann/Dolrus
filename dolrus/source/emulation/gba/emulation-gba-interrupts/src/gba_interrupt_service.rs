@@ -114,7 +114,7 @@ mod tests {
         program_status_register.set_zero(true);
         register_file.apply_cpsr(program_status_register).unwrap();
         register_file
-            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0102)
+            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0104)
             .unwrap();
 
         let interrupt_was_serviced = service_pending_interrupt_request(&register_bank, &mut register_file).unwrap();

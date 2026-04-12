@@ -1,7 +1,8 @@
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 
 use super::super::super::GbaMachine;
-use super::support::{
+use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_io_halfword, read_word};
+use super::owner_rom_startup_addresses::{
     OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS, OWNER_ROM_FIRST_FOLLOW_ON_ALLOCATION_POINTER, OWNER_ROM_FIRST_FOLLOW_ON_POINTER_SLOT_ADDRESS,
     OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS, OWNER_ROM_NON_MODE_TWO_STARTUP_ALLOCATION_POINTER,
     OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS, OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS, OWNER_ROM_POST_FOLLOW_ON_SETUP_BLOCK_END_ADDRESS,
@@ -10,11 +11,15 @@ use super::support::{
     OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_SECOND_ALLOCATOR_STUB_ADDRESS, OWNER_ROM_SECOND_FOLLOW_ON_ALLOCATION_POINTER,
     OWNER_ROM_SECOND_FOLLOW_ON_POINTER_SLOT_ADDRESS, OWNER_ROM_STARTUP_BACKDROP_HALFWORD_ADDRESS, OWNER_ROM_STARTUP_CONTROL_HALFWORD_ADDRESS,
     OWNER_ROM_STARTUP_MODE_FLAG_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
-    OWNER_ROM_THIRD_FOLLOW_ON_ALLOCATION_POINTER, OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS, assert_no_pending_dma, build_owner_rom_test_cartridge,
-    copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_startup_follow_on_bytes, copy_owner_rom_startup_hardware_setup_bytes,
-    copy_owner_rom_startup_mode_branch_bytes, copy_owner_rom_startup_prologue_continuation_bytes, copy_owner_rom_startup_prologue_function_bytes,
-    initialize_owner_rom_follow_on_startup_state, initialize_owner_rom_hardware_setup_startup_state, read_halfword, read_io_halfword, read_word,
-    step_machine_until_current_instruction_address, write_allocator_return_stub_to_rom, write_allocator_return_stub_to_rom_address,
+    OWNER_ROM_THIRD_FOLLOW_ON_ALLOCATION_POINTER, OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS,
+};
+use super::owner_rom_startup_machine_state_support::{
+    initialize_owner_rom_follow_on_startup_state, initialize_owner_rom_hardware_setup_startup_state, step_machine_until_current_instruction_address,
+};
+use super::owner_rom_startup_rom_support::{
+    build_owner_rom_test_cartridge, copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_startup_follow_on_bytes,
+    copy_owner_rom_startup_hardware_setup_bytes, copy_owner_rom_startup_mode_branch_bytes, copy_owner_rom_startup_prologue_continuation_bytes,
+    copy_owner_rom_startup_prologue_function_bytes, write_allocator_return_stub_to_rom, write_allocator_return_stub_to_rom_address,
     write_owner_rom_common_startup_scaffolding, write_owner_rom_follow_on_return_stubs, write_owner_rom_hardware_setup_return_stubs,
     write_owner_rom_mode_branch_return_stubs, write_owner_rom_mode_query_stub_to_rom,
 };

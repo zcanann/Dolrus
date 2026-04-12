@@ -21,13 +21,12 @@ impl ArmExceptionKind {
         program_counter: u32,
         execution_mode: ArmExecutionMode,
     ) -> u32 {
-        let instruction_width_bytes = execution_mode.instruction_width_bytes();
-
         match self {
-            Self::InterruptRequest => program_counter
-                .wrapping_sub(instruction_width_bytes)
-                .wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes()),
-            Self::SoftwareInterrupt | Self::UndefinedInstruction => program_counter.wrapping_sub(instruction_width_bytes),
+            Self::InterruptRequest => program_counter,
+            Self::SoftwareInterrupt | Self::UndefinedInstruction => {
+                let instruction_width_bytes = execution_mode.instruction_width_bytes();
+                program_counter.wrapping_sub(instruction_width_bytes)
+            }
         }
     }
 }
@@ -46,14 +45,14 @@ mod tests {
     }
 
     #[test]
-    fn calculates_irq_link_register_with_arm_pipeline_offset() {
+    fn calculates_irq_link_register_from_the_already_advanced_program_counter() {
         assert_eq!(
-            ArmExceptionKind::InterruptRequest.return_link_register_value(0x0800_0102, ArmExecutionMode::Thumb),
+            ArmExceptionKind::InterruptRequest.return_link_register_value(0x0800_0104, ArmExecutionMode::Thumb),
             0x0800_0104
         );
         assert_eq!(
-            ArmExceptionKind::InterruptRequest.return_link_register_value(0x0800_0108, ArmExecutionMode::Arm),
-            0x0800_0108
+            ArmExceptionKind::InterruptRequest.return_link_register_value(0x0800_010C, ArmExecutionMode::Arm),
+            0x0800_010C
         );
     }
 

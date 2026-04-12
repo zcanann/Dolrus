@@ -2,15 +2,21 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_io::{GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 
 use super::super::super::GbaMachine;
-use super::support::{
+use super::super::machine_test_support::{assert_no_pending_dma, read_io_halfword, read_word, write_word};
+use super::owner_rom_startup_addresses::{
     OWNER_ROM_BLANK_SAVE_INIT_RETURN_ADDRESS, OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, OWNER_ROM_FIRST_ZERO_FILL_DESTINATION_ADDRESS,
     OWNER_ROM_FIRST_ZERO_FILL_WORD_COUNT, OWNER_ROM_FREE_METADATA_ADDRESS, OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_BYTE_COUNT,
     OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER, OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS, OWNER_ROM_POST_BLANK_SAVE_TABLE_FILL_FIRST_WORD,
     OWNER_ROM_POST_BLANK_SAVE_TABLE_FILL_SECOND_WORD, OWNER_ROM_RETURN_SENTINEL_ADDRESS, OWNER_ROM_SECOND_ZERO_FILL_DESTINATION_ADDRESS,
-    OWNER_ROM_SECOND_ZERO_FILL_WORD_COUNT, assert_no_pending_dma, build_owner_rom_test_cartridge, copy_owner_rom_blank_save_init_function_bytes,
-    copy_owner_rom_startup_prologue_continuation_bytes, copy_owner_rom_startup_prologue_function_bytes, initialize_allocator_stub_state,
-    initialize_owner_rom_blank_save_entry, initialize_owner_rom_startup_entry, read_io_halfword, read_word, step_machine_until_current_instruction_address,
-    write_allocator_return_stub_to_rom, write_owner_rom_common_blank_save_scaffolding, write_owner_rom_common_startup_scaffolding, write_word,
+    OWNER_ROM_SECOND_ZERO_FILL_WORD_COUNT, OWNER_ROM_STACK_POINTER,
+};
+use super::owner_rom_startup_machine_state_support::{
+    initialize_allocator_stub_state, initialize_owner_rom_blank_save_entry, initialize_owner_rom_startup_entry, step_machine_until_current_instruction_address,
+};
+use super::owner_rom_startup_rom_support::{
+    build_owner_rom_test_cartridge, copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_startup_prologue_continuation_bytes,
+    copy_owner_rom_startup_prologue_function_bytes, write_allocator_return_stub_to_rom, write_owner_rom_common_blank_save_scaffolding,
+    write_owner_rom_common_startup_scaffolding,
 };
 
 #[test]
@@ -35,10 +41,7 @@ fn owner_rom_blank_save_initialization_brands_free_metadata_and_clears_the_expec
     let reached_return_sentinel = step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_RETURN_SENTINEL_ADDRESS, 16_384);
 
     assert!(reached_return_sentinel);
-    assert_eq!(
-        machine.arm7tdmi_register_file().read_register(13).unwrap(),
-        super::support::OWNER_ROM_STACK_POINTER
-    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), OWNER_ROM_STACK_POINTER);
     assert_eq!(read_word(&machine, OWNER_ROM_FIRST_ZERO_FILL_DESTINATION_ADDRESS), 0);
     assert_eq!(read_word(&machine, first_zero_fill_end_address - 4), 0);
     assert_eq!(read_word(&machine, first_zero_fill_end_address), 0x99AA_BBCC);

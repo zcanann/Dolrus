@@ -1,0 +1,81 @@
+Session: 2026-04-11 23:35:14
+
+Objective
+- Follow the CODE CLEANUP RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded cleanup task in the recently touched owner-ROM startup area that reduces churn for continued GBA bring-up work.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-23-20-18.txt.txt`
+- `session_logs/2026-04-11-23-07-10.txt.txt`
+
+Why This Task
+- The recent sessions kept extending the owner-ROM startup integration harness inside `emulation-gba-machine`.
+- The local test support had grown into a generic `support.rs` file that mixed:
+  - owner-ROM address/layout constants,
+  - ROM byte/scaffolding helpers,
+  - machine-state initialization helpers,
+  - and re-exported generic machine test helpers.
+- That shape made the next owner-ROM startup debugging step harder because new work had no obvious home and the hidden coupling from `rom_bytes.rs` to its parent module was easy to miss.
+- The highest-leverage cleanup unit was to split that monolith into named files without changing any crate or layer boundaries.
+
+Work Completed
+- Replaced the old owner-ROM startup catch-all support module with focused files:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_rom_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`
+- Deleted:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Updated the owner-ROM startup test module root to declare the new modules.
+- Updated the owner-ROM startup integration tests and loop test support to:
+  - import owner-ROM constants from `owner_rom_startup_addresses`,
+  - import owner-ROM ROM scaffolding from `owner_rom_startup_rom_support`,
+  - import owner-ROM machine setup/stepping helpers from `owner_rom_startup_machine_state_support`,
+  - import generic read/write/assert helpers directly from `machine_test_support` instead of routing them through an owner-ROM-specific facade.
+- Kept `rom_bytes.rs` in place as the raw byte source, but made its parent dependency explicit through the ROM support module rather than the removed generic support file.
+
+Important Findings
+- `rom_bytes.rs` was relying on `super::...` address constants from the old `support.rs`, so the first split exposed a real hidden parent-module contract.
+- Re-exporting only the owner-ROM constants that `rom_bytes.rs` genuinely needs from `owner_rom_startup_rom_support.rs` preserved that contract while keeping the rest of the harness separated by responsibility.
+- The cleanup stayed entirely inside the existing GBA machine integration test area and did not require any architecture decision or crate movement.
+
+Why This Helps
+- Future owner-ROM startup work now has clearer landing zones:
+  - address/layout additions go in `owner_rom_startup_addresses.rs`,
+  - ROM scaffolding or byte wiring changes go in `owner_rom_startup_rom_support.rs`,
+  - machine-state seeding and stepping helpers go in `owner_rom_startup_machine_state_support.rs`.
+- The owner-ROM startup tests no longer depend on a generic local facade to reach shared `machine_test_support` utilities.
+- This reduces friction for the next owner-ROM startup debugging session, which still needs to continue from the post-IRQ return boundary pinned in the last execution sessions.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_ -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_rom_support.rs`
+- `session_logs/2026-04-11-23-35-14.txt.txt`
+
+Capability Advanced
+- Stabilization of the current GBA bootability debugging workflow.
+- More specifically, this session improved the maintainability of the owner-ROM startup integration harness that recent bring-up work depends on.
+
+Why No ADR
+- No layer boundaries, placement rules, or crate responsibilities changed.
+- The work was a local module-boundary cleanup inside an existing test area.
+
+Next Likely Task
+- Continue the owner-ROM startup investigation from the already pinned return boundary after the no-BIOS IRQ handler.
+- The next bounded implementation task should now land in the split machine-state or ROM-support files instead of reopening the old generic support monolith.

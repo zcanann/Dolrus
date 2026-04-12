@@ -1,6 +1,8 @@
 mod owner_rom_blank_save_integration_tests;
+mod owner_rom_startup_addresses;
 mod owner_rom_startup_loop_front_integration_tests;
 mod owner_rom_startup_loop_tail_integration_tests;
 mod owner_rom_startup_loop_test_support;
+mod owner_rom_startup_machine_state_support;
 mod owner_rom_startup_path_integration_tests;
-mod support;
+mod owner_rom_startup_rom_support;

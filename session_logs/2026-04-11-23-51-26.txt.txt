@@ -1,0 +1,71 @@
+Session: 2026-04-11 23:51:26
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded owner-ROM startup task that advances the post-IRQ resume investigation from the previously pinned no-BIOS IRQ return boundary.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-23-35-14.txt.txt`
+- `session_logs/2026-04-11-23-20-18.txt.txt`
+
+Why This Task
+- The previous execution session had already proved the owner-ROM stop-wake path could return from the staged no-BIOS IRQ handler into owner-ROM resume code.
+- The next highest-leverage task was to determine why that resume path still diverged afterward instead of reaching the next real loop boundary.
+- A first regression attempt to drive the real flag-service stop-wake path farther exposed a concrete fault rather than a missing harness seam: the IRQ return landed two bytes late in Thumb state and resumed from the middle of a 32-bit owner-ROM call site.
+- Fixing that machine behavior was a better leverage point than adding more owner-ROM scaffolding.
+
+Work Completed
+- Fixed IRQ exception LR synthesis so IRQ entry preserves the already-advanced program counter instead of reapplying a Thumb-width adjustment:
+  - `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_exception_kind.rs`
+- Updated exception-entry tests and GBA interrupt-service tests to reflect the post-instruction PC convention used by real machine stepping:
+  - `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_exception_entry.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-interrupts/src/gba_interrupt_service.rs`
+- Added a machine-step helper for owner-ROM startup tests that can advance through low-power and IRQ-delivery paths without bypassing the machine step loop:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`
+- Added a new owner-ROM regression that proves the staged no-BIOS IRQ handler return now resumes at the correct post-STOP call site and reaches the real loop-front boundary:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- Updated the earlier owner-ROM IRQ-return regression to assert the corrected resume address (`0x08018AB4`, not `0x08018AB6`).
+- Kept the prior uncommitted owner-ROM harness split from the immediately preceding cleanup session and built on it rather than reverting it.
+
+Important Findings
+- The owner-ROM flag-service helper’s `Stop` instruction is followed by a 32-bit Thumb `BL` to the sound-bias-restore helper.
+- Before this fix, IRQ return restored a PC value that decoded to current instruction address `0x08018AB6`, which is the second halfword of that 32-bit call site.
+- That halfword-skew caused the owner-ROM resume path to branch into garbage control flow and eventually hit unmapped addresses.
+- After preserving the already-advanced PC on IRQ entry, the same stop-wake path now returns to `0x08018AB4`, executes the real post-STOP restore helper sequence, and reaches `OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS`.
+
+Why This Helps
+- This removes a real ARM/Thumb IRQ return bug in core exception handling rather than only strengthening the owner-ROM harness.
+- The owner-ROM startup investigation is now pinned at a later, more meaningful boundary: the real stop-wake IRQ path survives the no-BIOS trampoline return and completes the rest of the loop-front block.
+- Future bring-up work can focus on the next owner-ROM boundary after loop-front completion instead of re-debugging a halfword-skewed IRQ return target.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_ -- --nocapture`
+- `cargo test -p emulation-arm-interpreter -- --nocapture`
+- `cargo test -p emulation-gba-interrupts -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_exception_entry.rs`
+- `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_exception_kind.rs`
+- `dolrus/source/emulation/gba/emulation-gba-interrupts/src/gba_interrupt_service.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`
+- `session_logs/2026-04-11-23-51-26.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible startup path.
+- More specifically, this session advanced the owner-ROM stop-wake investigation from “returns somewhere inside owner-ROM resume code” to “returns to the correct post-STOP Thumb call site and reaches the next real loop-front boundary.”
+
+Why No ADR
+- No crate placement, dependency direction, or layer ownership changed.
+- The work stayed within the existing ARM exception handling and GBA machine test surfaces.
+
+Next Likely Task
+- Continue the owner-ROM startup investigation from the now-verified loop-front boundary after the real stop-wake IRQ return.
+- The next bounded task should determine the next later owner-ROM boundary beyond `OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS` that still diverges when the real stop-wake path is exercised, without inventing broader startup-loop architecture.
