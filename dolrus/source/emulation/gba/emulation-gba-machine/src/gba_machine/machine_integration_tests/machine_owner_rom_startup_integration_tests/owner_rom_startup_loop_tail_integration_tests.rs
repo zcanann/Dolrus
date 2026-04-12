@@ -1,7 +1,9 @@
 use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_word, write_halfword, write_word};
 use super::owner_rom_startup_addresses::{
-    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS, OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS,
+    OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, OWNER_ROM_IO_IF_HALFWORD_ADDRESS,
+    OWNER_ROM_IO_IME_HALFWORD_ADDRESS, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS, OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP0_REPEAT_COUNTDOWN_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP1_REPEAT_COUNTDOWN_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP2_REPEAT_COUNTDOWN_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP3_REPEAT_COUNTDOWN_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS,
@@ -9,13 +11,20 @@ use super::owner_rom_startup_addresses::{
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_INTERVAL_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_MASK_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_BASE_MASK_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_DESCRIPTOR_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_PENDING_MASK_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_TRANSFORM_FLAGS_BYTE_ADDRESS, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_MODE_TWO_RETURN_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS,
-    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
+    OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_TRANSFORM_FLAGS_BYTE_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_MODE_TWO_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
-use super::owner_rom_startup_loop_test_support::{build_initialized_owner_rom_startup_loop_tail_machine, seed_owner_rom_tail_prepare_context_and_output};
-use super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address;
+use super::owner_rom_startup_loop_test_support::{
+    build_initialized_owner_rom_startup_loop_flag_service_to_tail_machine, build_initialized_owner_rom_startup_loop_tail_machine,
+    seed_owner_rom_tail_prepare_context_and_output,
+};
+use super::owner_rom_startup_machine_state_support::{
+    stage_owner_rom_no_bios_irq_handler_return_stub, step_machine_until_current_instruction_address,
+    step_machine_until_current_instruction_address_with_machine_steps,
+};
+use emulation_gba_interrupts::GbaInterruptKind;
 
 #[test]
 fn owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state() {
@@ -126,6 +135,98 @@ fn owner_rom_shared_startup_loop_reenters_and_completes_second_iteration_with_mo
             .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
             .unwrap(),
         0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_startup_loop_flag_service_reaches_the_iteration_return_boundary_after_the_staged_no_bios_irq_handler_returns() {
+    let mut machine = build_initialized_owner_rom_startup_loop_flag_service_to_tail_machine();
+    stage_owner_rom_no_bios_irq_handler_return_stub(&mut machine);
+    machine
+        .memory_map
+        .write_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, 0x70)
+        .unwrap();
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, 0x0000);
+    write_halfword(&mut machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, 0xABCD);
+    write_halfword(&mut machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, 0x1111);
+    write_halfword(&mut machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, 0x2222);
+    write_halfword(&mut machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS, 0x0000);
+
+    let reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+
+    assert!(reached_flag_service_stop_boundary);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+    );
+
+    let _stop_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
+    );
+
+    machine.request_game_pak_interrupt().unwrap();
+
+    let delayed_stop_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(delayed_stop_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(6));
+
+    let irq_entry_step_outcome = machine.step(6).unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    write_halfword(&mut machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+
+    let reached_startup_loop_iteration_return =
+        step_machine_until_current_instruction_address_with_machine_steps(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144, 1);
+
+    assert!(reached_startup_loop_iteration_return);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS), 0xABCD);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS), 0x8304);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS), 0x2222);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS), 0x0001);
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0001);
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS
+    );
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS), 0x0000_0200);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 4), 0x0000);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 6), 0x0000);
+    assert!(
+        machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000000)")
+    );
+    assert!(
+        machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000001)")
     );
     assert_eq!(
         machine

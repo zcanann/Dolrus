@@ -1,0 +1,67 @@
+Session: 2026-04-11 23:59:30
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded owner-ROM startup task beyond the previously pinned loop-front boundary after the staged no-BIOS IRQ return path.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-23-51-26.txt.txt`
+- `session_logs/2026-04-11-23-35-14.txt.txt`
+
+Why This Task
+- The previous execution session already proved that the real stop-wake path could return from the staged no-BIOS IRQ handler and complete the loop-front block.
+- The highest-leverage next step was to pin the next later owner-ROM boundary on that same real path instead of reopening front-block debugging.
+- A full-machine regression from stop-wake delivery through the shared startup-loop iteration return gives the next concrete handoff point for future bring-up without inventing new architecture.
+
+Work Completed
+- Added a focused owner-ROM startup loop test builder that combines:
+  - real loop front bytes,
+  - real flag-service bytes and sound-bias helper bytes,
+  - real loop tail bytes,
+  - and stubs for the unrelated helper seams not under test:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- Added a new regression proving the staged no-BIOS IRQ return path now reaches the next real boundary at `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS` after the stop-wake path resumes and finishes the rest of the startup-loop iteration:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- Verified the new regression with both a single-test run and the full owner-ROM startup loop test slice before running workspace-wide verification.
+
+Important Findings
+- The real stop-wake path does not diverge immediately after `OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS`.
+- With the staged no-BIOS IRQ return stub in place, the same path now continues through the loop tail and reaches `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS` cleanly.
+- Runtime state at that later boundary matches the expected first-iteration projection:
+  - restored `KEYCNT`, `IE`, and `IME`,
+  - cleared `IF`,
+  - preserved flag-service backup state,
+  - advanced loop counter,
+  - and the expected sound-bias HLE entries recorded.
+
+Why This Helps
+- Future owner-ROM startup work can begin from the loop-iteration return boundary instead of stopping at the loop-front boundary.
+- This reduces the search area for the next divergence in the real owner-visible startup path and keeps the current bring-up work tied to meaningful bootability progress instead of more harness-only churn.
+
+Verification
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_flag_service_reaches_the_iteration_return_boundary_after_the_staged_no_bios_irq_handler_returns -- --nocapture`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_ -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `session_logs/2026-04-11-23-59-30.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible startup path.
+- More specifically, this session advanced the pinned owner-ROM stop-wake path from “reaches the loop-front block end” to “completes the rest of the startup-loop iteration and returns to the shared loop caller.”
+
+Why No ADR
+- No dependency direction, crate placement, or layer ownership changed.
+- The work stayed inside the existing GBA machine integration-test harness for owner-ROM startup bring-up.
+
+Next Likely Task
+- Continue the owner-ROM startup investigation from `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS`.
+- The next bounded task should determine the next later owner-ROM boundary reached by the real stop-wake path after the shared loop caller reenters, preferably without broadening the harness beyond the current startup-loop scope.
