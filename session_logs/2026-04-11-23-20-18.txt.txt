@@ -1,0 +1,73 @@
+Session: 2026-04-11 23:20:18
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded owner-ROM startup task that advances the no-BIOS IRQ return investigation without inventing broader IRQ architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-23-07-10.txt.txt`
+- `session_logs/2026-04-11-22-57-56.txt.txt`
+
+Why This Task
+- The previous sessions had already pinned the owner-ROM stop-wake path up to no-BIOS IRQ entry and aligned the handler-pointer scratch word.
+- The next highest-leverage seam was to determine whether the remaining blocker lived before owner-ROM resume or later in the resume path.
+- The smallest defensible unit was to give the owner-ROM startup harness the two missing prerequisites needed to survive past IRQ entry:
+  - a valid banked IRQ stack pointer,
+  - and a staged no-BIOS IRQ handler return stub at the reduced handler pointer target.
+
+Work Completed
+- Updated owner-ROM startup test support in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Added owner-ROM harness support for:
+  - `OWNER_ROM_IO_IF_HALFWORD_ADDRESS`
+  - `OWNER_ROM_IRQ_STACK_POINTER`
+  - `stage_owner_rom_no_bios_irq_handler_return_stub`
+- Updated both owner-ROM entry initializers so the harness now seeds the banked IRQ stack pointer instead of leaving `r13_irq` at zero.
+- Added a new owner-ROM regression in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- New regression:
+  - `owner_rom_startup_loop_flag_service_returns_from_the_staged_no_bios_irq_handler_back_into_owner_rom_resume_code`
+- The new regression proves that after:
+  - entering stop from the real owner-ROM flag-service helper,
+  - taking the no-BIOS Game Pak IRQ entry path,
+  - clearing IF,
+  - and staging a minimal handler return stub at `0x0300_004C`,
+  - Dolrus now returns from the no-BIOS HLE IRQ handler back into owner-ROM Thumb resume code at `0x08018AB6` in System mode.
+
+Important Findings
+- My first staged-handler attempt still crashed before owner-ROM resume, but the diagnostics showed the real missing prerequisite was `r13_irq == 0`, not only missing handler bytes.
+- Seeding the banked IRQ stack pointer fixed that immediate crash and allowed execution to survive the HLE IRQ trampoline.
+- With both prerequisites in place, the owner-ROM harness now gets past IRQ entry and back into owner-ROM resume code.
+- The broader owner-ROM resume path still diverges later, so the remaining blocker is now clearly after the no-BIOS IRQ trampoline return boundary rather than at IRQ entry itself.
+
+Why This Helps
+- The owner-ROM startup harness now models a real no-BIOS IRQ stack more honestly, which removes a false harness-specific crash at IRQ entry.
+- Dolrus now has a regression that proves the owner-ROM stop-wake path can return from the no-BIOS HLE IRQ handler into owner-ROM resume code when the reduced handler target is staged.
+- Future work can focus on the later resume/control-flow mismatch after `0x08018AB6` instead of re-investigating handler-pointer scratch state or zero IRQ-stack crashes.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_ -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-23-20-18.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible startup path.
+- More specifically, this session advanced the owner-ROM stop-wake investigation from no-BIOS IRQ entry to a confirmed return boundary inside owner-ROM resume code.
+
+Why No ADR
+- No layer boundaries, dependency direction, or crate placement changed.
+- The work stayed inside existing `emulation-gba-machine` owner-ROM integration tests and support helpers.
+
+Next Likely Task
+- Continue from the newly pinned post-IRQ return boundary at `0x08018AB6`.
+- The next bounded unit should determine why the owner-ROM resume path still diverges after returning from the no-BIOS HLE IRQ handler even when the IRQ stack and handler-return stub are both present.

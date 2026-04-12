@@ -7,7 +7,7 @@ use super::owner_rom_startup_loop_test_support::{
 };
 use super::support::{
     OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS,
-    OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS,
+    OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, OWNER_ROM_IO_IF_HALFWORD_ADDRESS,
     OWNER_ROM_IO_IME_HALFWORD_ADDRESS, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_OUTPUT_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_RELOAD_HALFWORD_ADDRESS,
@@ -28,7 +28,8 @@ use super::support::{
     OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TARGET_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TICK_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS,
-    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, read_halfword, step_machine_until_current_instruction_address, write_halfword,
+    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, read_halfword, stage_owner_rom_no_bios_irq_handler_return_stub,
+    step_machine_until_current_instruction_address, write_halfword,
 };
 
 #[test]
@@ -395,6 +396,107 @@ fn owner_rom_startup_loop_flag_service_enters_the_no_bios_irq_entry_path_after_s
     assert_eq!(
         read_halfword(&machine, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS) & GbaInterruptKind::GamePak.bit_mask(),
         GbaInterruptKind::GamePak.bit_mask()
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_startup_loop_flag_service_returns_from_the_staged_no_bios_irq_handler_back_into_owner_rom_resume_code() {
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, false, true);
+    stage_owner_rom_no_bios_irq_handler_return_stub(&mut machine);
+    machine
+        .memory_map
+        .write_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, 0x70)
+        .unwrap();
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, 0x0000);
+    write_halfword(&mut machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, 0xABCD);
+    write_halfword(&mut machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, 0x1111);
+    write_halfword(&mut machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, 0x2222);
+    write_halfword(&mut machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS, 0x0000);
+
+    let reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+
+    assert!(reached_flag_service_stop_boundary);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+    );
+
+    let stop_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
+    );
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert!(matches!(
+        stop_instruction_step.execution_outcome(),
+        crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(
+            crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::Stop
+        )
+    ));
+
+    machine.request_game_pak_interrupt().unwrap();
+
+    let delayed_stop_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(delayed_stop_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(6));
+
+    let irq_entry_step_outcome = machine.step(6).unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    assert_eq!(machine.runtime_state().unwrap().current_instruction_address(), Some(0x0000_0018));
+    assert_eq!(
+        read_halfword(&machine, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS) & GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask()
+    );
+
+    write_halfword(&mut machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+
+    let mut returned_from_irq_handler = false;
+    for _step_index in 0..32 {
+        let step_outcome = machine.step(1).unwrap();
+        if step_outcome.executed_arm7tdmi_instruction_count() == 0 {
+            continue;
+        }
+
+        if machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap()
+            != ArmPrivilegeMode::Irq
+        {
+            returned_from_irq_handler = true;
+            break;
+        }
+    }
+
+    assert!(returned_from_irq_handler);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 4)
     );
     assert_eq!(
         machine

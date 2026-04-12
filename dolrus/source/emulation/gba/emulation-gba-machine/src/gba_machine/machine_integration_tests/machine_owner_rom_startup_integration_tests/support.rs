@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET};
 
 use super::super::super::GbaMachine;
@@ -70,6 +70,7 @@ pub(super) const OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS: u32 =
 pub(super) const OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_MODE_TWO_RETURN_ADDRESS: u32 = 0x0801_8906;
 pub(super) const OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS: u32 = 0x0801_7E28;
 pub(super) const OWNER_ROM_STACK_POINTER: u32 = 0x0300_7CE0;
+pub(super) const OWNER_ROM_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
 pub(super) const OWNER_ROM_STARTUP_STACK_POINTER: u32 = 0x0300_7FFC;
 pub(super) const OWNER_ROM_GLOBAL_POINTER_TABLE_ADDRESS: u32 = 0x0800_00F4;
 pub(super) const OWNER_ROM_GLOBAL_WORK_POINTER_ADDRESS: u32 = 0x0300_7A00;
@@ -164,6 +165,7 @@ pub(super) const OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS: u32 = 0x0
 pub(super) const OWNER_ROM_IO_BASE_ADDRESS: u32 = 0x0400_0000;
 pub(super) const OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS: u32 = 0x0400_0132;
 pub(super) const OWNER_ROM_IO_IE_HALFWORD_ADDRESS: u32 = 0x0400_0200;
+pub(super) const OWNER_ROM_IO_IF_HALFWORD_ADDRESS: u32 = 0x0400_0202;
 pub(super) const OWNER_ROM_IO_IME_HALFWORD_ADDRESS: u32 = 0x0400_0208;
 pub(super) const OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00BA;
 pub(super) const OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00C6;
@@ -172,6 +174,7 @@ pub(super) const OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00DE;
 pub(super) const OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS: u32 = 0x03FF_FFF8;
 pub(super) const OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS: u32 = 0x03FF_FFFC;
 pub(super) const OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0300_004C;
+const OWNER_ROM_NO_BIOS_IRQ_HANDLER_RETURN_STUB_OPCODE: u32 = 0xE12F_FF1E;
 pub(super) const OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS: u32 = 0x081D_D7C0;
 pub(super) const OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS: u32 = 0x0801_B035;
 
@@ -225,6 +228,9 @@ pub(super) fn initialize_owner_rom_blank_save_entry(machine: &mut GbaMachine) {
             program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(13, OWNER_ROM_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            register_file.write_register(13, OWNER_ROM_IRQ_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
             register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_RETURN_SENTINEL_ADDRESS | 1)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_ADDRESS + 4)
         })
@@ -239,6 +245,9 @@ pub(super) fn initialize_owner_rom_startup_entry(machine: &mut GbaMachine) {
             program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(13, OWNER_ROM_STARTUP_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            register_file.write_register(13, OWNER_ROM_IRQ_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
             register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_RETURN_SENTINEL_ADDRESS | 1)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_STARTUP_PROLOGUE_FUNCTION_ADDRESS + 4)
         })
@@ -311,6 +320,14 @@ pub(super) fn initialize_owner_rom_shared_startup_loop_entry_state(machine: &mut
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS + 4)
         })
         .unwrap();
+}
+
+pub(super) fn stage_owner_rom_no_bios_irq_handler_return_stub(machine: &mut GbaMachine) {
+    write_word(
+        machine,
+        OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS,
+        OWNER_ROM_NO_BIOS_IRQ_HANDLER_RETURN_STUB_OPCODE,
+    );
 }
 
 pub(super) fn write_allocator_return_stub_to_rom(rom_bytes: &mut [u8]) {
