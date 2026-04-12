@@ -1,0 +1,62 @@
+Session: 2026-04-11 19:51:59
+
+Objective
+- Follow the CONTROLLED BURN runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose the highest-leverage removal-oriented task from repo state and complete one coherent unit of work that reduces friction for current GBA startup-loop bring-up.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-19-45-44.txt.txt`
+- `session_logs/2026-04-11-19-40-23.txt.txt`
+
+Why This Task
+- Recent sessions concentrated on the same owner-ROM startup-loop helper family at `0x08018FC4`, and that work had started to accumulate copy-pasted lane harness code inside the hottest regression file instead of only adding useful coverage.
+- The README still prioritizes real GBA bootability progress, not more meta-surface, so the highest-leverage burn was to remove duplicated owner-ROM loop regression scaffolding that was actively slowing the next startup-loop sessions.
+- The dependency rules did not justify moving anything across layers; this friction lived entirely inside the existing `emulation-gba-machine` integration-test surface.
+
+Work Completed
+- Burned duplicated setup code out of:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- Added a shared owner-ROM loop-front machine builder:
+  - `build_initialized_owner_rom_startup_loop_front_machine`
+- Added a parameterized lane descriptor and assertion helper:
+  - `OwnerRomSecondServiceLaneTransitionCase`
+  - `assert_owner_rom_second_service_lane_transition`
+- Rewired the first-service loop-front regression to use the shared loop-front machine builder instead of open-coded ROM setup.
+- Replaced the three near-identical second-service lane bodies with parameterized calls while preserving:
+  - the existing individual test names,
+  - the same real ROM bytes,
+  - the same seeded lane state,
+  - and the same lane-specific assertions.
+- Net effect from `git diff --stat`:
+  - `155 insertions(+), 207 deletions(-)` in the touched file.
+
+Why This Helps
+- The highest-churn owner-ROM startup-loop surface now has one shared harness instead of three more copies of the same lane plumbing.
+- Future work on the remaining second-service paths can change real lane data without re-copying loop-front ROM setup, machine initialization, or invariant assertions.
+- This reduces the chance that one startup-loop regression silently diverges from the others through stale boilerplate while keeping the current bootability coverage intact.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- `session_logs/2026-04-11-19-51-59.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this controlled-burn session reduced repeated startup-loop regression scaffolding in the same owner-ROM helper family that recent bring-up work is actively extending.
+
+Why No ADR
+- No crate boundaries, dependency direction, or architecture placement changed.
+- The work only removed duplicated test scaffolding inside an existing `emulation-gba-machine` integration-test module.
+
+Next Likely Task
+- If the next session stays in controlled-burn mode, continue pruning repeated owner-ROM startup-loop scaffolding in the same test file instead of reintroducing more per-lane boilerplate.
+- If the next session switches back to execution work, the remaining `0x20` or `0x40` lanes inside `0x08018FC4` are now cheaper to add because the second-service harness is shared.
