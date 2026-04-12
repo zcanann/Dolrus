@@ -1,0 +1,74 @@
+Session: 2026-04-11 18:08:39
+
+Objective
+- Follow the execution runbook and choose the highest-leverage next GBA task from current repo state.
+- Keep the work aligned with the README milestone by advancing the owner-visible Mario startup path through the next real hardware-setup seam instead of adding more generic scaffolding.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-17-52-14.txt.txt`
+- `session_logs/2026-04-11-17-24-07.txt.txt`
+
+Why This Task
+- The most recent execution session had already pinned the owner-ROM startup path through `0x08017C44`, covering:
+  - post-blank-save runtime-table seeding,
+  - follow-on owner allocations,
+  - and the immediate pre-hardware-setup state.
+- The next highest-leverage bounded seam in the local Mario & Luigi ROM was the real startup block from `0x08017C44..0x08017CD6`, which:
+  - clears and re-primes startup flags,
+  - performs the first immediate MMIO and runtime hardware-status writes,
+  - and reaches the first later mode-branch selection point without forcing this session to guess at the deeper loop that follows.
+- That made a caller-level machine regression for this exact block a better use of the session than speculative later behavior changes or more test-surface cleanup.
+
+Work Completed
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`.
+- Added a new owner-ROM startup regression:
+  - `owner_rom_hardware_setup_primes_runtime_flags_and_io_before_mode_branch_selection`
+- The new regression:
+  - reuses the existing real owner startup prologue, continuation, follow-on startup block, and blank-save routine,
+  - adds the next real owner-ROM block from `0x08017C44..0x08017CD6`,
+  - adds the next literal-pool slice from `0x08017DC4..0x08017DE4` that this block actually reads,
+  - stubs only the immediate ROM calls this block makes (`0x08018E24`, `0x080197E0`, `0x08019940`, `0x08018170`, `0x080187A8`, and `0x08017E34`) so the seam stays tightly bounded,
+  - starts execution from the real post-`SoftReset` owner startup entry,
+  - steps until control reaches `0x08017CD6`,
+  - verifies the startup status byte at `0x0203FFFE` has its high bit cleared,
+  - verifies IME is re-enabled and IE has its low bit armed,
+  - verifies the startup control halfword at `0x02000004` has bit `0x0008` set,
+  - verifies the backdrop halfword at `0x02000080` is written to `0x7FFF`,
+  - verifies the runtime hardware-status word at `0x0300034C + 0x884` is written to `0xFFFFFFFF`,
+  - verifies the first two runtime-table halfwords become `0xFFFF`,
+  - and verifies the runtime hardware-flag byte at `0x0300034C + 0x88A` has bit `0x08` asserted before the later mode branch begins.
+
+Why This Helps
+- Dolrus now locks the next real owner-ROM startup seam after the previously covered allocation/table-init block.
+- The owner-visible Mario path is now narrowed through:
+  - blank-save initialization,
+  - post-return allocation and runtime-table fill,
+  - follow-on owner allocations,
+  - and the first immediate hardware-setup/MMIO priming block
+  before the later mode-branch and recurring startup loop take over.
+- That gives the next session a cleaner boundary for investigating the still-forced-blank path after `0x08017CD6`, instead of re-questioning whether this first hardware-setup block executed and wrote the expected state.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_hardware_setup_primes_runtime_flags_and_io_before_mode_branch_selection -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- This session still did not produce visible pixels by itself, but it advanced the locked-in startup boundary through the first concrete hardware-setup/MMIO priming block that sits directly in front of the later mode-selection path.
+
+Why No ADR
+- No layer boundaries, crate placement, or dependency direction changed.
+- The work stayed inside the existing emulation-layer GBA machine integration tests and reused existing machine/HLE seams.
+
+Next Likely Task
+- Continue from the same Mario owner-ROM startup path after `0x08017CD6`.
+- The next high-leverage target is the immediate mode-branch path that follows this newly covered hardware-setup seam, especially the first later branch or loop decision that still leaves the display forced blank.
