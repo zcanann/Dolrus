@@ -2,7 +2,7 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmPrivilegeMode};
 use emulation_gba_interrupts::GbaInterruptKind;
 
 use super::super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
-use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, write_halfword};
+use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_word, write_halfword};
 use super::owner_rom_startup_addresses::{
     OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS,
     OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, OWNER_ROM_IO_IF_HALFWORD_ADDRESS,
@@ -25,11 +25,16 @@ use super::owner_rom_startup_addresses::{
     OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_DELTA_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_LIMIT_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TARGET_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TICK_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS,
-    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
+    OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS,
+    OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
+    OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
 use super::owner_rom_startup_loop_test_support::{
     OwnerRomSecondServiceLaneTransitionCase, assert_owner_rom_second_service_lane_transition, build_initialized_owner_rom_startup_loop_front_machine,
+    build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers, seed_owner_rom_shared_loop_callback_surface,
+    seed_owner_rom_shared_loop_prepare_callback_node,
 };
 use super::owner_rom_startup_machine_state_support::{
     stage_owner_rom_no_bios_irq_handler_return_stub, step_machine_until_current_instruction_address,
@@ -47,6 +52,86 @@ fn owner_rom_startup_loop_front_reaches_first_post_loop_helper_boundary() {
     assert_eq!(current_instruction_address, Some(OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS));
     assert!(reached_startup_loop_front_block_end);
     assert_eq!(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 0x0801_7E1C);
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_startup_loop_front_executes_the_real_shared_loop_prepare_and_callback_helpers_before_reaching_the_post_helper_boundary() {
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS: u32 = 0x0300_1200;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS: u32 = 0x0300_1240;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_CALLBACK_COUNT_WORD_ADDRESS: u32 = OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS + 0x0000_0004;
+
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, false);
+
+    seed_owner_rom_shared_loop_prepare_callback_node(
+        &mut machine,
+        OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS,
+        OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS,
+    );
+    seed_owner_rom_shared_loop_callback_surface(
+        &mut machine,
+        OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE,
+    );
+
+    let reached_startup_loop_front_block_end =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, 262_144);
+
+    assert!(reached_startup_loop_front_block_end);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS)
+    );
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS
+    );
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS
+    );
+    assert_eq!(read_word(&machine, OWNER_ROM_SHARED_LOOP_PREPARE_NODE_CALLBACK_COUNT_WORD_ADDRESS), 0x0000_0001);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS), 0x0000);
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER
+    );
+    assert_ne!(
+        read_word(&machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE
+    );
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS), 0x0001);
     assert_eq!(
         machine
             .memory_map
