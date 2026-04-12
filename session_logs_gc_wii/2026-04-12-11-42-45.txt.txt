@@ -1,0 +1,30 @@
+Session: 2026-04-12 11:42:45
+Lane: gc_wii
+Capability advanced: GC bring-up and stabilization.
+
+Summary:
+- Added a shared GC/Wii optical-disc load seam in `emulation-common-loader` so future console loaders can validate media and surface owner-facing metadata before machine bring-up.
+- Introduced `GcWiiOpticalDiscLoadRequest`, `GcWiiOpticalDiscLoadReport`, and `GcWiiOpticalDiscLoader` to package source path, optional digest, parsed header data, detected disc layout, and byte count in one reusable boundary.
+- Added `DiscLayout::from_disc_header(...)` in `emulation-common-disc` so shared loaders can reuse parsed GC/Wii header metadata without reparsing the boot header.
+- Added focused unit tests covering GameCube and Wii load-report construction plus truncated-header rejection.
+
+Files changed:
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/disc_layout.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/Cargo.toml`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_optical_disc_load_request.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_optical_disc_load_report.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_optical_disc_loader.rs`
+- `dolrus/Cargo.lock`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- Only one prior `session_logs_gc_wii` log existed, so this session continued from that single available lane log.
+- The new shared loader seam stays in `emulation-common/*` because it is shared GC/Wii optical-disc validation and metadata plumbing, not console-specific boot flow.
+
+Most likely next step:
+- Create the first minimal `emulation-gamecube-loader` or `emulation-wii-loader` crate that composes `GcWiiOpticalDiscLoader`, validates real media bytes, and returns console-specific boot metadata without committing to full machine bring-up yet.

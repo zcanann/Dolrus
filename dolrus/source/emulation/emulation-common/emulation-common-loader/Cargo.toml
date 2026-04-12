@@ -6,7 +6,10 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+common-crypto.workspace = true
+common-errors.workspace = true
 common-filesystem.workspace = true
+emulation-common-disc.workspace = true
 
 [lib]
 path = "src/lib.rs"

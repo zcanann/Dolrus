@@ -1286,7 +1286,10 @@ dependencies = [
 name = "emulation-common-loader"
 version = "0.1.0"
 dependencies = [
+ "common-crypto",
+ "common-errors",
  "common-filesystem",
+ "emulation-common-disc",
 ]
 
 [[package]]

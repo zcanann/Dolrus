@@ -32,7 +32,15 @@ impl DiscLayout {
         disc_header_bytes: &[u8],
     ) -> Result<Self, DolrusError> {
         let disc_header = DiscHeader::parse(disc_header_bytes)?;
-        Ok(Self::new(source_path, disc_header.format(), digest))
+        Ok(Self::from_disc_header(source_path, digest, &disc_header))
+    }
+
+    pub fn from_disc_header(
+        source_path: VirtualPath,
+        digest: Option<DigestDescriptor>,
+        disc_header: &DiscHeader,
+    ) -> Self {
+        Self::new(source_path, disc_header.format(), digest)
     }
 }
 
@@ -65,5 +73,16 @@ mod tests {
         let disc_layout = DiscLayout::from_disc_header_bytes(VirtualPath::new("games/sample.iso"), None, &disc_header_bytes).unwrap();
 
         assert_eq!(disc_layout.format, DiscFormat::WiiOpticalDisc);
+    }
+
+    #[test]
+    fn reuses_disc_header_metadata_without_reparsing() {
+        let mut disc_header_bytes = [0u8; DISC_HEADER_REQUIRED_BYTE_COUNT];
+        disc_header_bytes[0x1C..0x20].copy_from_slice(&0xC233_9F3Du32.to_be_bytes());
+        let disc_header = crate::DiscHeader::parse(&disc_header_bytes).unwrap();
+
+        let disc_layout = DiscLayout::from_disc_header(VirtualPath::new("games/sample.gcm"), None, &disc_header);
+
+        assert_eq!(disc_layout.format, DiscFormat::GameCubeOpticalDisc);
     }
 }
