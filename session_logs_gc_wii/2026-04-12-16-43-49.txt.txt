@@ -1,0 +1,35 @@
+Session: 2026-04-12 16:43:49
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared Broadway LR handoff plumbing.
+
+Summary:
+- Added limited Broadway extended-opcode support for `mfspr` and `mtspr` when they target the link register, which enables `mflr` and `mtlr` style prologue/epilogue behavior without inventing a broader SPR model yet.
+- Added focused Broadway interpreter coverage for LR-to-GPR and GPR-to-LR moves, plus a guard that still rejects unsupported SPR moves with the current instruction address.
+- Updated the synthetic Wii main-DOL fixture in both the Wii loader tests and Wii machine test support so the staged entry stub now saves LR into `r12`, performs the existing MEM1 setup and mixed-width traffic, restores LR, and returns through `blr`.
+- Updated the Wii machine execution test to seed LR, run the longer stub, and verify that the staged code returns through the restored LR while preserving the existing visible MEM1 mutations.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The focused Broadway, Wii loader, and Wii machine suites passed.
+- `cargo test --workspace` is still blocked by the pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo still reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside shared PowerPC execution plumbing and Wii-only synthetic boot fixtures/tests, which matches `docs/architecture/dependency-rules.md`.
+- I left the broader workspace blocker untouched because it is pre-existing, outside the chosen GC/Wii unit, and not the smallest real unblocker for the current Broadway bring-up lane.
+
+Most likely next step:
+- Add the next minimal GC/Wii boot-path Broadway instruction family that commonly appears around early function setup and returns, most likely update-form narrow accesses (`lbzu`/`lhzu`/`stbu`/`sthu`) or the next limited extended-opcode seam needed after LR moves.

@@ -36,11 +36,12 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
     transition_machine_to_main_dol_ready(&mut machine, &load_report, 0x8000_3100);
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state.set_link_register(0x8123_4567);
     let run_outcome = machine
-        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(15))
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(17))
         .unwrap();
 
-    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(15, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(17, InterpreterStopReason::BudgetExhausted));
     assert_eq!(
         machine
             .read_main_ram_bytes(main_dol_image.sections()[0].load_address(), main_dol_image.sections()[0].byte_count(),)
@@ -51,16 +52,18 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
         machine
             .read_main_ram_u32(main_dol_image.sections()[0].load_address())
             .unwrap(),
-        0x3C20_816F
+        0x7D88_02A6
     );
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8170_0000);
     assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8171_2345);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
     assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x8000_3200);
     assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x8171_2345);
     assert_eq!(execution_state.general_purpose_register(8).unwrap(), 0x8000_3200);
     assert_eq!(execution_state.general_purpose_register(9).unwrap(), 0x0000_0024);
     assert_eq!(execution_state.general_purpose_register(10).unwrap(), 0x0000_2424);
+    assert_eq!(execution_state.link_register(), 0x8123_4567);
     assert_eq!(
         machine
             .read_main_ram_bytes(main_dol_image.sections()[1].load_address(), main_dol_image.sections()[1].byte_count(),)
@@ -69,7 +72,7 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
     );
     assert_eq!(machine.read_main_ram_u8(0x8000_3205).unwrap(), 0x24);
     assert_eq!(machine.read_main_ram_u16(0x8170_0002).unwrap(), 0x2424);
-    assert_eq!(execution_state.program_counter(), 0x8000_3138);
+    assert_eq!(execution_state.program_counter(), 0x8123_4564);
 }
 
 #[test]

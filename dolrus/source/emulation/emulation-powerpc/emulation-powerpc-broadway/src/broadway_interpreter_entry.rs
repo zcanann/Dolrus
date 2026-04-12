@@ -9,6 +9,7 @@ const POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE: u32 = 18;
 const POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER: u32 = 19;
 const POWERPC_PRIMARY_OPCODE_ORI: u32 = 24;
 const POWERPC_PRIMARY_OPCODE_ORIS: u32 = 25;
+const POWERPC_PRIMARY_OPCODE_EXTENDED: u32 = 31;
 const POWERPC_PRIMARY_OPCODE_LWZ: u32 = 32;
 const POWERPC_PRIMARY_OPCODE_LWZU: u32 = 33;
 const POWERPC_PRIMARY_OPCODE_LBZ: u32 = 34;
@@ -18,7 +19,10 @@ const POWERPC_PRIMARY_OPCODE_STH: u32 = 44;
 const POWERPC_PRIMARY_OPCODE_STW: u32 = 36;
 const POWERPC_PRIMARY_OPCODE_STWU: u32 = 37;
 const POWERPC_BRANCH_CONDITIONAL_TO_LINK_SECONDARY_OPCODE: u32 = 16;
+const POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 339;
+const POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 467;
 const POWERPC_UNCONDITIONAL_BRANCH_OPTIONS: u32 = 20;
+const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
 
 pub fn execute_broadway_instructions<MemoryAccess>(
     execution_state: &mut BroadwayExecutionState,
@@ -61,6 +65,7 @@ where
         }
         POWERPC_PRIMARY_OPCODE_ORI => execute_or_immediate(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_ORIS => execute_or_immediate_shifted(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_EXTENDED => execute_extended_opcode(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_LWZ => execute_load_word_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_LWZU => execute_load_word_and_zero_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_LBZ => execute_load_byte_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
@@ -71,6 +76,25 @@ where
         POWERPC_PRIMARY_OPCODE_STWU => execute_store_word_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
         _ => Err(DolrusError::new(format!(
             "broadway interpreter does not yet implement opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        ))),
+    }
+}
+
+fn execute_extended_opcode(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let secondary_opcode = (instruction_word >> 1) & 0x3FF;
+    match secondary_opcode {
+        POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE => {
+            execute_move_from_special_purpose_register(execution_state, current_instruction_address, instruction_word)
+        }
+        POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE => {
+            execute_move_to_special_purpose_register(execution_state, current_instruction_address, instruction_word)
+        }
+        _ => Err(DolrusError::new(format!(
+            "broadway interpreter does not yet implement extended opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
         ))),
     }
 }
@@ -188,6 +212,48 @@ fn execute_or_immediate_shifted(
     let immediate_value = (instruction_word & 0xFFFF) << 16;
 
     execution_state.set_general_purpose_register(destination_register_index, source_register_value | immediate_value)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_move_from_special_purpose_register(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let target_register_index = decode_target_register_index(instruction_word);
+    let special_purpose_register_index = decode_special_purpose_register_index(instruction_word);
+    let special_purpose_register_value = match special_purpose_register_index {
+        POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.link_register(),
+        _ => {
+            return Err(DolrusError::new(format!(
+                "broadway interpreter only supports link-register special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+            )));
+        }
+    };
+
+    execution_state.set_general_purpose_register(target_register_index, special_purpose_register_value)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_move_to_special_purpose_register(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let source_register_index = decode_source_register_index(instruction_word);
+    let source_register_value = execution_state.general_purpose_register(source_register_index)?;
+    let special_purpose_register_index = decode_special_purpose_register_index(instruction_word);
+    match special_purpose_register_index {
+        POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_link_register(source_register_value),
+        _ => {
+            return Err(DolrusError::new(format!(
+                "broadway interpreter only supports link-register special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+            )));
+        }
+    }
+
     execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
     Ok(())
 }
@@ -362,6 +428,10 @@ fn decode_base_register_index(instruction_word: u32) -> usize {
     ((instruction_word >> 16) & 0x1F) as usize
 }
 
+fn decode_special_purpose_register_index(instruction_word: u32) -> u32 {
+    (((instruction_word >> 11) & 0x1F) << 5) | ((instruction_word >> 16) & 0x1F)
+}
+
 fn decode_update_base_register_index(
     instruction_word: u32,
     current_instruction_address: u32,
@@ -488,6 +558,37 @@ mod tests {
     }
 
     #[test]
+    fn executes_link_register_special_purpose_moves_through_general_purpose_registers() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            {
+                let mut general_purpose_registers = [0; 32];
+                general_purpose_registers[4] = 0x9000_0001;
+                general_purpose_registers
+            },
+            0x8123_4567,
+            0x8000_3100,
+        );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+            (
+                0x8000_3100,
+                encode_move_from_special_purpose_register_instruction(12, super::POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+            ),
+            (
+                0x8000_3104,
+                encode_move_to_special_purpose_register_instruction(4, super::POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+            ),
+        ]);
+
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(2), &mut memory_access).unwrap();
+
+        assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+        assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
+        assert_eq!(execution_state.link_register(), 0x9000_0001);
+        assert_eq!(execution_state.program_counter(), 0x8000_3108);
+    }
+
+    #[test]
     fn executes_absolute_branch_immediate_targets() {
         let mut execution_state = BroadwayExecutionState::new(
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -535,6 +636,24 @@ mod tests {
         assert_eq!(
             execution_error.message(),
             "broadway interpreter only supports unconditional branch-to-link instructions today but received opcode 0x4C820020 at 0x80003100"
+        );
+    }
+
+    #[test]
+    fn rejects_non_link_register_special_purpose_moves_until_more_sprs_are_modeled() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            [0; 32],
+            0,
+            0x8000_3100,
+        );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_move_from_special_purpose_register_instruction(4, 9))]);
+
+        let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap_err();
+
+        assert_eq!(
+            execution_error.message(),
+            "broadway interpreter only supports link-register special-purpose register moves today but received opcode 0x7C8902A6 at 0x80003100"
         );
     }
 
@@ -757,6 +876,26 @@ mod tests {
         (super::POWERPC_PRIMARY_OPCODE_ORIS << 26) | (source_register_index << 21) | (destination_register_index << 16) | u32::from(immediate_value)
     }
 
+    fn encode_move_from_special_purpose_register_instruction(
+        target_register_index: u32,
+        special_purpose_register_index: u32,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_EXTENDED << 26)
+            | (target_register_index << 21)
+            | encode_special_purpose_register_field(special_purpose_register_index)
+            | (super::POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE << 1)
+    }
+
+    fn encode_move_to_special_purpose_register_instruction(
+        source_register_index: u32,
+        special_purpose_register_index: u32,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_EXTENDED << 26)
+            | (source_register_index << 21)
+            | encode_special_purpose_register_field(special_purpose_register_index)
+            | (super::POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE << 1)
+    }
+
     fn encode_load_word_and_zero_instruction(
         target_register_index: u32,
         base_register_index: u32,
@@ -819,6 +958,10 @@ mod tests {
         immediate_value: i16,
     ) -> u32 {
         (super::POWERPC_PRIMARY_OPCODE_STWU << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    fn encode_special_purpose_register_field(special_purpose_register_index: u32) -> u32 {
+        ((special_purpose_register_index & 0x1F) << 16) | (((special_purpose_register_index >> 5) & 0x1F) << 11)
     }
 
     #[derive(Default)]
