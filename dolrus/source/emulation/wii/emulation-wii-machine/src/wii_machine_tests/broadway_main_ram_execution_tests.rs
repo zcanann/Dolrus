@@ -38,10 +38,10 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     execution_state.set_link_register(0x8123_4567);
     let run_outcome = machine
-        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(17))
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(18))
         .unwrap();
 
-    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(17, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(18, InterpreterStopReason::BudgetExhausted));
     assert_eq!(
         machine
             .read_main_ram_bytes(main_dol_image.sections()[0].load_address(), main_dol_image.sections()[0].byte_count(),)
@@ -55,14 +55,15 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
         0x7D88_02A6
     );
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
-    assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8170_0000);
+    assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8170_0002);
     assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8171_2345);
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
-    assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x8000_3200);
+    assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x8000_3204);
     assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x8171_2345);
     assert_eq!(execution_state.general_purpose_register(8).unwrap(), 0x8000_3200);
     assert_eq!(execution_state.general_purpose_register(9).unwrap(), 0x0000_0024);
     assert_eq!(execution_state.general_purpose_register(10).unwrap(), 0x0000_2424);
+    assert_eq!(execution_state.general_purpose_register(11).unwrap(), 0x8000_3205);
     assert_eq!(execution_state.link_register(), 0x8123_4567);
     assert_eq!(
         machine

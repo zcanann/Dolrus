@@ -314,7 +314,7 @@ mod tests {
         assert_eq!(main_dol_image.entry_point_address(), 0x8000_3100);
         assert_eq!(main_dol_image.bss_start_address(), 0x8000_3300);
         assert_eq!(main_dol_image.bss_byte_count(), 0x20);
-        assert_eq!(main_dol_image.byte_count(), 0x14A);
+        assert_eq!(main_dol_image.byte_count(), 0x14E);
         assert_eq!(main_dol_image.sections().len(), 2);
         assert_eq!(main_dol_image.sections()[0].load_address(), 0x8000_3100);
         assert_eq!(main_dol_image.sections()[0].bytes(), &build_sample_text_section_bytes());
@@ -621,23 +621,23 @@ mod tests {
     }
 
     fn build_sample_main_dol_bytes() -> Vec<u8> {
-        let mut dol_bytes = vec![0; 0x14A];
+        let mut dol_bytes = vec![0; 0x14E];
         write_big_endian_u32(&mut dol_bytes, 0x00, 0x100);
-        write_big_endian_u32(&mut dol_bytes, 0x1C, 0x144);
+        write_big_endian_u32(&mut dol_bytes, 0x1C, 0x148);
         write_big_endian_u32(&mut dol_bytes, 0x48, 0x8000_3100);
         write_big_endian_u32(&mut dol_bytes, 0x64, 0x8000_3200);
-        write_big_endian_u32(&mut dol_bytes, 0x90, 0x44);
+        write_big_endian_u32(&mut dol_bytes, 0x90, 0x48);
         write_big_endian_u32(&mut dol_bytes, 0xAC, 6);
         write_big_endian_u32(&mut dol_bytes, 0xD8, 0x8000_3300);
         write_big_endian_u32(&mut dol_bytes, 0xDC, 0x20);
         write_big_endian_u32(&mut dol_bytes, 0xE0, 0x8000_3100);
-        dol_bytes[0x100..0x144].copy_from_slice(&build_sample_text_section_bytes());
-        dol_bytes[0x144..0x14A].copy_from_slice(&[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
+        dol_bytes[0x100..0x148].copy_from_slice(&build_sample_text_section_bytes());
+        dol_bytes[0x148..0x14E].copy_from_slice(&[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
         dol_bytes
     }
 
-    fn build_sample_text_section_bytes() -> [u8; 0x44] {
-        let mut text_section_bytes = [0; 0x44];
+    fn build_sample_text_section_bytes() -> [u8; 0x48] {
+        let mut text_section_bytes = [0; 0x48];
         write_instruction_word(&mut text_section_bytes, 0x00, 0x7D88_02A6);
         write_instruction_word(&mut text_section_bytes, 0x04, 0x3C20_816F);
         write_instruction_word(&mut text_section_bytes, 0x08, 0x6021_FFF0);
@@ -649,12 +649,13 @@ mod tests {
         write_instruction_word(&mut text_section_bytes, 0x20, 0x9486_0004);
         write_instruction_word(&mut text_section_bytes, 0x24, 0x3906_FFFC);
         write_instruction_word(&mut text_section_bytes, 0x28, 0x84E8_0004);
-        write_instruction_word(&mut text_section_bytes, 0x2C, 0x8926_0004);
-        write_instruction_word(&mut text_section_bytes, 0x30, 0x9926_0005);
-        write_instruction_word(&mut text_section_bytes, 0x34, 0xA146_0004);
-        write_instruction_word(&mut text_section_bytes, 0x38, 0xB143_0002);
-        write_instruction_word(&mut text_section_bytes, 0x3C, 0x7D88_03A6);
-        write_instruction_word(&mut text_section_bytes, 0x40, 0x4E80_0020);
+        write_instruction_word(&mut text_section_bytes, 0x2C, 0x3966_0000);
+        write_instruction_word(&mut text_section_bytes, 0x30, 0x8D2B_0004);
+        write_instruction_word(&mut text_section_bytes, 0x34, 0x9D2B_0001);
+        write_instruction_word(&mut text_section_bytes, 0x38, 0xA546_0004);
+        write_instruction_word(&mut text_section_bytes, 0x3C, 0xB543_0002);
+        write_instruction_word(&mut text_section_bytes, 0x40, 0x7D88_03A6);
+        write_instruction_word(&mut text_section_bytes, 0x44, 0x4E80_0020);
         text_section_bytes
     }
 

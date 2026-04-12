@@ -13,11 +13,15 @@ const POWERPC_PRIMARY_OPCODE_EXTENDED: u32 = 31;
 const POWERPC_PRIMARY_OPCODE_LWZ: u32 = 32;
 const POWERPC_PRIMARY_OPCODE_LWZU: u32 = 33;
 const POWERPC_PRIMARY_OPCODE_LBZ: u32 = 34;
-const POWERPC_PRIMARY_OPCODE_STB: u32 = 38;
-const POWERPC_PRIMARY_OPCODE_LHZ: u32 = 40;
-const POWERPC_PRIMARY_OPCODE_STH: u32 = 44;
+const POWERPC_PRIMARY_OPCODE_LBZU: u32 = 35;
 const POWERPC_PRIMARY_OPCODE_STW: u32 = 36;
 const POWERPC_PRIMARY_OPCODE_STWU: u32 = 37;
+const POWERPC_PRIMARY_OPCODE_STB: u32 = 38;
+const POWERPC_PRIMARY_OPCODE_STBU: u32 = 39;
+const POWERPC_PRIMARY_OPCODE_LHZ: u32 = 40;
+const POWERPC_PRIMARY_OPCODE_LHZU: u32 = 41;
+const POWERPC_PRIMARY_OPCODE_STH: u32 = 44;
+const POWERPC_PRIMARY_OPCODE_STHU: u32 = 45;
 const POWERPC_BRANCH_CONDITIONAL_TO_LINK_SECONDARY_OPCODE: u32 = 16;
 const POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 339;
 const POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 467;
@@ -69,9 +73,15 @@ where
         POWERPC_PRIMARY_OPCODE_LWZ => execute_load_word_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_LWZU => execute_load_word_and_zero_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_LBZ => execute_load_byte_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LBZU => execute_load_byte_and_zero_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_STB => execute_store_byte(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STBU => execute_store_byte_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_LHZ => execute_load_halfword_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LHZU => {
+            execute_load_halfword_and_zero_with_update(execution_state, current_instruction_address, instruction_word, memory_access)
+        }
         POWERPC_PRIMARY_OPCODE_STH => execute_store_halfword(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STHU => execute_store_halfword_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_STW => execute_store_word(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_STWU => execute_store_word_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
         _ => Err(DolrusError::new(format!(
@@ -330,6 +340,46 @@ where
     Ok(())
 }
 
+fn execute_load_byte_and_zero_with_update<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let target_register_index = decode_target_register_index(instruction_word);
+    let base_register_index = decode_load_update_base_register_index("lbzu", target_register_index, current_instruction_address, instruction_word)?;
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+    let loaded_byte = memory_access.read_u8(effective_address)?;
+
+    execution_state.set_general_purpose_register(target_register_index, u32::from(loaded_byte))?;
+    execution_state.set_general_purpose_register(base_register_index, effective_address)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_store_byte_with_update<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let source_register_index = decode_target_register_index(instruction_word);
+    let source_register_value = execution_state.general_purpose_register(source_register_index)?;
+    let base_register_index = decode_update_base_register_index(instruction_word, current_instruction_address, instruction_word)?;
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+
+    memory_access.write_u8(effective_address, source_register_value as u8)?;
+    execution_state.set_general_purpose_register(base_register_index, effective_address)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
 fn execute_load_halfword_and_zero<MemoryAccess>(
     execution_state: &mut BroadwayExecutionState,
     current_instruction_address: u32,
@@ -366,6 +416,46 @@ where
     Ok(())
 }
 
+fn execute_load_halfword_and_zero_with_update<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let target_register_index = decode_target_register_index(instruction_word);
+    let base_register_index = decode_load_update_base_register_index("lhzu", target_register_index, current_instruction_address, instruction_word)?;
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+    let loaded_halfword = memory_access.read_u16(effective_address)?;
+
+    execution_state.set_general_purpose_register(target_register_index, u32::from(loaded_halfword))?;
+    execution_state.set_general_purpose_register(base_register_index, effective_address)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_store_halfword_with_update<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let source_register_index = decode_target_register_index(instruction_word);
+    let source_register_value = execution_state.general_purpose_register(source_register_index)?;
+    let base_register_index = decode_update_base_register_index(instruction_word, current_instruction_address, instruction_word)?;
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+
+    memory_access.write_u16(effective_address, source_register_value as u16)?;
+    execution_state.set_general_purpose_register(base_register_index, effective_address)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
 fn execute_load_word_and_zero_with_update<MemoryAccess>(
     execution_state: &mut BroadwayExecutionState,
     current_instruction_address: u32,
@@ -376,13 +466,7 @@ where
     MemoryAccess: BroadwayMemoryAccess,
 {
     let target_register_index = decode_target_register_index(instruction_word);
-    let base_register_index = decode_update_base_register_index(instruction_word, current_instruction_address, instruction_word)?;
-    if target_register_index == base_register_index {
-        return Err(DolrusError::new(format!(
-            "broadway interpreter cannot execute lwzu opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X} because the target register r{target_register_index} matches the update base register"
-        )));
-    }
-
+    let base_register_index = decode_load_update_base_register_index("lwzu", target_register_index, current_instruction_address, instruction_word)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
     let loaded_word = memory_access.read_u32(effective_address)?;
 
@@ -390,6 +474,22 @@ where
     execution_state.set_general_purpose_register(base_register_index, effective_address)?;
     execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
     Ok(())
+}
+
+fn decode_load_update_base_register_index(
+    opcode_name: &str,
+    target_register_index: usize,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<usize, DolrusError> {
+    let base_register_index = decode_update_base_register_index(instruction_word, current_instruction_address, instruction_word)?;
+    if target_register_index == base_register_index {
+        return Err(DolrusError::new(format!(
+            "broadway interpreter cannot execute {opcode_name} opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X} because the target register r{target_register_index} matches the update base register"
+        )));
+    }
+
+    Ok(base_register_index)
 }
 
 fn execute_store_word_with_update<MemoryAccess>(
@@ -792,6 +892,45 @@ mod tests {
     }
 
     #[test]
+    fn executes_update_form_byte_and_halfword_sequences_while_mutating_the_base_registers() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            {
+                let mut general_purpose_registers = [0; 32];
+                general_purpose_registers[4] = 0x1234_A5EF;
+                general_purpose_registers[6] = 0x8000_31FC;
+                general_purpose_registers[8] = 0x8000_31FE;
+                general_purpose_registers[10] = 0x8000_3201;
+                general_purpose_registers
+            },
+            0,
+            0x8000_3100,
+        );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+            (0x8000_3100, encode_store_byte_update_instruction(4, 6, 5)),
+            (0x8000_3104, encode_load_byte_and_zero_update_instruction(7, 10, 0)),
+            (0x8000_3108, encode_store_halfword_update_instruction(4, 8, 4)),
+            (0x8000_310C, encode_load_halfword_and_zero_update_instruction(9, 6, 1)),
+            (0x8000_3200, 0x1020_3040),
+            (0x8000_3204, 0x5060_7080),
+        ]);
+
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(4), &mut memory_access).unwrap();
+
+        assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
+        assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x8000_3202);
+        assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x0000_00EF);
+        assert_eq!(execution_state.general_purpose_register(8).unwrap(), 0x8000_3202);
+        assert_eq!(execution_state.general_purpose_register(9).unwrap(), 0x0000_A5EF);
+        assert_eq!(execution_state.general_purpose_register(10).unwrap(), 0x8000_3201);
+        assert_eq!(execution_state.program_counter(), 0x8000_3110);
+        assert_eq!(memory_access.read_byte(0x8000_3201).unwrap(), 0xEF);
+        assert_eq!(memory_access.read_halfword(0x8000_3202).unwrap(), 0xA5EF);
+        assert_eq!(memory_access.byte_writes(), &[(0x8000_3201, 0xEF)]);
+        assert_eq!(memory_access.halfword_writes(), &[(0x8000_3202, 0xA5EF)]);
+    }
+
+    #[test]
     fn rejects_update_form_word_accesses_that_use_r0_as_the_base_register() {
         let mut execution_state = BroadwayExecutionState::new(
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -828,6 +967,50 @@ mod tests {
         assert_eq!(
             execution_error.message(),
             "broadway interpreter cannot execute lwzu opcode 0x84E70004 at 0x80003100 because the target register r7 matches the update base register"
+        );
+    }
+
+    #[test]
+    fn rejects_lbzu_when_the_target_and_base_registers_match() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            {
+                let mut general_purpose_registers = [0; 32];
+                general_purpose_registers[7] = 0x8000_31FC;
+                general_purpose_registers
+            },
+            0,
+            0x8000_3100,
+        );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_load_byte_and_zero_update_instruction(7, 7, 4))]);
+
+        let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap_err();
+
+        assert_eq!(
+            execution_error.message(),
+            "broadway interpreter cannot execute lbzu opcode 0x8CE70004 at 0x80003100 because the target register r7 matches the update base register"
+        );
+    }
+
+    #[test]
+    fn rejects_lhzu_when_the_target_and_base_registers_match() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            {
+                let mut general_purpose_registers = [0; 32];
+                general_purpose_registers[7] = 0x8000_31FC;
+                general_purpose_registers
+            },
+            0,
+            0x8000_3100,
+        );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_load_halfword_and_zero_update_instruction(7, 7, 4))]);
+
+        let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap_err();
+
+        assert_eq!(
+            execution_error.message(),
+            "broadway interpreter cannot execute lhzu opcode 0xA4E70004 at 0x80003100 because the target register r7 matches the update base register"
         );
     }
 
@@ -912,12 +1095,28 @@ mod tests {
         (super::POWERPC_PRIMARY_OPCODE_LBZ << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
     }
 
+    fn encode_load_byte_and_zero_update_instruction(
+        target_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_LBZU << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
     fn encode_load_halfword_and_zero_instruction(
         target_register_index: u32,
         base_register_index: u32,
         immediate_value: i16,
     ) -> u32 {
         (super::POWERPC_PRIMARY_OPCODE_LHZ << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    fn encode_load_halfword_and_zero_update_instruction(
+        target_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_LHZU << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
     }
 
     fn encode_load_word_and_zero_update_instruction(
@@ -944,12 +1143,28 @@ mod tests {
         (super::POWERPC_PRIMARY_OPCODE_STB << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
     }
 
+    fn encode_store_byte_update_instruction(
+        source_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_STBU << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
     fn encode_store_halfword_instruction(
         source_register_index: u32,
         base_register_index: u32,
         immediate_value: i16,
     ) -> u32 {
         (super::POWERPC_PRIMARY_OPCODE_STH << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    fn encode_store_halfword_update_instruction(
+        source_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_STHU << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
     }
 
     fn encode_store_word_update_instruction(
