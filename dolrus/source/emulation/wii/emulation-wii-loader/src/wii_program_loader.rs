@@ -3,7 +3,7 @@ use emulation_common_disc::{DiscFormat, WiiPartitionHeader, WiiPartitionKind, Wi
 use emulation_common_loader::GcWiiOpticalDiscLoader;
 use emulation_powerpc_broadway::BroadwayModel;
 
-use crate::{WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiProgramLoadReport, WiiProgramLoadRequest};
+use crate::{WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiPartitionTicket, WiiProgramLoadReport, WiiProgramLoadRequest};
 
 #[derive(Debug, Default)]
 pub struct WiiProgramLoader;
@@ -23,8 +23,10 @@ impl WiiProgramLoader {
         let data_partition_entry = partition_table
             .first_partition_of_kind(WiiPartitionKind::Data)
             .ok_or_else(|| DolrusError::new("wii program loader requires at least one data partition in the partition table"))?;
+        let data_partition_ticket = WiiPartitionTicket::parse(load_request.disc_bytes(), data_partition_entry.partition_offset_bytes())?;
         let data_partition_header = WiiPartitionHeader::parse(load_request.disc_bytes(), data_partition_entry.partition_offset_bytes())?;
-        let data_partition_metadata = WiiDataPartitionLoadMetadata::from_partition_table_entry_and_header(data_partition_entry, data_partition_header);
+        let data_partition_metadata =
+            WiiDataPartitionLoadMetadata::from_partition_table_entry_and_header(data_partition_entry, data_partition_ticket, data_partition_header);
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
@@ -78,6 +80,66 @@ mod tests {
             0x40020
         );
         assert_eq!(load_report.data_partition_metadata().partition_offset_bytes(), 0x50000);
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_ticket()
+                .format_version(),
+            0
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_ticket()
+                .encrypted_title_key_bytes(),
+            [
+                0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0xFE, 0x55, 0x44, 0x33, 0x22, 0x11, 0xAA, 0xBB, 0xCC
+            ]
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_ticket()
+                .ticket_id(),
+            0x0123_4567_89AB_CDEF
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_ticket()
+                .console_id(),
+            0x89AB_CDEF
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_ticket()
+                .title_id(),
+            0x0001_0000_524D_4745
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_ticket()
+                .title_version(),
+            3
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_ticket()
+                .common_key_index(),
+            1
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_ticket()
+                .title_key_initialization_vector_bytes(),
+            [
+                0x00, 0x01, 0x00, 0x00, 0x52, 0x4D, 0x47, 0x45, 0, 0, 0, 0, 0, 0, 0, 0
+            ]
+        );
         assert_eq!(
             load_report
                 .data_partition_metadata()
@@ -195,6 +257,17 @@ mod tests {
         assert_eq!(load_error.message(), "wii partition header requires at least 328384 bytes but received 328383");
     }
 
+    #[test]
+    fn rejects_wii_discs_with_truncated_data_partition_tickets() {
+        let mut disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0)]);
+        disc_bytes.truncate(0x50000 + 0x2A3);
+
+        let load_error =
+            WiiProgramLoader::build_load_report(WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())).unwrap_err();
+
+        assert_eq!(load_error.message(), "wii partition ticket requires at least 328356 bytes but received 328355");
+    }
+
     fn build_disc_header_bytes(
         format: DiscFormat,
         disc_id_bytes: [u8; 6],
@@ -252,6 +325,16 @@ mod tests {
         disc_bytes: &mut [u8],
         partition_offset: usize,
     ) {
+        write_big_endian_u32(disc_bytes, partition_offset, 0x0001_0001);
+        disc_bytes[partition_offset + 0x1BC] = 0;
+        disc_bytes[partition_offset + 0x1BF..partition_offset + 0x1CF].copy_from_slice(&[
+            0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0xFE, 0x55, 0x44, 0x33, 0x22, 0x11, 0xAA, 0xBB, 0xCC,
+        ]);
+        write_big_endian_u64(disc_bytes, partition_offset + 0x1D0, 0x0123_4567_89AB_CDEF);
+        write_big_endian_u32(disc_bytes, partition_offset + 0x1D8, 0x89AB_CDEF);
+        write_big_endian_u64(disc_bytes, partition_offset + 0x1DC, 0x0001_0000_524D_4745);
+        write_big_endian_u16(disc_bytes, partition_offset + 0x1E6, 3);
+        disc_bytes[partition_offset + 0x1F1] = 1;
         write_big_endian_u32(disc_bytes, partition_offset + 0x2A4, 0x100);
         write_big_endian_u32(disc_bytes, partition_offset + 0x2A8, 0x2C0 >> 2);
         write_big_endian_u32(disc_bytes, partition_offset + 0x2AC, 0x80);
@@ -267,5 +350,21 @@ mod tests {
         value: u32,
     ) {
         disc_bytes[byte_offset..byte_offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn write_big_endian_u16(
+        disc_bytes: &mut [u8],
+        byte_offset: usize,
+        value: u16,
+    ) {
+        disc_bytes[byte_offset..byte_offset + 2].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn write_big_endian_u64(
+        disc_bytes: &mut [u8],
+        byte_offset: usize,
+        value: u64,
+    ) {
+        disc_bytes[byte_offset..byte_offset + 8].copy_from_slice(&value.to_be_bytes());
     }
 }

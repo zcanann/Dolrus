@@ -1,0 +1,28 @@
+Session: 2026-04-12 13:00:38
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added deterministic Wii partition-ticket parsing in `emulation-wii-loader` so the loader now captures the decryption-relevant metadata that sits at the start of each Wii disc partition.
+- Introduced `WiiPartitionTicket` to parse and expose the fixed 0x2A4-byte disc ticket fields needed for future encrypted partition-data reads: ticket format version, encrypted title key bytes, ticket ID, console ID, title ID, title version, common-key index, and the title-ID-derived AES-CBC IV.
+- Extended `WiiDataPartitionLoadMetadata` so selected data partitions now carry both the parsed ticket and the parsed partition header, keeping the loader report ready for later read-only partition-data decryption work.
+- Updated `WiiProgramLoader` to parse the selected data-partition ticket before the partition header and fail early when the ticket is truncated or uses an unexpected signature type.
+- Added focused unit coverage for successful ticket parsing, truncated ticket rejection, unsupported signature rejection, richer data-partition metadata accessors, successful Wii load reports, and truncated-data-partition ticket rejection in the loader.
+
+Files changed:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_data_partition_load_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_partition_ticket.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- This session intentionally stopped at deterministic ticket parsing instead of attempting partition-data decryption because the workspace still lacks the AES/common-key plumbing needed for a clean encrypted-cluster reader.
+- Keeping ticket parsing in `emulation-wii-loader` matches the README ownership boundary that places Wii title metadata, ticket parsing, and disc boot flow composition in the Wii loader layer rather than the shared disc container layer.
+
+Most likely next step:
+- Build the smallest read-only Wii encrypted partition-data reader that consumes `WiiPartitionTicket` plus `WiiPartitionHeader`, decrypts cluster user data, and lets the loader inspect decrypted boot pointers or apploader coordinates.
