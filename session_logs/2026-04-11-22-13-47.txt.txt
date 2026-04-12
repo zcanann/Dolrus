@@ -1,0 +1,71 @@
+Session: 2026-04-11 22:13:47
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose one bounded GBA startup task that advances the owner-visible Mario startup path without inventing new architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-22-02-35.txt.txt`
+- `session_logs/2026-04-11-20-35-29.txt.txt`
+
+Why This Task
+- The recent handoff had already covered the recurring loop tail through the real `0x08018818` final-service helper, but the loop-front still contained unported real helpers at `0x080189C4` and `0x08018A68`.
+- Static inspection of the local owner ROM showed `0x080189C4` is a bounded helper with one external callback stub and a concrete MMIO/runtime footprint: it raises the loop gate byte and masks the visible DMA control registers.
+- That made the optional loop-front helper the smallest next real owner-ROM behavior to pin without speculating about later forced-blank clearing paths that still depend on more unported loop states.
+
+Work Completed
+- Extended owner-ROM startup support exports and stub coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Added support for:
+  - the optional-service callback stub at `0x081DA6C8`,
+  - and explicit DMA control MMIO halfword addresses for the helper assertions.
+- Extended owner-ROM byte extraction in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- Embedded the exact local Mario owner-ROM bytes for the optional loop-front service:
+  - `0x080189C4..0x08018A68`
+  - including its literal pool and adjacent tiny helper stubs that share the same ROM slice.
+- Extended the loop-front machine builder in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- Added a new builder flag so loop-front tests can selectively replace the `0x080189C4` stub with the real owner-ROM helper bytes.
+- Extended the loop-front regression surface in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- Added a new regression:
+  - `owner_rom_startup_loop_optional_service_executes_real_dma_control_masking_inside_loop_front`
+- The new regression:
+  - seeds the loop-front state so the real `0x080189C4` branch is taken,
+  - proves the helper raises the loop gate byte to `0x01`,
+  - and proves it applies the owner ROM's real DMA-control masking to all four visible DMA control registers, yielding the modeled MMIO-visible `0x45E0` result on each channel before the loop front reaches `0x08017F1C`.
+
+Why This Helps
+- Dolrus now executes another real owner-ROM helper inside the recurring startup loop instead of returning immediately from a stubbed call site.
+- The startup harness now covers the loop-front's DMA-control side effects with exact ROM bytes and modeled MMIO-visible results, which removes another blind spot before later state transitions that still feed the owner-visible forced-blank path.
+- This keeps progress on GBA bootability debugging tied to real startup behavior on the owner-visible Mario launch path.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_optional_service_executes_real_dma_control_masking_inside_loop_front -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-22-13-47.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session advanced the real recurring startup loop through the optional loop-front helper that manipulates DMA control state before the loop tail.
+
+Why No ADR
+- No crate boundaries, dependency direction, or placement rules changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test surface.
+
+Next Likely Task
+- Continue with the remaining unported loop-front helper at `0x08018A68`, or the next real loop-front state transition that depends on its effects.
+- The best next unit should keep following the same recurring owner-ROM startup loop until the first real state change that breaks the current forced-blank startup behavior.

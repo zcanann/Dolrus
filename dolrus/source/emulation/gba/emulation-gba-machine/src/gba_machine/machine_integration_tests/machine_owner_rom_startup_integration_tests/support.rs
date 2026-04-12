@@ -11,9 +11,9 @@ mod rom_bytes;
 pub(super) use rom_bytes::{
     copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_startup_follow_on_bytes,
     copy_owner_rom_startup_hardware_setup_bytes, copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_front_bytes,
-    copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes, copy_owner_rom_startup_loop_tail_final_service_bytes,
-    copy_owner_rom_startup_loop_tail_prepare_bytes, copy_owner_rom_startup_mode_branch_bytes, copy_owner_rom_startup_prologue_continuation_bytes,
-    copy_owner_rom_startup_prologue_function_bytes,
+    copy_owner_rom_startup_loop_optional_service_bytes, copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes,
+    copy_owner_rom_startup_loop_tail_final_service_bytes, copy_owner_rom_startup_loop_tail_prepare_bytes, copy_owner_rom_startup_mode_branch_bytes,
+    copy_owner_rom_startup_prologue_continuation_bytes, copy_owner_rom_startup_prologue_function_bytes,
 };
 
 pub(super) const OWNER_ROM_STARTUP_PROLOGUE_FUNCTION_ADDRESS: u32 = 0x0801_7A00;
@@ -45,6 +45,7 @@ pub(super) const OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS: u32 = 0x0
 pub(super) const OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS: u32 = 0x0801_8A68;
 pub(super) const OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS: u32 = 0x081D_A6C0;
 pub(super) const OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS: u32 = 0x081D_A6A0;
+pub(super) const OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS: u32 = 0x081D_A6C8;
 pub(super) const OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS: u32 = 0x0801_9F24;
 pub(super) const OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_STUB_ADDRESS: u32 = 0x0801_8818;
 pub(super) const OWNER_ROM_MODE_TWO_ENTRY_STUB_ADDRESS: u32 = 0x0801_8920;
@@ -157,6 +158,10 @@ pub(super) const OWNER_ROM_STARTUP_MODE_FLAG_ADDRESS: u32 = OWNER_ROM_STARTUP_FL
 pub(super) const OWNER_ROM_STARTUP_CONTROL_HALFWORD_ADDRESS: u32 = 0x0200_0004;
 pub(super) const OWNER_ROM_STARTUP_BACKDROP_HALFWORD_ADDRESS: u32 = 0x0200_0080;
 pub(super) const OWNER_ROM_IO_BASE_ADDRESS: u32 = 0x0400_0000;
+pub(super) const OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00BA;
+pub(super) const OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00C6;
+pub(super) const OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00D2;
+pub(super) const OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00DE;
 pub(super) const OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS: u32 = 0x081D_D7C0;
 pub(super) const OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS: u32 = 0x0801_B035;
 
@@ -214,6 +219,7 @@ pub(super) fn write_owner_rom_startup_loop_front_return_stubs(rom_bytes: &mut [u
     write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS);
 }
 
 pub(super) fn write_owner_rom_startup_loop_tail_return_stubs(rom_bytes: &mut [u8]) {

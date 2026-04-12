@@ -2,7 +2,8 @@ use super::owner_rom_startup_loop_test_support::{
     OwnerRomSecondServiceLaneTransitionCase, assert_owner_rom_second_service_lane_transition, build_initialized_owner_rom_startup_loop_front_machine,
 };
 use super::support::{
-    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS,
+    OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS,
+    OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_OUTPUT_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_RELOAD_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_TRIGGER_MASK_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_ACCUMULATOR_HALFWORD_ADDRESS,
@@ -19,13 +20,14 @@ use super::support::{
     OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_TICK_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_ACCUMULATOR_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_DELTA_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_LIMIT_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TARGET_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TICK_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma,
     read_halfword, step_machine_until_current_instruction_address, write_halfword,
 };
 
 #[test]
 fn owner_rom_startup_loop_front_reaches_first_post_loop_helper_boundary() {
-    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false);
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, false);
 
     let reached_startup_loop_front_block_end =
         step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, 262_144);
@@ -60,7 +62,7 @@ fn owner_rom_startup_loop_front_reaches_first_post_loop_helper_boundary() {
 
 #[test]
 fn owner_rom_startup_loop_first_service_helper_executes_real_countdown_transition_inside_loop_front() {
-    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(true, false);
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(true, false, false);
     machine
         .memory_map
         .write_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS, 0x02)
@@ -110,6 +112,49 @@ fn owner_rom_startup_loop_first_service_helper_executes_real_countdown_transitio
             .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
             .unwrap(),
         0x02
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_startup_loop_optional_service_executes_real_dma_control_masking_inside_loop_front() {
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, true);
+    machine
+        .memory_map
+        .write_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, 0x08)
+        .unwrap();
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, 0x000F);
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS, 0x0001);
+    write_halfword(&mut machine, OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS, 0xFFFF);
+    write_halfword(&mut machine, OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS, 0xFFFF);
+    write_halfword(&mut machine, OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS, 0xFFFF);
+    write_halfword(&mut machine, OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS, 0xFFFF);
+
+    let reached_startup_loop_front_block_end =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, 262_144);
+
+    assert!(reached_startup_loop_front_block_end);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS)
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        0x01
+    );
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS), 0x45E0);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS), 0x45E0);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS), 0x45E0);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS), 0x45E0);
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
     );
     assert_no_pending_dma(&machine);
 }
