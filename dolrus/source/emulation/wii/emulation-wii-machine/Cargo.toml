@@ -1,0 +1,20 @@
+[package]
+name = "emulation-wii-machine"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+common-errors.workspace = true
+emulation-powerpc-broadway.workspace = true
+emulation-powerpc-core.workspace = true
+emulation-wii-loader.workspace = true
+
+[dev-dependencies]
+aes = "0.8"
+common-filesystem.workspace = true
+emulation-common-disc.workspace = true
+
+[lib]
+path = "src/lib.rs"

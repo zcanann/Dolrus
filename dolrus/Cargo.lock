@@ -1539,6 +1539,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-wii-machine"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "common-errors",
+ "common-filesystem",
+ "emulation-common-disc",
+ "emulation-powerpc-broadway",
+ "emulation-powerpc-core",
+ "emulation-wii-loader",
+]
+
+[[package]]
 name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

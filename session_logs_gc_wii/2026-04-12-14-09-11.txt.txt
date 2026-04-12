@@ -1,0 +1,31 @@
+Session: 2026-04-12 14:09:11
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a new `emulation-wii-machine` crate so Wii boot orchestration can start living in the machine layer instead of accumulating inside the loader.
+- Implemented the first minimal Wii apploader bootstrap path from `WiiProgramLoadReport`: allocate MEM1, stage the stripped apploader body/trailer bytes at `0x81200000`, seed the fixed apploader callback surfaces, and set the initial Broadway entry state to the apploader header entry point.
+- Covered the new seam with focused tests for MEM1 staging, Dolphin-compatible callback addresses, Broadway register seeding, and rejection of load reports that do not yet carry decrypted apploader bootstrap bytes.
+
+Files changed this session:
+- `dolrus/Cargo.toml`
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/wii/emulation-wii-machine/Cargo.toml`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_bootstrap_surface.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_main_ram.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The bootstrap constants were aligned with local Dolphin reference behavior in `C:\Projects\Dolrus\dolphin\Source\Core\Core\Boot\Boot_BS2Emu.cpp`: the Wii apploader body/trailer is staged at `0x81200000`, the entry callback table lives at `0x80004000`, and the later init/main report surfaces use the `0x81300000` region.
+- This machine seam intentionally stops at the first controlled entry state. It does not yet execute Broadway instructions, patch the apploader report stub with `blr`, or iterate the init/main/close callback loop.
+
+Most likely next step:
+- Extend `emulation-wii-machine` with the next apploader bootstrap phase: surface the entry-populated init/main/close function table, model the report stub write at `0x81300000`, and start the first callback-driven DOL/FST copy loop without pretending the full Broadway interpreter already exists.
