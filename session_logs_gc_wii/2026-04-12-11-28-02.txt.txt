@@ -1,0 +1,33 @@
+Session: 2026-04-12 11:28:02
+Lane: gc_wii
+Capability advanced: GC bring-up and stabilization.
+
+Summary:
+- Added shared GC/Wii optical-disc header parsing in `emulation-common-disc`.
+- Added header-based disc-format detection so future loaders can identify GameCube vs Wii media from real boot-header bytes instead of hardcoded guesses.
+- Added focused unit tests for valid GameCube/Wii headers plus truncated, missing-magic, and conflicting-magic failures.
+- Fixed pre-existing `app-desktop-deprecated` `squalr_workspace` asset include paths so workspace verification can run successfully from this agent worktree layout.
+
+Files changed:
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/disc_header.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/disc_layout.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/Cargo.toml`
+- `dolrus/source/app/app-desktop-deprecated/src/app.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- `dolrus/Cargo.lock`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-disc` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed after correcting the pre-existing desktop asset paths.
+
+Notes:
+- No prior `session_logs_gc_wii` logs existed.
+- The new shared disc parser currently reads the common boot-header metadata needed for early identification: disc id, disc number, revision, streaming flags, title, and format from the GC/Wii magic words.
+- `DiscLayout::from_disc_header_bytes(...)` now gives later GC/Wii loaders a direct way to derive `DiscFormat` from media bytes.
+
+Most likely next step:
+- Build a shared GC/Wii optical-disc load request/report seam on top of `DiscHeader` and `DiscLayout`, then start a minimal GameCube or Wii loader crate that can validate media and surface owner-facing load metadata before machine bring-up.

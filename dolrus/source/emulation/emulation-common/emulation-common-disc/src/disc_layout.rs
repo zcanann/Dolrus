@@ -1,5 +1,8 @@
 use common_crypto::DigestDescriptor;
+use common_errors::DolrusError;
 use common_filesystem::VirtualPath;
+
+use crate::DiscHeader;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiscFormat {
@@ -22,6 +25,15 @@ impl DiscLayout {
     ) -> Self {
         Self { source_path, format, digest }
     }
+
+    pub fn from_disc_header_bytes(
+        source_path: VirtualPath,
+        digest: Option<DigestDescriptor>,
+        disc_header_bytes: &[u8],
+    ) -> Result<Self, DolrusError> {
+        let disc_header = DiscHeader::parse(disc_header_bytes)?;
+        Ok(Self::new(source_path, disc_header.format(), digest))
+    }
 }
 
 #[cfg(test)]
@@ -30,6 +42,7 @@ mod tests {
     use common_filesystem::VirtualPath;
 
     use super::{DiscFormat, DiscLayout};
+    use crate::DISC_HEADER_REQUIRED_BYTE_COUNT;
 
     #[test]
     fn stores_disc_metadata() {
@@ -42,5 +55,15 @@ mod tests {
         assert_eq!(disc_layout.source_path.as_str(), "games/sample.iso");
         assert_eq!(disc_layout.format, DiscFormat::GameCubeOpticalDisc);
         assert!(disc_layout.digest.is_some());
+    }
+
+    #[test]
+    fn detects_disc_format_from_disc_header_bytes() {
+        let mut disc_header_bytes = [0u8; DISC_HEADER_REQUIRED_BYTE_COUNT];
+        disc_header_bytes[0x18..0x1C].copy_from_slice(&0x5D1C_9EA3u32.to_be_bytes());
+
+        let disc_layout = DiscLayout::from_disc_header_bytes(VirtualPath::new("games/sample.iso"), None, &disc_header_bytes).unwrap();
+
+        assert_eq!(disc_layout.format, DiscFormat::WiiOpticalDisc);
     }
 }

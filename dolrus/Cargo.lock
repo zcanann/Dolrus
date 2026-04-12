@@ -1278,6 +1278,7 @@ name = "emulation-common-disc"
 version = "0.1.0"
 dependencies = [
  "common-crypto",
+ "common-errors",
  "common-filesystem",
 ]
 
