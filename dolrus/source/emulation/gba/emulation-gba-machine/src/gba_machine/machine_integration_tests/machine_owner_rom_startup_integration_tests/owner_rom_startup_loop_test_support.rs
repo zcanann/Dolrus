@@ -5,6 +5,7 @@ use super::owner_rom_startup_addresses::{
     OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_CONTEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_OUTPUT_POINTER_SLOT_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS,
+    OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_CONTEXT_BASE_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_PROGRAM_STATUS_REGISTER_WORD_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_NEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS,
@@ -365,4 +366,39 @@ pub(super) fn seed_owner_rom_shared_loop_callback_surface(
         .memory_map
         .write_u8(OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS, callback_gate_byte)
         .unwrap();
+}
+
+pub(super) fn seed_owner_rom_shared_loop_callback_saved_context_surface(
+    machine: &mut GbaMachine,
+    callback_pointer: u32,
+    alternate_stack_pointer: u32,
+    restored_context_return_address: u32,
+    restored_program_status_register_bits: u32,
+    restored_general_register_values: [u32; 13],
+) {
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_SAVED_CONTEXT_GATE_OPEN_BYTE: u8 = 0x01;
+
+    seed_owner_rom_shared_loop_callback_surface(
+        machine,
+        callback_pointer,
+        alternate_stack_pointer,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_SAVED_CONTEXT_GATE_OPEN_BYTE,
+    );
+    write_word(
+        machine,
+        OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS,
+        restored_context_return_address,
+    );
+    for (general_register_index, general_register_value) in restored_general_register_values.into_iter().enumerate() {
+        write_word(
+            machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_CONTEXT_BASE_ADDRESS + (general_register_index as u32 * 4),
+            general_register_value,
+        );
+    }
+    write_word(
+        machine,
+        OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_PROGRAM_STATUS_REGISTER_WORD_ADDRESS,
+        restored_program_status_register_bits,
+    );
 }
