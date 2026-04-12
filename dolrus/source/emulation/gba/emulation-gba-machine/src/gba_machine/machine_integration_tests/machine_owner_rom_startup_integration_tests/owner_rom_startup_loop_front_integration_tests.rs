@@ -1,33 +1,36 @@
+use super::super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use super::owner_rom_startup_loop_test_support::{
     OwnerRomSecondServiceLaneTransitionCase, assert_owner_rom_second_service_lane_transition, build_initialized_owner_rom_startup_loop_front_machine,
 };
 use super::support::{
-    OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS,
-    OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_OUTPUT_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_RELOAD_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_TRIGGER_MASK_BYTE_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_ACCUMULATOR_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_DELTA_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_LIMIT_BYTE_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_TARGET_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_TICK_BYTE_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_ACCUMULATOR_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_DELTA_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_LIMIT_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_SHADOW_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_TARGET_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_TICK_BYTE_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_ACCUMULATOR_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_DELTA_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_LIMIT_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_SHADOW_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_TARGET_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_TICK_BYTE_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_ACCUMULATOR_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_DELTA_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_LIMIT_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_TARGET_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_TICK_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_ACCUMULATOR_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_DELTA_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_LIMIT_BYTE_ADDRESS,
-    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TARGET_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TICK_BYTE_ADDRESS,
-    OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS,
+    OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS,
+    OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS,
+    OWNER_ROM_IO_IME_HALFWORD_ADDRESS, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_OUTPUT_FLAG_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_RELOAD_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_TRIGGER_MASK_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_ACCUMULATOR_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_DELTA_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_LIMIT_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_TARGET_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE0_TICK_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_ACCUMULATOR_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_DELTA_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_LIMIT_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_SHADOW_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_TARGET_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE1_TICK_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_ACCUMULATOR_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_DELTA_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_LIMIT_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_SHADOW_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_TARGET_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE2_TICK_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_ACCUMULATOR_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_DELTA_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_LIMIT_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_TARGET_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE3_TICK_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_ACCUMULATOR_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_DELTA_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_LIMIT_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TARGET_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_PHASE4_TICK_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma,
     read_halfword, step_machine_until_current_instruction_address, write_halfword,
 };
 
 #[test]
 fn owner_rom_startup_loop_front_reaches_first_post_loop_helper_boundary() {
-    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, false);
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, false, false);
 
     let reached_startup_loop_front_block_end =
         step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, 262_144);
@@ -62,7 +65,7 @@ fn owner_rom_startup_loop_front_reaches_first_post_loop_helper_boundary() {
 
 #[test]
 fn owner_rom_startup_loop_first_service_helper_executes_real_countdown_transition_inside_loop_front() {
-    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(true, false, false);
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(true, false, false, false);
     machine
         .memory_map
         .write_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS, 0x02)
@@ -118,7 +121,7 @@ fn owner_rom_startup_loop_first_service_helper_executes_real_countdown_transitio
 
 #[test]
 fn owner_rom_startup_loop_optional_service_executes_real_dma_control_masking_inside_loop_front() {
-    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, true);
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, true, false);
     machine
         .memory_map
         .write_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, 0x08)
@@ -149,6 +152,79 @@ fn owner_rom_startup_loop_optional_service_executes_real_dma_control_masking_ins
     assert_eq!(read_halfword(&machine, OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS), 0x45E0);
     assert_eq!(read_halfword(&machine, OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS), 0x45E0);
     assert_eq!(read_halfword(&machine, OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS), 0x45E0);
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_startup_loop_flag_service_executes_real_stop_setup_inside_loop_front() {
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, false, true);
+    machine
+        .memory_map
+        .write_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, 0x70)
+        .unwrap();
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, 0x0000);
+    write_halfword(&mut machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, 0xABCD);
+    write_halfword(&mut machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, 0x1111);
+    write_halfword(&mut machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, 0x2222);
+    write_halfword(&mut machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS, 0x0000);
+
+    let reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+
+    assert!(reached_flag_service_stop_boundary);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        0x30
+    );
+    assert_eq!(read_halfword(&machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS), 0x0080);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS), 0x8304);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS), 0x3000);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS), 0x0001);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert!(
+        machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000000)")
+    );
+
+    let stop_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
+    );
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert!(matches!(
+        stop_instruction_step.execution_outcome(),
+        crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(
+            crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::Stop
+        )
+    ));
+    assert!(
+        machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| { entry.instruction_address() == OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS && entry.software_interrupt_summary() == "Stop" })
+    );
     assert_eq!(
         machine
             .memory_map

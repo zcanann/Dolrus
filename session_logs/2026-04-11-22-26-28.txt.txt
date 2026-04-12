@@ -1,0 +1,80 @@
+Session: 2026-04-11 22:26:28
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose one bounded GBA startup task that advances the owner-visible Mario startup path without inventing new wake/IRQ architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-22-13-47.txt.txt`
+- `session_logs/2026-04-11-22-02-35.txt.txt`
+
+Why This Task
+- The most recent handoff had already pinned the recurring startup loop through the real optional helper at `0x080189C4`, leaving the remaining loop-front helper at `0x08018A68` as the next obvious bounded seam.
+- Static disassembly of the local `Mario & Luigi - Superstar Saga (USA).gba` owner ROM showed `0x08018A68` is a self-contained helper that:
+  - clears loop-front flag bits before entry,
+  - programs `KEYCNT`, `IE`, and `IME`,
+  - calls the ROM’s `SoundBias(0)` wrapper,
+  - and then enters the real `SWI 3` stop path.
+- The helper clearly crosses into low-power wake behavior after that point, so the highest-leverage safe unit was to port the exact bytes and pin the real stop-entry setup rather than guessing the later wake/IRQ return path.
+
+Work Completed
+- Extended owner-ROM startup support exports and constants in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Added support constants for:
+  - the loop-front flag-service stop instruction at `0x08018AB2`,
+  - the owner-ROM scratch halfword at `0x02000000`,
+  - and the visible `KEYCNT`, `IE`, and `IME` MMIO halfword addresses.
+- Extended owner-ROM byte extraction in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- Embedded the exact local Mario owner-ROM bytes for:
+  - the remaining loop-front helper at `0x08018A68..0x08018AD4`,
+  - its literal pool through `0x08018AEC`,
+  - and the adjacent `SoundBias` BIOS-wrapper helpers at `0x081DA6B0..0x081DA6C0`.
+- Extended the loop-front machine builder in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- Added a new builder flag so loop-front tests can selectively replace the `0x08018A68` stub with the real owner-ROM helper bytes and the real `SoundBias` wrapper bytes without forcing later wake-path helpers real.
+- Extended the loop-front regression surface in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- Added a new regression:
+  - `owner_rom_startup_loop_flag_service_executes_real_stop_setup_inside_loop_front`
+- The new regression:
+  - seeds the loop-front state so the real `0x08018A68` branch is taken,
+  - proves the helper clears the runtime hardware-flag byte down to `0x30` before the stop instruction,
+  - proves it mirrors the forced-blank display state into the owner RAM scratch halfword at `0x02000000`,
+  - proves it programs the visible stop-entry wake registers to `KEYCNT = 0x8304`, `IE = 0x3000`, and `IME = 0x0001`,
+  - proves the real `SoundBias(level=0)` wrapper executes before the stop instruction,
+  - and then executes the actual `SWI 3` at `0x08018AB2` to prove the machine enters `Stop` at the real helper seam.
+
+Why This Helps
+- Dolrus now executes the remaining real loop-front helper up to its actual low-power boundary instead of treating that startup seam as a return stub.
+- The owner-ROM startup harness now pins the exact visible stop-entry side effects that gate the helper’s later wake path.
+- That removes another blind spot on the owner-visible Mario startup path while keeping future wake/IRQ work grounded in exact ROM behavior instead of guessed setup.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_flag_service_executes_real_stop_setup_inside_loop_front -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-22-26-28.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session advanced the real recurring startup loop through the remaining loop-front helper until its real stop-entry seam.
+
+Why No ADR
+- No layer boundaries, dependency direction, or crate placement changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test surface.
+
+Next Likely Task
+- Continue from the newly pinned `SWI 3` stop seam inside `0x08018A68`.
+- The next bounded task should model the real wake/IRQ return path that lets this helper resume through its `SoundBias(1)` restore sequence and then return to the outer loop-front block.

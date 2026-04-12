@@ -3,7 +3,8 @@ use super::support::{
     OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_FLAG_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_CONTEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_OUTPUT_POINTER_SLOT_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, build_owner_rom_test_cartridge,
-    copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_front_bytes,
+    copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_flag_service_bytes,
+    copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes, copy_owner_rom_startup_loop_front_bytes,
     copy_owner_rom_startup_loop_optional_service_bytes, copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes,
     copy_owner_rom_startup_loop_tail_final_service_bytes, copy_owner_rom_startup_loop_tail_prepare_bytes, copy_owner_rom_startup_mode_branch_bytes,
     initialize_owner_rom_shared_startup_loop_entry_state, read_halfword, step_machine_until_current_instruction_address, write_halfword,
@@ -32,6 +33,7 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine(
     include_first_service_bytes: bool,
     include_second_service_bytes: bool,
     include_optional_service_bytes: bool,
+    include_flag_service_bytes: bool,
 ) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_owner_rom_test_cartridge();
@@ -47,6 +49,10 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine(
     }
     if include_optional_service_bytes {
         copy_owner_rom_startup_loop_optional_service_bytes(&mut rom_bytes);
+    }
+    if include_flag_service_bytes {
+        copy_owner_rom_startup_loop_flag_service_bytes(&mut rom_bytes);
+        copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes(&mut rom_bytes);
     }
     write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
@@ -85,7 +91,7 @@ pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine(
 }
 
 pub(super) fn assert_owner_rom_second_service_lane_transition(lane_transition_case: OwnerRomSecondServiceLaneTransitionCase) {
-    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, true, false);
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, true, false, false);
 
     machine
         .memory_map
