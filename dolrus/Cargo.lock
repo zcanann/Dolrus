@@ -1550,6 +1550,7 @@ dependencies = [
  "emulation-common-disc",
  "emulation-powerpc-broadway",
  "emulation-powerpc-core",
+ "emulation-powerpc-interpreter",
  "emulation-wii-loader",
 ]
 

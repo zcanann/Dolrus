@@ -9,6 +9,7 @@ rust-version.workspace = true
 common-errors.workspace = true
 emulation-powerpc-broadway.workspace = true
 emulation-powerpc-core.workspace = true
+emulation-powerpc-interpreter.workspace = true
 emulation-wii-loader.workspace = true
 
 [dev-dependencies]

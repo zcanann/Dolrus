@@ -1,0 +1,90 @@
+use emulation_powerpc_broadway::BroadwayExecutionState;
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
+use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
+
+use crate::WiiMachine;
+
+use super::test_support::{build_standard_wii_load_report, transition_machine_to_main_dol_ready};
+
+#[test]
+fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let report_stub_address = machine.apploader_bootstrap_surface().report_stub_address();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0x8123_4567,
+        report_stub_address,
+    );
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.program_counter(), 0x8123_4564);
+    assert_eq!(execution_state.link_register(), 0x8123_4567);
+}
+
+#[test]
+fn surfaces_staged_main_dol_entry_bytes_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report, 0x8000_3100);
+
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    let execution_error = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))
+        .unwrap_err();
+
+    assert_eq!(
+        execution_error.message(),
+        "broadway interpreter does not yet implement opcode 0x10111213 at 0x80003100"
+    );
+    assert_eq!(machine.read_main_ram_u32(0x8000_3100).unwrap(), 0x1011_1213);
+    assert_eq!(execution_state.program_counter(), 0x8000_3100);
+}
+
+#[test]
+fn does_not_fetch_main_ram_when_the_requested_execution_budget_is_zero() {
+    let load_report = build_standard_wii_load_report();
+    let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0x8123_4567,
+        0xFFFF_FFFC,
+    );
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(0))
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(0, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.program_counter(), 0xFFFF_FFFC);
+    assert_eq!(execution_state.link_register(), 0x8123_4567);
+}
+
+#[test]
+fn surfaces_mem1_fetch_failures_with_the_current_program_counter() {
+    let load_report = build_standard_wii_load_report();
+    let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8180_0000,
+    );
+
+    let execution_error = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))
+        .unwrap_err();
+
+    assert_eq!(
+        execution_error.message(),
+        "wii main RAM byte range 0x81800000..0x81800004 exceeds the MEM1 limit 0x81800000"
+    );
+    assert_eq!(execution_state.program_counter(), 0x8180_0000);
+}

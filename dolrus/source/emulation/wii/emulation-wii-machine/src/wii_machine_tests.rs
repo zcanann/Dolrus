@@ -1,5 +1,6 @@
 mod apploader_bootstrap_tests;
 mod apploader_progression_tests;
+mod broadway_main_ram_execution_tests;
 mod main_dol_execution_state_tests;
 mod main_dol_launch_state_tests;
 mod main_dol_staging_tests;
