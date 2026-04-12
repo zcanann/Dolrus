@@ -1,0 +1,69 @@
+Session: 2026-04-12 11:25:44
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the requested recent session logs.
+- Choose one bounded next task that materially unblocks the owner-ROM startup investigation without stepping into GC/Wii internals.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-11-05-17.txt.txt`
+- `session_logs/2026-04-12-10-54-27.txt.txt`
+
+Why This Task
+- The most recent session added shared callback-surface diagnostics inside `emulation-gba-machine`, but the exported `GbaMachineExecutionDiagnosticReport` and headless formatter still only surfaced the older current-stack-window sections.
+- That meant the next owner-ROM Mario repro could still miss the newly added `0x03000C6C` / `0x03000C70` / `0x03000C74` / `0x03000C78` / `0x03000C7C` producer context even though the machine could already format it internally.
+- The smallest real unblocker was therefore to thread those callback-surface reports through the headless final diagnostics path so the next bounded live repro can expose the producer windows directly instead of forcing another code-guessing pass.
+
+Work Completed
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_execution_diagnostic_report.rs` with four new report fields:
+  - shared callback surface tracked work RAM writes,
+  - shared callback surface producer instruction windows,
+  - shared callback surface producer write provenance,
+  - shared callback surface producer source loads.
+- Added builder methods and getters for those new fields.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs` so `GbaMachine::execution_diagnostic_report()` now exports the shared callback-surface sections already produced by the machine diagnostics layer.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs` so headless final diagnostic output includes the new callback-surface sections between the existing stack-window context and the recent control-transfer summaries.
+- Expanded the focused formatter regression in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`
+- The formatter regression now asserts that headless output includes representative shared callback-surface lines such as:
+  - tracked writes for `0x03000C6C`,
+  - producer instruction windows for `0x03000C6C` and `0x03000C70`,
+  - producer write provenance,
+  - producer source loads.
+
+Important Findings
+- The missing seam was real: the callback-surface diagnostics had been added to machine formatting, but the public/exported execution diagnostic report still dropped them before headless output.
+- With this change in place, the next owner-ROM Mario repro should be able to emit the callback-surface producer context through the standard headless final diagnostic path, which is the exact output surface the recent session wanted to use next.
+- An initial attempt to run focused Cargo tests in parallel hit Cargo build-lock contention; rerunning sequentially resolved that cleanly. No code change was needed for that.
+
+Why This Helps
+- This advances GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, it turns the previous diagnostics-only groundwork into something the headless owner-ROM repro can actually surface, which should make the next callback-surface producer identification pass materially faster and less guess-driven.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_execution_diagnostic_report.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`
+- `session_logs/2026-04-12-11-25-44.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible Mario startup path.
+- Concretely, the standard headless final diagnostic surface now includes the shared startup callback-surface producer context that the previous session added inside machine diagnostics.
+
+Why No ADR
+- No dependency direction, crate placement, or architecture ownership changed.
+- The work stayed inside existing `emulation-gba-machine` diagnostics and `app-headless` output-formatting boundaries.
+
+Next Likely Task
+- Run a bounded owner-ROM Mario repro through `app-headless` using the diagnostic report path so the output now includes the shared callback-surface sections.
+- Use the emitted producer windows for `0x03000C6C`, `0x03000C70`, `0x03000C74`, `0x03000C78`, and `0x03000C7C` to identify the next smallest real startup producer and replace the next hand-seeded callback surface in the owner-ROM harness.

@@ -18,6 +18,10 @@ impl GbaMachine {
             .with_current_stack_window_producer_instruction_windows_report(self.format_arm7tdmi_current_stack_window_producer_instruction_windows())
             .with_current_stack_window_producer_write_provenance_report(self.format_arm7tdmi_current_stack_window_producer_write_provenances())
             .with_current_stack_window_producer_source_loads_report(self.format_arm7tdmi_current_stack_window_producer_source_loads())
+            .with_shared_callback_surface_work_ram_writes_report(self.format_arm7tdmi_shared_callback_surface_work_ram_writes())
+            .with_shared_callback_surface_producer_instruction_windows_report(self.format_arm7tdmi_shared_callback_surface_producer_instruction_windows())
+            .with_shared_callback_surface_producer_write_provenance_report(self.format_arm7tdmi_shared_callback_surface_producer_write_provenances())
+            .with_shared_callback_surface_producer_source_loads_report(self.format_arm7tdmi_shared_callback_surface_producer_source_loads())
             .with_recent_control_transfer_report(self.format_arm7tdmi_recent_control_transfer_report()),
         )
     }

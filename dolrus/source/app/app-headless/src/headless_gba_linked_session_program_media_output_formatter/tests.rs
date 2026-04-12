@@ -319,13 +319,25 @@ fn final_machine_media_formatter_reports_execution_diagnostic_lines() {
         .with_current_stack_window_producer_source_loads_report(
             "current stack window producer source loads:\n  Thumb 0x081DA784 producer source loads for 0x03007C24..0x03007C2C:\n    source load: Thumb 0x081DA784: load32 0x03007C0C -> 0x0D000000"
         )
+        .with_shared_callback_surface_work_ram_writes_report(
+            "tracked work RAM writes for shared callback surface addresses:\n  0x03000C6C: Arm 0x08000708: store32 0x03000C6C <- 0x02003F00"
+        )
+        .with_shared_callback_surface_producer_instruction_windows_report(
+            "shared callback surface producer instruction windows:\n  Arm 0x08000708 producer for 0x03000C6C, 0x03000C70 (current=0x08000708):"
+        )
+        .with_shared_callback_surface_producer_write_provenance_report(
+            "shared callback surface producer write provenance:\n  Arm 0x08000708 producer for 0x03000C6C, 0x03000C70:\n    provenance: Arm 0x08000708 wrote 0x02003F00 to 0x03000C6C"
+        )
+        .with_shared_callback_surface_producer_source_loads_report(
+            "shared callback surface producer source loads:\n  Arm 0x08000708 producer source loads for 0x03000C6C, 0x03000C70:\n    source load: Arm 0x08000708: load32 0x08000820 -> 0x02003F00"
+        )
         .with_recent_control_transfer_report("recent control transfers:\n  Thumb 0x081DA83C: 0xD0F4 -> Thumb 0x081DA828"),
     ));
 
     let formatted_lines =
         format_final_machine_execution_diagnostic_lines(SessionId(225), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
-    assert_eq!(formatted_lines.len(), 21);
+    assert_eq!(formatted_lines.len(), 31);
     assert_eq!(
         formatted_lines[0],
         "execution-diag session=225 console=0 registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F"
@@ -382,17 +394,57 @@ fn final_machine_media_formatter_reports_execution_diagnostic_lines() {
         formatted_lines[16],
         "execution-diag session=225 console=0     source load: Thumb 0x081DA784: load32 0x03007C0C -> 0x0D000000"
     );
-    assert_eq!(formatted_lines[17], "execution-diag session=225 console=0 recent control transfers:");
+    assert_eq!(
+        formatted_lines[17],
+        "execution-diag session=225 console=0 tracked work RAM writes for shared callback surface addresses:"
+    );
     assert_eq!(
         formatted_lines[18],
-        "execution-diag session=225 console=0   Thumb 0x081DA83C: 0xD0F4 -> Thumb 0x081DA828"
+        "execution-diag session=225 console=0   0x03000C6C: Arm 0x08000708: store32 0x03000C6C <- 0x02003F00"
     );
     assert_eq!(
         formatted_lines[19],
-        "execution-diag session=225 console=0 recent control transfer target windows:"
+        "execution-diag session=225 console=0 shared callback surface producer instruction windows:"
     );
     assert_eq!(
         formatted_lines[20],
+        "execution-diag session=225 console=0   Arm 0x08000708 producer for 0x03000C6C, 0x03000C70 (current=0x08000708):"
+    );
+    assert_eq!(
+        formatted_lines[21],
+        "execution-diag session=225 console=0 shared callback surface producer write provenance:"
+    );
+    assert_eq!(
+        formatted_lines[22],
+        "execution-diag session=225 console=0   Arm 0x08000708 producer for 0x03000C6C, 0x03000C70:"
+    );
+    assert_eq!(
+        formatted_lines[23],
+        "execution-diag session=225 console=0     provenance: Arm 0x08000708 wrote 0x02003F00 to 0x03000C6C"
+    );
+    assert_eq!(
+        formatted_lines[24],
+        "execution-diag session=225 console=0 shared callback surface producer source loads:"
+    );
+    assert_eq!(
+        formatted_lines[25],
+        "execution-diag session=225 console=0   Arm 0x08000708 producer source loads for 0x03000C6C, 0x03000C70:"
+    );
+    assert_eq!(
+        formatted_lines[26],
+        "execution-diag session=225 console=0     source load: Arm 0x08000708: load32 0x08000820 -> 0x02003F00"
+    );
+    assert_eq!(formatted_lines[27], "execution-diag session=225 console=0 recent control transfers:");
+    assert_eq!(
+        formatted_lines[28],
+        "execution-diag session=225 console=0   Thumb 0x081DA83C: 0xD0F4 -> Thumb 0x081DA828"
+    );
+    assert_eq!(
+        formatted_lines[29],
+        "execution-diag session=225 console=0 recent control transfer target windows:"
+    );
+    assert_eq!(
+        formatted_lines[30],
         "execution-diag session=225 console=0   Thumb target from Thumb 0x081DA7AC (current=0x081DA756):"
     );
 }

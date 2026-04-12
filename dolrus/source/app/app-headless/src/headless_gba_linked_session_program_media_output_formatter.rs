@@ -129,6 +129,30 @@ pub(crate) fn format_final_machine_execution_diagnostic_lines(
         &mut diagnostic_lines,
         session_id,
         final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_work_ram_writes_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_producer_instruction_windows_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_producer_write_provenance_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_producer_source_loads_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
         execution_diagnostic_report.recent_control_transfer_report(),
     );
     append_prefixed_execution_diagnostic_lines(
