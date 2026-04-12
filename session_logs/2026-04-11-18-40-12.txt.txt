@@ -1,0 +1,84 @@
+Session: 2026-04-11 18:40:12
+
+Objective
+- Follow the CODE CLEANUP RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose the highest-leverage cleanup task from recent touched areas that would unblock future owner-ROM startup porting without changing architecture boundaries.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-18-20-17.txt.txt`
+- `session_logs/2026-04-11-18-08-39.txt.txt`
+
+Why This Task
+- The most recently touched GBA bring-up seam was `emulation-gba-machine` owner-ROM startup regression coverage.
+- That work had accumulated into one large file:
+  - `machine_owner_rom_startup_integration_tests.rs`
+  - roughly 56 KB
+  - six tests, shared setup helpers, and all extracted ROM byte slices in one place.
+- Under the cleanup runbook, splitting that monolithic module was the highest-leverage next step because:
+  - the next likely startup-loop regression would otherwise land in the same oversized file,
+  - the current file had become harder to navigate than the surrounding machine integration test layout,
+  - and the cleanup stayed fully inside the existing emulation-layer test surface without inventing new architecture.
+
+Work Completed
+- Replaced the monolithic owner-ROM startup test file with a declaration-only module root:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- Added a dedicated module directory:
+  - `.../machine_owner_rom_startup_integration_tests/`
+- Split the owner-ROM startup regressions into phase-oriented files:
+  - `owner_rom_blank_save_integration_tests.rs`
+  - `owner_rom_startup_path_integration_tests.rs`
+- Added shared support and ROM-slice files:
+  - `support.rs`
+  - `rom_bytes.rs`
+- Moved the extracted owner-ROM byte slices and slice-copy helpers into `rom_bytes.rs`.
+- Moved shared constants and reusable harness helpers into `support.rs`, including:
+  - common startup and blank-save entry initialization,
+  - common ROM stub/scaffolding writers,
+  - repeated follow-on and hardware-setup state seeding,
+  - and the shared instruction-stepping helper.
+- Kept the six existing owner-ROM startup regressions intact and passing:
+  - blank save initialization,
+  - post-soft-reset path into blank save,
+  - post-blank-save startup block,
+  - follow-on startup block,
+  - hardware setup block,
+  - and non-mode-two startup branch to the shared loop entry.
+
+Why This Helps
+- The owner-ROM startup bring-up surface now matches the actual phase boundaries already being ported and verified.
+- Future sessions can add the next shared-loop regression without extending another 50 KB-plus file.
+- The support boundary is clearer:
+  - test intent stays in phase-specific files,
+  - ROM byte slices live in one data-focused file,
+  - and startup harness helpers live in one support-focused file.
+- This directly reduces friction for the next GBA bootability step while staying within the existing crate and dependency rules.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `session_logs/2026-04-11-18-40-12.txt.txt`
+
+Capability Advanced
+- Stabilization of the GBA bootability debugging surface for the owner-visible Mario startup path.
+- This session did not add a new boot behavior seam, but it materially improved the maintainability of the exact test area that recent sessions are using to push startup toward later loop and visible-output work.
+
+Why No ADR
+- No crate placement, dependency direction, or architecture boundary changed.
+- The work was a local test-module cleanup inside the existing emulation-layer GBA machine crate.
+
+Next Likely Task
+- Continue from the newly isolated late-startup path by adding the next bounded owner-ROM regression after the shared loop entry at `0x08017E1C`.
+- If another cleanup step is needed first, the next obvious one would be extracting a similarly phase-oriented structure for any adjacent machine integration module that is approaching the same monolithic size.
