@@ -76,6 +76,16 @@ impl WiiMachineBroadwayBootState {
         self.general_purpose_registers[WII_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.transfer_disc_offset_pointer_address();
     }
 
+    pub(crate) fn begin_apploader_close(
+        &mut self,
+        function_table: WiiMachineApploaderEntryFunctionTable,
+    ) {
+        self.apploader_phase = WiiMachineApploaderPhase::Close;
+        self.call_return_value_is_available = false;
+        self.program_counter = function_table.close_function_address();
+        self.link_register = 0;
+    }
+
     pub const fn apploader_phase(&self) -> WiiMachineApploaderPhase {
         self.apploader_phase
     }
@@ -186,6 +196,34 @@ mod tests {
         assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8130_0004);
         assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8130_0008);
         assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8130_000C);
+    }
+
+    #[test]
+    fn retargets_broadway_program_counter_for_the_apploader_close_call() {
+        let mut boot_state = WiiMachineBroadwayBootState::new(emulation_powerpc_broadway::BroadwayModel::new());
+        let bootstrap_surface = WiiMachineApploaderBootstrapSurface::new();
+
+        boot_state.begin_apploader_entry(bootstrap_surface, 0x8123_4560);
+        boot_state.begin_apploader_main(
+            bootstrap_surface,
+            WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000),
+        );
+        boot_state.set_call_return_value(0);
+        boot_state.begin_apploader_close(WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000));
+
+        assert_eq!(boot_state.apploader_phase(), WiiMachineApploaderPhase::Close);
+        assert_eq!(boot_state.program_counter(), 0x8123_3000);
+        assert_eq!(boot_state.link_register(), 0);
+        assert_eq!(boot_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
+        assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0);
+        assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8130_0008);
+        assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8130_000C);
+        let read_error = boot_state.try_call_return_value().unwrap_err();
+
+        assert_eq!(
+            read_error.message(),
+            "wii machine broadway boot state does not have a completed call return value available yet"
+        );
     }
 
     #[test]

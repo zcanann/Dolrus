@@ -194,6 +194,70 @@ fn begins_the_apploader_main_call_after_init() {
 }
 
 #[test]
+fn begins_the_apploader_close_call_after_main() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000))
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.begin_apploader_main_call().unwrap();
+    machine
+        .write_apploader_main_call_result(WiiMachineApploaderMainCallResult::new(
+            false,
+            WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00),
+        ))
+        .unwrap();
+
+    machine.begin_apploader_close_call().unwrap();
+
+    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Close);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_3000);
+    assert_eq!(machine.broadway_boot_state().link_register(), 0);
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(3)
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(4)
+            .unwrap(),
+        0x8130_0008
+    );
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(5)
+            .unwrap(),
+        0x8130_000C
+    );
+    let read_error = machine.read_apploader_main_call_result().unwrap_err();
+
+    assert_eq!(
+        read_error.message(),
+        "wii machine broadway boot state does not have a completed call return value available yet"
+    );
+}
+
+#[test]
 fn rejects_apploader_init_call_before_the_entry_callback_populates_the_function_table() {
     let common_key_bytes = [0x42; 16];
     let title_key_bytes = [0x24; 16];
@@ -427,8 +491,8 @@ fn completes_a_finished_apploader_main_call_by_advancing_toward_close() {
         .unwrap();
 
     assert_eq!(loop_disposition, WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
-    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Main);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_2000);
+    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Close);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_3000);
     assert_eq!(machine.read_main_ram_bytes(0x8000_3100, 0x30).unwrap(), &[0; 0x30]);
 }
 
@@ -465,6 +529,38 @@ fn rejects_writing_or_completing_an_apploader_main_call_result_outside_the_main_
     assert_eq!(
         complete_error.message(),
         "wii machine can only complete an apploader main call from the main phase but the current phase is entry"
+    );
+}
+
+#[test]
+fn rejects_apploader_close_call_before_the_entry_callback_populates_the_close_address() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0))
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.begin_apploader_main_call().unwrap();
+
+    let close_error = machine.begin_apploader_close_call().unwrap_err();
+
+    assert_eq!(
+        close_error.message(),
+        "wii machine cannot begin the apploader close call before the entry callback populates the close function address"
     );
 }
 

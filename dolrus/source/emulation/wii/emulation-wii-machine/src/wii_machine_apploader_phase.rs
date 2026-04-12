@@ -4,6 +4,7 @@ pub enum WiiMachineApploaderPhase {
     Entry,
     Init,
     Main,
+    Close,
 }
 
 impl WiiMachineApploaderPhase {
@@ -13,6 +14,7 @@ impl WiiMachineApploaderPhase {
             Self::Entry => "entry",
             Self::Init => "init",
             Self::Main => "main",
+            Self::Close => "close",
         }
     }
 }
@@ -27,5 +29,6 @@ mod tests {
         assert_eq!(WiiMachineApploaderPhase::Entry.as_str(), "entry");
         assert_eq!(WiiMachineApploaderPhase::Init.as_str(), "init");
         assert_eq!(WiiMachineApploaderPhase::Main.as_str(), "main");
+        assert_eq!(WiiMachineApploaderPhase::Close.as_str(), "close");
     }
 }

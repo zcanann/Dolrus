@@ -1,0 +1,33 @@
+Session: 2026-04-12 14:46:25
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a typed `Close` apploader phase so the Wii machine can distinguish a staged close callback from the main-loop callback state instead of leaving finished main-loop results parked in the `Main` phase.
+- Added `WiiMachineBroadwayBootState::begin_apploader_close` and public `WiiMachine::begin_apploader_close_call`, which retarget Broadway bootstrap state to the apploader close callback while preserving the existing bootstrap register surface laid down by the main loop.
+- Updated `WiiMachine::complete_apploader_main_call_from_load_report` so a finished `main` callback now validates the close function pointer and retargets directly into the close callback before returning `AdvanceToClose`.
+- Added focused Wii machine and boot-state tests for direct close-call staging, finished-main retargeting into close, and rejection when the entry callback never populated the close function address.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_phase.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- This work keeps the bootstrap state machine inside `emulation-wii-machine`, which matches the dependency rules by keeping deterministic apploader sequencing out of runtime and app layers.
+- The close callback is only staged here. This session does not invent close-return semantics, DOL parsing, or post-apploader Broadway execution that has not been modeled yet.
+
+Most likely next step:
+- Model the completed close callback return as a typed bootstrap outcome so the Wii machine can consume the close callback's returned entry point and hand off cleanly toward the boot DOL path without pretending full Broadway execution already exists.

@@ -87,6 +87,22 @@ impl WiiMachine {
         Ok(())
     }
 
+    pub fn begin_apploader_close_call(&mut self) -> Result<(), DolrusError> {
+        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Main {
+            return Err(DolrusError::new(format!(
+                "wii machine can only begin the apploader close call from the main phase but the current phase is {}",
+                self.broadway_boot_state.apploader_phase().as_str()
+            )));
+        }
+
+        let function_table = self.read_apploader_entry_function_table_with_close_function(
+            "wii machine cannot begin the apploader close call before the entry callback populates the close function address",
+        )?;
+
+        self.broadway_boot_state.begin_apploader_close(function_table);
+        Ok(())
+    }
+
     pub fn read_apploader_entry_function_table(&self) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {
         Ok(WiiMachineApploaderEntryFunctionTable::new(
             self.main_ram
@@ -196,13 +212,10 @@ impl WiiMachine {
 
         let main_call_result = self.read_apploader_main_call_result()?;
         if !main_call_result.should_continue_loading() {
-            let function_table = self.read_apploader_entry_function_table()?;
-            if function_table.close_function_address() == 0 {
-                return Err(DolrusError::new(
-                    "wii machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address",
-                ));
-            }
-
+            let function_table = self.read_apploader_entry_function_table_with_close_function(
+                "wii machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address",
+            )?;
+            self.broadway_boot_state.begin_apploader_close(function_table);
             return Ok(WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
         }
 
@@ -247,6 +260,20 @@ impl WiiMachine {
         address: u32,
     ) -> Result<u32, DolrusError> {
         self.main_ram.read_u32(address)
+    }
+}
+
+impl WiiMachine {
+    fn read_apploader_entry_function_table_with_close_function(
+        &self,
+        missing_close_function_message: &str,
+    ) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {
+        let function_table = self.read_apploader_entry_function_table()?;
+        if function_table.close_function_address() == 0 {
+            return Err(DolrusError::new(missing_close_function_message));
+        }
+
+        Ok(function_table)
     }
 }
 
