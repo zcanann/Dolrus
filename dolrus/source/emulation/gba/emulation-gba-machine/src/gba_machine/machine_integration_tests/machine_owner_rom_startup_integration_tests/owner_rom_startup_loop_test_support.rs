@@ -128,35 +128,15 @@ fn build_initialized_owner_rom_startup_loop_front_machine_internal(
 }
 
 pub(super) fn build_initialized_owner_rom_shared_loop_prepare_machine() -> GbaMachine {
-    let mut machine = GbaMachine::new().unwrap();
-    let mut rom_bytes = build_owner_rom_test_cartridge();
-
-    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
-    copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
-    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
-    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
-    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-
-    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
-    machine
+    build_initialized_owner_rom_shared_loop_prepare_machine_internal(false, false)
 }
 
 pub(super) fn build_initialized_owner_rom_shared_loop_prepare_machine_with_real_producer_helper() -> GbaMachine {
-    let mut machine = GbaMachine::new().unwrap();
-    let mut rom_bytes = build_owner_rom_test_cartridge();
+    build_initialized_owner_rom_shared_loop_prepare_machine_internal(true, false)
+}
 
-    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
-    copy_owner_rom_shared_startup_loop_prepare_producer_bytes(&mut rom_bytes);
-    copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
-    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
-    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
-    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
-    write_owner_rom_non_mode_two_startup_descriptor_bytes(&mut rom_bytes);
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-
-    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
-    machine
+pub(super) fn build_initialized_owner_rom_shared_loop_prepare_machine_with_real_producer_and_callback_helpers() -> GbaMachine {
+    build_initialized_owner_rom_shared_loop_prepare_machine_internal(true, true)
 }
 
 pub(super) fn build_initialized_owner_rom_shared_loop_callback_machine() -> GbaMachine {
@@ -168,6 +148,35 @@ pub(super) fn build_initialized_owner_rom_shared_loop_callback_machine() -> GbaM
     copy_owner_rom_shared_startup_loop_callback_arm_target_bytes(&mut rom_bytes);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS);
     write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
+    machine
+}
+
+fn build_initialized_owner_rom_shared_loop_prepare_machine_internal(
+    include_real_producer_helper: bool,
+    include_real_callback_helper: bool,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_owner_rom_test_cartridge();
+
+    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
+    if include_real_producer_helper {
+        copy_owner_rom_shared_startup_loop_prepare_producer_bytes(&mut rom_bytes);
+    }
+    copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
+    if include_real_callback_helper {
+        copy_owner_rom_shared_startup_loop_callback_entry_bytes(&mut rom_bytes);
+        copy_owner_rom_shared_startup_loop_callback_arm_target_bytes(&mut rom_bytes);
+    } else {
+        write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
+    }
+    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    if include_real_producer_helper {
+        write_owner_rom_non_mode_two_startup_descriptor_bytes(&mut rom_bytes);
+    }
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
     initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);

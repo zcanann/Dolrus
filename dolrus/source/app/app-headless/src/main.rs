@@ -46,6 +46,7 @@ mod headless_gba_test_media;
 
 use common_errors::DolrusError;
 use common_logging::initialize_logging;
+use std::io::Write;
 
 use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
 use crate::headless_gba_linked_session_bitmap_capture::write_gba_linked_session_frame_grid_bitmap;
@@ -71,10 +72,15 @@ fn main() {
     let _logging_was_initialized = initialize_logging();
 
     match run_headless_app() {
-        Ok(Some(summary_line)) => println!("{summary_line}"),
+        Ok(Some(summary_line)) => {
+            if let Err(error) = write_stdout_text(&format!("{summary_line}\n")) {
+                let _stderr_write_result = write_stderr_text(&format!("Dolrus headless run failed: {error}\n"));
+                std::process::exit(1);
+            }
+        }
         Ok(None) => {}
         Err(error) => {
-            eprintln!("Dolrus headless run failed: {error}");
+            let _stderr_write_result = write_stderr_text(&format!("Dolrus headless run failed: {error}\n"));
             std::process::exit(1);
         }
     }
@@ -97,7 +103,7 @@ fn run_headless_app_with_arguments_and_working_directory(
 ) -> Result<Option<String>, DolrusError> {
     match HeadlessAppCommand::parse_with_working_directory(arguments, working_directory)? {
         HeadlessAppCommand::HelpRequested => {
-            println!("{}", HeadlessAppCommand::help_text());
+            let _stdout_was_written = write_stdout_text(&format!("{}\n", HeadlessAppCommand::help_text()))?;
             Ok(None)
         }
         HeadlessAppCommand::RunGbaLinkedSession {
@@ -183,6 +189,29 @@ fn run_headless_app_with_arguments_and_working_directory(
             None,
             Some(bitmap_output_file_path.as_str()),
         ),
+    }
+}
+
+fn write_stdout_text(output_text: &str) -> Result<bool, DolrusError> {
+    write_text_to_output(std::io::stdout().lock(), output_text, "stdout")
+}
+
+fn write_stderr_text(output_text: &str) -> Result<bool, DolrusError> {
+    write_text_to_output(std::io::stderr().lock(), output_text, "stderr")
+}
+
+fn write_text_to_output(
+    mut output_writer: impl Write,
+    output_text: &str,
+    output_name: &str,
+) -> Result<bool, DolrusError> {
+    match output_writer
+        .write_all(output_text.as_bytes())
+        .and_then(|()| output_writer.flush())
+    {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(false),
+        Err(error) => Err(DolrusError::new(format!("app-headless failed writing {output_name}: {error}"))),
     }
 }
 
@@ -291,17 +320,72 @@ fn run_gba_linked_session_command(
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::io::{self, Write};
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 
-    use super::{run_headless_app_with_arguments, run_headless_app_with_arguments_and_working_directory};
+    use super::{run_headless_app_with_arguments, run_headless_app_with_arguments_and_working_directory, write_text_to_output};
     use crate::headless_gba_test_media::{
         build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
         build_gyro_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_pending_joybus_host_transfer_sequence_multiboot_payload,
         build_test_cartridge_rom, build_tilt_test_cartridge_rom,
     };
+
+    struct BrokenPipeWriter;
+
+    impl Write for BrokenPipeWriter {
+        fn write(
+            &mut self,
+            _buffer: &[u8],
+        ) -> io::Result<usize> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "stdout consumer closed"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct FailingWriter;
+
+    impl Write for FailingWriter {
+        fn write(
+            &mut self,
+            _buffer: &[u8],
+        ) -> io::Result<usize> {
+            Err(io::Error::new(io::ErrorKind::Other, "disk full"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn write_text_to_output_writes_output_text_to_writers() {
+        let mut written_bytes = Vec::new();
+
+        let output_was_written = write_text_to_output(&mut written_bytes, "summary line\n", "stdout").unwrap();
+
+        assert!(output_was_written);
+        assert_eq!(String::from_utf8(written_bytes).unwrap(), "summary line\n");
+    }
+
+    #[test]
+    fn write_text_to_output_treats_broken_pipe_as_a_non_fatal_output_close() {
+        let output_was_written = write_text_to_output(BrokenPipeWriter, "summary line\n", "stdout").unwrap();
+
+        assert!(!output_was_written);
+    }
+
+    #[test]
+    fn write_text_to_output_reports_non_broken_pipe_failures() {
+        let write_error = write_text_to_output(FailingWriter, "summary line\n", "stdout").unwrap_err();
+
+        assert_eq!(format!("{write_error}"), "app-headless failed writing stdout: disk full");
+    }
 
     #[test]
     fn run_headless_app_with_arguments_reports_frame_publication_batches_for_default_detailed_runs() {

@@ -1,0 +1,84 @@
+Session: 2026-04-12 11:34:44
+
+Objective
+- Follow the EXECUTION RUNBOOK using the requested docs and recent logs.
+- Choose one bounded GBA startup task that advances the owner-ROM startup lane without guessing at GC/Wii internals.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-11-05-17.txt.txt`
+- `session_logs/2026-04-12-10-54-27.txt.txt`
+
+Why This Task
+- The previous owner-ROM work had already moved the shared-loop path forward through the real startup producer and real prepare helper, but the remaining callback surface at `0x03000C6C`, `0x03000C70`, `0x03000C74`, and `0x03000C78` was still hand-seeded.
+- The obvious next task was to replace that seed with real producer state, but the copied owner-ROM slices did not yet make that caller boundary obvious enough to port safely.
+- The smallest enabling step was therefore to turn that uncertainty into an explicit tested seam by exercising the real producer, the real prepare helper, and the real callback helper together and proving which callback-surface fields still remain caller-owned.
+
+Work Completed
+- Added a shared owner-ROM prepare-machine builder that can selectively include:
+  - the real prepare producer helper,
+  - and the real shared callback helper entry/ARM target.
+- Added a focused owner-ROM integration regression in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_shared_loop_integration_tests.rs`
+- The new regression:
+  - runs the real producer helper to build the startup node,
+  - runs the real prepare helper with the real callback helper wired in,
+  - and proves the callback invocation surface remains unseeded afterward:
+    - callback pointer slot `0x03000C78` stays `0`,
+    - callback counter halfword `0x03000C7C` stays `0`,
+    - alternate stack slot `0x03000C6C` stays `0`,
+    - saved stack slot `0x03000C70` stays `0`,
+    - saved context slot `0x03000C74` stays `0`,
+    - gate byte `0x03000C28` stays `0`.
+- That pins the remaining seam cleanly: the real producer-to-prepare path is now covered, and the callback surface is still upstream caller state that must come from later startup code outside the copied helper slice.
+- Full workspace verification initially failed in `app-desktop-deprecated` because several `include_bytes!` paths to the local `squalr_workspace` assets were one directory too high.
+- Fixed those stale relative asset/font paths so `cargo test --workspace` from `dolrus/` is green again.
+
+Important Findings
+- The real shared callback helper contract is narrower than the remaining seed surface:
+  - it consumes the callback pointer slot, alternate stack slot, and optional saved-context slot,
+  - but it writes the saved-stack slot, gate byte, and callback counter internally.
+- After wiring the real producer + real prepare + real callback helper chain together, the callback helper still sees an unseeded callback surface and returns without populating those caller-owned slots.
+- That means the next real producer for the remaining hand-seeded callback surface is not in the already copied prepare/helper slice and must be identified from the later live owner-ROM startup path.
+- Workspace health also improved materially this session because the deprecated desktop crate now builds again under workspace verification.
+
+Why This Helps
+- This advances GBA bootability debugging on the owner-visible Mario startup path by shrinking the unknown area again without guessing at new ROM behavior.
+- Instead of “the callback surface is still seeded somewhere after prepare,” the repo now has an explicit regression showing that even the real producer + real prepare + real callback helper chain still leaves that surface untouched.
+- The next session can focus directly on the upstream live startup caller that fills `0x03000C78`, `0x03000C6C`, and `0x03000C74`, rather than re-checking the already-covered helper slice.
+
+Verification
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_prepare_helper_consumes_a_real_startup_producer_node_before_returning_to_the_shared_caller -- --nocapture`
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_prepare_helper_still_requires_a_callback_surface_after_the_real_startup_producer_builds_the_node -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/app/app-headless/src/main.rs` (pre-existing workspace change kept and committed after verification)
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_shared_loop_integration_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- `session_logs/2026-04-12-11-34-44.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-ROM startup lane.
+- More specifically, this session advanced the lane from “the real producer-to-prepare seam is covered, but the callback surface is still an inferred blocker” to “the repo now has an explicit regression proving the remaining callback surface is still upstream caller-owned after the real producer + prepare + callback-helper chain.”
+- Workspace stabilization also advanced because full Rust workspace verification is green again.
+
+Why No ADR
+- No crate ownership, dependency direction, or architecture boundary changed.
+- The work stayed inside the existing owner-ROM startup integration harness and a small workspace-health path fix.
+
+Notes
+- `dolrus/source/app/app-headless/src/main.rs` already had an uncommitted broken-pipe/stdout handling change in the worktree before this session.
+- I kept that change instead of discarding it because it was coherent, it did not conflict with this task, and `cargo test --workspace` passed with it present.
+
+Next Likely Task
+- Rebuild a current `app-headless` release binary with the callback-surface diagnostics and capture a bounded live owner-ROM Mario startup repro far enough to surface the real writer for `0x03000C78`, `0x03000C6C`, and `0x03000C74`.
+- Use that live producer evidence to replace the next callback-surface seed in the owner-ROM startup harness.
