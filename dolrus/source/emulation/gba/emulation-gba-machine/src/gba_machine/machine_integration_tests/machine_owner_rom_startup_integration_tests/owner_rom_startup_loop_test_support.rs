@@ -4,9 +4,9 @@ use super::support::{
     OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_CONTEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_OUTPUT_POINTER_SLOT_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, build_owner_rom_test_cartridge,
     copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_front_bytes,
-    copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes, copy_owner_rom_startup_loop_tail_prepare_bytes,
-    copy_owner_rom_startup_mode_branch_bytes, initialize_owner_rom_shared_startup_loop_entry_state, read_halfword,
-    step_machine_until_current_instruction_address, write_halfword, write_owner_rom_common_startup_scaffolding,
+    copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes, copy_owner_rom_startup_loop_tail_final_service_bytes,
+    copy_owner_rom_startup_loop_tail_prepare_bytes, copy_owner_rom_startup_mode_branch_bytes, initialize_owner_rom_shared_startup_loop_entry_state,
+    read_halfword, step_machine_until_current_instruction_address, write_halfword, write_owner_rom_common_startup_scaffolding,
     write_owner_rom_startup_loop_front_return_stubs, write_owner_rom_startup_loop_tail_return_stubs, write_word,
 };
 
@@ -54,6 +54,7 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine(
 pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine(
     include_tail_prepare_bytes: bool,
     include_mode_two_entry_bytes: bool,
+    include_tail_final_service_bytes: bool,
 ) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_owner_rom_test_cartridge();
@@ -68,6 +69,9 @@ pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine(
     }
     if include_mode_two_entry_bytes {
         copy_owner_rom_mode_two_entry_bytes(&mut rom_bytes);
+    }
+    if include_tail_final_service_bytes {
+        copy_owner_rom_startup_loop_tail_final_service_bytes(&mut rom_bytes);
     }
     write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();

@@ -11,8 +11,9 @@ mod rom_bytes;
 pub(super) use rom_bytes::{
     copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_startup_follow_on_bytes,
     copy_owner_rom_startup_hardware_setup_bytes, copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_front_bytes,
-    copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes, copy_owner_rom_startup_loop_tail_prepare_bytes,
-    copy_owner_rom_startup_mode_branch_bytes, copy_owner_rom_startup_prologue_continuation_bytes, copy_owner_rom_startup_prologue_function_bytes,
+    copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes, copy_owner_rom_startup_loop_tail_final_service_bytes,
+    copy_owner_rom_startup_loop_tail_prepare_bytes, copy_owner_rom_startup_mode_branch_bytes, copy_owner_rom_startup_prologue_continuation_bytes,
+    copy_owner_rom_startup_prologue_function_bytes,
 };
 
 pub(super) const OWNER_ROM_STARTUP_PROLOGUE_FUNCTION_ADDRESS: u32 = 0x0801_7A00;
@@ -61,6 +62,8 @@ pub(super) const OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS: u32 = 0x0801_7E1C;
 pub(super) const OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS: u32 = 0x0801_7F1C;
 pub(super) const OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS: u32 = 0x0801_7F2A;
 pub(super) const OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS: u32 = 0x0801_7F8A;
+pub(super) const OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS: u32 = 0x0801_8060;
+pub(super) const OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_MODE_TWO_RETURN_ADDRESS: u32 = 0x0801_8906;
 pub(super) const OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS: u32 = 0x0801_7E28;
 pub(super) const OWNER_ROM_STACK_POINTER: u32 = 0x0300_7CE0;
 pub(super) const OWNER_ROM_STARTUP_STACK_POINTER: u32 = 0x0300_7FFC;
@@ -83,6 +86,9 @@ pub(super) const OWNER_ROM_POST_BLANK_SAVE_TABLE_FILL_FIRST_WORD: u32 = 0x0000_0
 pub(super) const OWNER_ROM_POST_BLANK_SAVE_TABLE_FILL_SECOND_WORD: u32 = 0x0000_0000;
 pub(super) const OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS: u32 = 0x0300_034C;
 pub(super) const OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0078;
+pub(super) const OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_TRANSFORM_FLAGS_BYTE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0079;
+pub(super) const OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_BASE_MASK_HALFWORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_007A;
+pub(super) const OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_PENDING_MASK_HALFWORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_007C;
 pub(super) const OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0080;
 pub(super) const OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_001C;
 pub(super) const OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0024;
@@ -101,6 +107,7 @@ pub(super) const OWNER_ROM_RUNTIME_DESCRIPTOR_0_ADDRESS: u32 = OWNER_ROM_RUNTIME
 pub(super) const OWNER_ROM_RUNTIME_DESCRIPTOR_1_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0044;
 pub(super) const OWNER_ROM_RUNTIME_DESCRIPTOR_2_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0058;
 pub(super) const OWNER_ROM_RUNTIME_DESCRIPTOR_3_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_006C;
+pub(super) const OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_DESCRIPTOR_MASK_HALFWORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_DESCRIPTOR_0_ADDRESS + 0x0000_000C;
 pub(super) const OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0880;
 pub(super) const OWNER_ROM_RUNTIME_HARDWARE_STATUS_WORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0884;
 pub(super) const OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0888;

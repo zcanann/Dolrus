@@ -1,0 +1,75 @@
+Session: 2026-04-11 22:02:35
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work that advances the owner-visible startup path.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-20-35-29.txt.txt`
+- `session_logs/2026-04-11-20-25-04.txt.txt`
+
+Why This Task
+- The two most recent session logs had already narrowed the owner-ROM startup loop tail to the post-mode-two continuation at `0x08017F8A`, and both pointed to the final tail helper at `0x08018818` as the next likely bounded seam.
+- The local `Mario & Luigi - Superstar Saga (USA).gba` owner ROM was available, so the helper could be ported as exact captured ROM bytes instead of guessed behavior.
+- Disassembly of `0x08018818..0x08018920` showed a self-contained tail-final helper with one already-covered nested callee at `0x08018920`, which made isolating the real helper while leaving the nested mode-two helper stubbed the smallest architecture-safe next unit.
+
+Work Completed
+- Extended owner-ROM startup support constants in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Added support constants for:
+  - the tail-final helper return boundary at `0x08018060`,
+  - the post-nested-call boundary at `0x08018906`,
+  - the helper transform flag byte at `0x030003C5`,
+  - the helper base-mask halfword at `0x030003C6`,
+  - the helper pending-mask halfword at `0x030003C8`,
+  - and the descriptor mask halfword at `0x03000388`.
+- Extended owner-ROM byte extraction in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- Embedded the exact Mario owner-ROM bytes for the final tail helper:
+  - `0x08018818..0x08018920`
+  - including the helper literal pool with the runtime-table base and `0x0000FF0F` mask literal.
+- Extended the loop-tail machine builder in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- Added a new builder flag so loop-tail tests can selectively replace the `0x08018818` stub with the real owner-ROM helper bytes without forcing the nested `0x08018920` helper real at the same time.
+- Extended the tail regression surface in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- Added a new regression:
+  - `owner_rom_startup_loop_tail_final_service_executes_real_mask_projection_before_iteration_returns`
+- The new regression:
+  - runs the real shared loop tail until the final helper reaches its nested mode-two return boundary at `0x08018906`,
+  - proves the helper projected the seeded `0x0040` current/input mask through the real rotation/swap flags into the expected `r0 = 0x0068` call argument with `r1 = 1`,
+  - and then continues to the outer return boundary at `0x08018060` to verify the helper clears its pending tail mask and preserves the reduced descriptor mask before the loop returns.
+
+Why This Helps
+- Dolrus now executes the next real owner-ROM helper after the post-mode-two continuation instead of treating the final tail service as an opaque stub.
+- The recurring Mario startup loop is now pinned through the helper’s nested-call boundary at `0x08018906` and its outer return at `0x08018060`, which removes another blind spot on the owner-visible startup path.
+- This directly advances GBA bootability debugging on the owner-visible Mario launch path with real ROM behavior instead of guessed scaffolding.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_tail_final_service_executes_real_mask_projection_before_iteration_returns -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-22-02-35.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session advanced the real recurring startup loop beyond the post-mode-two continuation and through the next real final tail helper.
+
+Why No ADR
+- No layer boundaries, dependency direction, or crate placement changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test surface.
+
+Next Likely Task
+- Continue from the now-pinned final-tail-helper return at `0x08018060`.
+- The highest-leverage next move is likely the next real post-tail continuation or the next real helper/callee that gates progress toward the later forced-blank clearing path, rather than revisiting the now-covered `0x08018818` projection helper.

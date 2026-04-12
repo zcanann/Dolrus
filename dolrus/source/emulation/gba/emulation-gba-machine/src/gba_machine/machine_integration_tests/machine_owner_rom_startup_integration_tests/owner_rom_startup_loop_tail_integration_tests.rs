@@ -7,14 +7,18 @@ use super::support::{
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP3_REPEAT_COUNTDOWN_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_RELEASED_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_DELAY_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_INTERVAL_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_MASK_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
-    assert_no_pending_dma, read_halfword, read_word, step_machine_until_current_instruction_address, write_halfword, write_word,
+    OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_BASE_MASK_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_DESCRIPTOR_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_PENDING_MASK_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_TRANSFORM_FLAGS_BYTE_ADDRESS, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_MODE_TWO_RETURN_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS,
+    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, read_halfword, read_word, step_machine_until_current_instruction_address, write_halfword,
+    write_word,
 };
 
 #[test]
 fn owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state() {
-    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, false);
+    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, false, false);
 
     let reached_startup_loop_iteration_return =
         step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
@@ -66,7 +70,7 @@ fn owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_r
 
 #[test]
 fn owner_rom_shared_startup_loop_reenters_and_completes_second_iteration_with_monotonic_runtime_state() {
-    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, false);
+    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, false, false);
 
     let reached_first_startup_loop_iteration_return =
         step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
@@ -137,7 +141,7 @@ fn owner_rom_startup_loop_tail_prepare_helper_executes_real_state_projection_bef
     const OWNER_ROM_TAIL_PREPARE_CONTEXT_ADDRESS: u32 = 0x0300_1000;
     const OWNER_ROM_TAIL_PREPARE_OUTPUT_ADDRESS: u32 = 0x0300_1100;
 
-    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(true, false);
+    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(true, false, false);
 
     seed_owner_rom_tail_prepare_context_and_output(&mut machine, OWNER_ROM_TAIL_PREPARE_CONTEXT_ADDRESS, OWNER_ROM_TAIL_PREPARE_OUTPUT_ADDRESS);
     write_word(&mut machine, 0x0400_0128, 0x0000_0000);
@@ -194,7 +198,7 @@ fn owner_rom_startup_loop_mode_two_helper_executes_real_pressed_group_latch_befo
     const OWNER_ROM_MODE_TWO_FIRST_REPEAT_GROUP_MASK: u16 = 0x00C0;
     const OWNER_ROM_MODE_TWO_KEYINPUT_WITH_FIRST_REPEAT_GROUP_PRESSED: u16 = 0x033F;
 
-    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, true);
+    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, true, false);
 
     write_halfword(&mut machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, 0x0000);
     write_halfword(&mut machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS, 0xFFFF);
@@ -279,6 +283,70 @@ fn owner_rom_startup_loop_mode_two_helper_executes_real_pressed_group_latch_befo
             .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP3_REPEAT_COUNTDOWN_BYTE_ADDRESS)
             .unwrap(),
         0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_startup_loop_tail_final_service_executes_real_mask_projection_before_iteration_returns() {
+    const OWNER_ROM_TAIL_FINAL_SERVICE_PROJECTED_MASK: u32 = 0x0000_0068;
+
+    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, false, true);
+
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS, 0x0040);
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS, 0x0040);
+    machine
+        .memory_map
+        .write_u8(OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_TRANSFORM_FLAGS_BYTE_ADDRESS, 0x24)
+        .unwrap();
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_BASE_MASK_HALFWORD_ADDRESS, 0x0008);
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_PENDING_MASK_HALFWORD_ADDRESS, 0x0040);
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_DESCRIPTOR_MASK_HALFWORD_ADDRESS, 0x00F0);
+
+    let reached_tail_final_service_mode_two_return =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_MODE_TWO_RETURN_ADDRESS, 262_144);
+
+    assert!(reached_tail_final_service_mode_two_return);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_MODE_TWO_RETURN_ADDRESS)
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(0).unwrap(),
+        OWNER_ROM_TAIL_FINAL_SERVICE_PROJECTED_MASK
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x0000_0001);
+    assert_eq!(
+        read_halfword(&machine, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_PENDING_MASK_HALFWORD_ADDRESS),
+        0x0040
+    );
+    assert_eq!(
+        read_halfword(&machine, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_DESCRIPTOR_MASK_HALFWORD_ADDRESS),
+        0x00B0
+    );
+
+    let reached_tail_final_service_return =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS, 262_144);
+
+    assert!(reached_tail_final_service_return);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS)
+    );
+    assert_eq!(
+        read_halfword(&machine, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_PENDING_MASK_HALFWORD_ADDRESS),
+        0x0000
+    );
+    assert_eq!(
+        read_halfword(&machine, OWNER_ROM_RUNTIME_TAIL_FINAL_SERVICE_DESCRIPTOR_MASK_HALFWORD_ADDRESS),
+        0x00B0
     );
     assert_eq!(
         machine
