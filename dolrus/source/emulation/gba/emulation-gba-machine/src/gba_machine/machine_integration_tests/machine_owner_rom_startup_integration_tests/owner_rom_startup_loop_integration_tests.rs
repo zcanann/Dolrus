@@ -115,3 +115,82 @@ fn owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_r
     );
     assert_no_pending_dma(&machine);
 }
+
+#[test]
+fn owner_rom_shared_startup_loop_reenters_and_completes_second_iteration_with_monotonic_runtime_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_owner_rom_test_cartridge();
+
+    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_tail_bytes(&mut rom_bytes);
+    write_owner_rom_startup_loop_front_return_stubs(&mut rom_bytes);
+    write_owner_rom_startup_loop_tail_return_stubs(&mut rom_bytes);
+    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
+
+    let reached_first_startup_loop_iteration_return =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
+
+    assert!(reached_first_startup_loop_iteration_return);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+
+    machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+
+    let reached_second_startup_loop_iteration_return =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
+
+    assert!(reached_second_startup_loop_iteration_return);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0002);
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS
+    );
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS), 0x0000_0200);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 4), 0x0000);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 6), 0x0000);
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_no_pending_dma(&machine);
+}

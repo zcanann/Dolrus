@@ -1,0 +1,71 @@
+Session: 2026-04-11 19:07:36
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose the highest-leverage next concrete GBA task from repo state and continue the owner-visible Mario startup path with one bounded unit of work.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-19-00-31.txt.txt`
+- `session_logs/2026-04-11-18-50-30.txt.txt`
+
+Why This Task
+- The previous session had already pinned one full owner-ROM startup-loop callee iteration through the real return boundary at `0x08017E28`.
+- Inspecting the real Mario & Luigi ROM showed that the shared caller at `0x08017E1C..0x08017E28` is just:
+  - `bl 0x08019A64`
+  - `bl 0x081DD774`
+  - `bl 0x08017E34`
+  - `b 0x08017E1C`
+- That meant another caller-only boundary would be low value, but the next helper extraction would require choosing among several stubbed helper families without first locking the loop as a real recurrence.
+- The smallest enabling task was therefore to prove that the already-extracted real loop body survives a second pass through the real shared-loop caller and keeps advancing state monotonically.
+
+Work Completed
+- Extended:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- Added a new regression:
+  - `owner_rom_shared_startup_loop_reenters_and_completes_second_iteration_with_monotonic_runtime_state`
+- The new regression:
+  - starts from the same seeded shared-loop entry state used by the current owner-ROM startup-loop tests,
+  - runs until the first real return to `0x08017E28`,
+  - executes the real branch-back instruction at that address,
+  - confirms control re-enters the shared-loop caller at `0x08017E1C`,
+  - and then runs through the second full loop iteration back to `0x08017E28`.
+- The regression verifies that after two real loop iterations:
+  - the loop counter advances to `0x00000002`,
+  - the progress word remains clear,
+  - the transfer-table pointer still targets `0x030003CC`,
+  - the first transfer entry remains `0x00000200`,
+  - the loop gate byte stays clear,
+  - the loop-tail clear byte stays reset,
+  - the startup status byte stays `0x7F`,
+  - and DMA remains idle.
+
+Why This Helps
+- Dolrus now locks the owner-ROM startup loop as a recurring control structure rather than as a one-shot callee return.
+- That reduces churn for the next session because future helper extraction can assume the real shared-loop caller itself is stable and exercised across repeated iterations.
+- This advances GBA bootability debugging on the owner-visible Mario startup path without inventing new architecture or prematurely choosing the wrong helper seam.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_reenters_and_completes_second_iteration_with_monotonic_runtime_state -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- `session_logs/2026-04-11-19-07-36.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session advanced the real startup loop from a single exact iteration to a proven recurring shared-loop path that survives a second full iteration with monotonic runtime state.
+
+Why No ADR
+- No layer boundaries, crate placement, or dependency direction changed.
+- The work stayed inside the existing `emulation-gba-machine` machine integration test surface.
+
+Next Likely Task
+- Continue from the same owner-ROM startup loop, but move into the next real helper family instead of adding another caller-only recurrence check.
+- The best bounded target is likely the first shared-loop helper whose real behavior materially changes loop state, using the now-locked recurring loop regression as the guardrail.
