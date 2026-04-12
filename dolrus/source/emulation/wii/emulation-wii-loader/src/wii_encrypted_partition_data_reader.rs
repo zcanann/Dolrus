@@ -4,7 +4,10 @@ use aes::Aes128;
 use aes::cipher::{BlockDecrypt, KeyInit, generic_array::GenericArray};
 use common_errors::DolrusError;
 
-use crate::{WiiApploaderImage, WiiApploaderLoadMetadata, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiPartitionDecryptionKeys};
+use crate::{
+    WiiApploaderImage, WiiApploaderLoadMetadata, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiPartitionDataImage,
+    WiiPartitionDecryptionKeys,
+};
 
 const WII_AES_BLOCK_BYTE_COUNT: usize = 16;
 const WII_PARTITION_DATA_CLUSTER_BYTE_COUNT: usize = 0x8000;
@@ -106,6 +109,24 @@ impl WiiEncryptedPartitionDataReader {
         )?;
 
         Ok(WiiApploaderImage::new(apploader_metadata, apploader_bytes))
+    }
+
+    /// Decrypts the entire logical data-partition stream for early machine boot servicing.
+    pub(crate) fn read_data_partition_image(
+        disc_bytes: &[u8],
+        partition_metadata: WiiDataPartitionLoadMetadata,
+        decryption_keys: &WiiPartitionDecryptionKeys,
+    ) -> Result<WiiPartitionDataImage, DolrusError> {
+        let partition_data_bytes = read_partition_data_bytes(
+            disc_bytes,
+            partition_metadata,
+            decryption_keys,
+            0,
+            partition_metadata.partition_header().data_size_bytes(),
+            "data partition",
+        )?;
+
+        Ok(WiiPartitionDataImage::new(partition_data_bytes))
     }
 }
 
@@ -444,6 +465,30 @@ mod tests {
         assert_eq!(boot_metadata.fst_offset_bytes(), 0xA000);
         assert_eq!(boot_metadata.apploader_code_size_bytes(), apploader_code_size_bytes as u32);
         assert_eq!(boot_metadata.apploader_trailer_size_bytes(), apploader_trailer_size_bytes as u32);
+    }
+
+    #[test]
+    fn reads_the_full_logical_data_partition_image() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let logical_partition_user_data_bytes = build_partition_user_data_bytes(0x10000, 0x3000, 0x4000, 0x500, 0x900, 0x1800, 0x80);
+        let encrypted_partition_data_bytes = build_encrypted_partition_data_bytes(&title_key_bytes, &logical_partition_user_data_bytes);
+        let partition_metadata = build_partition_metadata(
+            logical_partition_user_data_bytes.len() as u64,
+            encrypt_title_key(&common_key_bytes, title_id, &title_key_bytes),
+            title_id,
+            1,
+        );
+        let mut disc_bytes = vec![0u8; partition_metadata.partition_data_absolute_offset_bytes() as usize + encrypted_partition_data_bytes.len()];
+        let cluster_offset = partition_metadata.partition_data_absolute_offset_bytes() as usize;
+        disc_bytes[cluster_offset..cluster_offset + encrypted_partition_data_bytes.len()].copy_from_slice(&encrypted_partition_data_bytes);
+        let decryption_keys = WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes);
+
+        let partition_data_image = WiiEncryptedPartitionDataReader::read_data_partition_image(&disc_bytes, partition_metadata, &decryption_keys).unwrap();
+
+        assert_eq!(partition_data_image.byte_count(), logical_partition_user_data_bytes.len());
+        assert_eq!(partition_data_image.bytes(), logical_partition_user_data_bytes);
     }
 
     #[test]

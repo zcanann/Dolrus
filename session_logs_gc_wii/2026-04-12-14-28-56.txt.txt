@@ -1,0 +1,37 @@
+Session: 2026-04-12 14:28:56
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a typed `WiiPartitionDataImage` to `emulation-wii-loader` so a Wii load report can now carry the full decrypted logical data-partition stream, not just boot metadata and the apploader image.
+- Extended the encrypted partition reader and program loader to build that image when partition decryption keys are available, and covered the new seam with loader tests that validate full logical partition reconstruction.
+- Added `WiiMachine::satisfy_apploader_transfer_request_from_load_report`, which consumes the typed apploader transfer request surface, converts the apploader's word-based disc offsets into logical partition byte offsets, and copies the requested bytes into MEM1.
+- Added focused Wii machine tests for successful transfer servicing and rejection of requests that run past the decrypted partition image, using fuller encrypted partition fixtures that now match the declared partition data size.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_partition_data_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The targeted Wii crate tests passed.
+- `cargo test --workspace` is still blocked by a pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler reports the `squalr_workspace` `include_bytes!` paths are one `..` short in this worktree layout.
+
+Notes:
+- This keeps the new behavior inside the Wii loader and Wii machine layers, aligned with the dependency rules: decryption and media shaping stay in the loader, while MEM1 side effects stay in the machine layer.
+- The new transfer helper is intentionally narrow: it does not fake the Broadway interpreter or invent apploader callback return semantics. It only makes the existing transfer surface actionable.
+
+Most likely next step:
+- Model the first typed apploader init/main callback state transition in `emulation-wii-machine`, then use the new transfer helper to satisfy the first callback-driven copy request against the decrypted partition image without pretending full Broadway execution already exists.

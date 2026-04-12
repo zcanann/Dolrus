@@ -152,6 +152,73 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
 }
 
 #[test]
+fn services_apploader_transfer_requests_from_the_decrypted_partition_image() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let transfer_request = WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00);
+
+    machine
+        .write_apploader_transfer_request(transfer_request)
+        .unwrap();
+    machine
+        .satisfy_apploader_transfer_request_from_load_report(&load_report)
+        .unwrap();
+
+    assert_eq!(
+        machine.read_main_ram_bytes(0x8000_3100, 0x30).unwrap(),
+        &load_report
+            .data_partition_image()
+            .unwrap()
+            .read_bytes(0x3000, 0x30)
+            .unwrap()[..]
+    );
+}
+
+#[test]
+fn rejects_apploader_transfer_requests_that_extend_past_the_partition_image() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    machine
+        .write_apploader_transfer_request(WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x20, 0xFFFC))
+        .unwrap();
+
+    let transfer_error = machine
+        .satisfy_apploader_transfer_request_from_load_report(&load_report)
+        .unwrap_err();
+
+    assert_eq!(
+        transfer_error.message(),
+        "wii partition data image byte range 262128..262160 exceeds the logical partition data size 262144"
+    );
+}
+
+#[test]
 fn rejects_load_reports_without_decrypted_apploader_bootstrap_bytes() {
     let disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0)], None);
     let load_report = WiiProgramLoader::build_load_report(WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())).unwrap();
@@ -201,8 +268,12 @@ fn build_wii_disc_bytes(
         .map(|(partition_offset_bytes, _)| *partition_offset_bytes as usize)
         .max()
         .unwrap_or(0);
-    let encrypted_partition_cluster_required_byte_count = if encrypted_partition_boot_metadata_fixture.is_some() {
-        maximum_partition_offset + 0x20000 + 0x8000
+    let encrypted_partition_cluster_required_byte_count = if let Some(encrypted_partition_boot_metadata_fixture) = encrypted_partition_boot_metadata_fixture {
+        maximum_partition_offset
+            + 0x20000
+            + encrypted_partition_boot_metadata_fixture
+                .encrypted_partition_data_bytes(0x40000)
+                .len()
     } else {
         maximum_partition_offset + 0x20001
     };
@@ -255,8 +326,8 @@ fn write_encrypted_partition_boot_metadata_cluster(
     disc_bytes[partition_offset + 0x1F1] = encrypted_partition_boot_metadata_fixture.common_key_index();
 
     let data_cluster_offset = partition_offset + 0x20000;
-    let encrypted_cluster_bytes = encrypted_partition_boot_metadata_fixture.encrypted_cluster_bytes();
-    disc_bytes[data_cluster_offset..data_cluster_offset + encrypted_cluster_bytes.len()].copy_from_slice(&encrypted_cluster_bytes);
+    let encrypted_partition_data_bytes = encrypted_partition_boot_metadata_fixture.encrypted_partition_data_bytes(0x40000);
+    disc_bytes[data_cluster_offset..data_cluster_offset + encrypted_partition_data_bytes.len()].copy_from_slice(&encrypted_partition_data_bytes);
 }
 
 #[derive(Clone, Copy)]
@@ -301,29 +372,68 @@ impl EncryptedPartitionBootMetadataFixture {
         self.common_key_index
     }
 
-    fn encrypted_cluster_bytes(self) -> Vec<u8> {
-        let mut cluster_hash_plaintext_bytes = vec![0u8; 0x400];
-        cluster_hash_plaintext_bytes[0x3D0..0x3E0].copy_from_slice(&self.cluster_user_data_iv_bytes);
-        let mut cluster_user_data_plaintext_bytes = vec![0u8; 0x7C00];
-        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x420, 0x3000);
-        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x424, 0x4000);
-        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x428, 0x500);
-        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x42C, 0x900);
-        cluster_user_data_plaintext_bytes[0x2440..0x2450].copy_from_slice(&[
+    fn encrypted_partition_data_bytes(
+        self,
+        partition_data_size_bytes: usize,
+    ) -> Vec<u8> {
+        let mut logical_partition_user_data_bytes = vec![0u8; partition_data_size_bytes];
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x420, 0x3000);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x424, 0x4000);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x428, 0x500);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x42C, 0x900);
+        logical_partition_user_data_bytes[0x2440..0x2450].copy_from_slice(&[
             b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
         ]);
-        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x2450, 0x8123_4560);
-        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x2454, 0x1800);
-        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, 0x2458, 0x80);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, 0x8123_4560);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, 0x1800);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, 0x80);
+        for partition_byte_index in 0x3000..0x3030 {
+            logical_partition_user_data_bytes[partition_byte_index] = 0x40 | ((partition_byte_index - 0x3000) as u8);
+        }
 
-        let mut encrypted_cluster_bytes = Vec::with_capacity(0x8000);
-        encrypted_cluster_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(self.title_key_bytes, [0; 16], &cluster_hash_plaintext_bytes));
-        encrypted_cluster_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(
-            self.title_key_bytes,
-            self.cluster_user_data_iv_bytes,
-            &cluster_user_data_plaintext_bytes,
-        ));
-        encrypted_cluster_bytes
+        let cluster_user_data_byte_count = 0x7C00usize;
+        let cluster_count = logical_partition_user_data_bytes
+            .len()
+            .div_ceil(cluster_user_data_byte_count);
+        let mut encrypted_partition_data_bytes = Vec::with_capacity(cluster_count * 0x8000);
+
+        for cluster_index in 0..cluster_count {
+            let cluster_user_data_start_offset = cluster_index * cluster_user_data_byte_count;
+            let cluster_user_data_end_offset = (cluster_user_data_start_offset + cluster_user_data_byte_count).min(logical_partition_user_data_bytes.len());
+            let mut cluster_hash_plaintext_bytes = vec![0u8; 0x400];
+            let cluster_user_data_iv_bytes = [
+                self.cluster_user_data_iv_bytes[0].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[1].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[2].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[3].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[4].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[5].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[6].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[7].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[8].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[9].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[10].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[11].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[12].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[13].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[14].wrapping_add(cluster_index as u8),
+                self.cluster_user_data_iv_bytes[15].wrapping_add(cluster_index as u8),
+            ];
+            cluster_hash_plaintext_bytes[0x3D0..0x3E0].copy_from_slice(&cluster_user_data_iv_bytes);
+
+            let mut cluster_user_data_plaintext_bytes = vec![0u8; cluster_user_data_byte_count];
+            cluster_user_data_plaintext_bytes[..cluster_user_data_end_offset - cluster_user_data_start_offset]
+                .copy_from_slice(&logical_partition_user_data_bytes[cluster_user_data_start_offset..cluster_user_data_end_offset]);
+
+            encrypted_partition_data_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(self.title_key_bytes, [0; 16], &cluster_hash_plaintext_bytes));
+            encrypted_partition_data_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(
+                self.title_key_bytes,
+                cluster_user_data_iv_bytes,
+                &cluster_user_data_plaintext_bytes,
+            ));
+        }
+
+        encrypted_partition_data_bytes
     }
 }
 

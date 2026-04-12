@@ -7,6 +7,7 @@ use crate::{
 };
 
 const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
+const WII_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT: u64 = 4;
 
 #[derive(Debug)]
 pub struct WiiMachine {
@@ -114,6 +115,28 @@ impl WiiMachine {
                 .transfer_disc_offset_pointer_address(),
             transfer_request.disc_offset_word_units(),
         )?;
+        Ok(())
+    }
+
+    pub fn satisfy_apploader_transfer_request_from_load_report(
+        &mut self,
+        load_report: &WiiProgramLoadReport,
+    ) -> Result<(), DolrusError> {
+        let partition_data_image = load_report.data_partition_image().ok_or_else(|| {
+            DolrusError::new("wii machine requires a decrypted data partition image in the load report before apploader transfer requests can be serviced")
+        })?;
+        let transfer_request = self.read_apploader_transfer_request()?;
+        if transfer_request.byte_count() == 0 {
+            return Ok(());
+        }
+
+        let disc_offset_bytes = u64::from(transfer_request.disc_offset_word_units())
+            .checked_mul(WII_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT)
+            .ok_or_else(|| DolrusError::new("wii machine apploader transfer request disc offset overflowed"))?;
+        let transfer_bytes = partition_data_image.read_bytes(disc_offset_bytes, u64::from(transfer_request.byte_count()))?;
+        self.main_ram
+            .write_bytes(transfer_request.target_address(), transfer_bytes)?;
+
         Ok(())
     }
 

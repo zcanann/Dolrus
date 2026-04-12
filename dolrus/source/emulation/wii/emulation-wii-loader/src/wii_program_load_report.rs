@@ -1,7 +1,10 @@
 use emulation_common_loader::GcWiiOpticalDiscLoadReport;
 use emulation_powerpc_broadway::BroadwayModel;
 
-use crate::{WiiApploaderBootstrapImage, WiiApploaderImage, WiiBootPath, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiDiscIdentity};
+use crate::{
+    WiiApploaderBootstrapImage, WiiApploaderImage, WiiBootPath, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiDiscIdentity,
+    WiiPartitionDataImage,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WiiProgramLoadReport {
@@ -9,6 +12,7 @@ pub struct WiiProgramLoadReport {
     disc_load_report: GcWiiOpticalDiscLoadReport,
     disc_identity: WiiDiscIdentity,
     data_partition_metadata: WiiDataPartitionLoadMetadata,
+    data_partition_image: Option<WiiPartitionDataImage>,
     decrypted_partition_boot_metadata: Option<WiiDecryptedPartitionBootMetadata>,
     apploader_image: Option<WiiApploaderImage>,
     apploader_bootstrap_image: Option<WiiApploaderBootstrapImage>,
@@ -21,6 +25,7 @@ impl WiiProgramLoadReport {
         disc_load_report: GcWiiOpticalDiscLoadReport,
         disc_identity: WiiDiscIdentity,
         data_partition_metadata: WiiDataPartitionLoadMetadata,
+        data_partition_image: Option<WiiPartitionDataImage>,
         decrypted_partition_boot_metadata: Option<WiiDecryptedPartitionBootMetadata>,
         apploader_image: Option<WiiApploaderImage>,
         apploader_bootstrap_image: Option<WiiApploaderBootstrapImage>,
@@ -31,6 +36,7 @@ impl WiiProgramLoadReport {
             disc_load_report,
             disc_identity,
             data_partition_metadata,
+            data_partition_image,
             decrypted_partition_boot_metadata,
             apploader_image,
             apploader_bootstrap_image,
@@ -52,6 +58,10 @@ impl WiiProgramLoadReport {
 
     pub const fn data_partition_metadata(&self) -> WiiDataPartitionLoadMetadata {
         self.data_partition_metadata
+    }
+
+    pub fn data_partition_image(&self) -> Option<&WiiPartitionDataImage> {
+        self.data_partition_image.as_ref()
     }
 
     pub const fn decrypted_partition_boot_metadata(&self) -> Option<WiiDecryptedPartitionBootMetadata> {
