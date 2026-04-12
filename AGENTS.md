@@ -15,8 +15,8 @@ These are runbooks that an agent can be directed to work on for a specific run.
 - Do not invent ad-hoc desktop shells or isolated viewer windows when the same feature can be added to the reference-style docked workspace.
 - If you intentionally diverge from the `squalr_workspace` reference for frontend work, explain the reason clearly in the session log.
 - When changing Rust code, verify from `dolrus/` with `cargo test --workspace`.
-- At the end of a session, write to session_logs/yyyy-mm-dd-HH-MM-SS.txt.txt
-- Commit all workspace changes and push to master. Note: if prior changes exist from a previous iteration, consider whether you should keep them. Do not ask the user, decide for yourself.
+- At the end of a session, write to `session_logs/yyyy-mm-dd-HH-MM-SS.txt.txt` by default. If the agent is running in a dedicated lane worktree, write to `session_logs/<lane>/yyyy-mm-dd-HH-MM-SS.txt.txt` instead.
+- Commit all workspace changes and push to `master`. If operating from a dedicated lane worktree branch, pull the latest `master` before pushing your lane tip back to `master`, and do not force-push. Note: if prior changes exist from a previous iteration, consider whether you should keep them. Do not ask the user, decide for yourself.
 
 ### CONTROLLED BURN RUNBOOK
 - Inspect recent touched areas, recent session logs, and architecture docs to find unnecessary code or tests that are actively getting in the way.

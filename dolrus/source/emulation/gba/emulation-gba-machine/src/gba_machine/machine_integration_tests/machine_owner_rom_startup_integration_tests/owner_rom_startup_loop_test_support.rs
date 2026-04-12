@@ -20,11 +20,12 @@ use super::owner_rom_startup_machine_state_support::{initialize_owner_rom_shared
 use super::owner_rom_startup_rom_support::{
     build_owner_rom_test_cartridge, copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_shared_startup_loop_callback_arm_target_bytes,
     copy_owner_rom_shared_startup_loop_callback_entry_bytes, copy_owner_rom_shared_startup_loop_prepare_bytes,
-    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes, copy_owner_rom_startup_loop_first_service_bytes,
-    copy_owner_rom_startup_loop_flag_service_bytes, copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes, copy_owner_rom_startup_loop_front_bytes,
+    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes, copy_owner_rom_shared_startup_loop_prepare_producer_bytes,
+    copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_flag_service_bytes,
+    copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes, copy_owner_rom_startup_loop_front_bytes,
     copy_owner_rom_startup_loop_optional_service_bytes, copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes,
     copy_owner_rom_startup_loop_tail_final_service_bytes, copy_owner_rom_startup_loop_tail_prepare_bytes, copy_owner_rom_startup_mode_branch_bytes,
-    write_owner_rom_common_startup_scaffolding, write_owner_rom_return_stub_to_rom,
+    write_owner_rom_common_startup_scaffolding, write_owner_rom_non_mode_two_startup_descriptor_bytes, write_owner_rom_return_stub_to_rom,
 };
 
 pub(super) struct OwnerRomSecondServiceLaneTransitionCase {
@@ -135,6 +136,23 @@ pub(super) fn build_initialized_owner_rom_shared_loop_prepare_machine() -> GbaMa
     copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
     write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
+    machine
+}
+
+pub(super) fn build_initialized_owner_rom_shared_loop_prepare_machine_with_real_producer_helper() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_owner_rom_test_cartridge();
+
+    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_prepare_producer_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    write_owner_rom_non_mode_two_startup_descriptor_bytes(&mut rom_bytes);
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
     initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);

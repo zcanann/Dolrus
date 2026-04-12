@@ -1,0 +1,82 @@
+Session: 2026-04-12 11:05:17
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded next task that unblocks the owner-ROM startup path after the real producer-to-prepare seam, without guessing at new ROM helpers.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-10-51-33.txt.txt`
+- `session_logs/2026-04-12-10-51-20.txt.txt`
+
+Why This Task
+- The most obvious next owner-ROM task was to replace the remaining hand-seeded shared callback surface around `0x03000C6C`, `0x03000C70`, `0x03000C74`, and `0x03000C78` with real startup-produced state.
+- Repo state and the recent logs showed that producer seam was not yet identified cleanly enough to port the next ROM slice without guessing.
+- The smallest enabling task was therefore to extend the existing ARM7TDMI execution diagnostics so a live startup repro can report the exact writes, producer instruction windows, and provenance for that callback surface instead of only for the current stack window.
+
+Work Completed
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Added a tracked shared-callback-surface address set covering:
+  - gate byte at `0x03000C28`,
+  - alternate stack pointer slot at `0x03000C6C`,
+  - saved stack pointer slot at `0x03000C70`,
+  - saved context pointer slot at `0x03000C74`,
+  - callback pointer slot at `0x03000C78`,
+  - callback counter halfword at `0x03000C7C`.
+- Refactored the existing tracked-address formatting into reusable helpers so the current-stack reporting still uses the same path while the new callback-surface reporting reuses it.
+- Added the shared-callback-surface sections to decorated ARM7TDMI execution errors:
+  - tracked work RAM writes,
+  - producer instruction windows,
+  - producer write provenance,
+  - producer source loads.
+- Added focused diagnostics regressions in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+- New regressions:
+  - `shared_callback_surface_work_ram_write_format_reports_tracked_runtime_slots`
+  - `shared_callback_surface_producer_instruction_windows_group_related_runtime_slots`
+
+Important Findings
+- The diagnostics change is green and ready for the next live owner-ROM repro.
+- A direct live Mario repro attempt with:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba"`
+  did not finish within the four-minute command timeout, and the redirected output file stayed empty because the process did not terminate and flush before timeout.
+- That means the new diagnostics infrastructure landed cleanly, but the next session should capture the live repro with a streamed or more tightly bounded command so the new callback-surface sections can reveal the producer instructions.
+
+Why This Helps
+- This advances GBA bootability debugging on the real owner-visible Mario startup path without inventing new startup architecture.
+- The next owner-ROM session no longer needs to guess which live startup code populates the callback invocation surface before porting another ROM seam.
+- Once a live repro is captured, the new diagnostics should make it straightforward to identify the smallest real producer for the remaining hand-seeded callback state and move the harness forward again.
+
+Verification
+- `cargo test -p emulation-gba-machine current_stack_window_work_ram_write_format_includes_adjacent_halfword_slots -- --nocapture`
+- `cargo test -p emulation-gba-machine shared_callback_surface_work_ram_write_format_reports_tracked_runtime_slots -- --nocapture`
+- `cargo test -p emulation-gba-machine shared_callback_surface_producer_instruction_windows_group_related_runtime_slots -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+- `session_logs/2026-04-12-11-05-17.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible Mario startup path.
+- More specifically, this session advanced the shared startup investigation from “the remaining callback surface is known but still hand-seeded” to “the machine diagnostics can now report the tracked writes and producer windows for that callback surface during a live repro.”
+
+Why No ADR
+- No dependency direction, crate placement, or architecture ownership changed.
+- The work stayed inside the existing `emulation-gba-machine` diagnostics boundary.
+
+Notes
+- The worktree already contained coherent uncommitted changes from earlier sessions:
+  - the `agentic_loop.py` lane/worktree follow-ups documented in `session_logs/2026-04-12-10-46-42.txt.txt`, `session_logs/2026-04-12-10-51-20.txt.txt`, and `session_logs/2026-04-12-10-54-27.txt.txt`,
+  - and the owner-ROM startup producer-to-prepare harness work documented in `session_logs/2026-04-12-10-51-33.txt.txt`.
+- I kept those changes intact so they can be committed together instead of being stranded in the dirty tree.
+
+Next Likely Task
+- Re-run the live owner-ROM Mario startup with a streamed or bounded capture that actually emits the new shared-callback-surface diagnostics.
+- Use the reported writes at `0x03000C6C`, `0x03000C70`, `0x03000C74`, `0x03000C78`, and `0x03000C7C` to identify the smallest real startup producer and then replace the next hand-seeded callback surface in the owner-ROM harness.

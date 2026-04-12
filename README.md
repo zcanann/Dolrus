@@ -182,7 +182,7 @@ Operational note:
 - `docs/architecture/dependency-rules.md` defines layer boundaries and placement rules.
 - `docs/architecture/gba-porting-order.md` defines the default GBA bring-up sequence.
 - `docs/decisions/` stores ADRs when architecture decisions need to be locked in.
-- `session_logs/` is the handoff surface between autonomous sessions; agents should review the two most recent logs and then determine the next concrete task themselves.
+- `session_logs/` is the default handoff surface between autonomous sessions; lane-scoped worktrees may instead use `session_logs/<lane>/` so concurrent agents do not trample each other's handoff logs.
 
 Legend:
 - `[CRATE]` = should be a standalone Cargo crate/workspace package.

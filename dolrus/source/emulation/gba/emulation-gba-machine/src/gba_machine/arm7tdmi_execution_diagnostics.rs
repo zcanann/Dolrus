@@ -67,6 +67,14 @@ const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
 const GBA_IWRAM_END_ADDRESS: u32 = 0x03FF_FFFF;
 const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
 const THUMB_PROGRAM_COUNTER_RELATIVE_BASE_MASK: u32 = 0xFFFF_FFFC;
+const ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES: [u32; 6] = [
+    0x0300_0C28,
+    0x0300_0C6C,
+    0x0300_0C70,
+    0x0300_0C74,
+    0x0300_0C78,
+    0x0300_0C7C,
+];
 
 #[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
@@ -1131,6 +1139,10 @@ impl GbaMachine {
             self.format_arm7tdmi_current_stack_window_producer_instruction_windows(),
             self.format_arm7tdmi_current_stack_window_producer_write_provenances(),
             self.format_arm7tdmi_current_stack_window_producer_source_loads(),
+            self.format_arm7tdmi_shared_callback_surface_work_ram_writes(),
+            self.format_arm7tdmi_shared_callback_surface_producer_instruction_windows(),
+            self.format_arm7tdmi_shared_callback_surface_producer_write_provenances(),
+            self.format_arm7tdmi_shared_callback_surface_producer_source_loads(),
             self.arm7tdmi_execution_diagnostics
                 .recent_hle_software_interrupt_history
                 .format_for_error(),
@@ -2393,20 +2405,10 @@ impl GbaMachine {
         let Some(current_stack_window_addresses) = self.arm7tdmi_current_stack_halfword_window_addresses() else {
             return "tracked work RAM writes for current stack window addresses: unavailable".to_owned();
         };
-        let latest_writes = self
-            .arm7tdmi_execution_diagnostics
-            .tracked_work_ram_write_history
-            .latest_writes_for_canonical_addresses(&current_stack_window_addresses);
-        if latest_writes.is_empty() {
-            return "tracked work RAM writes for current stack window addresses: none".to_owned();
-        }
-
-        let mut formatted_history = String::from("tracked work RAM writes for current stack window addresses:");
-        for (canonical_address, last_write) in latest_writes {
-            formatted_history.push_str(&format!("\n  0x{canonical_address:08X}: {}", format_recent_work_ram_write(&last_write)));
-        }
-
-        formatted_history
+        self.format_arm7tdmi_work_ram_writes_for_canonical_addresses(
+            "tracked work RAM writes for current stack window addresses",
+            &current_stack_window_addresses,
+        )
     }
 
     pub(crate) fn format_arm7tdmi_current_stack_window_producer_instruction_windows(&self) -> String {
@@ -2440,6 +2442,91 @@ impl GbaMachine {
             .tracked_work_ram_write_history
             .latest_writes_grouped_by_instruction_for_canonical_addresses(&current_stack_window_addresses);
         self.format_arm7tdmi_work_ram_write_provenances("current stack window producer write provenance", current_stack_latest_writes)
+    }
+
+    pub(crate) fn format_arm7tdmi_shared_callback_surface_work_ram_writes(&self) -> String {
+        self.format_arm7tdmi_work_ram_writes_for_canonical_addresses(
+            "tracked work RAM writes for shared callback surface addresses",
+            &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES,
+        )
+    }
+
+    pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_instruction_windows(&self) -> String {
+        self.format_arm7tdmi_work_ram_write_producer_instruction_windows_for_canonical_addresses(
+            "shared callback surface producer instruction windows",
+            &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES,
+        )
+    }
+
+    pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_source_loads(&self) -> String {
+        self.format_arm7tdmi_work_ram_write_producer_source_loads_for_canonical_addresses(
+            "shared callback surface producer source loads",
+            &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES,
+        )
+    }
+
+    pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_write_provenances(&self) -> String {
+        self.format_arm7tdmi_work_ram_write_provenances_for_canonical_addresses(
+            "shared callback surface producer write provenance",
+            &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES,
+        )
+    }
+
+    fn format_arm7tdmi_work_ram_writes_for_canonical_addresses(
+        &self,
+        label: &str,
+        canonical_addresses: &[u32],
+    ) -> String {
+        let latest_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_writes_for_canonical_addresses(canonical_addresses);
+        if latest_writes.is_empty() {
+            return format!("{label}: none");
+        }
+
+        let mut formatted_history = format!("{label}:");
+        for (canonical_address, last_write) in latest_writes {
+            formatted_history.push_str(&format!("\n  0x{canonical_address:08X}: {}", format_recent_work_ram_write(&last_write)));
+        }
+
+        formatted_history
+    }
+
+    fn format_arm7tdmi_work_ram_write_producer_instruction_windows_for_canonical_addresses(
+        &self,
+        label: &str,
+        canonical_addresses: &[u32],
+    ) -> String {
+        let grouped_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_writes_grouped_by_instruction_for_canonical_addresses(canonical_addresses);
+        self.format_arm7tdmi_work_ram_write_producer_instruction_windows(label, grouped_writes)
+    }
+
+    fn format_arm7tdmi_work_ram_write_producer_source_loads_for_canonical_addresses(
+        &self,
+        label: &str,
+        canonical_addresses: &[u32],
+    ) -> String {
+        let grouped_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_writes_grouped_by_instruction_for_canonical_addresses(canonical_addresses);
+        self.format_arm7tdmi_work_ram_write_producer_source_loads(label, grouped_writes)
+    }
+
+    fn format_arm7tdmi_work_ram_write_provenances_for_canonical_addresses(
+        &self,
+        label: &str,
+        canonical_addresses: &[u32],
+    ) -> String {
+        let grouped_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_writes_grouped_by_instruction_for_canonical_addresses(canonical_addresses);
+        self.format_arm7tdmi_work_ram_write_provenances(label, grouped_writes)
     }
 
     fn format_arm7tdmi_work_ram_write_producer_instruction_windows(

@@ -1,0 +1,24 @@
+Session: 2026-04-12 10:54:27
+
+Objective
+- Simplify `agentic_loop.py` so `main` is always the default lane, `gc_wii` is an optional side lane, and dirty repo state is always allowed without a flag.
+
+Why This Follow-Up Was Needed
+- The previous dual-worktree pass still required `--allow-dirty` even though the intended operating model is to continue from live repo state without a safety gate.
+- The previous CLI shape also made side lanes feel like replacements for the primary lane instead of additions to it.
+
+Work Completed
+- Removed the dirty-worktree gating logic from `agentic_loop.py`.
+- Removed the `--allow-dirty` CLI argument entirely.
+- Kept `main` as the default lane in the primary checkout.
+- Changed `--worktree` semantics so side lanes are added alongside `main` by default.
+- This means:
+  - `python agentic_loop.py` runs `main`
+  - `python agentic_loop.py --worktree gc_wii` runs both `main` and `gc_wii`
+- Updated the `--worktree` help text to describe it as adding side lanes alongside the default `main` lane.
+
+Verification
+- `python -m py_compile agentic_loop.py`
+- `python agentic_loop.py --dry-run --max-runs 1`
+- `python agentic_loop.py --dry-run --max-runs 1 --worktree gc_wii`
+- Result: passed

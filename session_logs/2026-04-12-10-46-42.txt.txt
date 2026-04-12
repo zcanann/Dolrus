@@ -1,0 +1,40 @@
+Session: 2026-04-12 10:46:42
+
+Objective
+- Add dual worktree lane support to `agentic_loop.py` so autonomous GBA and GameCube/Wii work can run in parallel without sharing one checkout.
+
+Context Read
+- `agentic_loop.py`
+- `AGENTS.md`
+- `README.md`
+
+Work Completed
+- Reworked `agentic_loop.py` around named lanes instead of a single blocking checkout run.
+- Added `--worktree` support:
+  - `--worktree <lane>` creates or reuses `.agent_worktrees/<lane>`
+  - `--worktree <lane>=<path>` allows an explicit worktree path
+- Added per-lane branch creation using the `agent-loop/<lane>` naming pattern.
+- Added parallel lane execution so one schedule round can launch multiple `codex exec -C ...` processes at once.
+- Scoped prompts per lane so:
+  - `gba`-style lanes stay focused on GBA plus shared plumbing
+  - `gc_wii`-style lanes stay focused on GameCube/Wii plus shared PowerPC or session plumbing
+- Moved lane handoff logs to `session_logs/<lane>/` inside each worktree so concurrent agents do not fight over the same log file namespace.
+- Updated `AGENTS.md` and `README.md` to document lane-specific session log directories and the “pull latest master before pushing back to master” flow for dedicated worktree branches.
+- Added `.agent_worktrees/` to `.gitignore` so local lane checkouts do not pollute the main checkout status.
+
+Verification
+- `python -m py_compile agentic_loop.py`
+- `python agentic_loop.py --dry-run --max-runs 1 --allow-dirty --worktree gba --worktree gc_wii`
+- Result: passed
+
+Important Notes
+- The dry run created:
+  - `.agent_worktrees/gba` on branch `agent-loop/gba`
+  - `.agent_worktrees/gc_wii` on branch `agent-loop/gc_wii`
+- The main checkout already contained unrelated in-progress GBA machine-test edits before and during this tooling change; they were left untouched.
+
+Next Likely Use
+- Run:
+  - `python agentic_loop.py --allow-dirty --worktree gba --worktree gc_wii`
+- Or point either lane at an explicit location with:
+  - `python agentic_loop.py --allow-dirty --worktree gba --worktree gc_wii=C:\some\other\path`

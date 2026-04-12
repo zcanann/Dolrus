@@ -2255,6 +2255,74 @@ fn current_stack_window_work_ram_write_format_includes_adjacent_halfword_slots()
 }
 
 #[test]
+fn shared_callback_surface_work_ram_write_format_reports_tracked_runtime_slots() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_0708,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C6C,
+            0x0200_3F00,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_07BC,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C78,
+            0x0801_7E25,
+        );
+
+    let formatted_history = machine.format_arm7tdmi_shared_callback_surface_work_ram_writes();
+
+    assert!(formatted_history.contains("tracked work RAM writes for shared callback surface addresses:"));
+    assert!(formatted_history.contains("0x03000C6C: Arm 0x08000708: store32 0x03000C6C <- 0x02003F00"));
+    assert!(formatted_history.contains("0x03000C78: Arm 0x080007BC: store32 0x03000C78 <- 0x08017E25"));
+}
+
+#[test]
+fn shared_callback_surface_producer_instruction_windows_group_related_runtime_slots() {
+    const CALLBACK_SURFACE_PRODUCER_TEST_ADDRESS: u32 = 0x0300_0708;
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .store(CALLBACK_SURFACE_PRODUCER_TEST_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0xE58F_C000)
+        .unwrap();
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            CALLBACK_SURFACE_PRODUCER_TEST_ADDRESS,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C6C,
+            0x0200_3F00,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            CALLBACK_SURFACE_PRODUCER_TEST_ADDRESS,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C70,
+            0x0300_7E20,
+        );
+
+    let formatted_windows = machine.format_arm7tdmi_shared_callback_surface_producer_instruction_windows();
+
+    assert!(formatted_windows.contains("shared callback surface producer instruction windows:"));
+    assert!(formatted_windows.contains("Arm 0x03000708 producer for 0x03000C6C, 0x03000C70"));
+    assert!(formatted_windows.contains("=> 0x03000708: 0xE58FC000"));
+}
+
+#[test]
 fn current_stack_producer_write_provenance_reports_single_store_source_register_chains() {
     let mut machine = GbaMachine::new().unwrap();
     machine

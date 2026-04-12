@@ -1,0 +1,28 @@
+Session: 2026-04-12 10:51:20
+
+Objective
+- Correct the new lane naming and prompt semantics so the broad milestone lane is `main`, not `gba`, while keeping the side lane focused as `gc_wii`.
+
+Why This Follow-Up Was Needed
+- The first dual-worktree pass used `gba` as the example primary lane and keyed some prompt behavior off `"gba"` in the lane name.
+- That was too narrow for the actual intent: the primary lane should continue handling end-to-end milestone work, including orchestration and shared infrastructure, rather than being biased away from non-GBA-only plumbing.
+
+Work Completed
+- Updated `agentic_loop.py` so lane name `main` now gets explicit broad-milestone guidance:
+  - GBA bring-up,
+  - visible output,
+  - browse/open and launchability,
+  - multi-device orchestration,
+  - session plumbing,
+  - and other smallest real unblockers for owner-visible progress.
+- Updated the prompt logic so `main` still reads `docs/architecture/gba-porting-order.md` as part of the current milestone context.
+- Renamed the single-checkout fallback lane label from `default` to `main` so the terminology stays consistent even when dedicated worktrees are not used.
+
+Verification
+- `python -m py_compile agentic_loop.py`
+- `python agentic_loop.py --dry-run --max-runs 1 --allow-dirty --worktree main --worktree gc_wii`
+- Result: passed
+
+Operational Note
+- The dry run created `.agent_worktrees/main` on branch `agent-loop/main`.
+- The earlier `.agent_worktrees/gba` lane from the first dry run remains on disk as an ignored local worktree and can be ignored or removed later if no longer useful.

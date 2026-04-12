@@ -1,0 +1,82 @@
+Session: 2026-04-12 10:51:33
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded next owner-ROM startup task that replaces a remaining hand-seeded shared-loop seam with real startup-produced state instead of extending the callback and loop tests with more manual setup.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-10-31-25.txt.txt`
+- `session_logs/2026-04-12-00-56-35.txt.txt`
+
+Why This Task
+- The two latest sessions had already proved that the real shared-loop prepare helper and real callback helper can survive the loop front and the full loop iteration, but those regressions still seeded the prepare node by hand.
+- Repo state showed a smaller real producer seam sitting immediately ahead of that helper: the owner ROM startup producer helper at `0x080199A8`, which constructs the shared-loop prepare node that the current tests were still fabricating directly in RAM.
+- Replacing that seed with the real producer behavior was the highest-leverage bounded step because it advances the owner-visible startup path while staying inside the existing `emulation-gba-machine` harness and without reopening the broader callback saved-context surface.
+
+Work Completed
+- Added the real owner-ROM startup producer helper address:
+  - `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_PRODUCER_STUB_ADDRESS = 0x080199A8`
+- Added the exact owner-ROM byte slice for the producer helper in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- Exported the producer helper copy routine and added descriptor scaffolding support in:
+  - `.../owner_rom_startup_rom_support.rs`
+- Added a new harness builder that loads:
+  - the real startup producer helper,
+  - the real shared prepare helper,
+  - the shared prepare callback-dispatch bytes,
+  - the real non-mode-two startup descriptor bytes at `0x081DD7C0`,
+  - while still keeping the shared callback entry stubbed so the test scope stays on the producer-to-prepare composition seam.
+- Added a new regression in:
+  - `.../owner_rom_startup_shared_loop_integration_tests.rs`
+- New regression:
+  - `owner_rom_shared_startup_loop_prepare_helper_consumes_a_real_startup_producer_node_before_returning_to_the_shared_caller`
+
+Important Findings
+- The real startup producer helper at `0x080199A8` is sufficient to replace the hand-seeded prepare node in the bounded shared-loop harness.
+- Under the real producer path:
+  - the shared-loop head pointer is set to the real startup allocation at `0x02004C90`,
+  - the produced node keeps the real owner-ROM callback pointer literal at `0x08CDBD68`,
+  - the producer copies the real descriptor payload bytes (`"GBS "`) from `0x081DD7C0`,
+  - and the real shared prepare helper then advances the current pointer to that produced node before returning to the shared caller.
+- The composed bounded path also exposed a real behavioral detail that the earlier hand-seeded test masked:
+  - with this real producer-generated node and the callback entry still stubbed, the callback-count word remains `0`,
+  - while the node flag halfword settles at `0x0005` instead of the `0x0001` seen in the hand-seeded path.
+
+Why This Helps
+- This moves the owner-ROM startup harness one step closer to the real startup contract by replacing a fabricated prepare node with the actual startup producer that creates it.
+- It gives the next session a stronger base for continuing toward the remaining callback invocation surface, because the prepare helper is now exercised against owner-ROM-produced node state instead of a synthetic list entry.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_prepare_helper_consumes_a_real_startup_producer_node_before_returning_to_the_shared_caller -- --nocapture`
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_prepare_helper_dispatches_a_real_callback_node_before_returning_to_the_shared_caller -- --nocapture`
+- `cargo test -p emulation-gba-machine owner_rom -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_rom_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_shared_loop_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `session_logs/2026-04-12-10-51-33.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible Mario startup path.
+- More specifically, this session advanced the shared startup seam from “the real prepare helper consumes a hand-seeded node” to “the real startup producer helper builds the node that the real prepare helper consumes.”
+
+Why No ADR
+- No dependency direction, crate placement, or architecture ownership changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test harness.
+
+Notes
+- There were unrelated pre-existing workspace changes in `.gitignore`, `AGENTS.md`, `README.md`, and `agentic_loop.py`, plus unrelated untracked session logs already present in `session_logs/`. I left them untouched.
+
+Next Likely Task
+- Continue from this stronger shared-loop producer seam by tracing the next remaining hand-seeded runtime surface for the real callback path, especially the state around `0x03000C6C`, `0x03000C70`, and `0x03000C78`.
+- The highest-leverage follow-up is to identify whether a bounded owner-ROM caller before the real callback helper can populate that callback invocation surface in the harness, so the loop tests can stop seeding it directly.

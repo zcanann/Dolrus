@@ -2,5 +2,6 @@ dolphin
 mgba
 game_library
 squalr_workspace
+.agent_worktrees
 target
 *__pycache__/
