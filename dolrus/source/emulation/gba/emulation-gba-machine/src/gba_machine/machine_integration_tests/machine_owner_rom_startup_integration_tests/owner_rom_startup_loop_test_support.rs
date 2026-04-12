@@ -3,17 +3,19 @@ use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, w
 use super::owner_rom_startup_addresses::{
     OWNER_ROM_MODE_TWO_ENTRY_STUB_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_FLAG_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_CONTEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_OUTPUT_POINTER_SLOT_ADDRESS,
-    OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CALLBACK_STUB_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_STUB_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
+    OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS,
+    OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_NEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS,
+    OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CALLBACK_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
 use super::owner_rom_startup_machine_state_support::{initialize_owner_rom_shared_startup_loop_entry_state, step_machine_until_current_instruction_address};
 use super::owner_rom_startup_rom_support::{
-    build_owner_rom_test_cartridge, copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_startup_loop_first_service_bytes,
+    build_owner_rom_test_cartridge, copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_shared_startup_loop_prepare_bytes,
+    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes, copy_owner_rom_startup_loop_first_service_bytes,
     copy_owner_rom_startup_loop_flag_service_bytes, copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes, copy_owner_rom_startup_loop_front_bytes,
     copy_owner_rom_startup_loop_optional_service_bytes, copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes,
     copy_owner_rom_startup_loop_tail_final_service_bytes, copy_owner_rom_startup_loop_tail_prepare_bytes, copy_owner_rom_startup_mode_branch_bytes,
@@ -74,6 +76,21 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine(
         copy_owner_rom_startup_loop_flag_service_bytes(&mut rom_bytes);
         copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes(&mut rom_bytes);
     }
+    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
+    machine
+}
+
+pub(super) fn build_initialized_owner_rom_shared_loop_prepare_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_owner_rom_test_cartridge();
+
+    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
     write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
@@ -269,4 +286,43 @@ pub(super) fn seed_owner_rom_tail_prepare_context_and_output(
     write_word(machine, context_address + OWNER_ROM_TAIL_PREPARE_GATE_WORD_OFFSET, 0x0000_0017);
     machine.memory_map.write_u8(output_address, 0x00).unwrap();
     machine.memory_map.write_u8(output_address + 1, 0x00).unwrap();
+}
+
+pub(super) fn seed_owner_rom_shared_loop_prepare_callback_node(
+    machine: &mut GbaMachine,
+    node_address: u32,
+    callback_descriptor_address: u32,
+) {
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_FLAGS_HALFWORD_OFFSET: u32 = 0x0000_0002;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_CALLBACK_COUNT_WORD_OFFSET: u32 = 0x0000_0004;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_NEXT_POINTER_WORD_OFFSET: u32 = 0x0000_0010;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_CALLBACK_DESCRIPTOR_POINTER_WORD_OFFSET: u32 = 0x0000_0018;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ARGUMENT_OFFSET_HALFWORD_OFFSET: u32 = 0x0000_0008;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_CALLBACK_POINTER_WORD_OFFSET: u32 = 0x0000_000C;
+
+    write_word(machine, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS, node_address);
+    write_word(machine, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_NEXT_POINTER_SLOT_ADDRESS, 0x0000_0000);
+    write_word(machine, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS, 0x0000_0000);
+    write_halfword(machine, node_address + OWNER_ROM_SHARED_LOOP_PREPARE_NODE_FLAGS_HALFWORD_OFFSET, 0x0001);
+    write_word(
+        machine,
+        node_address + OWNER_ROM_SHARED_LOOP_PREPARE_NODE_CALLBACK_COUNT_WORD_OFFSET,
+        0x0000_0000,
+    );
+    write_word(machine, node_address + OWNER_ROM_SHARED_LOOP_PREPARE_NODE_NEXT_POINTER_WORD_OFFSET, 0x0000_0000);
+    write_word(
+        machine,
+        node_address + OWNER_ROM_SHARED_LOOP_PREPARE_NODE_CALLBACK_DESCRIPTOR_POINTER_WORD_OFFSET,
+        callback_descriptor_address,
+    );
+    write_halfword(
+        machine,
+        callback_descriptor_address + OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ARGUMENT_OFFSET_HALFWORD_OFFSET,
+        0x0000,
+    );
+    write_word(
+        machine,
+        callback_descriptor_address + OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_CALLBACK_POINTER_WORD_OFFSET,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS | 1,
+    );
 }

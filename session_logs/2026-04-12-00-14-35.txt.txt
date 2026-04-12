@@ -1,0 +1,84 @@
+Session: 2026-04-12 00:14:35
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded owner-ROM startup task beyond the newly pinned loop-iteration return boundary and advance the real shared startup-loop path without inventing new architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-23-59-30.txt.txt`
+- `session_logs/2026-04-11-23-51-26.txt.txt`
+
+Why This Task
+- The latest sessions had already pinned the real owner-ROM stop-wake path through the loop-front boundary, the loop tail, and back to the shared caller at `0x08017E28`.
+- Earlier logs had already identified the shared caller shape after that return:
+  - `bl 0x08019A64`
+  - `bl 0x081DD774`
+  - `bl 0x08017E34`
+  - `b 0x08017E1C`
+- That made the first shared-loop helper at `0x08019A64` the highest-leverage next bounded seam, because it is the next real recurring owner-ROM helper before the already-covered loop-front body.
+- The local `Mario & Luigi - Superstar Saga (USA).gba` ROM was available, so this helper could be extracted as exact owner-ROM bytes instead of guessed behavior.
+
+Work Completed
+- Added shared-loop helper support constants for:
+  - the helper callback dispatcher stub at `0x081DAA6C`,
+  - the helper return boundary at `0x08017E20`,
+  - and the runtime table scratch slots at `0x03000358`, `0x0300035C`, and `0x03000360`.
+- Extended owner-ROM byte extraction with:
+  - the exact shared startup-loop helper bytes at `0x08019A64..0x08019BA0`,
+  - and the exact callback-dispatch trampoline bytes at `0x081DAA6C..0x081DAA70`.
+- Added a dedicated shared-loop machine builder that:
+  - loads the real mode-branch bytes,
+  - installs the real `0x08019A64` helper and `0x081DAA6C` dispatcher,
+  - and seeds the existing shared-loop entry state without replaying earlier startup phases.
+- Added a focused seeding helper for a one-node shared-loop callback list that:
+  - writes the runtime head pointer,
+  - seeds a live callback node with active flag state,
+  - and points its callback descriptor at a return stub so the real helper can dispatch cleanly.
+- Added a new regression:
+  - `owner_rom_shared_startup_loop_prepare_helper_dispatches_a_real_callback_node_before_returning_to_the_shared_caller`
+
+Important Findings
+- The real shared-loop helper is bounded enough to exercise today if its callback-list head is seeded explicitly.
+- A one-node list with a real `bx r1` callback-dispatch trampoline is sufficient for the helper to:
+  - iterate the node,
+  - dispatch the callback through the owner-ROM trampoline,
+  - increment the node callback count,
+  - update the shared scratch slots,
+  - and return cleanly to the shared caller at `0x08017E20`.
+- The helper leaves the node flags normalized back to `0x0001` after its cleanup pass, so the persistent owner-visible state change in this bounded seam is the callback-count increment plus the tracked shared-loop scratch pointers.
+
+Why This Helps
+- Dolrus now executes one real helper inside the shared caller that sits after the loop-iteration return boundary, instead of treating the whole shared caller as opaque control flow.
+- This advances GBA bootability debugging on the real owner-visible startup path by moving the pinned boundary from “returns to the shared caller” to “survives the first real shared-loop helper and returns to the next shared-caller instruction.”
+- Future work can now choose between the next shared-caller helper at `0x081DD774` or a broader shared-loop recurrence that includes this helper without reopening the `0x08019A64` seam.
+
+Verification
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_prepare_helper_dispatches_a_real_callback_node_before_returning_to_the_shared_caller -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_rom_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_shared_loop_integration_tests.rs`
+- `session_logs/2026-04-12-00-14-35.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible Mario startup path.
+- More specifically, this session advanced the shared startup-loop caller from a bare recurrence boundary to one real helper execution at `0x08019A64` that dispatches a callback node and returns to `0x08017E20`.
+
+Why No ADR
+- No crate placement, dependency direction, or architecture ownership changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test harness.
+
+Next Likely Task
+- Continue from the shared caller after `0x08017E20`.
+- The next bounded target is likely the second shared-caller helper at `0x081DD774`, provided its execution mode and callback surface can be pinned as cleanly as this `0x08019A64` seam.
