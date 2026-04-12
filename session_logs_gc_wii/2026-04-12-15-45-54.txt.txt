@@ -1,0 +1,35 @@
+Session: 2026-04-12 15:45:54
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared CPU plumbing.
+
+Summary:
+- Added a shared `PowerPcInterpreterRunOutcome` in `emulation-powerpc-interpreter` so PowerPC execution entry points can report executed instruction count alongside the existing stop reason.
+- Added a Broadway-owned execution entry seam in `emulation-powerpc-broadway` that consumes `BroadwayExecutionState`, runs against a caller-provided instruction fetch surface, and executes the first real control-transfer instructions instead of leaving the CPU handoff as a dead snapshot.
+- Implemented minimal real Broadway control-transfer behavior for branch-immediate (`b`/`bl`) and unconditional branch-to-link (`blr`/`blrl`) instructions, with explicit errors for still-unsupported register-branch and non-branch opcodes.
+- Covered the new seam with focused tests for zero-budget runs, relative and absolute branches, branch-to-link alignment behavior, and unsupported-opcode reporting.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/Cargo.toml`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_interpreter_run_outcome.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-interpreter -p emulation-powerpc-broadway -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-powerpc-interpreter -p emulation-powerpc-broadway -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The local `squalr_workspace` `include_bytes!` paths in those files are still one `..` short for this worktree layout.
+
+Notes:
+- This keeps the shared interpreter crate generic while moving the Broadway-specific execution ownership into `emulation-powerpc-broadway`, which stays aligned with `docs/architecture/dependency-rules.md`.
+- The new Broadway execution entry seam is intentionally narrow: it only implements the first real control-transfer instructions needed to turn the Wii `MainDolReady` handoff into executable CPU state without pretending unsupported arithmetic or memory opcodes already exist.
+
+Most likely next step:
+- Add a Wii-side or shared fetch harness that drives the new Broadway execution seam directly from staged MEM1 contents, then start implementing the next minimal PowerPC instructions that appear at the first real GC/Wii boot paths.
