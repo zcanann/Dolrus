@@ -6,6 +6,7 @@ use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctio
 
 const WII_MACHINE_APPLOADER_STACK_POINTER: u32 = 0x816F_FFF0;
 const WII_MACHINE_STACK_POINTER_REGISTER_INDEX: usize = 1;
+const WII_MACHINE_RETURN_VALUE_REGISTER_INDEX: usize = 3;
 const WII_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX: usize = 3;
 const WII_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX: usize = 4;
 const WII_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX: usize = 5;
@@ -16,6 +17,7 @@ pub struct WiiMachineBroadwayBootState {
     cpu_model: BroadwayModel,
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
+    call_return_value_is_available: bool,
     link_register: u32,
     program_counter: u32,
 }
@@ -27,6 +29,7 @@ impl WiiMachineBroadwayBootState {
             machine_state_register: cpu_model.default_machine_state_register,
             cpu_model,
             general_purpose_registers: [0; 32],
+            call_return_value_is_available: false,
             link_register: 0,
             program_counter: 0,
         }
@@ -38,6 +41,7 @@ impl WiiMachineBroadwayBootState {
         entry_point_address: u32,
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Entry;
+        self.call_return_value_is_available = false;
         self.program_counter = entry_point_address;
         self.link_register = 0;
         self.general_purpose_registers[WII_MACHINE_STACK_POINTER_REGISTER_INDEX] = WII_MACHINE_APPLOADER_STACK_POINTER;
@@ -52,6 +56,7 @@ impl WiiMachineBroadwayBootState {
         function_table: WiiMachineApploaderEntryFunctionTable,
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Init;
+        self.call_return_value_is_available = false;
         self.program_counter = function_table.init_function_address();
         self.link_register = 0;
         self.general_purpose_registers[WII_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.report_stub_address();
@@ -63,6 +68,7 @@ impl WiiMachineBroadwayBootState {
         function_table: WiiMachineApploaderEntryFunctionTable,
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Main;
+        self.call_return_value_is_available = false;
         self.program_counter = function_table.main_function_address();
         self.link_register = 0;
         self.general_purpose_registers[WII_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.transfer_target_pointer_address();
@@ -88,6 +94,24 @@ impl WiiMachineBroadwayBootState {
 
     pub const fn program_counter(&self) -> u32 {
         self.program_counter
+    }
+
+    pub(crate) fn set_call_return_value(
+        &mut self,
+        return_value: u32,
+    ) {
+        self.general_purpose_registers[WII_MACHINE_RETURN_VALUE_REGISTER_INDEX] = return_value;
+        self.call_return_value_is_available = true;
+    }
+
+    pub(crate) fn try_call_return_value(&self) -> Result<u32, DolrusError> {
+        if !self.call_return_value_is_available {
+            return Err(DolrusError::new(
+                "wii machine broadway boot state does not have a completed call return value available yet",
+            ));
+        }
+
+        Ok(self.general_purpose_registers[WII_MACHINE_RETURN_VALUE_REGISTER_INDEX])
     }
 
     pub fn general_purpose_register(
@@ -171,5 +195,31 @@ mod tests {
         let read_error = boot_state.general_purpose_register(32).unwrap_err();
 
         assert_eq!(read_error.message(), "wii machine broadway boot state register index 32 is out of range");
+    }
+
+    #[test]
+    fn stores_call_return_values_in_r3() {
+        let mut boot_state = WiiMachineBroadwayBootState::new(emulation_powerpc_broadway::BroadwayModel::new());
+
+        boot_state.set_call_return_value(1);
+
+        assert_eq!(boot_state.try_call_return_value().unwrap(), 1);
+        assert_eq!(boot_state.general_purpose_register(3).unwrap(), 1);
+    }
+
+    #[test]
+    fn rejects_reading_a_call_return_value_before_a_callback_has_completed() {
+        let mut boot_state = WiiMachineBroadwayBootState::new(emulation_powerpc_broadway::BroadwayModel::new());
+        boot_state.begin_apploader_main(
+            WiiMachineApploaderBootstrapSurface::new(),
+            WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000),
+        );
+
+        let read_error = boot_state.try_call_return_value().unwrap_err();
+
+        assert_eq!(
+            read_error.message(),
+            "wii machine broadway boot state does not have a completed call return value available yet"
+        );
     }
 }

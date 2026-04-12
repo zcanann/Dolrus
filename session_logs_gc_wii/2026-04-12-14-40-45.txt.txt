@@ -1,0 +1,35 @@
+Session: 2026-04-12 14:40:45
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a typed `WiiMachineApploaderMainCallResult` plus `WiiMachineApploaderMainLoopDisposition` so the Wii machine can model the apploader `main` callback as a loop decision surface instead of treating the callback state as only raw MEM1 words.
+- Extended `WiiMachineBroadwayBootState` to track when a callback return value is actually available, which avoids confusing the staged `main` call's argument register with a completed return value.
+- Added `WiiMachine::write_apploader_main_call_result`, `read_apploader_main_call_result`, and `complete_apploader_main_call_from_load_report` so a staged `main` callback can either service one transfer from the decrypted partition image and restage the next `main` call, or report that bootstrap should advance toward `close`.
+- Added focused Wii machine tests for the continuing-loop branch, the finished-loading branch, invalid phase usage, and the missing-return-value guard.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_main_call_result.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_main_loop_disposition.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- This work stays inside the Wii machine layer, which keeps bootstrap loop behavior in deterministic emulation instead of leaking it into runtime or app layers.
+- The new loop helper intentionally stops before staging or executing the `close` callback. It only turns the `main` callback result into one actionable transfer-or-finish step.
+
+Most likely next step:
+- Add the first typed `close` callback transition in `emulation-wii-machine`, then use the new `AdvanceToClose` disposition to retarget Broadway bootstrap state into the apploader close call without pretending full Broadway execution already exists.
