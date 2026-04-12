@@ -1,0 +1,62 @@
+Session: 2026-04-11 22:32:44
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose one bounded GBA startup task that advances the owner-visible Mario startup path from the newly pinned `SWI 3` stop seam without inventing new BIOS IRQ architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-22-26-28.txt.txt`
+- `session_logs/2026-04-11-22-13-47.txt.txt`
+
+Why This Task
+- The prior handoff had already pinned the real owner-ROM flag-service helper through the actual `SWI 3` stop instruction at `0x08018AB2`.
+- The next smallest enabling seam was not new architecture, but proving whether the existing low-power wake machinery could carry that exact helper through its real post-stop resume path.
+- The machine already had stop wake/countdown behavior covered generically, so the highest-leverage bounded task was to connect that machinery to the owner-ROM startup harness and pin the actual visible outcome.
+
+Work Completed
+- Extended the owner-ROM loop-front regression surface in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- Added a new regression:
+  - `owner_rom_startup_loop_flag_service_resumes_through_real_sound_bias_restore_after_stop_wake_countdown_cancels`
+- The new regression:
+  - drives the real `0x08018A68` helper to its real `SWI 3` stop seam,
+  - enters the machine `Stop` low-power state via the real owner-ROM instruction,
+  - arms a real Game Pak wake request so the normal stop wake countdown starts,
+  - clears `IME` mid-countdown to force the already-implemented mainline resume path instead of guessing a BIOS IRQ return flow,
+  - proves the helper resumes and reaches the outer loop-front boundary at `0x08017F1C`,
+  - proves the real `SoundBias(level=1)` restore helper executes after the stop wake cancellation,
+  - and pins the owner-ROM-visible final MMIO state after that resume path as:
+    - `KEYCNT = 0x8304`
+    - `IE = 0x2222`
+    - `IME = 0x0001`
+
+Why This Helps
+- Dolrus now has an owner-ROM regression for the first real post-stop resume path inside the recurring startup loop rather than only pinning the stop-entry setup.
+- That removes uncertainty around whether the existing low-power wake/countdown machinery can actually return this helper to visible startup control flow.
+- The pinned final state also documents an important owner-ROM quirk: this resume path restores `IE` but leaves the wake `KEYCNT` mask and `IME` enabled, which is the concrete behavior later startup work must preserve.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_flag_service_resumes_through_real_sound_bias_restore_after_stop_wake_countdown_cancels -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- `session_logs/2026-04-11-22-32-44.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session advanced the real recurring startup loop past the stop-entry seam and pinned a real post-stop resume path back into loop-front execution.
+
+Why No ADR
+- No layer boundaries, dependency direction, or crate placement changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test surface.
+
+Next Likely Task
+- Continue from the now-pinned post-stop mainline resume behavior to the remaining true wake/IRQ path that does not cancel serviceability mid-countdown.
+- The best next bounded unit is to model or pin the helper behavior when the wake request remains serviceable long enough to take the IRQ path, but only if that can be done without inventing BIOS/IRQ return architecture that conflicts with the current docs.
