@@ -1,0 +1,34 @@
+Session: 2026-04-12 16:19:52
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared Broadway MEM1 prologue execution plumbing.
+
+Summary:
+- Added Broadway update-form word memory execution for `lwzu` and `stwu`, so the interpreter can now model base-register mutation during MEM1 data traffic instead of only plain `lwz`/`stw`.
+- Added interpreter guardrails for invalid update-form usage that this bring-up layer cannot represent safely yet: update-form loads/stores with `r0` as the base register, and `lwzu` where the target register matches the update base register.
+- Reworked the staged Wii sample main-DOL entry stub to use real update-form traffic through MEM1: it now seeds a near-data pointer, performs `stwu`, reconstructs a second pointer, performs `lwzu`, and then settles into the existing self-branch.
+- Updated Wii staging and execution tests so the typed main-DOL fixture, staged bytes, and Broadway execution assertions stay aligned around the longer 11-instruction stub.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The focused Broadway and Wii machine test sets passed.
+- `cargo test --workspace` is still blocked by the pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo still reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- The new update-form support stays inside `emulation-powerpc-broadway`; Wii continues to own only the concrete MEM1 surface, so dependency direction still matches `docs/architecture/dependency-rules.md`.
+- The staged DOL remains synthetic, but it now covers a more realistic GC/Wii entry-path shape by mutating pointer registers during memory accesses rather than only proving non-updating MEM1 word traffic.
+
+Most likely next step:
+- Add the next minimal Broadway entry-path instruction family that commonly follows stack/data-pointer setup in real GC/Wii code, most likely narrow stores/loads or the first special-register moves needed around early function prologues and runtime handoff.
