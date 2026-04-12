@@ -2,8 +2,8 @@ use common_errors::DolrusError;
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use crate::{
-    WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest, WiiMachineBroadwayBootState,
-    wii_main_ram::WiiMainRam,
+    WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest,
+    WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam,
 };
 
 const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
@@ -44,6 +44,47 @@ impl WiiMachine {
 
     pub fn broadway_boot_state(&self) -> &WiiMachineBroadwayBootState {
         &self.broadway_boot_state
+    }
+
+    pub fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {
+        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Entry {
+            return Err(DolrusError::new(format!(
+                "wii machine can only begin the apploader init call from the entry phase but the current phase is {}",
+                self.broadway_boot_state.apploader_phase().as_str()
+            )));
+        }
+
+        let function_table = self.read_apploader_entry_function_table()?;
+        if function_table.init_function_address() == 0 {
+            return Err(DolrusError::new(
+                "wii machine cannot begin the apploader init call before the entry callback populates the init function address",
+            ));
+        }
+
+        self.broadway_boot_state
+            .begin_apploader_init(self.apploader_bootstrap_surface, function_table);
+        Ok(())
+    }
+
+    pub fn begin_apploader_main_call(&mut self) -> Result<(), DolrusError> {
+        let current_phase = self.broadway_boot_state.apploader_phase();
+        if current_phase != WiiMachineApploaderPhase::Init && current_phase != WiiMachineApploaderPhase::Main {
+            return Err(DolrusError::new(format!(
+                "wii machine can only begin the apploader main call from the init or main phase but the current phase is {}",
+                current_phase.as_str()
+            )));
+        }
+
+        let function_table = self.read_apploader_entry_function_table()?;
+        if function_table.main_function_address() == 0 {
+            return Err(DolrusError::new(
+                "wii machine cannot begin the apploader main call before the entry callback populates the main function address",
+            ));
+        }
+
+        self.broadway_boot_state
+            .begin_apploader_main(self.apploader_bootstrap_surface, function_table);
+        Ok(())
     }
 
     pub fn read_apploader_entry_function_table(&self) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {

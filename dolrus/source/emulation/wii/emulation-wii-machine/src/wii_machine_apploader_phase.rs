@@ -1,0 +1,31 @@
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WiiMachineApploaderPhase {
+    NotStarted,
+    Entry,
+    Init,
+    Main,
+}
+
+impl WiiMachineApploaderPhase {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotStarted => "not-started",
+            Self::Entry => "entry",
+            Self::Init => "init",
+            Self::Main => "main",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WiiMachineApploaderPhase;
+
+    #[test]
+    fn reports_each_phase_name() {
+        assert_eq!(WiiMachineApploaderPhase::NotStarted.as_str(), "not-started");
+        assert_eq!(WiiMachineApploaderPhase::Entry.as_str(), "entry");
+        assert_eq!(WiiMachineApploaderPhase::Init.as_str(), "init");
+        assert_eq!(WiiMachineApploaderPhase::Main.as_str(), "main");
+    }
+}

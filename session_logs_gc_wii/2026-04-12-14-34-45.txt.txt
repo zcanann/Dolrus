@@ -1,0 +1,34 @@
+Session: 2026-04-12 14:34:45
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a typed `WiiMachineApploaderPhase` state surface so the Wii machine can distinguish the entry, init, and main apploader phases instead of only carrying raw bootstrap RAM words.
+- Extended `WiiMachineBroadwayBootState` with typed retargeting helpers for the apploader init and main calls, matching the narrow Dolphin bootstrap register setup without pretending full Broadway execution already exists.
+- Added `WiiMachine::begin_apploader_init_call` and `WiiMachine::begin_apploader_main_call`, which consume the entry-populated callback table, validate that the needed function pointers exist, and retarget the Broadway bootstrap state to the next callback surface.
+- Added focused Wii machine tests for the entry-to-init and init-to-main transitions, plus a rejection path when the entry callback table has not populated the init function address yet.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_phase.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- The new apploader phase enum and callback retargeting stay inside the Wii machine layer, which keeps deterministic bootstrap behavior in emulation instead of leaking it into runtime or app layers.
+- This unit of work intentionally stops at callback staging. It does not invent Broadway interpreter results, callback return semantics, or DOL/FST post-processing that has not been modeled yet.
+
+Most likely next step:
+- Model the first callback-driven main-loop result in `emulation-wii-machine` so a staged main call can consume the transfer-request words, service the first copy from the decrypted partition image, and decide whether bootstrap should loop or advance toward close.

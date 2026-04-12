@@ -3,7 +3,7 @@ use common_filesystem::VirtualPath;
 use emulation_common_disc::{DISC_HEADER_REQUIRED_BYTE_COUNT, DiscFormat};
 use emulation_wii_loader::{WiiPartitionDecryptionKeys, WiiProgramLoadRequest, WiiProgramLoader};
 
-use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
+use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest};
 
 #[test]
 fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
@@ -36,6 +36,7 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
         machine.broadway_boot_state().machine_state_register(),
         load_report.cpu_model().default_machine_state_register
     );
+    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Entry);
     assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_4560);
     assert_eq!(machine.broadway_boot_state().link_register(), 0);
     assert_eq!(
@@ -79,6 +80,133 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
     assert_eq!(
         machine.read_apploader_transfer_request().unwrap(),
         WiiMachineApploaderTransferRequest::new(0, 0, 0)
+    );
+}
+
+#[test]
+fn begins_the_apploader_init_call_from_the_entry_populated_callback_table() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000))
+        .unwrap();
+
+    machine.begin_apploader_init_call().unwrap();
+
+    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Init);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_1000);
+    assert_eq!(machine.broadway_boot_state().link_register(), 0);
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(3)
+            .unwrap(),
+        0x8130_0000
+    );
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(4)
+            .unwrap(),
+        0x8000_4004
+    );
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(5)
+            .unwrap(),
+        0x8000_4008
+    );
+}
+
+#[test]
+fn begins_the_apploader_main_call_after_init() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000))
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+
+    machine.begin_apploader_main_call().unwrap();
+
+    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Main);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_2000);
+    assert_eq!(machine.broadway_boot_state().link_register(), 0);
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(3)
+            .unwrap(),
+        0x8130_0004
+    );
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(4)
+            .unwrap(),
+        0x8130_0008
+    );
+    assert_eq!(
+        machine
+            .broadway_boot_state()
+            .general_purpose_register(5)
+            .unwrap(),
+        0x8130_000C
+    );
+}
+
+#[test]
+fn rejects_apploader_init_call_before_the_entry_callback_populates_the_function_table() {
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let title_id = 0x0001_0000_524D_4745;
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)),
+    );
+    let load_report = WiiProgramLoader::build_load_report(
+        WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+    )
+    .unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    let phase_error = machine.begin_apploader_init_call().unwrap_err();
+
+    assert_eq!(
+        phase_error.message(),
+        "wii machine cannot begin the apploader init call before the entry callback populates the init function address"
     );
 }
 
