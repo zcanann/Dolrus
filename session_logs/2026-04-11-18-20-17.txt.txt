@@ -1,0 +1,81 @@
+Session: 2026-04-11 18:20:17
+
+Objective
+- Follow the execution runbook and choose the highest-leverage next GBA task from current repo state.
+- Keep advancing the owner-visible Mario startup path by pinning the next real caller-level seam after the recently covered hardware-setup block instead of switching to broader diagnostics or UI work.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-18-08-39.txt.txt`
+- `session_logs/2026-04-11-17-52-14.txt.txt`
+
+Why This Task
+- The previous session had already locked the owner ROM startup path through `0x08017CD6`, including the immediate MMIO and runtime-hardware priming block.
+- The next highest-leverage bounded seam was the real startup mode-branch path immediately after that address, before the shared recurring startup loop at `0x08017E1C`.
+- Disassembling the local `Mario & Luigi - Superstar Saga (USA).gba` ROM showed that this next block:
+  - branches on the startup mode byte at `0x0203FFFF`,
+  - contains two immediate setup arms plus the shared loop entry,
+  - and reaches a clean control boundary at `0x08017E1C` without forcing this session to guess the behavior of the later loop body at `0x08017E34`.
+- That made a bounded machine regression for the currently exercised non-`mode == 2` owner path the best use of the session.
+
+Work Completed
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`.
+- Added a new owner-ROM startup regression:
+  - `owner_rom_non_mode_two_startup_branch_allocates_primary_state_and_reaches_shared_startup_loop`
+- Added the exact owner-ROM byte slice from `0x08017CD6..0x08017E34`, which includes:
+  - the immediate startup mode-branch block,
+  - both embedded literal-pool regions the block reads,
+  - and the shared-loop entry immediately before the later loop body.
+- Stubbed only the immediate callees reachable inside this bounded slice:
+  - the existing hardware-setup stubs,
+  - the non-`mode == 2` startup init helper at `0x0801A354`,
+  - the mode-2 side-path helpers at `0x08018920`, `0x08053CB4`, and `0x08055A00`,
+  - and a newly discovered second allocator helper at `0x08018DEC`.
+- Generalized the deterministic allocator stub writer so both allocator call sites can reuse the same pointer-advancing behavior.
+- The new regression starts from the real post-`SoftReset` owner startup entry and steps until control reaches the shared loop entry at `0x08017E1C`.
+- It verifies that the current owner startup state:
+  - stays on the non-`mode == 2` path,
+  - keeps the startup mode byte at `0x0203FFFF` clear,
+  - keeps the startup status byte at `0x0203FFFE` at `0x7F`,
+  - performs one more deterministic allocation after the three earlier follow-on allocations,
+  - and arrives at `0x08017E1C` with registers prepared for the next init helper call using:
+    - `r0 = 0x02004C90`,
+    - `r1 = 1`,
+    - `r2 = 0x081DD7C0`,
+    - `r3 = 0x0801B035`.
+
+Why This Helps
+- Dolrus now locks the next real owner-ROM startup seam after the first hardware-setup block instead of leaving the first later branch decision implicit.
+- The owner-visible Mario startup path is now narrowed through:
+  - blank-save initialization,
+  - post-return allocation and runtime-table fill,
+  - follow-on owner allocations,
+  - first hardware/MMIO setup,
+  - and the immediate non-`mode == 2` startup branch into the shared loop entry.
+- The focused failure during the first targeted run exposed a real missing seam in the test harness: this branch uses a second allocator helper at `0x08018DEC`, not just the earlier helper already stubbed in the previous regressions.
+- That leaves the next session with a tighter next boundary: the shared startup loop entered at `0x08017E1C` and the later loop body beginning at `0x08017E34`, rather than uncertainty about whether the owner path even chose the correct startup branch.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_non_mode_two_startup_branch_allocates_primary_state_and_reaches_shared_startup_loop -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- `session_logs/2026-04-11-18-20-17.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- This session still did not produce visible pixels directly, but it advanced the locked-in startup boundary through the first later mode-branch choice that feeds the recurring owner startup loop which still precedes the forced-blank path.
+
+Why No ADR
+- No layer boundaries, crate placement, or dependency direction changed.
+- The work stayed inside existing emulation-layer GBA machine integration tests and reused the current owner-ROM seam extraction approach.
+
+Next Likely Task
+- Continue from the same owner-ROM startup path at the newly pinned shared loop entry `0x08017E1C`.
+- The next high-leverage target is the later loop body beginning at `0x08017E34`, especially the first recurring branch or hardware/state decision inside that loop that still feeds the later forced-blank behavior.
