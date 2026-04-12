@@ -1,0 +1,59 @@
+Session: 2026-04-11 20:35:29
+
+Objective
+- Follow the CODE CLEANUP runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose one cleanup unit that directly reduces friction for future GBA startup-loop porting work instead of doing detached repo-wide reshuffling.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-20-25-04.txt.txt`
+- `session_logs/2026-04-11-20-11-11.txt.txt`
+
+Why This Task
+- The recent sessions concentrated on the owner-ROM startup loop tail, but the integration surface for that work had become a single `owner_rom_startup_loop_integration_tests.rs` file holding front-loop helpers, second-service cases, iteration coverage, and tail helpers together.
+- That file had grown into the main local friction point for the next likely task from the recent logs: continuing deeper into the loop tail beyond the now-pinned post-mode-two boundary.
+- Splitting this hot test surface was the highest-leverage cleanup that stayed inside the current crate and milestone, improved responsibility boundaries, and made the next owner-ROM tail/helper port easier to land without mixing unrelated startup-loop coverage in one file.
+
+Work Completed
+- Replaced the monolithic startup-loop test module declaration in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- Added focused loop-front coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- Added focused loop-tail coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- Added shared startup-loop builders and shared assertion/setup helpers in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- Removed the old catch-all file:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+
+Why This Helps
+- Future owner-ROM startup-loop work now has a clear place for new tail-focused regressions without reopening a large mixed-responsibility test file.
+- Shared machine builders and seed helpers are now in a dedicated support file, so front-loop and tail-loop additions can reuse setup without copying more harness code.
+- The cleanup stayed within `emulation-gba-machine` and did not introduce new layer crossings or architecture guesses, while making the next bootability-focused startup helper task easier to land cleanly.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- `session_logs/2026-04-11-20-35-29.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session improved the startup-loop test harness structure so future real owner-ROM tail/helper coverage can be added with less churn.
+
+Why No ADR
+- No crate boundaries, dependency direction, or architecture rules changed.
+- The work was a local test-surface cleanup inside the existing `emulation-gba-machine` owner-ROM integration area.
+
+Next Likely Task
+- Continue from the tail-focused test surface with the next real loop-tail seam after the post-mode-two return at `0x08017F8A`, likely the final tail helper at `0x08018818` if its dependencies are already representable in the current harness.

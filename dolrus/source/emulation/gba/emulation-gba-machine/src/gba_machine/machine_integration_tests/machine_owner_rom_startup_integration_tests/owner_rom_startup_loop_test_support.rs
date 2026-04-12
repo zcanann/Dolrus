@@ -1,0 +1,195 @@
+use super::super::super::GbaMachine;
+use super::support::{
+    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_FLAG_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_CONTEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_OUTPUT_POINTER_SLOT_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, build_owner_rom_test_cartridge,
+    copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_front_bytes,
+    copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes, copy_owner_rom_startup_loop_tail_prepare_bytes,
+    copy_owner_rom_startup_mode_branch_bytes, initialize_owner_rom_shared_startup_loop_entry_state, read_halfword,
+    step_machine_until_current_instruction_address, write_halfword, write_owner_rom_common_startup_scaffolding,
+    write_owner_rom_startup_loop_front_return_stubs, write_owner_rom_startup_loop_tail_return_stubs, write_word,
+};
+
+pub(super) struct OwnerRomSecondServiceLaneTransitionCase {
+    pub(super) active_flag_mask: u8,
+    pub(super) limit_address: u32,
+    pub(super) tick_address: u32,
+    pub(super) accumulator_address: u32,
+    pub(super) shadow_address: Option<u32>,
+    pub(super) target_address: u32,
+    pub(super) delta_address: u32,
+    pub(super) seed_limit: u8,
+    pub(super) seed_tick: u8,
+    pub(super) seed_accumulator: u16,
+    pub(super) seed_shadow: Option<u16>,
+    pub(super) seed_target: u16,
+    pub(super) expected_accumulator: u16,
+    pub(super) expected_shadow: Option<u16>,
+    pub(super) expected_tick: u8,
+}
+
+pub(super) fn build_initialized_owner_rom_startup_loop_front_machine(
+    include_first_service_bytes: bool,
+    include_second_service_bytes: bool,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_owner_rom_test_cartridge();
+
+    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
+    write_owner_rom_startup_loop_front_return_stubs(&mut rom_bytes);
+    if include_first_service_bytes {
+        copy_owner_rom_startup_loop_first_service_bytes(&mut rom_bytes);
+    }
+    if include_second_service_bytes {
+        copy_owner_rom_startup_loop_second_service_bytes(&mut rom_bytes);
+    }
+    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
+    machine
+}
+
+pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine(
+    include_tail_prepare_bytes: bool,
+    include_mode_two_entry_bytes: bool,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_owner_rom_test_cartridge();
+
+    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_tail_bytes(&mut rom_bytes);
+    write_owner_rom_startup_loop_front_return_stubs(&mut rom_bytes);
+    write_owner_rom_startup_loop_tail_return_stubs(&mut rom_bytes);
+    if include_tail_prepare_bytes {
+        copy_owner_rom_startup_loop_tail_prepare_bytes(&mut rom_bytes);
+    }
+    if include_mode_two_entry_bytes {
+        copy_owner_rom_mode_two_entry_bytes(&mut rom_bytes);
+    }
+    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
+    machine
+}
+
+pub(super) fn assert_owner_rom_second_service_lane_transition(lane_transition_case: OwnerRomSecondServiceLaneTransitionCase) {
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, true);
+
+    machine
+        .memory_map
+        .write_u8(OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_FLAG_BYTE_ADDRESS, lane_transition_case.active_flag_mask)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(lane_transition_case.limit_address, lane_transition_case.seed_limit)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(lane_transition_case.tick_address, lane_transition_case.seed_tick)
+        .unwrap();
+    write_halfword(&mut machine, lane_transition_case.accumulator_address, lane_transition_case.seed_accumulator);
+    if let Some(shadow_address) = lane_transition_case.shadow_address {
+        write_halfword(&mut machine, shadow_address, lane_transition_case.seed_shadow.unwrap());
+    }
+    write_halfword(&mut machine, lane_transition_case.target_address, lane_transition_case.seed_target);
+    write_halfword(&mut machine, lane_transition_case.delta_address, 0x0000);
+
+    let reached_startup_loop_front_block_end =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, 262_144);
+
+    assert!(reached_startup_loop_front_block_end);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS)
+    );
+    assert_eq!(
+        read_halfword(&machine, lane_transition_case.accumulator_address),
+        lane_transition_case.expected_accumulator
+    );
+    if let Some(shadow_address) = lane_transition_case.shadow_address {
+        assert_eq!(read_halfword(&machine, shadow_address), lane_transition_case.expected_shadow.unwrap());
+    }
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(lane_transition_case.tick_address)
+            .unwrap(),
+        lane_transition_case.expected_tick
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_FLAG_BYTE_ADDRESS)
+            .unwrap()
+            & lane_transition_case.active_flag_mask,
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_no_pending_dma(&machine);
+}
+
+pub(super) fn seed_owner_rom_tail_prepare_context_and_output(
+    machine: &mut GbaMachine,
+    context_address: u32,
+    output_address: u32,
+) {
+    const OWNER_ROM_TAIL_PREPARE_MODE_BYTE_OFFSET: u32 = 0;
+    const OWNER_ROM_TAIL_PREPARE_STATE_BYTE_OFFSET: u32 = 1;
+    const OWNER_ROM_TAIL_PREPARE_LOW_NIBBLE_SOURCE_BYTE_OFFSET: u32 = 2;
+    const OWNER_ROM_TAIL_PREPARE_HIGH_NIBBLE_SOURCE_BYTE_OFFSET: u32 = 3;
+    const OWNER_ROM_TAIL_PREPARE_FLAG_SOURCE_BYTE_OFFSET: u32 = 7;
+    const OWNER_ROM_TAIL_PREPARE_PROGRESS_SOURCE_BYTE_OFFSET: u32 = 8;
+    const OWNER_ROM_TAIL_PREPARE_STEP_COUNTER_BYTE_OFFSET: u32 = 0x0B;
+    const OWNER_ROM_TAIL_PREPARE_GATE_WORD_OFFSET: u32 = 0x18;
+
+    write_word(machine, OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_CONTEXT_POINTER_SLOT_ADDRESS, context_address);
+    write_word(machine, OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_OUTPUT_POINTER_SLOT_ADDRESS, output_address);
+    machine
+        .memory_map
+        .write_u8(context_address + OWNER_ROM_TAIL_PREPARE_MODE_BYTE_OFFSET, 0x00)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(context_address + OWNER_ROM_TAIL_PREPARE_STATE_BYTE_OFFSET, 0x00)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(context_address + OWNER_ROM_TAIL_PREPARE_LOW_NIBBLE_SOURCE_BYTE_OFFSET, 0x01)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(context_address + OWNER_ROM_TAIL_PREPARE_HIGH_NIBBLE_SOURCE_BYTE_OFFSET, 0x02)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(context_address + OWNER_ROM_TAIL_PREPARE_FLAG_SOURCE_BYTE_OFFSET, 0x01)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(context_address + OWNER_ROM_TAIL_PREPARE_PROGRESS_SOURCE_BYTE_OFFSET, 0x08)
+        .unwrap();
+    machine
+        .memory_map
+        .write_u8(context_address + OWNER_ROM_TAIL_PREPARE_STEP_COUNTER_BYTE_OFFSET, 0x10)
+        .unwrap();
+    write_word(machine, context_address + OWNER_ROM_TAIL_PREPARE_GATE_WORD_OFFSET, 0x0000_0017);
+    machine.memory_map.write_u8(output_address, 0x00).unwrap();
+    machine.memory_map.write_u8(output_address + 1, 0x00).unwrap();
+}
