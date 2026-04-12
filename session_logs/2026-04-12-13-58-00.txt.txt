@@ -1,0 +1,77 @@
+Session: 2026-04-12 13:58:00
+
+Objective
+- Follow the EXECUTION RUNBOOK using the requested docs and the two most recent lane session logs.
+- Choose one bounded GBA owner-ROM startup task that advances current bootability debugging without stepping into GC/Wii internals.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-12-58-32.txt.txt`
+- `session_logs/2026-04-12-12-48-32.txt.txt`
+
+Why This Task
+- Recent work had already narrowed the owner-ROM shared callback-surface search through the first two startup-loop iteration returns.
+- When I inspected the active startup-loop harnesses, the obvious next search step was blocked by test support:
+  - the `with_real_shared_loop_helpers` startup-loop builders loaded the prepare and callback helpers,
+  - but they did not provide a startup-loop builder variant that also loaded the real shared-loop producer helper plus the non-mode-two startup descriptor bytes that producer consumes.
+- That meant the machine-level owner-ROM startup-loop path did not have a bounded seam for exercising the real startup producer from actual startup-loop state.
+- The smallest enabling task was therefore to add that seam and lock it behind a regression, rather than continue blind callback-surface searching against an incomplete harness.
+
+Work Completed
+- Extended the owner-ROM startup-loop test support so the tail startup-loop builder can now optionally include:
+  - the real shared-loop producer helper bytes,
+  - the existing real prepare/callback helper bytes,
+  - and the non-mode-two startup descriptor scaffolding required by the producer helper.
+- Kept the existing `with_real_shared_loop_helpers` builders unchanged so the earlier callback-surface-clear regressions remain valid and comparable.
+- Added a new machine-level regression in the owner-ROM startup-loop tail suite proving that the new producer-enabled startup-loop builder can execute the real startup producer helper directly from owner-ROM startup-loop register state:
+  - the machine reaches the return sentinel,
+  - the shared-loop prepare head slot is populated with `OWNER_ROM_NON_MODE_TWO_STARTUP_ALLOCATION_POINTER`,
+  - the prepare current slot remains clear at producer return,
+  - callback-dispatch slots remain clear,
+  - and the owner-ROM startup status stays at `0x7F`.
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- `session_logs/2026-04-12-13-58-00.txt.txt`
+
+Important Outcome
+- The owner-ROM startup-loop integration harness now has a dedicated producer-enabled variant for real startup-producer work.
+- Future machine-level owner-ROM startup debugging can use that seam to search the real producer/callback path without first patching builder scaffolding again.
+
+Why This Helps
+- This advances GBA bootability debugging by unblocking the next owner-ROM startup-loop investigations with a harness that can actually execute the real startup producer from startup-loop state.
+- It is an enabling task with direct leverage on the current owner-ROM startup/callback-surface milestone, not abstract cleanup.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_tail_machine_with_real_shared_loop_producer_and_callback_helpers_executes_the_real_startup_producer_helper_from_startup_loop_state -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- Result:
+  - the new focused producer-enabled regression passed,
+  - `cargo test -p emulation-gba-machine` passed,
+  - `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path errors in:
+    - `source/app/app-desktop-deprecated/src/app.rs`
+    - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+    - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Why No ADR
+- No dependency direction, crate placement, or architecture boundary changed.
+- The work stayed inside the existing GBA machine integration-test support surface.
+
+Notes
+- I avoided GC/Wii internals as requested.
+- I left unrelated dirty worktree changes untouched.
+- The active owner-ROM startup test file already contained prior uncommitted work in the same area; I kept working with that file rather than reverting it.
+
+Capability Advanced
+- GBA bootability debugging around the owner-ROM startup loop.
+- Specifically, the repo now has a producer-enabled startup-loop harness seam that can execute the real startup producer helper from owner-ROM startup-loop state.
+
+Next Likely Task
+- Use the new producer-enabled startup-loop seam to identify where the produced node first gets consumed by the real prepare/callback path during the machine-level owner-ROM startup loop.
+- Then continue the callback-surface search using that complete producer/prepare/callback harness instead of the earlier prepare/callback-only path.

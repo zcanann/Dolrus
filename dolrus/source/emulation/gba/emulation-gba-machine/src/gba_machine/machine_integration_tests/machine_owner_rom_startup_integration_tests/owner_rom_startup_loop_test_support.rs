@@ -58,6 +58,7 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine(
         include_optional_service_bytes,
         include_flag_service_bytes,
         false,
+        false,
     )
 }
 
@@ -73,6 +74,7 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine_with_real_s
         include_optional_service_bytes,
         include_flag_service_bytes,
         true,
+        false,
     )
 }
 
@@ -82,6 +84,7 @@ fn build_initialized_owner_rom_startup_loop_front_machine_internal(
     include_optional_service_bytes: bool,
     include_flag_service_bytes: bool,
     use_real_shared_loop_helpers: bool,
+    include_real_shared_loop_prepare_producer_helper: bool,
 ) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_owner_rom_test_cartridge();
@@ -89,6 +92,9 @@ fn build_initialized_owner_rom_startup_loop_front_machine_internal(
     copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
     copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
     if use_real_shared_loop_helpers {
+        if include_real_shared_loop_prepare_producer_helper {
+            copy_owner_rom_shared_startup_loop_prepare_producer_bytes(&mut rom_bytes);
+        }
         copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
         copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
         copy_owner_rom_shared_startup_loop_callback_entry_bytes(&mut rom_bytes);
@@ -121,6 +127,9 @@ fn build_initialized_owner_rom_startup_loop_front_machine_internal(
         copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes(&mut rom_bytes);
     }
     write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    if include_real_shared_loop_prepare_producer_helper {
+        write_owner_rom_non_mode_two_startup_descriptor_bytes(&mut rom_bytes);
+    }
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
     initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
@@ -193,6 +202,7 @@ pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine(
         include_mode_two_entry_bytes,
         include_tail_final_service_bytes,
         false,
+        false,
     )
 }
 
@@ -206,6 +216,21 @@ pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine_with_real_sh
         include_mode_two_entry_bytes,
         include_tail_final_service_bytes,
         true,
+        false,
+    )
+}
+
+pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_producer_and_callback_helpers(
+    include_tail_prepare_bytes: bool,
+    include_mode_two_entry_bytes: bool,
+    include_tail_final_service_bytes: bool,
+) -> GbaMachine {
+    build_initialized_owner_rom_startup_loop_tail_machine_internal(
+        include_tail_prepare_bytes,
+        include_mode_two_entry_bytes,
+        include_tail_final_service_bytes,
+        true,
+        true,
     )
 }
 
@@ -214,6 +239,7 @@ fn build_initialized_owner_rom_startup_loop_tail_machine_internal(
     include_mode_two_entry_bytes: bool,
     include_tail_final_service_bytes: bool,
     use_real_shared_loop_helpers: bool,
+    include_real_shared_loop_prepare_producer_helper: bool,
 ) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_owner_rom_test_cartridge();
@@ -222,6 +248,9 @@ fn build_initialized_owner_rom_startup_loop_tail_machine_internal(
     copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
     copy_owner_rom_startup_loop_tail_bytes(&mut rom_bytes);
     if use_real_shared_loop_helpers {
+        if include_real_shared_loop_prepare_producer_helper {
+            copy_owner_rom_shared_startup_loop_prepare_producer_bytes(&mut rom_bytes);
+        }
         copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
         copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
         copy_owner_rom_shared_startup_loop_callback_entry_bytes(&mut rom_bytes);
@@ -253,6 +282,9 @@ fn build_initialized_owner_rom_startup_loop_tail_machine_internal(
         copy_owner_rom_startup_loop_tail_final_service_bytes(&mut rom_bytes);
     }
     write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    if include_real_shared_loop_prepare_producer_helper {
+        write_owner_rom_non_mode_two_startup_descriptor_bytes(&mut rom_bytes);
+    }
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
     initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
