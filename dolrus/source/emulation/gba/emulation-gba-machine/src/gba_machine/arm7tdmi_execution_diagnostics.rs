@@ -56,6 +56,7 @@ const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_RETAINED_STACK_BASE_SOURCE_REGION_WRITE_HISTORY_LIMIT: usize = 32;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 4096;
+const ARM7TDMI_SHARED_CALLBACK_SURFACE_TRACKED_WRITE_HISTORY_LIMIT: usize = 256;
 const ARM7TDMI_RETAINED_SOURCE_REGION_WRITE_HISTORY_LIMIT: usize = 4;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
@@ -88,6 +89,7 @@ pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
     recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
     recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     tracked_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    tracked_shared_callback_surface_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
     retained_stack_base_source_region_write_history: GbaMachineArm7tdmiRetainedWorkRamSourceRegionWriteHistory,
     latest_general_register_value_sources: [Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT],
     active_hle_software_interrupt: Option<(ArmExecutionMode, u32, GbaMachineHleSoftwareInterrupt)>,
@@ -110,6 +112,9 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
             recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory::new(),
             tracked_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new(),
+            tracked_shared_callback_surface_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new_with_limit(
+                ARM7TDMI_SHARED_CALLBACK_SURFACE_TRACKED_WRITE_HISTORY_LIMIT,
+            ),
             retained_stack_base_source_region_write_history: GbaMachineArm7tdmiRetainedWorkRamSourceRegionWriteHistory::new(),
             latest_general_register_value_sources: [None; ARM_GENERAL_REGISTER_COUNT],
             active_hle_software_interrupt: None,
@@ -131,6 +136,8 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.recent_program_status_register_history.clear();
         self.recent_work_ram_write_history.clear();
         self.tracked_work_ram_write_history.clear();
+        self.tracked_shared_callback_surface_work_ram_write_history
+            .clear();
         self.retained_stack_base_source_region_write_history.clear();
         self.latest_general_register_value_sources = [None; ARM_GENERAL_REGISTER_COUNT];
         self.active_hle_software_interrupt = None;
@@ -178,6 +185,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             tracked_data_load_history: &mut self.tracked_data_load_history,
             recent_work_ram_write_history: &mut self.recent_work_ram_write_history,
             tracked_work_ram_write_history: &mut self.tracked_work_ram_write_history,
+            tracked_shared_callback_surface_work_ram_write_history: &mut self.tracked_shared_callback_surface_work_ram_write_history,
         }
     }
 
@@ -377,6 +385,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
         self.tracked_work_ram_write_history
             .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+        if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
+            self.tracked_shared_callback_surface_work_ram_write_history
+                .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+        }
     }
 
     pub(crate) fn record_dma_work_ram_write(
@@ -407,6 +419,18 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             value,
             remaining_transfer_unit_count,
         );
+        if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
+            self.tracked_shared_callback_surface_work_ram_write_history
+                .record_dma_write(
+                    instruction_sequence_number,
+                    channel_id,
+                    source_address,
+                    access_width,
+                    address,
+                    value,
+                    remaining_transfer_unit_count,
+                );
+        }
     }
 
     pub(crate) fn record_machine_work_ram_write(
@@ -420,6 +444,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             .record_machine_write(machine_write_context, access_width, address, value);
         self.tracked_work_ram_write_history
             .record_machine_write(machine_write_context, access_width, address, value);
+        if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
+            self.tracked_shared_callback_surface_work_ram_write_history
+                .record_machine_write(machine_write_context, access_width, address, value);
+        }
     }
 
     pub(crate) fn recent_hle_software_interrupt_state(&self) -> GbaMachineRecentHleSoftwareInterruptState {
@@ -436,6 +464,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
     tracked_data_load_history: &'diagnostics mut GbaMachineArm7tdmiTrackedDataLoadHistory,
     recent_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     tracked_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    tracked_shared_callback_surface_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 }
 
 impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
@@ -511,12 +540,29 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
                         address,
                         value,
                     );
+                if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
+                    self.tracked_shared_callback_surface_work_ram_write_history
+                        .record_write_with_instruction_snapshot(
+                            self.instruction_sequence_number,
+                            execution_mode,
+                            instruction_address,
+                            &instruction_general_register_values,
+                            &instruction_general_register_value_sources,
+                            access_width,
+                            address,
+                            value,
+                        );
+                }
             }
             _ => {
                 self.recent_work_ram_write_history
                     .record_write(execution_mode, instruction_address, access_width, address, value);
                 self.tracked_work_ram_write_history
                     .record_write(execution_mode, instruction_address, access_width, address, value);
+                if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
+                    self.tracked_shared_callback_surface_work_ram_write_history
+                        .record_write(execution_mode, instruction_address, access_width, address, value);
+                }
             }
         }
     }
@@ -2445,31 +2491,44 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_work_ram_writes(&self) -> String {
-        self.format_arm7tdmi_work_ram_writes_for_canonical_addresses(
-            "tracked work RAM writes for shared callback surface addresses",
-            &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES,
-        )
+        let latest_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_shared_callback_surface_work_ram_write_history
+            .latest_writes_for_canonical_addresses(&ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES);
+        if latest_writes.is_empty() {
+            return "tracked work RAM writes for shared callback surface addresses: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("tracked work RAM writes for shared callback surface addresses:");
+        for (canonical_address, last_write) in latest_writes {
+            formatted_history.push_str(&format!("\n  0x{canonical_address:08X}: {}", format_recent_work_ram_write(&last_write)));
+        }
+
+        formatted_history
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_instruction_windows(&self) -> String {
-        self.format_arm7tdmi_work_ram_write_producer_instruction_windows_for_canonical_addresses(
-            "shared callback surface producer instruction windows",
-            &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES,
-        )
+        let grouped_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_shared_callback_surface_work_ram_write_history
+            .latest_writes_grouped_by_instruction_for_canonical_addresses(&ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES);
+        self.format_arm7tdmi_work_ram_write_producer_instruction_windows("shared callback surface producer instruction windows", grouped_writes)
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_source_loads(&self) -> String {
-        self.format_arm7tdmi_work_ram_write_producer_source_loads_for_canonical_addresses(
-            "shared callback surface producer source loads",
-            &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES,
-        )
+        let grouped_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_shared_callback_surface_work_ram_write_history
+            .latest_writes_grouped_by_instruction_for_canonical_addresses(&ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES);
+        self.format_arm7tdmi_work_ram_write_producer_source_loads("shared callback surface producer source loads", grouped_writes)
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_write_provenances(&self) -> String {
-        self.format_arm7tdmi_work_ram_write_provenances_for_canonical_addresses(
-            "shared callback surface producer write provenance",
-            &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES,
-        )
+        let grouped_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_shared_callback_surface_work_ram_write_history
+            .latest_writes_grouped_by_instruction_for_canonical_addresses(&ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES);
+        self.format_arm7tdmi_work_ram_write_provenances("shared callback surface producer write provenance", grouped_writes)
     }
 
     fn format_arm7tdmi_work_ram_writes_for_canonical_addresses(
@@ -2491,42 +2550,6 @@ impl GbaMachine {
         }
 
         formatted_history
-    }
-
-    fn format_arm7tdmi_work_ram_write_producer_instruction_windows_for_canonical_addresses(
-        &self,
-        label: &str,
-        canonical_addresses: &[u32],
-    ) -> String {
-        let grouped_writes = self
-            .arm7tdmi_execution_diagnostics
-            .tracked_work_ram_write_history
-            .latest_writes_grouped_by_instruction_for_canonical_addresses(canonical_addresses);
-        self.format_arm7tdmi_work_ram_write_producer_instruction_windows(label, grouped_writes)
-    }
-
-    fn format_arm7tdmi_work_ram_write_producer_source_loads_for_canonical_addresses(
-        &self,
-        label: &str,
-        canonical_addresses: &[u32],
-    ) -> String {
-        let grouped_writes = self
-            .arm7tdmi_execution_diagnostics
-            .tracked_work_ram_write_history
-            .latest_writes_grouped_by_instruction_for_canonical_addresses(canonical_addresses);
-        self.format_arm7tdmi_work_ram_write_producer_source_loads(label, grouped_writes)
-    }
-
-    fn format_arm7tdmi_work_ram_write_provenances_for_canonical_addresses(
-        &self,
-        label: &str,
-        canonical_addresses: &[u32],
-    ) -> String {
-        let grouped_writes = self
-            .arm7tdmi_execution_diagnostics
-            .tracked_work_ram_write_history
-            .latest_writes_grouped_by_instruction_for_canonical_addresses(canonical_addresses);
-        self.format_arm7tdmi_work_ram_write_provenances(label, grouped_writes)
     }
 
     fn format_arm7tdmi_work_ram_write_producer_instruction_windows(
@@ -4478,6 +4501,22 @@ fn canonical_work_ram_address(address: u32) -> Option<(GbaMachineArm7tdmiWorkRam
     }
 
     None
+}
+
+fn work_ram_access_touches_canonical_addresses(
+    access_width: Arm7tdmiMemoryAccessWidth,
+    address: u32,
+    canonical_addresses: &[u32],
+) -> bool {
+    let Some((_, canonical_address)) = canonical_work_ram_address(address) else {
+        return false;
+    };
+    let first_canonical_address = access_width.aligned_address(canonical_address);
+    let last_canonical_address = first_canonical_address.saturating_add(access_width.byte_count().saturating_sub(1));
+
+    canonical_addresses
+        .iter()
+        .any(|tracked_address| first_canonical_address <= *tracked_address && *tracked_address <= last_canonical_address)
 }
 
 #[cfg(test)]

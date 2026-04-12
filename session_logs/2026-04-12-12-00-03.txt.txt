@@ -1,0 +1,85 @@
+Session: 2026-04-12 12:00:03
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the requested recent lane session logs.
+- Choose one bounded next task that materially unblocks the owner-ROM Mario startup investigation without stepping into GC/Wii internals.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-11-25-44.txt.txt`
+- `session_logs/2026-04-12-11-05-17.txt.txt`
+
+Why This Task
+- The recent sessions had already threaded shared callback-surface diagnostics into the headless output path, but the next real unblocker was still to capture a live owner-ROM Mario run and use that output to decide the next startup seam.
+- A bounded live repro with the current `app-headless` path showed real shared callback-surface activity by 100 session steps, but the generic tracked work-RAM write history had already dropped some earlier callback-surface slots by the time the run halted.
+- The highest-leverage bounded unit was therefore to make shared callback-surface diagnostics retain their own fixed-address write history so the live repro can keep the critical callback producer context even after noisier general work-RAM traffic has advanced.
+
+Work Completed
+- Added a dedicated tracked write-retention lane for the fixed shared callback surface inside:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs`
+- Parameterized `GbaMachineArm7tdmiTrackedWorkRamWriteHistory` with an instance-specific retention limit so the normal tracked history can stay broad while the shared callback surface keeps a small dedicated history of only relevant writes.
+- Routed ARM7TDMI instruction writes, HLE writes, DMA writes, and machine-owned writes touching:
+  - `0x03000C28`
+  - `0x03000C6C`
+  - `0x03000C70`
+  - `0x03000C74`
+  - `0x03000C78`
+  - `0x03000C7C`
+  into that dedicated shared callback-surface history.
+- Narrowed the formatter changes so only the shared callback-surface report uses the dedicated lane; current-stack diagnostics and the broader tracked history continue to use the existing generic tracked-write path.
+- Expanded diagnostics regressions in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+- Added a new regression proving shared callback-surface formatting still reports older callback slots after the general tracked work-RAM history has been flooded and evicted them.
+
+Important Findings
+- A bounded real Mario owner-ROM repro with the current release binary and `--max-session-steps 100` now clearly surfaces live callback producers instead of losing them entirely in generic history churn.
+- In that live repro, the shared callback surface reported at least:
+  - `0x03000C78: Thumb 0x08019974: store16 0x03000C78 <- 0x0000063C`
+  - plus the existing current-value word-window context showing `0x03000C74: 0x00000000` and `0x03000C78: 0x0800063C`
+- Before this change, the same live run only retained the current-value window for `0x03000C78`; the dedicated callback-surface history now preserves its write producer through the halt boundary.
+- The 100-step live repro still did not expose a retained producer for `0x03000C74`. That now looks like a genuine next investigation seam rather than a pure generic-history-retention artifact.
+- Windows file locking on the default `target\\release\\app-headless.exe` repeatedly blocked an in-place rebuild while older `app-headless.exe` processes were still around, so I validated the live repro against a fresh isolated build under `dolrus/target/owner_rom_diag/` instead.
+
+Why This Helps
+- This advances GBA bootability debugging on the real owner-visible Mario startup path.
+- More concretely, a bounded owner-ROM repro now keeps dedicated shared callback-surface write provenance alive long enough to survive the rest of the early boot traffic, which makes the next producer-identification pass materially less guess-driven.
+- The live repro now retains the `0x03000C78` producer through the halt boundary, which is precisely the kind of startup callback context the previous sessions were trying to preserve.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine shared_callback_surface_work_ram_write_format_reports_tracked_runtime_slots -- --nocapture`
+- `cargo test -p emulation-gba-machine shared_callback_surface_formatting_retains_older_slots_after_general_work_ram_history_eviction -- --nocapture`
+- `cargo test -p emulation-gba-machine current_stack_window_work_ram_write_format_includes_adjacent_halfword_slots -- --nocapture`
+- `cargo test --workspace`
+- Live repro validation:
+  - `cargo build -p app-headless --release --target-dir target\\owner_rom_diag`
+  - `target\\owner_rom_diag\\release\\app-headless.exe gba-linked-run --completed-frame-publications 1000 --max-session-steps 100 --diagnostic-report --cartridge-rom-file "0=C:\\Projects\\Dolrus\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).gba" | Select-String ...`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/work_ram_history.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests.rs`
+- `session_logs/2026-04-12-12-00-03.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible Mario startup path.
+- Specifically, the shared callback-surface diagnostic path now has fixed-address retention of its own, so bounded live owner-ROM repros keep more callback-surface producer context even after generic work-RAM write history has been churned by other startup traffic.
+
+Why No ADR
+- No dependency direction, crate placement, or architectural ownership changed.
+- The work stayed inside the existing ARM7TDMI execution diagnostics boundary in `emulation-gba-machine`.
+
+Notes
+- The worktree already contained unrelated concurrent changes outside this unit:
+  - `dolrus/source/platform/platform-browser-launch/src/platform_browser_html_viewer.rs`
+  - tracked and untracked files under `session_logs_gc_wii/`
+- I left those untouched and scoped this session to the GBA diagnostics files above.
+
+Next Likely Task
+- Re-run the bounded owner-ROM Mario repro at a slightly deeper step horizon now that callback-surface writes have dedicated retention.
+- Use the retained output to identify whether `0x03000C74` still lacks a real retained producer because it genuinely has not been written yet at 100 steps, or because the next specific producer/write shape needs a similar targeted diagnostic expansion.

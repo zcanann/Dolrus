@@ -259,13 +259,19 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
 #[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentWorkRamWrite>,
+    max_entry_count: usize,
     evicted_entry_count: u64,
 }
 
 impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     pub(crate) fn new() -> Self {
+        Self::new_with_limit(ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT)
+    }
+
+    pub(crate) fn new_with_limit(max_entry_count: usize) -> Self {
         Self {
-            entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT),
+            entries: VecDeque::with_capacity(max_entry_count),
+            max_entry_count,
             evicted_entry_count: 0,
         }
     }
@@ -403,7 +409,7 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
             value,
         };
 
-        if self.entries.len() == ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT {
+        if self.entries.len() == self.max_entry_count {
             self.entries.pop_front();
             self.evicted_entry_count = self.evicted_entry_count.saturating_add(1);
         }

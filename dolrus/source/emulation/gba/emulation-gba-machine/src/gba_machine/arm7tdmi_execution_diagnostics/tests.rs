@@ -2259,7 +2259,7 @@ fn shared_callback_surface_work_ram_write_format_reports_tracked_runtime_slots()
     let mut machine = GbaMachine::new().unwrap();
     machine
         .arm7tdmi_execution_diagnostics
-        .tracked_work_ram_write_history
+        .tracked_shared_callback_surface_work_ram_write_history
         .record_write(
             emulation_arm_core::ArmExecutionMode::Arm,
             0x0800_0708,
@@ -2269,7 +2269,7 @@ fn shared_callback_surface_work_ram_write_format_reports_tracked_runtime_slots()
         );
     machine
         .arm7tdmi_execution_diagnostics
-        .tracked_work_ram_write_history
+        .tracked_shared_callback_surface_work_ram_write_history
         .record_write(
             emulation_arm_core::ArmExecutionMode::Arm,
             0x0800_07BC,
@@ -2296,7 +2296,7 @@ fn shared_callback_surface_producer_instruction_windows_group_related_runtime_sl
         .unwrap();
     machine
         .arm7tdmi_execution_diagnostics
-        .tracked_work_ram_write_history
+        .tracked_shared_callback_surface_work_ram_write_history
         .record_write(
             emulation_arm_core::ArmExecutionMode::Arm,
             CALLBACK_SURFACE_PRODUCER_TEST_ADDRESS,
@@ -2306,7 +2306,7 @@ fn shared_callback_surface_producer_instruction_windows_group_related_runtime_sl
         );
     machine
         .arm7tdmi_execution_diagnostics
-        .tracked_work_ram_write_history
+        .tracked_shared_callback_surface_work_ram_write_history
         .record_write(
             emulation_arm_core::ArmExecutionMode::Arm,
             CALLBACK_SURFACE_PRODUCER_TEST_ADDRESS,
@@ -2320,6 +2320,84 @@ fn shared_callback_surface_producer_instruction_windows_group_related_runtime_sl
     assert!(formatted_windows.contains("shared callback surface producer instruction windows:"));
     assert!(formatted_windows.contains("Arm 0x03000708 producer for 0x03000C6C, 0x03000C70"));
     assert!(formatted_windows.contains("=> 0x03000708: 0xE58FC000"));
+}
+
+#[test]
+fn shared_callback_surface_formatting_retains_older_slots_after_general_work_ram_history_eviction() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_0768,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C74,
+            0x0300_7CBC,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_shared_callback_surface_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_0768,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C74,
+            0x0300_7CBC,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_07BC,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C78,
+            0x0800_063C,
+        );
+    machine
+        .arm7tdmi_execution_diagnostics
+        .tracked_shared_callback_surface_work_ram_write_history
+        .record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_07BC,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C78,
+            0x0800_063C,
+        );
+
+    for write_index in 0..(super::ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT + 8) {
+        machine
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .record_write(
+                emulation_arm_core::ArmExecutionMode::Thumb,
+                0x081D_A7E2,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0300_2000 + (write_index as u32 * 2),
+                write_index as u32,
+            );
+    }
+
+    assert!(
+        machine
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_write_for_canonical_address(0x0300_0C74)
+            .is_none()
+    );
+    assert!(
+        machine
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_write_for_canonical_address(0x0300_0C78)
+            .is_none()
+    );
+
+    let formatted_history = machine.format_arm7tdmi_shared_callback_surface_work_ram_writes();
+
+    assert!(formatted_history.contains("0x03000C74: Arm 0x08000768: store32 0x03000C74 <- 0x03007CBC"));
+    assert!(formatted_history.contains("0x03000C78: Arm 0x080007BC: store32 0x03000C78 <- 0x0800063C"));
 }
 
 #[test]
