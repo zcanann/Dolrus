@@ -12,7 +12,7 @@ pub struct WiiDiscIdentity {
 }
 
 impl WiiDiscIdentity {
-    pub fn from_disc_header(disc_header: &DiscHeader) -> Result<Self, DolrusError> {
+    pub(crate) fn from_disc_header(disc_header: &DiscHeader) -> Result<Self, DolrusError> {
         if disc_header.format() != DiscFormat::WiiOpticalDisc {
             return Err(DolrusError::new("wii disc identity requires a Wii optical disc header"));
         }

@@ -25,11 +25,11 @@ const WII_APPLOADER_TRAILER_SIZE_OFFSET: usize = 0x2458;
 const WII_APPLOADER_HEADER_BYTE_COUNT: u64 = 0x20;
 
 #[derive(Debug, Default)]
-pub struct WiiEncryptedPartitionDataReader;
+pub(crate) struct WiiEncryptedPartitionDataReader;
 
 impl WiiEncryptedPartitionDataReader {
     /// Decrypts the first Wii data cluster and extracts the boot DOL, FST, and apploader coordinates.
-    pub fn read_boot_metadata(
+    pub(crate) fn read_boot_metadata(
         disc_bytes: &[u8],
         partition_metadata: WiiDataPartitionLoadMetadata,
         decryption_keys: &WiiPartitionDecryptionKeys,
@@ -90,7 +90,7 @@ impl WiiEncryptedPartitionDataReader {
     }
 
     /// Decrypts the Wii apploader header/body/trailer bytes from the logical partition-data stream.
-    pub fn read_apploader_image(
+    pub(crate) fn read_apploader_image(
         disc_bytes: &[u8],
         partition_metadata: WiiDataPartitionLoadMetadata,
         decryption_keys: &WiiPartitionDecryptionKeys,

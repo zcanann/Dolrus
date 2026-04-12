@@ -1,0 +1,33 @@
+Session: 2026-04-12 13:47:01
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Tightened `emulation-wii-loader`'s public API so the crate now exposes the owner-facing Wii load seam without re-exporting the internal encrypted partition reader.
+- Narrowed recent Wii loader construction helpers to `pub(crate)` where they are only assembled inside the crate, including apploader metadata/image assembly, decrypted boot metadata, partition metadata, disc identity parsing, and load-report construction.
+- Kept the externally consumable surface centered on `WiiProgramLoader`, `WiiProgramLoadRequest`, `WiiProgramLoadReport`, and the report-accessed metadata types, reducing avoidable coupling before the next Broadway/Wii machine bring-up step.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_load_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_data_partition_load_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_decrypted_partition_boot_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_disc_identity.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_partition_ticket.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_request.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- This cleanup stayed inside the current Wii loader bring-up seam and avoided moving code across crates or widening abstractions beyond the current milestone.
+- The metadata structs remain public because `WiiProgramLoadReport` returns them, but their builders are now crate-internal so downstream code consumes read-only reports instead of constructing partial loader state.
+
+Most likely next step:
+- Keep advancing the Wii bring-up seam by turning the decrypted apploader image already present in `WiiProgramLoadReport` into a minimal Broadway/Wii machine loading input without reopening this crate's API surface.

@@ -21,7 +21,7 @@ pub struct WiiPartitionTicket {
 }
 
 impl WiiPartitionTicket {
-    pub const fn new(
+    pub(crate) const fn new(
         encrypted_title_key_bytes: [u8; WII_PARTITION_TICKET_ENCRYPTED_TITLE_KEY_BYTE_COUNT],
         title_id: u64,
         common_key_index: u8,

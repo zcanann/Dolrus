@@ -4,8 +4,8 @@ use emulation_common_loader::GcWiiOpticalDiscLoader;
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
-    WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiEncryptedPartitionDataReader, WiiPartitionTicket, WiiProgramLoadReport,
-    WiiProgramLoadRequest,
+    WiiApploaderBootstrapImage, WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiPartitionTicket, WiiProgramLoadReport, WiiProgramLoadRequest,
+    wii_encrypted_partition_data_reader::WiiEncryptedPartitionDataReader,
 };
 
 #[derive(Debug, Default)]
@@ -47,6 +47,10 @@ impl WiiProgramLoader {
             )?),
             _ => None,
         };
+        let apploader_bootstrap_image = match apploader_image.as_ref() {
+            Some(apploader_image) => Some(WiiApploaderBootstrapImage::from_disc_image(apploader_image)?),
+            None => None,
+        };
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
@@ -55,6 +59,7 @@ impl WiiProgramLoader {
             data_partition_metadata,
             decrypted_partition_boot_metadata,
             apploader_image,
+            apploader_bootstrap_image,
             BroadwayModel::new(),
         ))
     }
@@ -185,6 +190,7 @@ mod tests {
             0x40000
         );
         assert!(load_report.decrypted_partition_boot_metadata().is_none());
+        assert!(load_report.apploader_bootstrap_image().is_none());
         assert_eq!(
             load_report
                 .data_partition_metadata()
@@ -265,6 +271,11 @@ mod tests {
                 0x80, 0, 0, 0, 0,
             ]
         );
+        let apploader_bootstrap_image = load_report.apploader_bootstrap_image().unwrap();
+        assert_eq!(apploader_bootstrap_image.load_address(), 0x8120_0000);
+        assert_eq!(apploader_bootstrap_image.entry_point_address(), 0x8123_4560);
+        assert_eq!(apploader_bootstrap_image.byte_count(), 0x1880);
+        assert_eq!(&apploader_bootstrap_image.bytes()[..0x20], &apploader_image.bytes()[0x20..0x40]);
     }
 
     #[test]

@@ -1,0 +1,26 @@
+Session: 2026-04-12 13:56:12
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added a typed `WiiApploaderBootstrapImage` seam so decrypted Wii apploader bytes now become a machine-facing RAM staging input instead of remaining only a raw disc image.
+- Threaded the bootstrap image through `WiiProgramLoadReport`, preserving the fixed `0x81200000` RAM load address and the apploader header entry point that future Broadway/Wii machine bring-up will need.
+- Covered the new seam with focused tests for header stripping, fixed RAM staging address, entry-point continuity, and report propagation while keeping the earlier lane-local Wii loader API tightening intact.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace --quiet` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The fixed apploader RAM staging address follows local Dolphin reference behavior in `dolphin/Source/Core/Core/Boot/Boot_BS2Emu.cpp`, where the apploader body and trailer are copied to `0x81200000` before execution starts at the header entry point.
+- The prior lane-local API surface tightening from the immediately previous `gc_wii` log was still uncommitted in this worktree, so it should be kept and committed together with this session rather than dropped.
+
+Most likely next step:
+- Use `WiiApploaderBootstrapImage` to define the first minimal Broadway/Wii machine bootstrap path that writes the staged bytes into RAM, seeds the apploader callback table locations, and begins controlled execution at the reported entry point.

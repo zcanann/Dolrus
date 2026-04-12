@@ -10,7 +10,7 @@ pub struct WiiApploaderLoadMetadata {
 }
 
 impl WiiApploaderLoadMetadata {
-    pub const fn new(
+    pub(crate) const fn new(
         offset_bytes: u64,
         absolute_offset_bytes: u64,
         build_date_bytes: [u8; 16],

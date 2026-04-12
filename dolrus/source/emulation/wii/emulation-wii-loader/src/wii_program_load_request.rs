@@ -58,7 +58,7 @@ impl<'a> WiiProgramLoadRequest<'a> {
         self.partition_decryption_keys.as_ref()
     }
 
-    pub fn to_optical_disc_load_request(&self) -> GcWiiOpticalDiscLoadRequest<'a> {
+    pub(crate) fn to_optical_disc_load_request(&self) -> GcWiiOpticalDiscLoadRequest<'a> {
         let optical_disc_load_request = GcWiiOpticalDiscLoadRequest::new(self.disc_source_path.clone(), self.disc_bytes);
         match self.digest.clone() {
             Some(digest) => optical_disc_load_request.with_digest(digest),

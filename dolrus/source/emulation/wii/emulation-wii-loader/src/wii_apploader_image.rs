@@ -7,7 +7,7 @@ pub struct WiiApploaderImage {
 }
 
 impl WiiApploaderImage {
-    pub fn new(
+    pub(crate) fn new(
         load_metadata: WiiApploaderLoadMetadata,
         bytes: Vec<u8>,
     ) -> Self {

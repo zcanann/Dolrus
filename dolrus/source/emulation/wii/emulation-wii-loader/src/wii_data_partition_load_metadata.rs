@@ -13,7 +13,7 @@ pub struct WiiDataPartitionLoadMetadata {
 }
 
 impl WiiDataPartitionLoadMetadata {
-    pub const fn new(
+    pub(crate) const fn new(
         partition_group_index: usize,
         partition_index_within_group: usize,
         partition_table_entry_offset_bytes: u64,
@@ -31,7 +31,7 @@ impl WiiDataPartitionLoadMetadata {
         }
     }
 
-    pub const fn from_partition_table_entry_and_header(
+    pub(crate) const fn from_partition_table_entry_and_header(
         partition_entry: WiiPartitionTableEntry,
         partition_ticket: WiiPartitionTicket,
         partition_header: WiiPartitionHeader,

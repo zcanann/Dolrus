@@ -12,7 +12,7 @@ pub struct WiiDecryptedPartitionBootMetadata {
 }
 
 impl WiiDecryptedPartitionBootMetadata {
-    pub const fn new(
+    pub(crate) const fn new(
         main_dol_offset_bytes: u64,
         main_dol_absolute_offset_bytes: u64,
         fst_offset_bytes: u64,
