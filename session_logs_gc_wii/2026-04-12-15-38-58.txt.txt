@@ -1,0 +1,36 @@
+Session: 2026-04-12 15:38:58
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared CPU plumbing.
+
+Summary:
+- Added a shared `BroadwayExecutionState` in `emulation-powerpc-broadway` so the ready-to-run Broadway launch snapshot can advance into a CPU-owned mutable execution surface.
+- Wired `WiiMachine::read_main_dol_execution_state` to materialize that CPU state directly from the existing `MainDolReady` boundary without moving the phase validation out of `emulation-wii-machine`.
+- Added focused tests proving the Wii handoff yields an independent execution state that can diverge from the machine-owned launch snapshot without mutating the staged main-DOL boundary.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_execution_state_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-powerpc-broadway` passed.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The local `squalr_workspace` `include_bytes!` paths in those files are still one `..` short for this worktree layout.
+
+Notes:
+- This stays within the emulation layer boundaries from `docs/architecture/dependency-rules.md`: the Wii machine still decides when the staged main DOL is valid to launch, while the Broadway crate now owns the mutable CPU state that future interpreter work should step.
+- The new execution state is intentionally minimal: MSR, GPRs, LR, and PC only. That is enough to unblock first-instruction Broadway work without inventing wider CPU state before the interpreter seam exists.
+
+Most likely next step:
+- Teach the PowerPC interpreter or a Broadway-specific execution entry seam to consume `BroadwayExecutionState` so the Wii `MainDolReady` handoff can advance from a mutable CPU state into actual first-instruction execution.

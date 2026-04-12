@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_powerpc_broadway::BroadwayLaunchState;
+use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayLaunchState};
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use crate::{
@@ -69,6 +69,11 @@ impl WiiMachine {
             self.broadway_boot_state.link_register(),
             self.broadway_boot_state.program_counter(),
         ))
+    }
+
+    pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
+        self.read_main_dol_launch_state()
+            .map(BroadwayExecutionState::from)
     }
 
     pub fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {
