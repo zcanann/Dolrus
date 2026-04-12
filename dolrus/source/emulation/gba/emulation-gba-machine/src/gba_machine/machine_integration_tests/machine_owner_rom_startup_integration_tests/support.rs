@@ -170,6 +170,8 @@ pub(super) const OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00C6;
 pub(super) const OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00D2;
 pub(super) const OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00DE;
 pub(super) const OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS: u32 = 0x03FF_FFF8;
+pub(super) const OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS: u32 = 0x03FF_FFFC;
+pub(super) const OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0300_004C;
 pub(super) const OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS: u32 = 0x081D_D7C0;
 pub(super) const OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS: u32 = 0x0801_B035;
 
@@ -282,6 +284,11 @@ pub(super) fn initialize_owner_rom_hardware_setup_startup_state(machine: &mut Gb
 
 pub(super) fn initialize_owner_rom_shared_startup_loop_entry_state(machine: &mut GbaMachine) {
     initialize_owner_rom_hardware_setup_startup_state(machine);
+    write_word(
+        machine,
+        OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS,
+        OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS,
+    );
     write_word(
         machine,
         OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS,

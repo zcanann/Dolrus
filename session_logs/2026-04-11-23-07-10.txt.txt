@@ -1,0 +1,64 @@
+Session: 2026-04-11 23:07:10
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded owner-ROM startup task that improves the current no-BIOS IRQ return investigation without inventing missing copied-IWRAM thunk architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-22-57-56.txt.txt`
+- `session_logs/2026-04-11-22-41-12.txt.txt`
+
+Why This Task
+- The recent sessions had already narrowed the current owner-ROM bring-up seam to post-entry no-BIOS IRQ return inside the shared startup-loop harness.
+- The generic no-BIOS IRQ trampoline tests are already green, so the higher-probability blocker was harness state that should have been established before the direct shared-loop entry point.
+- The smallest defensible unit was to pin and carry forward the no-BIOS IRQ handler-pointer scratch state from the real owner-ROM startup path into the direct shared-loop initializer used by the loop-front and loop-tail tests.
+
+Work Completed
+- Added owner-ROM startup-path coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+- The existing `owner_rom_non_mode_two_startup_branch_allocates_primary_state_and_reaches_shared_startup_loop` regression now also proves that the reduced owner-ROM startup test path reaches the shared loop with the no-BIOS IRQ handler pointer scratch word populated.
+- Updated shared owner-ROM startup support in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Added explicit owner-ROM test-harness constants for:
+  - the no-BIOS IRQ handler pointer scratch address `0x03FF_FFFC`
+  - the reduced test-ROM handler entry `0x0300_004C`
+- Updated `initialize_owner_rom_shared_startup_loop_entry_state` so the direct shared-loop harness now seeds the same handler-pointer scratch state that the real reduced startup path has already established before loop entry.
+
+Important Findings
+- My first assumption was that the reduced owner-ROM harness should mirror the older live-ROM repro value `0x0300_0710`.
+- The new startup-path regression disproved that for this test ROM: the reduced owner-ROM startup path actually leaves `0x03FF_FFFC == 0x0300_004C` at shared-loop entry.
+- I aligned the direct harness to the startup-path state that exists in this repository's reduced owner-ROM test cartridge instead of forcing the live-ROM value from earlier diagnostics.
+
+Why This Helps
+- The direct owner-ROM startup-loop harness no longer skips a real startup-side no-BIOS IRQ prerequisite that its own preceding startup-path regression now proves.
+- Future work on the owner-ROM stop-wake IRQ return path can now assume the shared-loop harness carries the correct reduced test-ROM handler-pointer scratch state forward instead of silently starting from a cleared scratch word.
+- This narrows the remaining blocker further toward the missing copied-IWRAM IRQ thunk image or later resume behavior, rather than the handler-pointer scratch seam itself.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_ -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-23-07-10.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible startup path.
+- More specifically, this session aligned the direct owner-ROM shared-loop harness with the real reduced startup-path no-BIOS IRQ handler-pointer state.
+
+Why No ADR
+- No crate boundaries, dependency direction, or placement rules changed.
+- The work stayed inside existing `emulation-gba-machine` owner-ROM integration tests and their support helpers.
+
+Next Likely Task
+- Continue the owner-ROM no-BIOS IRQ return investigation from the now-aligned shared-loop harness.
+- The next bounded unit should determine whether the remaining blocker is:
+  - missing copied-IWRAM IRQ thunk bytes for the reduced harness after `0x0300_004C`,
+  - or a later resume/control-flow mismatch once the handler pointer is no longer the missing prerequisite.

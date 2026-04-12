@@ -3,19 +3,20 @@ use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 use super::super::super::GbaMachine;
 use super::support::{
     OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS, OWNER_ROM_FIRST_FOLLOW_ON_ALLOCATION_POINTER, OWNER_ROM_FIRST_FOLLOW_ON_POINTER_SLOT_ADDRESS,
-    OWNER_ROM_NON_MODE_TWO_STARTUP_ALLOCATION_POINTER, OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS, OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS,
-    OWNER_ROM_POST_FOLLOW_ON_SETUP_BLOCK_END_ADDRESS, OWNER_ROM_POST_HARDWARE_SETUP_BLOCK_END_ADDRESS, OWNER_ROM_POST_NON_MODE_TWO_STARTUP_ALLOCATION_POINTER,
-    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_STATUS_WORD_ADDRESS, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_SECOND_ALLOCATOR_STUB_ADDRESS,
-    OWNER_ROM_SECOND_FOLLOW_ON_ALLOCATION_POINTER, OWNER_ROM_SECOND_FOLLOW_ON_POINTER_SLOT_ADDRESS, OWNER_ROM_STARTUP_BACKDROP_HALFWORD_ADDRESS,
-    OWNER_ROM_STARTUP_CONTROL_HALFWORD_ADDRESS, OWNER_ROM_STARTUP_MODE_FLAG_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS,
-    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, OWNER_ROM_THIRD_FOLLOW_ON_ALLOCATION_POINTER, OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS, assert_no_pending_dma,
-    build_owner_rom_test_cartridge, copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_startup_follow_on_bytes,
-    copy_owner_rom_startup_hardware_setup_bytes, copy_owner_rom_startup_mode_branch_bytes, copy_owner_rom_startup_prologue_continuation_bytes,
-    copy_owner_rom_startup_prologue_function_bytes, initialize_owner_rom_follow_on_startup_state, initialize_owner_rom_hardware_setup_startup_state,
-    read_halfword, read_io_halfword, read_word, step_machine_until_current_instruction_address, write_allocator_return_stub_to_rom,
-    write_allocator_return_stub_to_rom_address, write_owner_rom_common_startup_scaffolding, write_owner_rom_follow_on_return_stubs,
-    write_owner_rom_hardware_setup_return_stubs, write_owner_rom_mode_branch_return_stubs, write_owner_rom_mode_query_stub_to_rom,
+    OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS, OWNER_ROM_NON_MODE_TWO_STARTUP_ALLOCATION_POINTER,
+    OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS, OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS, OWNER_ROM_POST_FOLLOW_ON_SETUP_BLOCK_END_ADDRESS,
+    OWNER_ROM_POST_HARDWARE_SETUP_BLOCK_END_ADDRESS, OWNER_ROM_POST_NON_MODE_TWO_STARTUP_ALLOCATION_POINTER, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_HARDWARE_STATUS_WORD_ADDRESS, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS,
+    OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_SECOND_ALLOCATOR_STUB_ADDRESS, OWNER_ROM_SECOND_FOLLOW_ON_ALLOCATION_POINTER,
+    OWNER_ROM_SECOND_FOLLOW_ON_POINTER_SLOT_ADDRESS, OWNER_ROM_STARTUP_BACKDROP_HALFWORD_ADDRESS, OWNER_ROM_STARTUP_CONTROL_HALFWORD_ADDRESS,
+    OWNER_ROM_STARTUP_MODE_FLAG_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
+    OWNER_ROM_THIRD_FOLLOW_ON_ALLOCATION_POINTER, OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS, assert_no_pending_dma, build_owner_rom_test_cartridge,
+    copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_startup_follow_on_bytes, copy_owner_rom_startup_hardware_setup_bytes,
+    copy_owner_rom_startup_mode_branch_bytes, copy_owner_rom_startup_prologue_continuation_bytes, copy_owner_rom_startup_prologue_function_bytes,
+    initialize_owner_rom_follow_on_startup_state, initialize_owner_rom_hardware_setup_startup_state, read_halfword, read_io_halfword, read_word,
+    step_machine_until_current_instruction_address, write_allocator_return_stub_to_rom, write_allocator_return_stub_to_rom_address,
+    write_owner_rom_common_startup_scaffolding, write_owner_rom_follow_on_return_stubs, write_owner_rom_hardware_setup_return_stubs,
+    write_owner_rom_mode_branch_return_stubs, write_owner_rom_mode_query_stub_to_rom,
 };
 
 #[test]
@@ -171,6 +172,10 @@ fn owner_rom_non_mode_two_startup_branch_allocates_primary_state_and_reaches_sha
     assert_eq!(
         machine.arm7tdmi_register_file().read_register(3).unwrap(),
         OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS
+    );
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS),
+        OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS
     );
     assert_no_pending_dma(&machine);
 }
