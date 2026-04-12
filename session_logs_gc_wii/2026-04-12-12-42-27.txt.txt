@@ -1,0 +1,32 @@
+Session: 2026-04-12 12:42:27
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added deterministic Wii partition-table parsing in `emulation-common-disc` so the shared disc layer now understands the Wii partition-group directory and partition-table entries above raw header validation.
+- Introduced `WiiPartitionKind`, `WiiPartitionTableEntry`, and `WiiPartitionTable` to parse the partition directory at `0x40000`, preserve partition entry coordinates, and surface the first reachable partition of a requested kind.
+- Extended `emulation-wii-loader` with `WiiDataPartitionLoadMetadata` so Wii optical-disc load reports now include the selected data partition coordinates needed for future partition-header, apploader, and DOL bring-up.
+- Tightened Wii loader validation so Wii media without a data partition now fails early with a loader error instead of leaving partition selection implicit.
+- Added focused unit coverage for partition kind decoding, partition-entry storage, partition-table parsing, truncated table rejection, data-partition metadata storage, successful Wii load reports, and missing-data-partition rejection.
+
+Files changed:
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/wii_partition_kind.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/wii_partition_table.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/wii_partition_table_entry.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_data_partition_load_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The Wii partition parser lives in `emulation-common-disc` even though the structure is Wii-specific because it is byte-level optical-disc container plumbing, which matches the crate's documented responsibility for shared disc blob formats and partition readers.
+- This session intentionally stopped at partition-table selection and did not speculate about IOS, encrypted partition payload handling, or full machine construction.
+
+Most likely next step:
+- Extend the Wii loader from selected data-partition coordinates into partition-header and apploader metadata parsing so the next owner-meaningful boot artifact after partition discovery is visible in the load report.

@@ -1,9 +1,9 @@
 use common_errors::DolrusError;
-use emulation_common_disc::DiscFormat;
+use emulation_common_disc::{DiscFormat, WiiPartitionKind, WiiPartitionTable};
 use emulation_common_loader::GcWiiOpticalDiscLoader;
 use emulation_powerpc_broadway::BroadwayModel;
 
-use crate::{WiiBootPath, WiiDiscIdentity, WiiProgramLoadReport, WiiProgramLoadRequest};
+use crate::{WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiProgramLoadReport, WiiProgramLoadRequest};
 
 #[derive(Debug, Default)]
 pub struct WiiProgramLoader;
@@ -19,11 +19,17 @@ impl WiiProgramLoader {
         }
 
         let disc_identity = WiiDiscIdentity::from_disc_header(disc_load_report.disc_header())?;
+        let partition_table = WiiPartitionTable::parse(load_request.disc_bytes())?;
+        let data_partition_metadata = partition_table
+            .first_partition_of_kind(WiiPartitionKind::Data)
+            .map(WiiDataPartitionLoadMetadata::from_partition_table_entry)
+            .ok_or_else(|| DolrusError::new("wii program loader requires at least one data partition in the partition table"))?;
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
             disc_load_report,
             disc_identity,
+            data_partition_metadata,
             BroadwayModel::new(),
         ))
     }
@@ -41,8 +47,8 @@ mod tests {
 
     #[test]
     fn builds_wii_optical_disc_load_reports() {
-        let disc_bytes = build_disc_header_bytes(DiscFormat::WiiOpticalDisc, *b"RMGE01", "Mario Galaxy");
-        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), &disc_bytes)
+        let disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0), (0x60000, 1)]);
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
             .with_digest(DigestDescriptor::new(DigestAlgorithm::Sha1, vec![0xAB, 0xCD]));
 
         let load_report = WiiProgramLoader::build_load_report(load_request).unwrap();
@@ -57,6 +63,20 @@ mod tests {
         assert_eq!(load_report.disc_identity().game_code(), "RMG");
         assert_eq!(load_report.disc_identity().region_code(), 'E');
         assert_eq!(load_report.disc_identity().maker_code(), "01");
+        assert_eq!(load_report.data_partition_metadata().partition_group_index(), 0);
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_index_within_group(),
+            0
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_table_entry_offset_bytes(),
+            0x40020
+        );
+        assert_eq!(load_report.data_partition_metadata().partition_offset_bytes(), 0x50000);
         assert!(load_report.cpu_model().supports_paired_single);
         assert_eq!(
             load_report
@@ -75,6 +95,18 @@ mod tests {
         assert_eq!(
             load_error.message(),
             "wii program loader requires a Wii optical disc but received a GameCube optical disc"
+        );
+    }
+
+    #[test]
+    fn rejects_wii_discs_without_a_data_partition() {
+        let disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x60000, 1)]);
+        let load_error =
+            WiiProgramLoader::build_load_report(WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "wii program loader requires at least one data partition in the partition table"
         );
     }
 
@@ -101,5 +133,35 @@ mod tests {
         let game_title_bytes = game_title_text.as_bytes();
         disc_header_bytes[0x20..0x20 + game_title_bytes.len()].copy_from_slice(game_title_bytes);
         disc_header_bytes
+    }
+
+    fn build_wii_disc_bytes(
+        disc_id_bytes: [u8; 6],
+        game_title_text: &str,
+        partition_entries: &[(u32, u32)],
+    ) -> Vec<u8> {
+        let partition_table_offset = 0x40020usize;
+        let disc_byte_count = partition_table_offset + (partition_entries.len() * 8);
+        let mut disc_bytes = vec![0u8; disc_byte_count];
+
+        disc_bytes[..DISC_HEADER_REQUIRED_BYTE_COUNT].copy_from_slice(&build_disc_header_bytes(DiscFormat::WiiOpticalDisc, disc_id_bytes, game_title_text));
+        write_big_endian_u32(&mut disc_bytes, 0x40000, partition_entries.len() as u32);
+        write_big_endian_u32(&mut disc_bytes, 0x40004, (partition_table_offset as u32) >> 2);
+
+        for (partition_index, (partition_offset_bytes, partition_kind_type_code)) in partition_entries.iter().enumerate() {
+            let partition_table_entry_offset = partition_table_offset + (partition_index * 8);
+            write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset, partition_offset_bytes >> 2);
+            write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset + 4, *partition_kind_type_code);
+        }
+
+        disc_bytes
+    }
+
+    fn write_big_endian_u32(
+        disc_bytes: &mut [u8],
+        byte_offset: usize,
+        value: u32,
+    ) {
+        disc_bytes[byte_offset..byte_offset + 4].copy_from_slice(&value.to_be_bytes());
     }
 }

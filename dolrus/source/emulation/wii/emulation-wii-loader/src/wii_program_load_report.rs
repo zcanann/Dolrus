@@ -1,13 +1,14 @@
 use emulation_common_loader::GcWiiOpticalDiscLoadReport;
 use emulation_powerpc_broadway::BroadwayModel;
 
-use crate::{WiiBootPath, WiiDiscIdentity};
+use crate::{WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WiiProgramLoadReport {
     boot_path: WiiBootPath,
     disc_load_report: GcWiiOpticalDiscLoadReport,
     disc_identity: WiiDiscIdentity,
+    data_partition_metadata: WiiDataPartitionLoadMetadata,
     cpu_model: BroadwayModel,
 }
 
@@ -16,12 +17,14 @@ impl WiiProgramLoadReport {
         boot_path: WiiBootPath,
         disc_load_report: GcWiiOpticalDiscLoadReport,
         disc_identity: WiiDiscIdentity,
+        data_partition_metadata: WiiDataPartitionLoadMetadata,
         cpu_model: BroadwayModel,
     ) -> Self {
         Self {
             boot_path,
             disc_load_report,
             disc_identity,
+            data_partition_metadata,
             cpu_model,
         }
     }
@@ -36,6 +39,10 @@ impl WiiProgramLoadReport {
 
     pub const fn disc_identity(&self) -> &WiiDiscIdentity {
         &self.disc_identity
+    }
+
+    pub const fn data_partition_metadata(&self) -> WiiDataPartitionLoadMetadata {
+        self.data_partition_metadata
     }
 
     pub const fn cpu_model(&self) -> BroadwayModel {
