@@ -6,4 +6,5 @@ mod owner_rom_startup_loop_test_support;
 mod owner_rom_startup_machine_state_support;
 mod owner_rom_startup_path_integration_tests;
 mod owner_rom_startup_rom_support;
+mod owner_rom_startup_shared_loop_callback_integration_tests;
 mod owner_rom_startup_shared_loop_integration_tests;

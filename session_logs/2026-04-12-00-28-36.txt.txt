@@ -1,0 +1,78 @@
+Session: 2026-04-12 00:28:36
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded next task from the real owner-ROM startup path and continue the shared caller after the newly pinned `0x08019A64` helper without inventing new architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-00-14-35.txt.txt`
+- `session_logs/2026-04-11-23-59-30.txt.txt`
+
+Why This Task
+- The previous session had already advanced the shared caller to one real helper execution at `0x08019A64` and identified the next helper call site as `0x081DD774`.
+- Inspecting the local `Mario & Luigi - Superstar Saga (USA).gba` ROM showed that `0x081DD774` is not a small Thumb helper. It is a Thumb-to-ARM veneer that immediately branches into an ARM routine at `0x08000708`.
+- Porting the whole ARM target in one session would have reopened a broader helper family, so the smallest enabling task was to pin the real interworking entry plus the clean early-return gate that returns control to the shared caller at `0x08017E24`.
+
+Work Completed
+- Added shared-loop callback support constants for:
+  - the ARM target entry at `0x08000708`,
+  - the shared-caller return boundary at `0x08017E24`,
+  - and the bounded runtime slots used by the helper gate at `0x03000C78` and `0x03000C7C`.
+- Extended owner-ROM byte extraction with:
+  - the exact Thumb veneer bytes at `0x081DD774..0x081DD77C`,
+  - the exact ARM target bytes at `0x08000708..0x0800081C`,
+  - and the matching literal pool at `0x0800081C..0x08000848`.
+- Added a dedicated shared-loop callback machine builder that:
+  - loads the real shared caller bytes from the mode-branch slice,
+  - installs the real `0x081DD774` veneer plus its ARM target,
+  - stubs the earlier `0x08019A64` helper so the test starts on the intended seam,
+  - and reuses the existing seeded shared-loop entry state.
+- Added a new regression:
+  - `owner_rom_shared_startup_loop_callback_helper_returns_to_the_shared_caller_after_the_real_arm_gate_short_circuits`
+
+Important Findings
+- The second shared-caller helper is a real interworking seam:
+  - Thumb `bl 0x081DD774`,
+  - `bx pc`,
+  - then ARM execution at `0x08000708`.
+- A bounded real path already exists inside that ARM target without opening the broader stack-switch path:
+  - if the halfword at `0x03000C7C` is `<= 0x0096`,
+  - and the word at `0x03000C78` is `0`,
+  - the helper returns directly through `bx lr` to `0x08017E24`.
+- The machine returns to the shared caller in Thumb mode with startup status still `0x7F` and DMA still idle.
+
+Why This Helps
+- Dolrus now covers the real second helper in the shared startup caller instead of treating `0x081DD774` as an opaque return stub.
+- This advances GBA bootability debugging on the owner-visible Mario startup path by locking the real Thumb-to-ARM handoff and one bounded real return path back into the shared caller.
+- Future work can continue deeper inside the same helper from the now-pinned ARM gate instead of first re-solving whether this interworking seam itself is valid.
+
+Verification
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_callback_helper_returns_to_the_shared_caller_after_the_real_arm_gate_short_circuits -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_rom_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_shared_loop_callback_integration_tests.rs`
+- `session_logs/2026-04-12-00-28-36.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible Mario startup path.
+- More specifically, this session advanced the shared startup caller from “survives the first real helper” to “executes the real second helper’s Thumb-to-ARM gate and returns through one real bounded ARM early-exit path to `0x08017E24`.”
+
+Why No ADR
+- No dependency direction, crate placement, or architecture ownership changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test harness.
+
+Next Likely Task
+- Continue deeper into the same `0x081DD774` helper from the now-pinned ARM entry.
+- The next bounded target is likely the non-null path after `0x08000738` / `0x080007BC`, provided the stack-switch and saved-state surface can be seeded as cleanly as this early-return gate.

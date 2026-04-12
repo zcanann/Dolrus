@@ -8,6 +8,7 @@ pub(super) use super::owner_rom_startup_addresses::{
     OWNER_ROM_MODE_TWO_SET_STATUS_INIT_STUB_ADDRESS, OWNER_ROM_NON_MODE_TWO_STARTUP_INIT_STUB_ADDRESS, OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS,
     OWNER_ROM_POST_FOLLOW_ON_SETUP_BLOCK_END_ADDRESS, OWNER_ROM_POST_HARDWARE_SETUP_BLOCK_END_ADDRESS, OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS,
     OWNER_ROM_RETURN_SENTINEL_ADDRESS, OWNER_ROM_SECOND_FOLLOW_ON_INIT_STUB_ADDRESS, OWNER_ROM_SECOND_HARDWARE_SETUP_INIT_STUB_ADDRESS,
+    OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS,
     OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_CALLBACK_DISPATCH_STUB_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS,
     OWNER_ROM_SIXTH_HARDWARE_SETUP_INIT_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_SOUND_BIAS_ZERO_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS,
@@ -20,7 +21,8 @@ pub(super) use super::owner_rom_startup_addresses::{
 mod owner_rom_startup_rom_bytes;
 
 pub(super) use owner_rom_startup_rom_bytes::{
-    copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_shared_startup_loop_prepare_bytes,
+    copy_owner_rom_blank_save_init_function_bytes, copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_shared_startup_loop_callback_arm_target_bytes,
+    copy_owner_rom_shared_startup_loop_callback_entry_bytes, copy_owner_rom_shared_startup_loop_prepare_bytes,
     copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes, copy_owner_rom_startup_follow_on_bytes, copy_owner_rom_startup_hardware_setup_bytes,
     copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_flag_service_bytes,
     copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes, copy_owner_rom_startup_loop_front_bytes,
@@ -30,7 +32,10 @@ pub(super) use owner_rom_startup_rom_bytes::{
 };
 
 pub(super) fn build_owner_rom_test_cartridge() -> Vec<u8> {
-    let rom_byte_count = ((OWNER_ROM_RETURN_SENTINEL_ADDRESS + 4).max(OWNER_ROM_MODE_TWO_REPEAT_GROUP_TABLE_END_ADDRESS) - 0x0800_0000) as usize;
+    let rom_byte_count = ((OWNER_ROM_RETURN_SENTINEL_ADDRESS + 4)
+        .max(OWNER_ROM_MODE_TWO_REPEAT_GROUP_TABLE_END_ADDRESS)
+        .max(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS + 0x0000_0140)
+        - 0x0800_0000) as usize;
     build_test_cartridge_rom(rom_byte_count)
 }
 
