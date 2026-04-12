@@ -1,0 +1,68 @@
+Session: 2026-04-11 17:15:35
+
+Objective
+- Follow the execution runbook and choose the highest-leverage next GBA task from current repo state.
+- Keep the work aligned with the current README milestone: owner-visible progress toward stable GBA bootability and visible output.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-16-36-57.txt.txt`
+- `session_logs/2026-04-11-16-07-24.txt.txt`
+
+Why This Task
+- The previous two sessions locked the Mario owner-ROM startup path through blank-save initialization and the immediate return at `0x08017AEA`, but they still left the next caller block unpinned.
+- A fresh bounded owner-facing repro with the repo-local Mario ROM/save confirmed the current path had already moved past the isolated blank-save return point:
+  - at 140 session steps the run still sat inside the second `CpuSet` return stub at `0x081DA69E`,
+  - but at 160 session steps the owner ROM had advanced into later startup logic around `0x081DA834`, with recent HLE history showing a new post-return `CpuSet(src=0x03007FDC,dst=0x02000C90,ctrl=0x05000200)` and later runtime-table setup while `DISPCNT` remained forced blank.
+- That meant another helper-only regression would duplicate already-covered work. The smallest architecture-safe enabling task was to lock in the next caller-level startup seam immediately after the blank-save return, before later owner functions take over.
+
+Work Completed
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`.
+- Added a new machine integration regression:
+  - `owner_rom_post_blank_save_startup_allocates_zero_fills_and_initializes_runtime_tables_before_follow_on_calls`
+- The new regression:
+  - reuses the real owner startup prologue bytes and blank-save initialization routine already covered in the prior sessions,
+  - adds the next real startup code block from `0x08017AF0..0x08017B58`,
+  - adds the needed literal-pool continuation bytes from `0x08017D7C..0x08017D90`,
+  - installs a minimal Thumb allocator return stub at the real owner function address `0x08018DB4`,
+  - starts execution from the real post-`SoftReset` startup entry at `0x08017A00`,
+  - steps until control reaches `0x08017B58`, just after the first post-return allocation, `CpuSet`, and runtime-table initialization loop,
+  - verifies the allocated runtime block at `0x02000C90` has been zero-filled through the expected region,
+  - verifies the startup table base stores the returned allocation pointer,
+  - verifies the subsequent table-fill loop seeds the expected alternating `0x00000200` / `0x00000000` pattern across the initialized runtime-table region,
+  - verifies the recent HLE history contains the exact post-return owner `CpuSet(src=0x03007FDC,dst=0x02000C90,ctrl=0x05000200)` call,
+  - and verifies no DMA remains pending afterward.
+
+Why This Helps
+- Dolrus now has caller-level regression coverage for the first real startup block after the blank-save routine returns, not just the callee itself.
+- This narrows the Mario owner path again:
+  - blank-save init return,
+  - owner allocation request,
+  - fixed-source `CpuSet` fill of the newly allocated block,
+  - and the first large runtime-table initialization loop
+  are now locked together in one machine seam.
+- Future work can focus after `0x08017B58` and the later owner-ROM calls that still leave the display forced blank, instead of re-questioning whether this post-return startup block was reached and initialized correctly.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_post_blank_save_startup_allocates_zero_fills_and_initializes_runtime_tables_before_follow_on_calls -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- This session still did not produce visible pixels by itself, but it advanced the locked-in owner seam one caller block farther past blank-save initialization and into the next real startup allocation/table-initialization path.
+
+Why No ADR
+- No layer boundaries, crate placement, or dependency direction changed.
+- The work stayed entirely inside existing GBA machine integration tests and existing machine/HLE seams.
+
+Next Likely Task
+- Continue from the same Mario owner-ROM startup path after `0x08017B58`.
+- The next high-leverage target is the later owner-ROM caller chain that follows this newly covered allocation/table-init block, especially the first subsequent ROM calls that eventually lead back into the EEPROM helper and still keep `DISPCNT` forced blank.
