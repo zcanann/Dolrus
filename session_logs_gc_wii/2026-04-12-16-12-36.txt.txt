@@ -1,0 +1,39 @@
+Session: 2026-04-12 16:12:36
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared CPU and MEM1 execution plumbing.
+
+Summary:
+- Added a Broadway-owned memory access seam plus `lwz` and `stw` execution so the interpreter can now round-trip 32-bit words through host-owned RAM instead of only mutating registers and branching.
+- Updated the Wii MEM1 execution path to expose Broadway instruction and data accesses through `WiiMachine`, preserving opcode ownership in `emulation-powerpc-broadway` while keeping the concrete MEM1 surface in `emulation-wii-machine`.
+- Replaced the staged synthetic main-DOL entry stub with a typed MEM1 store/load roundtrip that writes into the staged data section, then reads the value back, so the boot-path fixture now proves real Broadway data traffic instead of only immediate integer setup.
+- Kept the shared typed DOL fixtures aligned across `emulation-common-loader`, `emulation-wii-loader`, and Wii machine test support so the staged loader path and machine execution path continue to validate the same bytes.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_executable_dol_image.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_memory_access.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway -p emulation-wii-machine -p emulation-wii-loader -p emulation-common-loader` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The focused GC/Wii and shared-loader test set passed.
+- `cargo test --workspace` is still blocked by the pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo still reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- The new memory seam keeps dependency direction intact: Broadway owns PPC semantics, while Wii owns the concrete MEM1 adapter that satisfies those reads and writes.
+- The staged DOL fixture remains synthetic, but it now exercises both instruction fetch and data movement against typed staged bytes, which is a more useful boot-path checkpoint for continued GC/Wii bring-up.
+
+Most likely next step:
+- Add the next minimal Broadway data-path instruction families that real GC/Wii entry code is likely to need now that MEM1 access exists, most likely update-form stack prologue operations such as `stwu`/`lwzu` or the first narrow special-register moves used around function entry.

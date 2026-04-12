@@ -9,7 +9,7 @@ use super::test_support::{build_standard_wii_load_report, sample_main_dol_text_s
 #[test]
 fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_surface() {
     let load_report = build_standard_wii_load_report();
-    let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
     let report_stub_address = machine.apploader_bootstrap_surface().report_stub_address();
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -36,23 +36,25 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     let run_outcome = machine
-        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(7))
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(10))
         .unwrap();
 
-    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(7, InterpreterStopReason::BudgetExhausted));
-    assert_eq!(machine.read_main_ram_bytes(0x8000_3100, 0x1C).unwrap(), &sample_main_dol_text_section_bytes());
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(10, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(machine.read_main_ram_bytes(0x8000_3100, 0x28).unwrap(), &sample_main_dol_text_section_bytes());
     assert_eq!(machine.read_main_ram_u32(0x8000_3100).unwrap(), 0x3C20_816F);
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8170_0000);
     assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8171_2345);
-    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0xFFFF_FFFC);
-    assert_eq!(execution_state.program_counter(), 0x8000_3118);
+    assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x8000_3200);
+    assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x8171_2345);
+    assert_eq!(machine.read_main_ram_bytes(0x8000_3200, 6).unwrap(), &[0x81, 0x71, 0x23, 0x45, 0x24, 0x25]);
+    assert_eq!(execution_state.program_counter(), 0x8000_3124);
 }
 
 #[test]
 fn does_not_fetch_main_ram_when_the_requested_execution_budget_is_zero() {
     let load_report = build_standard_wii_load_report();
-    let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
         [0; 32],
@@ -72,7 +74,7 @@ fn does_not_fetch_main_ram_when_the_requested_execution_budget_is_zero() {
 #[test]
 fn surfaces_mem1_fetch_failures_with_the_current_program_counter() {
     let load_report = build_standard_wii_load_report();
-    let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
         [0; 32],

@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
-use crate::BroadwayExecutionState;
+use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
 
 const POWERPC_PRIMARY_OPCODE_ADDI: u32 = 14;
 const POWERPC_PRIMARY_OPCODE_ADDIS: u32 = 15;
@@ -9,22 +9,24 @@ const POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE: u32 = 18;
 const POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER: u32 = 19;
 const POWERPC_PRIMARY_OPCODE_ORI: u32 = 24;
 const POWERPC_PRIMARY_OPCODE_ORIS: u32 = 25;
+const POWERPC_PRIMARY_OPCODE_LWZ: u32 = 32;
+const POWERPC_PRIMARY_OPCODE_STW: u32 = 36;
 const POWERPC_BRANCH_CONDITIONAL_TO_LINK_SECONDARY_OPCODE: u32 = 16;
 const POWERPC_UNCONDITIONAL_BRANCH_OPTIONS: u32 = 20;
 
-pub fn execute_broadway_instructions<InstructionReader>(
+pub fn execute_broadway_instructions<MemoryAccess>(
     execution_state: &mut BroadwayExecutionState,
     step_budget: InterpreterStepBudget,
-    mut instruction_reader: InstructionReader,
+    memory_access: &mut MemoryAccess,
 ) -> Result<PowerPcInterpreterRunOutcome, DolrusError>
 where
-    InstructionReader: FnMut(u32) -> Result<u32, DolrusError>,
+    MemoryAccess: BroadwayMemoryAccess,
 {
     let mut executed_instruction_count = 0;
     while executed_instruction_count < step_budget.instruction_count() {
         let current_instruction_address = execution_state.program_counter();
-        let instruction_word = instruction_reader(current_instruction_address)?;
-        execute_broadway_instruction_word(execution_state, current_instruction_address, instruction_word)?;
+        let instruction_word = memory_access.read_u32(current_instruction_address)?;
+        execute_broadway_instruction_word(execution_state, current_instruction_address, instruction_word, memory_access)?;
         executed_instruction_count += 1;
     }
 
@@ -34,11 +36,15 @@ where
     ))
 }
 
-fn execute_broadway_instruction_word(
+fn execute_broadway_instruction_word<MemoryAccess>(
     execution_state: &mut BroadwayExecutionState,
     current_instruction_address: u32,
     instruction_word: u32,
-) -> Result<(), DolrusError> {
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
     let primary_opcode = instruction_word >> 26;
     match primary_opcode {
         POWERPC_PRIMARY_OPCODE_ADDI => execute_add_immediate(execution_state, current_instruction_address, instruction_word),
@@ -49,6 +55,8 @@ fn execute_broadway_instruction_word(
         }
         POWERPC_PRIMARY_OPCODE_ORI => execute_or_immediate(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_ORIS => execute_or_immediate_shifted(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_LWZ => execute_load_word_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STW => execute_store_word(execution_state, current_instruction_address, instruction_word, memory_access),
         _ => Err(DolrusError::new(format!(
             "broadway interpreter does not yet implement opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
         ))),
@@ -172,7 +180,47 @@ fn execute_or_immediate_shifted(
     Ok(())
 }
 
+fn execute_load_word_and_zero<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let target_register_index = decode_target_register_index(instruction_word);
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+    let loaded_word = memory_access.read_u32(effective_address)?;
+
+    execution_state.set_general_purpose_register(target_register_index, loaded_word)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_store_word<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let source_register_index = decode_target_register_index(instruction_word);
+    let source_register_value = execution_state.general_purpose_register(source_register_index)?;
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+
+    memory_access.write_u32(effective_address, source_register_value)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
 fn decode_destination_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 21) & 0x1F) as usize
+}
+
+fn decode_target_register_index(instruction_word: u32) -> usize {
     ((instruction_word >> 21) & 0x1F) as usize
 }
 
@@ -188,17 +236,33 @@ fn decode_signed_immediate(instruction_word: u32) -> i32 {
     (instruction_word as i16) as i32
 }
 
+fn decode_effective_address(
+    execution_state: &BroadwayExecutionState,
+    instruction_word: u32,
+) -> Result<u32, DolrusError> {
+    let base_register_index = decode_base_register_index(instruction_word);
+    let base_register_value = if base_register_index == 0 {
+        0
+    } else {
+        execution_state.general_purpose_register(base_register_index)?
+    };
+
+    Ok(base_register_value.wrapping_add_signed(decode_signed_immediate(instruction_word)))
+}
+
 fn decode_branch_immediate_offset(instruction_word: u32) -> i32 {
     ((instruction_word & 0x03FF_FFFC) as i32) << 6 >> 6
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{cell::RefCell, collections::BTreeMap};
+
     use common_errors::DolrusError;
     use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
     use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
-    use crate::{BroadwayExecutionState, execute_broadway_instructions};
+    use crate::{BroadwayExecutionState, BroadwayMemoryAccess, execute_broadway_instructions};
 
     #[test]
     fn exhausts_the_budget_without_touching_state_when_zero_instructions_are_requested() {
@@ -209,11 +273,9 @@ mod tests {
             0x8000_3100,
         );
         let mut execution_state = original_execution_state.clone();
+        let mut memory_access = TestBroadwayMemoryAccess::default();
 
-        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(0), |_address| {
-            Err(DolrusError::new("instruction fetch should not run"))
-        })
-        .unwrap();
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(0), &mut memory_access).unwrap();
 
         assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(0, InterpreterStopReason::BudgetExhausted));
         assert_eq!(execution_state, original_execution_state);
@@ -227,11 +289,9 @@ mod tests {
             0,
             0x8000_3100,
         );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_branch_immediate_instruction(0x20, false, true))]);
 
-        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), |_address| {
-            Ok(encode_branch_immediate_instruction(0x20, false, true))
-        })
-        .unwrap();
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
 
         assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
         assert_eq!(execution_state.program_counter(), 0x8000_3120);
@@ -246,11 +306,9 @@ mod tests {
             0,
             0x8000_3100,
         );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_add_immediate_instruction(5, 0, -4))]);
 
-        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), |_address| {
-            Ok(encode_add_immediate_instruction(5, 0, -4))
-        })
-        .unwrap();
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
 
         assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
         assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0xFFFF_FFFC);
@@ -266,18 +324,15 @@ mod tests {
             0,
             0x8000_3100,
         );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+            (0x8000_3100, encode_addis_instruction(1, 0, 0x816F_u16 as i16)),
+            (0x8000_3104, encode_or_immediate_instruction(1, 1, 0xFFF0)),
+            (0x8000_3108, encode_add_immediate_instruction(3, 1, 0x10)),
+            (0x8000_310C, encode_or_immediate_shifted_instruction(3, 4, 0x0001)),
+            (0x8000_3110, encode_or_immediate_instruction(4, 4, 0x2345)),
+        ]);
 
-        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(5), |address| {
-            Ok(match address {
-                0x8000_3100 => encode_addis_instruction(1, 0, 0x816F_u16 as i16),
-                0x8000_3104 => encode_or_immediate_instruction(1, 1, 0xFFF0),
-                0x8000_3108 => encode_add_immediate_instruction(3, 1, 0x10),
-                0x8000_310C => encode_or_immediate_shifted_instruction(3, 4, 0x0001),
-                0x8000_3110 => encode_or_immediate_instruction(4, 4, 0x2345),
-                unexpected_address => panic!("unexpected instruction fetch at 0x{unexpected_address:08X}"),
-            })
-        })
-        .unwrap();
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(5), &mut memory_access).unwrap();
 
         assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(5, InterpreterStopReason::BudgetExhausted));
         assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
@@ -295,11 +350,9 @@ mod tests {
             0,
             0x8000_3100,
         );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_branch_immediate_instruction(0x0000_1240, true, false))]);
 
-        execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), |_address| {
-            Ok(encode_branch_immediate_instruction(0x0000_1240, true, false))
-        })
-        .unwrap();
+        execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
 
         assert_eq!(execution_state.program_counter(), 0x0000_1240);
         assert_eq!(execution_state.link_register(), 0);
@@ -313,8 +366,9 @@ mod tests {
             0x8123_4567,
             0x8000_3100,
         );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, 0x4E80_0020)]);
 
-        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), |_address| Ok(0x4E80_0020)).unwrap();
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
 
         assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
         assert_eq!(execution_state.program_counter(), 0x8123_4564);
@@ -329,8 +383,9 @@ mod tests {
             0x8123_4560,
             0x8000_3100,
         );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, 0x4C82_0020)]);
 
-        let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), |_address| Ok(0x4C82_0020)).unwrap_err();
+        let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap_err();
 
         assert_eq!(
             execution_error.message(),
@@ -346,13 +401,42 @@ mod tests {
             0,
             0x8000_3100,
         );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, 0x1011_1213)]);
 
-        let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), |_address| Ok(0x1011_1213)).unwrap_err();
+        let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap_err();
 
         assert_eq!(
             execution_error.message(),
             "broadway interpreter does not yet implement opcode 0x10111213 at 0x80003100"
         );
+    }
+
+    #[test]
+    fn executes_store_and_load_word_sequences_through_the_memory_access_surface() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            {
+                let mut general_purpose_registers = [0; 32];
+                general_purpose_registers[4] = 0x8171_2345;
+                general_purpose_registers[6] = 0x8000_3200;
+                general_purpose_registers
+            },
+            0,
+            0x8000_3100,
+        );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+            (0x8000_3100, encode_store_word_instruction(4, 6, 0)),
+            (0x8000_3104, encode_load_word_and_zero_instruction(7, 6, 0)),
+            (0x8000_3200, 0x2021_2223),
+        ]);
+
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(2), &mut memory_access).unwrap();
+
+        assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+        assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x8171_2345);
+        assert_eq!(execution_state.program_counter(), 0x8000_3108);
+        assert_eq!(memory_access.read_word(0x8000_3200).unwrap(), 0x8171_2345);
+        assert_eq!(memory_access.writes(), &[(0x8000_3200, 0x8171_2345)]);
     }
 
     fn encode_branch_immediate_instruction(
@@ -398,5 +482,75 @@ mod tests {
         immediate_value: u16,
     ) -> u32 {
         (super::POWERPC_PRIMARY_OPCODE_ORIS << 26) | (source_register_index << 21) | (destination_register_index << 16) | u32::from(immediate_value)
+    }
+
+    fn encode_load_word_and_zero_instruction(
+        target_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_LWZ << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    fn encode_store_word_instruction(
+        source_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_STW << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    #[derive(Default)]
+    struct TestBroadwayMemoryAccess {
+        words_by_address: RefCell<BTreeMap<u32, u32>>,
+        writes: Vec<(u32, u32)>,
+    }
+
+    impl TestBroadwayMemoryAccess {
+        fn with_word_entries<const ENTRY_COUNT: usize>(entries: [(u32, u32); ENTRY_COUNT]) -> Self {
+            let mut words_by_address = BTreeMap::new();
+            for (address, value) in entries {
+                words_by_address.insert(address, value);
+            }
+
+            Self {
+                words_by_address: RefCell::new(words_by_address),
+                writes: Vec::new(),
+            }
+        }
+
+        fn read_word(
+            &self,
+            address: u32,
+        ) -> Result<u32, DolrusError> {
+            self.words_by_address
+                .borrow()
+                .get(&address)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("unexpected broadway memory read at 0x{address:08X}")))
+        }
+
+        fn writes(&self) -> &[(u32, u32)] {
+            &self.writes
+        }
+    }
+
+    impl BroadwayMemoryAccess for TestBroadwayMemoryAccess {
+        fn read_u32(
+            &mut self,
+            address: u32,
+        ) -> Result<u32, DolrusError> {
+            self.read_word(address)
+        }
+
+        fn write_u32(
+            &mut self,
+            address: u32,
+            value: u32,
+        ) -> Result<(), DolrusError> {
+            self.words_by_address.borrow_mut().insert(address, value);
+            self.writes.push((address, value));
+            Ok(())
+        }
     }
 }

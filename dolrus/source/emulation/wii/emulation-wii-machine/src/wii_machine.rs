@@ -352,6 +352,14 @@ impl WiiMachine {
     ) -> Result<u32, DolrusError> {
         self.main_ram.read_u32(address)
     }
+
+    pub(crate) fn write_main_ram_u32(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.main_ram.write_u32(address, value)
+    }
 }
 
 impl WiiMachine {
