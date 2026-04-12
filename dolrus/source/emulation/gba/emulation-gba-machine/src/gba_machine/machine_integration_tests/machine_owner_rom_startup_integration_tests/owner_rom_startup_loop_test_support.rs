@@ -161,14 +161,48 @@ pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine(
     include_mode_two_entry_bytes: bool,
     include_tail_final_service_bytes: bool,
 ) -> GbaMachine {
+    build_initialized_owner_rom_startup_loop_tail_machine_internal(
+        include_tail_prepare_bytes,
+        include_mode_two_entry_bytes,
+        include_tail_final_service_bytes,
+        false,
+    )
+}
+
+pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(
+    include_tail_prepare_bytes: bool,
+    include_mode_two_entry_bytes: bool,
+    include_tail_final_service_bytes: bool,
+) -> GbaMachine {
+    build_initialized_owner_rom_startup_loop_tail_machine_internal(
+        include_tail_prepare_bytes,
+        include_mode_two_entry_bytes,
+        include_tail_final_service_bytes,
+        true,
+    )
+}
+
+fn build_initialized_owner_rom_startup_loop_tail_machine_internal(
+    include_tail_prepare_bytes: bool,
+    include_mode_two_entry_bytes: bool,
+    include_tail_final_service_bytes: bool,
+    use_real_shared_loop_helpers: bool,
+) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_owner_rom_test_cartridge();
 
     copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
     copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
     copy_owner_rom_startup_loop_tail_bytes(&mut rom_bytes);
-    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
+    if use_real_shared_loop_helpers {
+        copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
+        copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
+        copy_owner_rom_shared_startup_loop_callback_entry_bytes(&mut rom_bytes);
+        copy_owner_rom_shared_startup_loop_callback_arm_target_bytes(&mut rom_bytes);
+    } else {
+        write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS);
+        write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
+    }
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CALLBACK_STUB_ADDRESS);

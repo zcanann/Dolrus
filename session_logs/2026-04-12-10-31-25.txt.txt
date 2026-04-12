@@ -1,0 +1,84 @@
+Session: 2026-04-12 10:31:25
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded next owner-ROM startup task that advances the real startup loop beyond the front-half helper boundary instead of stopping at isolated helper coverage.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-00-56-35.txt.txt`
+- `session_logs/2026-04-12-00-48-12.txt.txt`
+
+Why This Task
+- The two latest sessions had already pinned the real shared startup helper seams individually and then composed them back into the real loop-front caller up to `0x08017F1C`.
+- Repo state showed the loop-tail iteration tests still stubbed both shared helpers, so the next highest-leverage bounded step was to prove that the same real helper chain can survive the rest of the owner-ROM startup loop and still return to the shared loop caller at `0x08017E28`.
+- This keeps the work inside `emulation-gba-machine`, advances the owner-visible Mario startup path, and avoids guessing at the still-unpinned producer side of the saved-context restore surface.
+
+Work Completed
+- Refactored the loop-tail machine builder in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- Added a real-helper variant of the loop-tail harness that:
+  - copies the real shared-loop prepare bytes,
+  - copies the real prepare callback-dispatch bytes,
+  - copies the real Thumb callback entry bytes,
+  - copies the real ARM callback target plus literal pool,
+  - while keeping the remaining loop services stubbed so the test scope stays on the shared helper chain across a complete iteration.
+- Added a new regression in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- New regression:
+  - `owner_rom_startup_loop_iteration_executes_the_real_shared_loop_prepare_and_callback_helpers_before_returning_to_the_shared_loop_caller`
+- The new test seeds:
+  - one real callback node for the shared-loop prepare helper,
+  - the bounded callback surface for the callback helper,
+  - an alternate callback stack,
+  - and a simple inner callback return target through the existing first-service stub.
+
+Important Findings
+- The real shared helper chain now survives an entire owner-ROM startup loop iteration, not just the front-half boundary.
+- The composed path cleanly:
+  - enters the real shared-loop prepare helper,
+  - dispatches a real callback descriptor,
+  - enters the real shared callback helper,
+  - stack-switches through the runtime callback surface,
+  - unwinds back through the shared caller,
+  - continues through the loop tail,
+  - and reaches the shared loop iteration return at `0x08017E28`.
+- The bounded helper-side state stays consistent through the full iteration:
+  - prepare head/current pointers remain on the seeded node,
+  - callback count advances to `1`,
+  - callback counter unwinds back to `0`,
+  - the alternate callback stack slot remains intact,
+  - the saved stack slot is populated,
+  - IME is restored to `1`,
+  - and the loop counter increments to `1` while the loop gate, tail clear byte, and hardware flag byte settle back to their expected neutral values.
+
+Why This Helps
+- This advances GBA bootability debugging on the real owner-visible Mario startup path by replacing one more end-to-end stubbed boundary with the real shared helper chain.
+- Dolrus now proves that the real shared startup prepare-plus-callback path is compatible with the full loop iteration contract, not only with the front-half caller reaching `0x08017F1C`.
+
+Verification
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_iteration_executes_the_real_shared_loop_prepare_and_callback_helpers_before_returning_to_the_shared_loop_caller -- --nocapture`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `session_logs/2026-04-12-10-31-25.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible Mario startup path.
+- More specifically, this session advanced the shared startup loop from “the real helper chain reaches the front-half boundary at `0x08017F1C`” to “the real helper chain survives the full startup-loop iteration and returns to the shared caller at `0x08017E28`.”
+
+Why No ADR
+- No dependency direction, crate placement, or architecture ownership changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test harness.
+
+Next Likely Task
+- Continue one bounded step deeper on the same owner-ROM startup path by replacing the remaining manually seeded callback surface with more real caller-produced state where possible.
+- The highest-leverage follow-up is to identify which live startup caller writes the callback helper state at `0x03000C6C`, `0x03000C70`, and `0x03000C78`, so the harness can move from a seeded callback invocation surface toward the real producer side of that contract.
