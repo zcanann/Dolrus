@@ -1,0 +1,80 @@
+Session: 2026-04-11 19:40:23
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose the highest-leverage next concrete GBA task from repo state and continue the owner-visible Mario startup path with one bounded unit of work.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-19-34-05.txt.txt`
+- `session_logs/2026-04-11-19-21-09.txt.txt`
+
+Why This Task
+- The most recent session had already proven that the real second loop-front helper at `0x08018FC4` survives replacement and executes its first `0x04`-gated lane inside the shared startup loop.
+- The README still prioritizes real GBA bootability progress over meta-work, and the dependency rules did not justify a layer change.
+- The next smallest enabling move was therefore to stay inside the same proven helper and take the next real active lane instead of switching to a different helper family.
+- Disassembling the local owner ROM bytes for `Mario & Luigi - Superstar Saga (USA).gba` showed that the `0x08`-gated lane is another bounded transition with a clear runtime state footprint:
+  - signed delta at `0x03000BF0`,
+  - accumulator at `0x03000BE8`,
+  - callback shadow halfword at `0x03000BEC`,
+  - limit byte at `0x03000BF4`,
+  - tick byte at `0x03000BF6`,
+  - target halfword at `0x03000BF8`.
+
+Work Completed
+- Extended owner-ROM loop support constants in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Added second-lane runtime constants for the real `0x08`-gated path inside `0x08018FC4`:
+  - accumulator at `0x03000BE8`,
+  - callback shadow halfword at `0x03000BEC`,
+  - limit byte at `0x03000BF4`,
+  - tick byte at `0x03000BF6`,
+  - target halfword at `0x03000BF8`,
+  - signed delta halfword at `0x03000BFC`.
+- Extended the startup loop regression surface in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- Added a new regression:
+  - `owner_rom_startup_loop_second_service_helper_executes_real_second_lane_transition_inside_loop_front`
+- The new regression:
+  - runs the real startup loop-front caller,
+  - overwrites the `0x08018FC4` helper stub with the exact owner-ROM helper bytes already captured in the repo,
+  - seeds only the helper's `0x08` lane while leaving the other `0x04`, `0x10`, `0x20`, and `0x40` lanes inactive,
+  - and proves the machine still reaches the existing loop-front boundary at `0x08017F1C`.
+- The regression verifies that inside the real loop-front caller:
+  - the lane-1 tick byte advances from `0x04` to `0x05`,
+  - the lane-1 accumulator halfword advances from `0x1234` to the programmed target `0x2468`,
+  - the helper synchronizes the callback shadow halfword from `0xDEAD` to `0x2468`,
+  - the helper clears its `0x08` active bit after the exact-hit transition,
+  - the startup status byte remains `0x7F`,
+  - and DMA remains idle.
+
+Why This Helps
+- Dolrus now has two verified real lanes executing inside the same owner-ROM second loop-front helper instead of only the first `0x04` lane.
+- This reduces future churn because the next session can continue from the same helper family with another real lane, rather than remapping the helper's state layout again.
+- It advances GBA bootability debugging on the owner-visible Mario startup path by making one more recurring startup transition run with real owner-ROM state behavior.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_second_service_helper_executes_real_second_lane_transition_inside_loop_front -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-19-40-23.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session advanced the recurring owner-ROM startup loop by taking the second verified real lane inside the second loop-front helper at `0x08018FC4`.
+
+Why No ADR
+- No layer boundaries, dependency direction, or crate placement changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM machine integration test surface.
+
+Next Likely Task
+- Continue inside the same `0x08018FC4` helper instead of switching away.
+- The next best bounded move is likely the `0x10`-gated lane, because the `0x08` lane's real runtime layout is now mapped and the helper family remains the highest-leverage local seam on the Mario startup path.
