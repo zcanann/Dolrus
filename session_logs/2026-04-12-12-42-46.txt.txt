@@ -1,0 +1,82 @@
+Session: 2026-04-12 12:42:46
+
+Objective
+- Follow the EXECUTION RUNBOOK using the requested docs and recent session logs.
+- Choose one bounded GBA startup task that advances owner-ROM bootability debugging without stepping into concurrent GC/Wii work.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-12-36-51.txt.txt`
+- `session_logs/2026-04-12-12-30-42.txt.txt`
+
+Why This Task
+- The previous GBA lane had already regression-backed two negative boundaries for the shared callback surface:
+  - it is clear at shared-loop entry (`0x08017E1C`);
+  - it is still clear after the loop-front block completes (`0x08017F1C`).
+- The next smallest meaningful seam after that was the loop-tail prepare return (`0x08017F2A`).
+- Locking that seam down is higher leverage than broad diagnostics churn because it shrinks the remaining search window for the first later producer of:
+  - `0x03000C6C`,
+  - `0x03000C70`,
+  - `0x03000C74`,
+  - `0x03000C78`,
+  - `0x03000C7C`.
+
+Work Completed
+- Added a new owner-ROM loop-tail integration regression in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- The new regression:
+  - starts from the real shared-loop entry state,
+  - uses the real shared-loop prepare and callback helpers,
+  - does not seed a callback node or callback surface,
+  - steps to `OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS` (`0x08017F2A`),
+  - and asserts that the shared callback surface is still clear there:
+    - gate byte `0x03000C28 = 0x00`,
+    - alternate stack slot `0x03000C6C = 0x00000000`,
+    - saved stack slot `0x03000C70 = 0x00000000`,
+    - saved context slot `0x03000C74 = 0x00000000`,
+    - callback entry slot `0x03000C78 = 0x00000000`,
+    - callback counter `0x03000C7C = 0x0000`.
+- It also asserts that the prepare head/current slots are still empty at that boundary.
+
+Important Finding
+- The owner-ROM startup loop still does not populate the shared callback surface by the loop-tail prepare return boundary.
+- More concretely:
+  - the surface is clear at shared-loop entry (`0x08017E1C`),
+  - still clear after the loop-front block (`0x08017F1C`),
+  - and still clear after the next tail seam at `0x08017F2A`, even when the real shared prepare and callback helpers execute on the unseeded path.
+
+Why This Helps
+- This advances GBA owner-ROM bootability debugging by turning another later startup block into a regression-backed non-producer boundary.
+- Future debugging can now focus on code after `0x08017F2A` instead of rechecking the loop-front block or the immediate tail-prepare seam.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_tail_prepare_keeps_the_shared_callback_surface_clear_after_running_the_real_shared_helpers_from_shared_loop_entry_state -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`
+- `session_logs/2026-04-12-12-42-46.txt.txt`
+
+Capability Advanced
+- GBA owner-ROM bootability debugging around the real shared startup loop.
+- Specifically, the repo now proves the shared callback surface is still untouched through the first tail-return seam after `0x08017F1C`, narrowing the remaining producer search to code after `0x08017F2A`.
+
+Why No ADR
+- No architecture boundary, dependency direction, or crate placement changed.
+- The work stayed within the existing `emulation-gba-machine` owner-ROM startup integration suite.
+
+Notes
+- I left unrelated dirty worktree changes untouched, including concurrent GC/Wii work, browser-launch work, existing owner-ROM diagnostics edits, and earlier uncommitted session logs.
+- The branch was also already behind `origin/master` before this unit of work.
+
+Next Likely Task
+- Continue the owner-ROM startup search after `OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS` (`0x08017F2A`) and identify the first later block that genuinely populates the shared callback surface.
+- The next smallest regression-backed seam is likely one of:
+  - `OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS` (`0x08017F8A`),
+  - `OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_RETURN_ADDRESS` (`0x08018060`),
+  - or the full iteration return (`0x08017E28`) on the unseeded real-helper path.
