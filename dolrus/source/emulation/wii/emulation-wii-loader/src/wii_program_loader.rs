@@ -38,6 +38,15 @@ impl WiiProgramLoader {
             )?),
             None => None,
         };
+        let apploader_image = match (load_request.partition_decryption_keys(), decrypted_partition_boot_metadata) {
+            (Some(partition_decryption_keys), Some(boot_metadata)) => Some(WiiEncryptedPartitionDataReader::read_apploader_image(
+                load_request.disc_bytes(),
+                data_partition_metadata,
+                partition_decryption_keys,
+                boot_metadata.apploader(),
+            )?),
+            _ => None,
+        };
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
@@ -45,6 +54,7 @@ impl WiiProgramLoader {
             disc_identity,
             data_partition_metadata,
             decrypted_partition_boot_metadata,
+            apploader_image,
             BroadwayModel::new(),
         ))
     }
@@ -245,6 +255,16 @@ mod tests {
         assert_eq!(boot_metadata.apploader_code_size_bytes(), 0x1800);
         assert_eq!(boot_metadata.apploader_trailer_size_bytes(), 0x80);
         assert_eq!(boot_metadata.apploader_total_byte_count(), 0x18A0);
+        let apploader_image = load_report.apploader_image().unwrap();
+        assert_eq!(apploader_image.load_metadata(), boot_metadata.apploader());
+        assert_eq!(apploader_image.byte_count(), 0x18A0);
+        assert_eq!(
+            &apploader_image.bytes()[..0x20],
+            &[
+                b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0, 0x81, 0x23, 0x45, 0x60, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00,
+                0x80, 0, 0, 0, 0,
+            ]
+        );
     }
 
     #[test]

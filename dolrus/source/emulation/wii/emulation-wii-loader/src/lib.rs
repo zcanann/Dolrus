@@ -1,3 +1,4 @@
+mod wii_apploader_image;
 mod wii_apploader_load_metadata;
 mod wii_boot_path;
 mod wii_data_partition_load_metadata;
@@ -10,6 +11,7 @@ mod wii_program_load_report;
 mod wii_program_load_request;
 mod wii_program_loader;
 
+pub use wii_apploader_image::WiiApploaderImage;
 pub use wii_apploader_load_metadata::WiiApploaderLoadMetadata;
 pub use wii_boot_path::WiiBootPath;
 pub use wii_data_partition_load_metadata::WiiDataPartitionLoadMetadata;

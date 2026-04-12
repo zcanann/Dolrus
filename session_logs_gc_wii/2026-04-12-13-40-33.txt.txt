@@ -1,0 +1,27 @@
+Session: 2026-04-12 13:40:33
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Extended `emulation-wii-loader` with a typed `WiiApploaderImage` seam so keyed Wii disc loads can now carry decrypted apploader bytes instead of stopping at metadata-only offsets and sizes.
+- Added logical partition-data region reads on top of the encrypted-cluster reader, so the loader can decrypt arbitrary byte ranges across Wii cluster boundaries while still treating partition data as a contiguous user-data stream.
+- Threaded the apploader image into `WiiProgramLoadReport` and covered it with focused tests, including a spanning-apploader case that proves the new read path crosses encrypted cluster boundaries correctly.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The new logical region reader intentionally stays inside `emulation-wii-loader` because the only current consumer is Wii partition bring-up; this avoids prematurely inventing broader cross-console disc or executable abstractions.
+- Existing `absolute_offset_bytes` metadata semantics were preserved even though the new reader now treats partition data as a logical decrypted stream when locating bytes across cluster boundaries.
+
+Most likely next step:
+- Use the decrypted `WiiApploaderImage` bytes to parse or stage the first real Wii apploader execution input for a minimal Broadway/Wii machine bring-up seam.

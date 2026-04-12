@@ -4,7 +4,7 @@ use aes::Aes128;
 use aes::cipher::{BlockDecrypt, KeyInit, generic_array::GenericArray};
 use common_errors::DolrusError;
 
-use crate::{WiiApploaderLoadMetadata, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiPartitionDecryptionKeys};
+use crate::{WiiApploaderImage, WiiApploaderLoadMetadata, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiPartitionDecryptionKeys};
 
 const WII_AES_BLOCK_BYTE_COUNT: usize = 16;
 const WII_PARTITION_DATA_CLUSTER_BYTE_COUNT: usize = 0x8000;
@@ -88,6 +88,25 @@ impl WiiEncryptedPartitionDataReader {
             apploader,
         ))
     }
+
+    /// Decrypts the Wii apploader header/body/trailer bytes from the logical partition-data stream.
+    pub fn read_apploader_image(
+        disc_bytes: &[u8],
+        partition_metadata: WiiDataPartitionLoadMetadata,
+        decryption_keys: &WiiPartitionDecryptionKeys,
+        apploader_metadata: WiiApploaderLoadMetadata,
+    ) -> Result<WiiApploaderImage, DolrusError> {
+        let apploader_bytes = read_partition_data_bytes(
+            disc_bytes,
+            partition_metadata,
+            decryption_keys,
+            apploader_metadata.offset_bytes(),
+            apploader_metadata.total_byte_count(),
+            "apploader",
+        )?;
+
+        Ok(WiiApploaderImage::new(apploader_metadata, apploader_bytes))
+    }
 }
 
 fn read_cluster_user_data(
@@ -152,6 +171,68 @@ fn read_cluster_user_data(
         &encrypted_cluster_bytes
             [WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT..WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT + WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT],
     )
+}
+
+fn read_partition_data_bytes(
+    disc_bytes: &[u8],
+    partition_metadata: WiiDataPartitionLoadMetadata,
+    decryption_keys: &WiiPartitionDecryptionKeys,
+    region_offset_bytes: u64,
+    region_byte_count: u64,
+    region_name: &str,
+) -> Result<Vec<u8>, DolrusError> {
+    validate_partition_data_region(
+        partition_metadata.partition_header().data_size_bytes(),
+        region_offset_bytes,
+        region_byte_count,
+        region_name,
+    )?;
+
+    if region_byte_count == 0 {
+        return Ok(Vec::new());
+    }
+
+    let first_cluster_index = region_offset_bytes / WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT as u64;
+    let last_region_byte_index = region_offset_bytes
+        .checked_add(region_byte_count - 1)
+        .ok_or_else(|| DolrusError::new(format!("wii encrypted partition data reader {region_name} last byte index overflowed")))?;
+    let last_cluster_index = last_region_byte_index / WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT as u64;
+    let region_byte_offset_within_first_cluster =
+        usize::try_from(region_offset_bytes % WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT as u64).map_err(|_| {
+            DolrusError::new(format!(
+                "wii encrypted partition data reader {region_name} cluster-relative byte offset does not fit in host usize"
+            ))
+        })?;
+    let region_byte_count_usize = usize::try_from(region_byte_count).map_err(|_| {
+        DolrusError::new(format!(
+            "wii encrypted partition data reader {region_name} byte count {region_byte_count} does not fit in host usize"
+        ))
+    })?;
+    let cluster_count = usize::try_from(last_cluster_index - first_cluster_index + 1).map_err(|_| {
+        DolrusError::new(format!(
+            "wii encrypted partition data reader {region_name} cluster span does not fit in host usize"
+        ))
+    })?;
+    let mut logical_partition_bytes = Vec::with_capacity(cluster_count * WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT);
+
+    for cluster_span_index in 0..cluster_count {
+        let cluster_index = first_cluster_index
+            .checked_add(cluster_span_index as u64)
+            .ok_or_else(|| DolrusError::new(format!("wii encrypted partition data reader {region_name} cluster index overflowed")))?;
+        logical_partition_bytes.extend_from_slice(&read_cluster_user_data(disc_bytes, partition_metadata, decryption_keys, cluster_index)?);
+    }
+
+    let required_logical_byte_count = region_byte_offset_within_first_cluster
+        .checked_add(region_byte_count_usize)
+        .ok_or_else(|| DolrusError::new(format!("wii encrypted partition data reader {region_name} logical byte count overflowed")))?;
+    if logical_partition_bytes.len() < required_logical_byte_count {
+        return Err(DolrusError::new(format!(
+            "wii encrypted partition data reader {region_name} requires at least {required_logical_byte_count} decrypted logical bytes but only produced {}",
+            logical_partition_bytes.len()
+        )));
+    }
+
+    Ok(logical_partition_bytes[region_byte_offset_within_first_cluster..required_logical_byte_count].to_vec())
 }
 
 fn aes128_cbc_decrypt_no_padding(
@@ -264,10 +345,10 @@ mod tests {
 
     use super::{
         WII_AES_BLOCK_BYTE_COUNT, WII_APPLOADER_BUILD_DATE_BYTE_COUNT, WII_APPLOADER_BUILD_DATE_OFFSET, WII_APPLOADER_CODE_SIZE_OFFSET,
-        WII_APPLOADER_ENTRY_POINT_OFFSET, WII_APPLOADER_TRAILER_SIZE_OFFSET, WII_BOOT_HEADER_FST_MAXIMUM_SIZE_OFFSET, WII_BOOT_HEADER_FST_OFFSET_OFFSET,
-        WII_BOOT_HEADER_FST_SIZE_OFFSET, WII_BOOT_HEADER_MAIN_DOL_OFFSET_OFFSET, WII_PARTITION_DATA_CLUSTER_BYTE_COUNT,
-        WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT, WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT, WII_PARTITION_DATA_CLUSTER_USER_DATA_IV_OFFSET,
-        WiiEncryptedPartitionDataReader,
+        WII_APPLOADER_ENTRY_POINT_OFFSET, WII_APPLOADER_HEADER_BYTE_COUNT, WII_APPLOADER_OFFSET_BYTES, WII_APPLOADER_TRAILER_SIZE_OFFSET,
+        WII_BOOT_HEADER_FST_MAXIMUM_SIZE_OFFSET, WII_BOOT_HEADER_FST_OFFSET_OFFSET, WII_BOOT_HEADER_FST_SIZE_OFFSET, WII_BOOT_HEADER_MAIN_DOL_OFFSET_OFFSET,
+        WII_PARTITION_DATA_CLUSTER_BYTE_COUNT, WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT, WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT,
+        WII_PARTITION_DATA_CLUSTER_USER_DATA_IV_OFFSET, WiiEncryptedPartitionDataReader,
     };
     use crate::{WiiDataPartitionLoadMetadata, WiiPartitionDecryptionKeys, WiiPartitionTicket};
 
@@ -316,6 +397,53 @@ mod tests {
         assert_eq!(boot_metadata.apploader_code_size_bytes(), 0x1800);
         assert_eq!(boot_metadata.apploader_trailer_size_bytes(), 0x80);
         assert_eq!(boot_metadata.apploader_total_byte_count(), 0x18A0);
+        let apploader_image =
+            WiiEncryptedPartitionDataReader::read_apploader_image(&disc_bytes, partition_metadata, &decryption_keys, boot_metadata.apploader()).unwrap();
+        assert_eq!(apploader_image.load_metadata(), boot_metadata.apploader());
+        assert_eq!(apploader_image.byte_count(), 0x18A0);
+        assert_eq!(
+            &apploader_image.bytes()[..WII_APPLOADER_HEADER_BYTE_COUNT as usize],
+            &[
+                b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0, 0x81, 0x23, 0x45, 0x60, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00,
+                0x80, 0, 0, 0, 0,
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_apploader_image_across_multiple_clusters() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let apploader_code_size_bytes = 0x5800;
+        let apploader_trailer_size_bytes = 0x80;
+        let logical_partition_user_data_bytes =
+            build_partition_user_data_bytes(0x10000, 0x9000, 0xA000, 0x500, 0x900, apploader_code_size_bytes, apploader_trailer_size_bytes);
+        let encrypted_partition_data_bytes = build_encrypted_partition_data_bytes(&title_key_bytes, &logical_partition_user_data_bytes);
+        let partition_metadata = build_partition_metadata(
+            logical_partition_user_data_bytes.len() as u64,
+            encrypt_title_key(&common_key_bytes, title_id, &title_key_bytes),
+            title_id,
+            1,
+        );
+        let mut disc_bytes = vec![0u8; partition_metadata.partition_data_absolute_offset_bytes() as usize + encrypted_partition_data_bytes.len()];
+        let cluster_offset = partition_metadata.partition_data_absolute_offset_bytes() as usize;
+        disc_bytes[cluster_offset..cluster_offset + encrypted_partition_data_bytes.len()].copy_from_slice(&encrypted_partition_data_bytes);
+        let decryption_keys = WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes);
+
+        let boot_metadata = WiiEncryptedPartitionDataReader::read_boot_metadata(&disc_bytes, partition_metadata, &decryption_keys).unwrap();
+        let apploader_image =
+            WiiEncryptedPartitionDataReader::read_apploader_image(&disc_bytes, partition_metadata, &decryption_keys, boot_metadata.apploader()).unwrap();
+
+        let expected_apploader_end_offset = WII_APPLOADER_OFFSET_BYTES as usize + apploader_image.byte_count();
+        assert_eq!(
+            apploader_image.bytes(),
+            &logical_partition_user_data_bytes[WII_APPLOADER_OFFSET_BYTES as usize..expected_apploader_end_offset]
+        );
+        assert_eq!(boot_metadata.main_dol_offset_bytes(), 0x9000);
+        assert_eq!(boot_metadata.fst_offset_bytes(), 0xA000);
+        assert_eq!(boot_metadata.apploader_code_size_bytes(), apploader_code_size_bytes as u32);
+        assert_eq!(boot_metadata.apploader_trailer_size_bytes(), apploader_trailer_size_bytes as u32);
     }
 
     #[test]
@@ -420,6 +548,98 @@ mod tests {
             &cluster_user_data_plaintext_bytes,
         ));
         encrypted_cluster_bytes
+    }
+
+    fn build_partition_user_data_bytes(
+        partition_user_data_byte_count: usize,
+        main_dol_offset_bytes: u32,
+        fst_offset_bytes: u32,
+        fst_size_bytes: u32,
+        fst_maximum_size_bytes: u32,
+        apploader_code_size_bytes: usize,
+        apploader_trailer_size_bytes: usize,
+    ) -> Vec<u8> {
+        let apploader_total_byte_count = WII_APPLOADER_HEADER_BYTE_COUNT as usize + apploader_code_size_bytes + apploader_trailer_size_bytes;
+        let required_partition_user_data_byte_count = partition_user_data_byte_count.max(WII_APPLOADER_OFFSET_BYTES as usize + apploader_total_byte_count);
+        let mut partition_user_data_bytes = vec![0u8; required_partition_user_data_byte_count];
+        write_big_endian_u32(&mut partition_user_data_bytes, WII_BOOT_HEADER_MAIN_DOL_OFFSET_OFFSET, main_dol_offset_bytes);
+        write_big_endian_u32(&mut partition_user_data_bytes, WII_BOOT_HEADER_FST_OFFSET_OFFSET, fst_offset_bytes);
+        write_big_endian_u32(&mut partition_user_data_bytes, WII_BOOT_HEADER_FST_SIZE_OFFSET, fst_size_bytes);
+        write_big_endian_u32(&mut partition_user_data_bytes, WII_BOOT_HEADER_FST_MAXIMUM_SIZE_OFFSET, fst_maximum_size_bytes);
+        partition_user_data_bytes[WII_APPLOADER_BUILD_DATE_OFFSET..WII_APPLOADER_BUILD_DATE_OFFSET + WII_APPLOADER_BUILD_DATE_BYTE_COUNT].copy_from_slice(&[
+            b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
+        ]);
+        write_big_endian_u32(&mut partition_user_data_bytes, WII_APPLOADER_ENTRY_POINT_OFFSET, 0x8123_4560);
+        write_big_endian_u32(&mut partition_user_data_bytes, WII_APPLOADER_CODE_SIZE_OFFSET, apploader_code_size_bytes as u32);
+        write_big_endian_u32(
+            &mut partition_user_data_bytes,
+            WII_APPLOADER_TRAILER_SIZE_OFFSET,
+            apploader_trailer_size_bytes as u32,
+        );
+
+        let apploader_code_offset = WII_APPLOADER_OFFSET_BYTES as usize + WII_APPLOADER_HEADER_BYTE_COUNT as usize;
+        for apploader_code_byte_index in 0..apploader_code_size_bytes {
+            partition_user_data_bytes[apploader_code_offset + apploader_code_byte_index] = (apploader_code_byte_index % u8::MAX as usize) as u8;
+        }
+        let apploader_trailer_offset = apploader_code_offset + apploader_code_size_bytes;
+        for apploader_trailer_byte_index in 0..apploader_trailer_size_bytes {
+            partition_user_data_bytes[apploader_trailer_offset + apploader_trailer_byte_index] = 0xC0 | ((apploader_trailer_byte_index % 0x20) as u8);
+        }
+
+        partition_user_data_bytes
+    }
+
+    fn build_encrypted_partition_data_bytes(
+        title_key_bytes: &[u8; 16],
+        logical_partition_user_data_bytes: &[u8],
+    ) -> Vec<u8> {
+        let cluster_count = logical_partition_user_data_bytes
+            .len()
+            .div_ceil(WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT);
+        let mut encrypted_partition_data_bytes = Vec::with_capacity(cluster_count * WII_PARTITION_DATA_CLUSTER_BYTE_COUNT);
+
+        for cluster_index in 0..cluster_count {
+            let cluster_user_data_start_offset = cluster_index * WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT;
+            let cluster_user_data_end_offset =
+                (cluster_user_data_start_offset + WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT).min(logical_partition_user_data_bytes.len());
+            let mut cluster_user_data_plaintext_bytes = vec![0u8; WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT];
+            cluster_user_data_plaintext_bytes[..cluster_user_data_end_offset - cluster_user_data_start_offset]
+                .copy_from_slice(&logical_partition_user_data_bytes[cluster_user_data_start_offset..cluster_user_data_end_offset]);
+            let cluster_user_data_iv_bytes = [
+                0x80u8.wrapping_add(cluster_index as u8),
+                0x81u8.wrapping_add(cluster_index as u8),
+                0x82u8.wrapping_add(cluster_index as u8),
+                0x83u8.wrapping_add(cluster_index as u8),
+                0x84u8.wrapping_add(cluster_index as u8),
+                0x85u8.wrapping_add(cluster_index as u8),
+                0x86u8.wrapping_add(cluster_index as u8),
+                0x87u8.wrapping_add(cluster_index as u8),
+                0x88u8.wrapping_add(cluster_index as u8),
+                0x89u8.wrapping_add(cluster_index as u8),
+                0x8Au8.wrapping_add(cluster_index as u8),
+                0x8Bu8.wrapping_add(cluster_index as u8),
+                0x8Cu8.wrapping_add(cluster_index as u8),
+                0x8Du8.wrapping_add(cluster_index as u8),
+                0x8Eu8.wrapping_add(cluster_index as u8),
+                0x8Fu8.wrapping_add(cluster_index as u8),
+            ];
+            let mut cluster_hash_plaintext_bytes = vec![0u8; WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT];
+            cluster_hash_plaintext_bytes
+                [WII_PARTITION_DATA_CLUSTER_USER_DATA_IV_OFFSET..WII_PARTITION_DATA_CLUSTER_USER_DATA_IV_OFFSET + WII_AES_BLOCK_BYTE_COUNT]
+                .copy_from_slice(&cluster_user_data_iv_bytes);
+            encrypted_partition_data_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(
+                title_key_bytes,
+                &[0; WII_AES_BLOCK_BYTE_COUNT],
+                &cluster_hash_plaintext_bytes,
+            ));
+            encrypted_partition_data_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(
+                title_key_bytes,
+                &cluster_user_data_iv_bytes,
+                &cluster_user_data_plaintext_bytes,
+            ));
+        }
+
+        encrypted_partition_data_bytes
     }
 
     fn encrypt_title_key(
