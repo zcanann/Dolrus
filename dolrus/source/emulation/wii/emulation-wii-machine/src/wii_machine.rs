@@ -4,7 +4,7 @@ use emulation_wii_loader::WiiProgramLoadReport;
 use crate::{
     WiiMachineApploaderBootstrapSurface, WiiMachineApploaderCloseCallResult, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainCallResult,
     WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest, WiiMachineBroadwayBootState,
-    wii_main_ram::WiiMainRam,
+    WiiMachineBroadwayLaunchState, wii_main_ram::WiiMainRam,
 };
 
 const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
@@ -45,6 +45,10 @@ impl WiiMachine {
 
     pub fn broadway_boot_state(&self) -> &WiiMachineBroadwayBootState {
         &self.broadway_boot_state
+    }
+
+    pub fn read_main_dol_launch_state(&self) -> Result<WiiMachineBroadwayLaunchState, DolrusError> {
+        WiiMachineBroadwayLaunchState::from_boot_state(&self.broadway_boot_state)
     }
 
     pub fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {

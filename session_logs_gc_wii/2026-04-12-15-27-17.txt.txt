@@ -1,0 +1,34 @@
+Session: 2026-04-12 15:27:17
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up.
+
+Summary:
+- Added a typed `WiiMachineBroadwayLaunchState` surface so the Wii machine can expose the first Broadway-owned post-apploader execution state once the typed main DOL has been staged into MEM1.
+- Wired `WiiMachine::read_main_dol_launch_state` to the new `MainDolReady` handoff boundary instead of forcing future consumers to read raw boot-state internals directly.
+- Added focused coverage for the ready and not-ready launch-state cases, plus unit coverage for copying the staged Broadway register image and rejecting invalid register indexes.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_launch_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- This stays inside `emulation-wii-machine`, so the new launch handoff remains a deterministic emulation-layer seam and does not introduce runtime/app dependencies that would violate `docs/architecture/dependency-rules.md`.
+- The typed launch-state copy preserves the staged Broadway register image at `MainDolReady`, which gives the next GC/Wii session an explicit surface for first CPU execution instead of reconstructing entry state from `WiiMachineBroadwayBootState`.
+
+Most likely next step:
+- Consume `WiiMachineBroadwayLaunchState` in a first Broadway execution or CPU-ownership handoff path so the staged main DOL can advance from a typed ready surface toward actual instruction execution.

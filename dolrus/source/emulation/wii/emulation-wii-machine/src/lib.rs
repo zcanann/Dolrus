@@ -7,6 +7,7 @@ mod wii_machine_apploader_main_loop_disposition;
 mod wii_machine_apploader_phase;
 mod wii_machine_apploader_transfer_request;
 mod wii_machine_broadway_boot_state;
+mod wii_machine_broadway_launch_state;
 mod wii_main_ram;
 
 #[cfg(test)]
@@ -21,3 +22,4 @@ pub use wii_machine_apploader_main_loop_disposition::WiiMachineApploaderMainLoop
 pub use wii_machine_apploader_phase::WiiMachineApploaderPhase;
 pub use wii_machine_apploader_transfer_request::WiiMachineApploaderTransferRequest;
 pub use wii_machine_broadway_boot_state::WiiMachineBroadwayBootState;
+pub use wii_machine_broadway_launch_state::WiiMachineBroadwayLaunchState;

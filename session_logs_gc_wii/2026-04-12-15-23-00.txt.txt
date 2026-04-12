@@ -1,0 +1,34 @@
+Session: 2026-04-12 15:23:00
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Split the monolithic `emulation-wii-machine` test surface into focused modules for bootstrap, apploader progression, main DOL staging, and validation behavior so recent Wii bring-up work is easier to extend without reopening a 900+ line file.
+- Extracted the encrypted Wii disc/load-report fixture builder into `wii_machine_tests/test_support.rs`, including shared helpers for the common apploader function table and boot-to-`BootDol` setup path.
+- Left the production GC/Wii behavior unchanged while improving test responsibility boundaries around the exact recent touch points from the last two lane sessions.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_progression_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- This cleanup stayed inside the recent GC/Wii test seam and did not change crate boundaries or introduce new cross-layer dependencies, so it remains aligned with `docs/architecture/dependency-rules.md`.
+- The extracted fixture helpers now give future GC/Wii cleanup or bring-up sessions a single place to evolve the encrypted test partition shape instead of duplicating the disc construction logic across every test.
+
+Most likely next step:
+- If cleanup work continues in this crate, split `wii_machine.rs` or `wii_machine_broadway_boot_state.rs` along the same responsibility boundaries now that the tests no longer force all Wii bootstrap cases through one file.
