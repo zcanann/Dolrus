@@ -1,9 +1,12 @@
 use super::super::super::GbaMachine;
 use super::support::{
-    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
+    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS, OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS,
+    OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
     OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, build_owner_rom_test_cartridge,
-    copy_owner_rom_startup_loop_front_bytes, copy_owner_rom_startup_mode_branch_bytes, initialize_owner_rom_shared_startup_loop_entry_state,
-    step_machine_until_current_instruction_address, write_owner_rom_common_startup_scaffolding, write_owner_rom_startup_loop_front_return_stubs,
+    copy_owner_rom_startup_loop_front_bytes, copy_owner_rom_startup_loop_tail_bytes, copy_owner_rom_startup_mode_branch_bytes,
+    initialize_owner_rom_shared_startup_loop_entry_state, read_halfword, read_word, step_machine_until_current_instruction_address,
+    write_owner_rom_common_startup_scaffolding, write_owner_rom_startup_loop_front_return_stubs, write_owner_rom_startup_loop_tail_return_stubs,
 };
 
 #[test]
@@ -30,6 +33,69 @@ fn owner_rom_startup_loop_front_reaches_first_post_loop_helper_boundary() {
         machine
             .memory_map
             .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_owner_rom_test_cartridge();
+
+    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_tail_bytes(&mut rom_bytes);
+    write_owner_rom_startup_loop_front_return_stubs(&mut rom_bytes);
+    write_owner_rom_startup_loop_tail_return_stubs(&mut rom_bytes);
+    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
+
+    let reached_startup_loop_iteration_return =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
+
+    assert!(reached_startup_loop_iteration_return);
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0001);
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS
+    );
+    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS), 0x0000_0200);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 4), 0x0000);
+    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 6), 0x0000);
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS)
             .unwrap(),
         0x00
     );

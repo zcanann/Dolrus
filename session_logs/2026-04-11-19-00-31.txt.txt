@@ -1,0 +1,84 @@
+Session: 2026-04-11 19:00:31
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose the highest-leverage next concrete GBA task from repo state and continue the owner-visible Mario startup path with one bounded unit of work.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-18-50-30.txt.txt`
+- `session_logs/2026-04-11-18-40-12.txt.txt`
+
+Why This Task
+- The previous execution session pinned the first recurring startup-loop block through `0x08017F1C` and explicitly left the next tight boundary at the helper-driven phase beginning at `0x08017F26`.
+- The repo-local Mario & Luigi owner ROM was available, so the next bounded seam could be taken from the real ROM instead of guessed.
+- Disassembling the local owner ROM showed that the next coherent unit was the rest of the shared-loop callee:
+  - tail block at `0x08017F1C..0x08018068`,
+  - literal pool at `0x08018068..0x08018080`,
+  - and a clean return to the shared-loop caller at `0x08017E28`.
+- That made a full-loop-iteration regression the highest-leverage enabling task: it advances the bootability boundary through an actual recurring startup iteration without inventing new architecture.
+
+Work Completed
+- Extended owner-ROM startup loop support in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Added new startup-loop tail support constants for:
+  - the post-`0x08017F1C` helper stubs,
+  - the shared-loop return boundary at `0x08017E28`,
+  - and the loop-tail state addresses used by the regression assertions.
+- Added a new ROM byte extractor in:
+  - `.../rom_bytes.rs`
+- Embedded the exact Mario owner-ROM bytes for:
+  - `0x08017F1C..0x08018068`
+  - plus the literal pool at `0x08018068..0x08018080`
+- Added a dedicated stub writer for the loop tail:
+  - `write_owner_rom_startup_loop_tail_return_stubs`
+- Extended the loop regression module in:
+  - `.../owner_rom_startup_loop_integration_tests.rs`
+- Added a new regression:
+  - `owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state`
+- The new regression:
+  - starts from the already-pinned shared startup loop entry,
+  - executes the loop-front block plus the newly extracted loop tail,
+  - runs until the callee returns to `0x08017E28`,
+  - and verifies that the iteration updates runtime state instead of only reaching an internal boundary.
+- Verified state changes include:
+  - the loop counter increment at `0x03000368`,
+  - the progress word staying clear at `0x03000370`,
+  - the transfer-table pointer being installed at `0x03000BCC -> 0x030003CC`,
+  - the first transfer entry being initialized to `0x00000200`,
+  - the loop gate byte at `0x03000BD4` staying clear,
+  - the loop-tail clear byte at `0x03000C0D` being reset,
+  - the startup status byte staying `0x7F`,
+  - and DMA remaining idle.
+
+Why This Helps
+- Dolrus now locks one full recurring owner-ROM startup-loop iteration instead of stopping at the first internal helper boundary.
+- The next session can continue from a tighter owner-ROM seam after the return to `0x08017E28` / back into `0x08017E1C`, rather than re-solving how the rest of the loop body behaves.
+- This directly advances GBA bootability debugging on the owner-visible Mario startup path.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-19-00-31.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session advanced the real owner-ROM startup loop from the first loop-front boundary through a full callee iteration and back to the shared-loop caller.
+
+Why No ADR
+- No architecture boundary, dependency direction, or crate placement changed.
+- The work stayed inside the existing `emulation-gba-machine` test surface.
+
+Next Likely Task
+- Continue from the shared-loop caller after the newly pinned return at `0x08017E28`.
+- The next bounded target should follow the next recurring shared-loop iteration or the first state change that breaks the loop toward later forced-blank clearing and visible-output progress.
