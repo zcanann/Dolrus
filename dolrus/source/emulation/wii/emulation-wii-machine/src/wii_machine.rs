@@ -1,10 +1,11 @@
 use common_errors::DolrusError;
+use emulation_powerpc_broadway::BroadwayLaunchState;
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use crate::{
     WiiMachineApploaderBootstrapSurface, WiiMachineApploaderCloseCallResult, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainCallResult,
     WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest, WiiMachineBroadwayBootState,
-    WiiMachineBroadwayLaunchState, wii_main_ram::WiiMainRam,
+    wii_main_ram::WiiMainRam,
 };
 
 const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
@@ -47,8 +48,27 @@ impl WiiMachine {
         &self.broadway_boot_state
     }
 
-    pub fn read_main_dol_launch_state(&self) -> Result<WiiMachineBroadwayLaunchState, DolrusError> {
-        WiiMachineBroadwayLaunchState::from_boot_state(&self.broadway_boot_state)
+    pub fn read_main_dol_launch_state(&self) -> Result<BroadwayLaunchState, DolrusError> {
+        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::MainDolReady {
+            return Err(DolrusError::new(format!(
+                "wii machine broadway launch state requires the main-dol-ready phase but the current phase is {}",
+                self.broadway_boot_state.apploader_phase().as_str()
+            )));
+        }
+
+        let mut general_purpose_registers = [0; 32];
+        for register_index in 0..general_purpose_registers.len() {
+            general_purpose_registers[register_index] = self
+                .broadway_boot_state
+                .general_purpose_register(register_index)?;
+        }
+
+        Ok(BroadwayLaunchState::new(
+            self.broadway_boot_state.machine_state_register(),
+            general_purpose_registers,
+            self.broadway_boot_state.link_register(),
+            self.broadway_boot_state.program_counter(),
+        ))
     }
 
     pub fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {

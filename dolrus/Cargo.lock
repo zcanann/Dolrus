@@ -1486,6 +1486,7 @@ dependencies = [
 name = "emulation-powerpc-broadway"
 version = "0.1.0"
 dependencies = [
+ "common-errors",
  "emulation-powerpc-core",
 ]
 

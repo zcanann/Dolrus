@@ -1,0 +1,35 @@
+Session: 2026-04-12 15:32:08
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared CPU plumbing.
+
+Summary:
+- Moved the ready-to-run Broadway launch snapshot out of `emulation-wii-machine` and into the shared `emulation-powerpc-broadway` crate as `BroadwayLaunchState`.
+- Rewired `WiiMachine::read_main_dol_launch_state` to materialize that shared Broadway-owned state directly from the `MainDolReady` handoff boundary, keeping the phase validation in the Wii machine while shifting the CPU register snapshot into the PowerPC layer.
+- Removed the redundant Wii-local launch-state type so the next Broadway execution handoff can start from a CPU-owned surface instead of a Wii-specific wrapper.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/Cargo.toml`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_launch_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_launch_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test -p emulation-powerpc-broadway -p emulation-wii-machine` passed.
+- `cargo test --workspace` is still blocked by the pre-existing `app-desktop-deprecated` asset include path issue in this lane worktree. The failing files were:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  The compiler still reports the local `squalr_workspace` `include_bytes!` paths are one `..` short for this worktree layout.
+
+Notes:
+- This kept deterministic launch-state ownership aligned with `docs/architecture/dependency-rules.md`: the Wii machine still defines when the handoff becomes valid, while the Broadway crate now owns the CPU register snapshot that later interpreter work should consume.
+- The new shared launch state is intentionally small: MSR, GPRs, LR, and PC only. That is enough to unblock a first Broadway execution context without prematurely inventing unrelated CPU state surface area.
+
+Most likely next step:
+- Add a Broadway execution-state or interpreter-entry seam that consumes `BroadwayLaunchState` so the Wii `MainDolReady` boundary can advance into first-instruction execution.
