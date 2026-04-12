@@ -1,0 +1,72 @@
+Session: 2026-04-11 22:57:56
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded owner-ROM startup task that advances the real stop wake path without inventing BIOS IRQ return architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-22-41-12.txt.txt`
+- `session_logs/2026-04-11-22-32-44.txt.txt`
+
+Why This Task
+- The prior execution session already pinned the real stop-entry seam and the wake-countdown cancellation path back into loop-front execution.
+- The next obvious seam was the remaining serviceable wake path that stays valid long enough to enter IRQ delivery.
+- While investigating that path, I found the current no-BIOS IRQ trampoline return path is not yet stable inside this owner-ROM harness, so the highest-leverage bounded unit was to pin the real owner-ROM behavior up to IRQ entry instead of guessing a larger fix.
+- I kept the prior uncommitted controlled-burn cleanup in the worktree because it is in the same startup-loop harness and remains compatible with this execution task.
+
+Work Completed
+- Added a new owner-ROM front regression in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- New regression:
+  - `owner_rom_startup_loop_flag_service_enters_the_no_bios_irq_entry_path_after_stop_wake_delivery`
+- The regression now proves that the real `0x08018A68` owner-ROM flag-service helper:
+  - reaches the real `SWI 3` stop seam at `0x08018AB2`,
+  - enters machine `Stop`,
+  - accepts a serviceable real Game Pak wake request,
+  - counts the wake-delivery delay down to the no-BIOS IRQ entry boundary,
+  - leaves stop low power and enters IRQ mode with the BIOS window showing the no-BIOS IRQ vector at `0x00000018`,
+  - and records the Game Pak interrupt bit in the no-BIOS acknowledge scratch halfword, even though the full halfword is not pristine in this harness.
+
+Important Findings
+- I first tried to carry the same regression through the full no-BIOS IRQ trampoline return and back into owner-ROM startup code.
+- That path is currently not stable in this harness: after IRQ entry, execution returns into garbage instead of cleanly resuming loop-front code.
+- The diagnostics show the current no-BIOS IRQ machinery and this owner-ROM startup harness interact badly enough that I did not treat the full return path as safe to “fix” speculatively in this session.
+- I left the passing regression at the IRQ-entry boundary and documented the blocker here instead of inventing new IRQ-return architecture.
+
+Why This Helps
+- Dolrus now has an owner-ROM regression for the real serviceable stop-wake path up to no-BIOS IRQ entry, not just the cancellation path.
+- That gives future work a concrete owner-ROM boundary for the remaining blocker.
+- The failure mode is now narrowed: the unresolved problem is post-entry no-BIOS IRQ return/resume inside this harness, not stop setup or wake countdown arming.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_ -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+- `session_logs/2026-04-11-22-57-56.txt.txt`
+- Existing uncommitted prior-session files kept in scope:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+  - `session_logs/2026-04-11-22-41-12.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible startup path.
+- More specifically, this session advanced the real owner-ROM stop wake path to a pinned no-BIOS IRQ-entry boundary.
+
+Why No ADR
+- No layer boundaries, dependency direction, or crate placement changed.
+- The work stayed inside existing `emulation-gba-machine` owner-ROM integration tests.
+
+Next Likely Task
+- Investigate the current no-BIOS IRQ trampoline return path inside the owner-ROM startup harness and determine whether the blocker is:
+  - a harness-specific stack/scratch collision,
+  - missing copied/stubbed owner-ROM bytes after IRQ return,
+  - or a broader no-BIOS IRQ trampoline assumption that conflicts with this startup path.
+- The next bounded unit should stay diagnostic and regression-driven rather than guessing a large IRQ architecture rewrite.

@@ -1,14 +1,20 @@
 use super::super::super::GbaMachine;
 use super::support::{
-    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_FLAG_BYTE_ADDRESS,
+    OWNER_ROM_MODE_TWO_ENTRY_STUB_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_SECOND_SERVICE_FLAG_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_CONTEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TAIL_PREPARE_OUTPUT_POINTER_SLOT_ADDRESS,
-    OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, build_owner_rom_test_cartridge,
+    OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CALLBACK_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_STUB_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, assert_no_pending_dma, build_owner_rom_test_cartridge,
     copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_startup_loop_first_service_bytes, copy_owner_rom_startup_loop_flag_service_bytes,
     copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes, copy_owner_rom_startup_loop_front_bytes,
     copy_owner_rom_startup_loop_optional_service_bytes, copy_owner_rom_startup_loop_second_service_bytes, copy_owner_rom_startup_loop_tail_bytes,
     copy_owner_rom_startup_loop_tail_final_service_bytes, copy_owner_rom_startup_loop_tail_prepare_bytes, copy_owner_rom_startup_mode_branch_bytes,
     initialize_owner_rom_shared_startup_loop_entry_state, read_halfword, step_machine_until_current_instruction_address, write_halfword,
-    write_owner_rom_common_startup_scaffolding, write_owner_rom_startup_loop_front_return_stubs, write_owner_rom_startup_loop_tail_return_stubs, write_word,
+    write_owner_rom_common_startup_scaffolding, write_owner_rom_return_stub_to_rom, write_word,
 };
 
 pub(super) struct OwnerRomSecondServiceLaneTransitionCase {
@@ -40,7 +46,18 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine(
 
     copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
     copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
-    write_owner_rom_startup_loop_front_return_stubs(&mut rom_bytes);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS);
     if include_first_service_bytes {
         copy_owner_rom_startup_loop_first_service_bytes(&mut rom_bytes);
     }
@@ -72,8 +89,21 @@ pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine(
     copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
     copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
     copy_owner_rom_startup_loop_tail_bytes(&mut rom_bytes);
-    write_owner_rom_startup_loop_front_return_stubs(&mut rom_bytes);
-    write_owner_rom_startup_loop_tail_return_stubs(&mut rom_bytes);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_MODE_TWO_ENTRY_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_STUB_ADDRESS);
     if include_tail_prepare_bytes {
         copy_owner_rom_startup_loop_tail_prepare_bytes(&mut rom_bytes);
     }

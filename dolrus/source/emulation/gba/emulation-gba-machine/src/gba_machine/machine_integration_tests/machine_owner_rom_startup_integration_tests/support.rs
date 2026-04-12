@@ -169,6 +169,7 @@ pub(super) const OWNER_ROM_IO_DMA0_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00BA;
 pub(super) const OWNER_ROM_IO_DMA1_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00C6;
 pub(super) const OWNER_ROM_IO_DMA2_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00D2;
 pub(super) const OWNER_ROM_IO_DMA3_CONTROL_HALFWORD_ADDRESS: u32 = 0x0400_00DE;
+pub(super) const OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS: u32 = 0x03FF_FFF8;
 pub(super) const OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS: u32 = 0x081D_D7C0;
 pub(super) const OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS: u32 = 0x0801_B035;
 
@@ -212,27 +213,6 @@ pub(super) fn write_owner_rom_mode_branch_return_stubs(rom_bytes: &mut [u8]) {
     write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_MODE_TWO_CLEAR_STATUS_INIT_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_MODE_TWO_SET_STATUS_INIT_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_NON_MODE_TWO_STARTUP_INIT_STUB_ADDRESS);
-}
-
-pub(super) fn write_owner_rom_startup_loop_front_return_stubs(rom_bytes: &mut [u8]) {
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CALLBACK_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS);
-}
-
-pub(super) fn write_owner_rom_startup_loop_tail_return_stubs(rom_bytes: &mut [u8]) {
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_MODE_TWO_ENTRY_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(rom_bytes, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_STUB_ADDRESS);
 }
 
 pub(super) fn initialize_owner_rom_blank_save_entry(machine: &mut GbaMachine) {

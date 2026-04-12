@@ -1,0 +1,59 @@
+Session: 2026-04-11 22:41:12
+
+Objective
+- Follow the CONTROLLED BURN runbook using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded removal task in the recently touched owner-ROM startup loop area that reduces fake scaffolding without inventing new wake or IRQ architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-22-32-44.txt.txt`
+- `session_logs/2026-04-11-22-26-28.txt.txt`
+
+Why This Task
+- The recent sessions kept extending the `emulation-gba-machine` owner-ROM startup loop harness around the real stop and resume seams.
+- In that same area, the loop builders still depended on two generic helpers that blanketed the whole phase with return stubs before selected real ROM bytes were copied back over the top.
+- That broad fake surface was getting in the way because the actual loop builders no longer owned which seams were intentionally fake versus real.
+- The highest-leverage controlled-burn task was to delete those generic loop-phase stub helpers and move the required stub seams directly into the loop builders that use them.
+
+Work Completed
+- Deleted the generic helper exports from:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Removed:
+  - `write_owner_rom_startup_loop_front_return_stubs`
+  - `write_owner_rom_startup_loop_tail_return_stubs`
+- Updated the loop harness in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- The loop builders now:
+  - write their reachable return stubs locally instead of delegating to broad phase-level helpers,
+  - keep the same reachable fake surface needed by the current tests,
+  - and then selectively overlay real owner-ROM bytes for the specific helpers each test chooses to exercise.
+
+Why This Helps
+- The owner-ROM loop harness no longer hides its fake surface behind two broad support helpers.
+- Future work on the startup loop, especially around the stop wake path, now has the stub ownership colocated with the loop builders that decide which real helpers are active.
+- That reduces the chance of future porting work accidentally inheriting a broad fake phase setup without noticing where it came from.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_ -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-22-41-12.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible startup path.
+- More specifically, this controlled-burn session reduced unnecessary owner-ROM loop test scaffolding in the exact harness currently being used to pin real startup-loop behavior.
+
+Why No ADR
+- No dependency direction, crate placement, or architecture boundary changed.
+- The work stayed inside existing `emulation-gba-machine` integration-test support code.
+
+Next Likely Task
+- Continue from the now cleaner loop harness to pin the remaining true stop wake / IRQ path only if it can be done without inventing BIOS return architecture that conflicts with the current docs.
