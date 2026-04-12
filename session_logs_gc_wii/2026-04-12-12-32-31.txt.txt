@@ -1,0 +1,32 @@
+Session: 2026-04-12 12:32:31
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added the first console-specific Wii loader crate in `emulation/wii/*` so Wii optical-disc boot metadata now has its own deterministic boundary above the shared GC/Wii optical-disc seam.
+- Introduced `WiiProgramLoadRequest`, `WiiProgramLoadReport`, `WiiProgramLoader`, `WiiBootPath`, and `WiiDiscIdentity` so future Wii bring-up can validate media, surface owner-facing disc identity fields, and expose the default Broadway CPU model without committing to IOS or full machine construction yet.
+- Implemented `WiiProgramLoader::build_load_report(...)` to compose `GcWiiOpticalDiscLoader`, reject GameCube optical discs, preserve shared disc metadata, and attach Wii-specific boot metadata for Broadway-backed disc boot.
+- Added focused unit coverage for Wii request storage, disc identity parsing, direct-disc load reports, and GameCube-disc rejection.
+
+Files changed:
+- `dolrus/Cargo.toml`
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/wii/emulation-wii-loader/Cargo.toml`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_boot_path.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_disc_identity.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_request.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The first `cargo test --workspace` run exposed a missing `emulation-powerpc-core` dependency in the new crate's test module; adding that dependency resolved the verification failure without changing the loader design.
+- The new Wii loader stays in `emulation/wii/*` because it is deterministic console-specific boot metadata and media validation, not shared loader plumbing or runtime behavior.
+
+Most likely next step:
+- Extend the Wii loader seam to surface the next meaningful boot artifact after the disc header, likely partition/apploader/DOL entry metadata, while still avoiding speculative IOS or machine bring-up work.

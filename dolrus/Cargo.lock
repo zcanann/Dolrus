@@ -1504,6 +1504,19 @@ name = "emulation-session-types"
 version = "0.1.0"
 
 [[package]]
+name = "emulation-wii-loader"
+version = "0.1.0"
+dependencies = [
+ "common-crypto",
+ "common-errors",
+ "common-filesystem",
+ "emulation-common-disc",
+ "emulation-common-loader",
+ "emulation-powerpc-broadway",
+ "emulation-powerpc-core",
+]
+
+[[package]]
 name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
