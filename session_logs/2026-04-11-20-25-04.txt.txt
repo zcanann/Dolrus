@@ -1,0 +1,83 @@
+Session: 2026-04-11 20:25:04
+
+Objective
+- Follow the execution runbook using the README milestone, dependency rules, GBA porting order, and the two most recent session logs.
+- Choose the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work that advances the owner-visible startup path.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-20-11-11.txt.txt`
+- `session_logs/2026-04-11-19-58-25.txt.txt`
+
+Why This Task
+- The carried-forward uncommitted worktree had already pinned the real loop-tail prepare helper at `0x08019F24` through its return boundary at `0x08017F2A`, so the next bounded seam was the next real callee inside the same loop tail rather than another pass over the same state-`0` helper lane.
+- Disassembly of the owner ROM tail block at `0x08017F1C..0x08018068` showed that the next real post-`0x08017F2A` call on the current path is the mode-two helper at `0x08018920`, reached from `0x08017F86` with a clean return boundary at `0x08017F8A`.
+- The only real blocker was test harness coverage: `0x08018920` reads a repeat-group table from `0x0839EC6C`, which was outside the existing synthetic owner-ROM cartridge image. Extending the harness to carry the exact referenced ROM table was the smallest enabling step that unlocked the next real helper on the same startup path.
+
+Work Completed
+- Extended owner-ROM startup-loop support in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- Added support constants for:
+  - the post-mode-two helper return boundary at `0x08017F8A`,
+  - the mode-two runtime input-state block rooted at `0x03000374`,
+  - and the owner-ROM repeat-group table end at `0x0839EC7C`.
+- Extended owner-ROM byte extraction in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- Embedded the exact Mario owner-ROM bytes for:
+  - the mode-two helper at `0x08018920..0x080189C4`,
+  - and its referenced repeat-group table at `0x0839EC6C..0x0839EC7C`.
+- Extended the synthetic owner-ROM cartridge builder so the test ROM can safely hold both:
+  - the existing return sentinel region,
+  - and the newly required higher ROM table address.
+- Extended the loop regression surface in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- Added a new regression:
+  - `owner_rom_startup_loop_mode_two_helper_executes_real_pressed_group_latch_before_tail_continues`
+- The new regression:
+  - starts from the shared loop-tail harness,
+  - keeps the earlier tail-prepare helper stubbed because it is already covered by the carried-forward prior session,
+  - replaces only the next real callee at `0x08018920`,
+  - seeds the mode-two runtime input block with deterministic repeat timing,
+  - injects a real pressed-key state into KEYINPUT through the IO register bank,
+  - and steps until the helper returns to `0x08017F8A`.
+- Verified real helper behavior includes:
+  - latching the current pressed-group mask to `0x00C0`,
+  - setting the pressed-edge mask to `0x00C0`,
+  - leaving the released-edge mask clear,
+  - setting the repeat mask to `0x00C0`,
+  - loading the first repeat-group countdown with the seeded delay `0x03`,
+  - leaving the other repeat-group countdown bytes at `0x00`,
+  - preserving startup status at `0x7F`,
+  - and leaving DMA idle.
+
+Why This Helps
+- Dolrus now executes the next real owner-ROM callee after the loop-tail prepare return instead of treating the mode-two helper as an opaque stub.
+- The harness can now carry exact owner-ROM data outside the earlier low startup region when a real helper depends on it, which removes a recurring blocker for later owner-ROM helper coverage.
+- This tightens the next bootability seam from “somewhere after `0x08017F2A`” to the exact post-mode-two continuation at `0x08017F8A`, moving the recurring Mario startup loop forward with real ROM behavior instead of guessed scaffolding.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_startup_loop_mode_two_helper_executes_real_pressed_group_latch_before_tail_continues -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/support.rs`
+- `session_logs/2026-04-11-20-25-04.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- More specifically, this session advanced the real recurring startup loop beyond the tail-prepare return and into the next real mode-two helper call path.
+
+Why No ADR
+- No layer boundaries, dependency direction, or crate placement changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM machine integration-test surface.
+
+Next Likely Task
+- Continue from the newly pinned post-mode-two boundary at `0x08017F8A`.
+- The highest-leverage next move is likely the final tail helper at `0x08018818`, or whichever exact post-`0x08017F8A` branch most directly gates progress toward the later forced-blank clearing path.
