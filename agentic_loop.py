@@ -88,6 +88,13 @@ def resolve_repo_path(repo_root: Path, relative_path: Path) -> Path:
     return repo_root / relative_path
 
 
+def build_session_logs_dir(repo_root: Path, lane_name: str) -> Path:
+    normalized_lane_name = lane_name.lower()
+    if normalized_lane_name == "main":
+        return repo_root / SESSION_LOGS_RELATIVE_PATH
+    return repo_root / f"session_logs_{lane_name}"
+
+
 def collect_recent_session_logs(session_logs_dir: Path, limit: int = 2) -> list[Path]:
     if not session_logs_dir.exists():
         return []
@@ -227,7 +234,7 @@ def parse_worktree_arg(
     return LaneConfig(
         name=normalized_lane_name,
         repo_root=repo_root,
-        session_logs_dir=repo_root / SESSION_LOGS_RELATIVE_PATH / normalized_lane_name,
+        session_logs_dir=build_session_logs_dir(repo_root, normalized_lane_name),
         branch_name=build_lane_branch_name(normalized_lane_name, branch_prefix),
     )
 
@@ -236,7 +243,7 @@ def build_lane_configs(args: argparse.Namespace) -> list[LaneConfig]:
     main_lane = LaneConfig(
         name="main",
         repo_root=SCRIPT_DIR,
-        session_logs_dir=SCRIPT_DIR / SESSION_LOGS_RELATIVE_PATH,
+        session_logs_dir=build_session_logs_dir(SCRIPT_DIR, "main"),
         branch_name=None,
     )
     if not args.worktree:
