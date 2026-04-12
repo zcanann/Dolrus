@@ -1,0 +1,85 @@
+Session: 2026-04-12 00:38:33
+
+Objective
+- Follow the EXECUTION RUNBOOK using the README milestone, dependency rules, GBA porting order, and the two requested recent session logs.
+- Choose one bounded next owner-ROM startup task from the real startup caller after the newly pinned early return inside `0x081DD774`, and continue the real ARM helper without inventing new architecture.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-00-28-36.txt.txt`
+- `session_logs/2026-04-12-00-14-35.txt.txt`
+
+Why This Task
+- The previous session had already pinned the real Thumb-to-ARM handoff at `0x081DD774 -> 0x08000708` and one bounded early-return gate back to `0x08017E24`.
+- Disassembling the local `Mario & Luigi - Superstar Saga (USA).gba` ROM showed the next smallest real path inside that helper was not the full saved-context restore branch at `0x08000794`, but the non-null callback path at `0x080007BC`.
+- That path still advances the real shared startup caller, because it proves the helper can stack-switch, call through the runtime callback pointer at `0x03000C78`, unwind, and return to the caller in Thumb mode without reopening a broader context-restore surface.
+
+Work Completed
+- Added owner-ROM startup support constants for the ARM helper callback surface:
+  - alternate stack pointer slot at `0x03000C6C`,
+  - saved stack pointer slot at `0x03000C70`,
+  - saved-context pointer slot at `0x03000C74`,
+  - and the callback gate byte at `0x03000C28`.
+- Added a focused callback-surface seeding helper that:
+  - seeds the real callback pointer slot,
+  - seeds the helper counter halfword to the bounded `<= 0x0096` range,
+  - seeds the alternate stack pointer slot,
+  - clears the saved stack/context slots,
+  - and seeds the gate byte that chooses the `0x080007BC` path over the broader saved-context restore branch.
+- Added a new regression:
+  - `owner_rom_shared_startup_loop_callback_helper_stack_switches_through_the_real_callback_pointer_before_returning_to_the_shared_caller`
+- Extended the extracted owner-ROM ARM literal pool for the helper to include the two additional real words at:
+  - `0x08000848 = 0x03000C70`
+  - `0x0800084C = 0x03000C2C`
+
+Important Findings
+- The non-null callback path is executable today with a tightly bounded setup:
+  - `0x03000C7C <= 0x0096`,
+  - `0x03000C78` pointing at a simple return callback,
+  - `0x03000C28 == 0`,
+  - and `0x03000C6C` seeded with an alternate stack pointer.
+- The helper’s unwind path genuinely depends on the real literal at `0x08000848`; without copying that word, the harness loads `0xFFFFFFFF` and the callback unwind fails while restoring the original stack pointer.
+- With the real literal pool in place, the helper now proves this full bounded path:
+  - disables IME,
+  - marks the helper active,
+  - saves the caller stack pointer to `0x03000C70`,
+  - switches to the alternate stack from `0x03000C6C`,
+  - calls the callback pointer through `bx ip`,
+  - restores the original caller stack,
+  - re-enables IME,
+  - clears the helper counter byte back to zero,
+  - and returns to `0x08017E24` in Thumb mode.
+
+Why This Helps
+- Dolrus now covers the second bounded real path inside the shared startup caller’s ARM helper instead of only the early `bx lr` gate.
+- This advances GBA bootability debugging on the real owner-visible Mario startup path by pinning the helper’s stack-switch and callback-unwind contract, which future sessions can build on before tackling the broader saved-context restore path at `0x08000794`.
+- The added literal-pool extraction also closes a real owner-ROM harness gap that would have blocked any future work beyond the early-return branch in this helper.
+
+Verification
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_callback_helper_stack_switches_through_the_real_callback_pointer_before_returning_to_the_shared_caller -- --nocapture`
+- `cargo test -p emulation-gba-machine owner_rom_shared_startup_loop_callback_helper_returns_to_the_shared_caller_after_the_real_arm_gate_short_circuits -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_shared_loop_callback_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/rom_bytes.rs`
+- `session_logs/2026-04-12-00-38-33.txt.txt`
+
+Capability Advanced
+- GBA bootability debugging on the real owner-visible Mario startup path.
+- More specifically, this session advanced the shared startup caller from “executes the real second helper’s ARM entry and takes one early-return gate” to “executes the real second helper’s non-null callback path, stack-switches through the runtime callback pointer, and unwinds back to `0x08017E24`.”
+
+Why No ADR
+- No dependency direction, crate placement, or architecture ownership changed.
+- The work stayed inside the existing `emulation-gba-machine` owner-ROM integration-test harness.
+
+Next Likely Task
+- Continue deeper inside the same ARM helper from the now-pinned callback-unwind contract.
+- The next bounded target is likely the saved-context restore branch beginning at `0x08000794`, provided the `0x03000C74` / `0x03000C2C` saved-state surface can be seeded as cleanly as the callback path in this session.
