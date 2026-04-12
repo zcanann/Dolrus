@@ -4,7 +4,7 @@ use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason
 
 use crate::WiiMachine;
 
-use super::test_support::{build_standard_wii_load_report, transition_machine_to_main_dol_ready};
+use super::test_support::{build_standard_wii_load_report, sample_main_dol_text_section_bytes, transition_machine_to_main_dol_ready};
 
 #[test]
 fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_surface() {
@@ -28,23 +28,25 @@ fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_s
 }
 
 #[test]
-fn surfaces_staged_main_dol_entry_bytes_through_the_wii_machine_fetch_surface() {
+fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
     transition_machine_to_main_dol_ready(&mut machine, &load_report, 0x8000_3100);
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
-    let execution_error = machine
-        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))
-        .unwrap_err();
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(7))
+        .unwrap();
 
-    assert_eq!(
-        execution_error.message(),
-        "broadway interpreter does not yet implement opcode 0x10111213 at 0x80003100"
-    );
-    assert_eq!(machine.read_main_ram_u32(0x8000_3100).unwrap(), 0x1011_1213);
-    assert_eq!(execution_state.program_counter(), 0x8000_3100);
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(7, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(machine.read_main_ram_bytes(0x8000_3100, 0x1C).unwrap(), &sample_main_dol_text_section_bytes());
+    assert_eq!(machine.read_main_ram_u32(0x8000_3100).unwrap(), 0x3C20_816F);
+    assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
+    assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8170_0000);
+    assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8171_2345);
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0xFFFF_FFFC);
+    assert_eq!(execution_state.program_counter(), 0x8000_3118);
 }
 
 #[test]

@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(dol_image.sections().len(), 2);
         assert_eq!(dol_image.sections()[0].kind(), GcWiiExecutableDolSectionKind::Text);
         assert_eq!(dol_image.sections()[0].load_address(), 0x8000_3100);
-        assert_eq!(dol_image.sections()[0].bytes(), &[0x10, 0x11, 0x12, 0x13]);
+        assert_eq!(dol_image.sections()[0].bytes(), &build_sample_text_section_bytes());
         assert_eq!(dol_image.sections()[1].kind(), GcWiiExecutableDolSectionKind::Data);
         assert_eq!(dol_image.sections()[1].load_address(), 0x8000_3200);
         assert_eq!(dol_image.sections()[1].bytes(), &[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
@@ -226,7 +226,7 @@ mod tests {
 
         assert_eq!(
             parse_error.message(),
-            "gc/wii executable DOL image section 7 byte range 288..294 exceeds source length 272"
+            "gc/wii executable DOL image section 0 byte range 256..284 exceeds source length 272"
         );
     }
 
@@ -236,14 +236,26 @@ mod tests {
         write_big_endian_u32(&mut dol_bytes, 0x1C, 0x120);
         write_big_endian_u32(&mut dol_bytes, 0x48, 0x8000_3100);
         write_big_endian_u32(&mut dol_bytes, 0x64, 0x8000_3200);
-        write_big_endian_u32(&mut dol_bytes, 0x90, 4);
+        write_big_endian_u32(&mut dol_bytes, 0x90, 0x1C);
         write_big_endian_u32(&mut dol_bytes, 0xAC, 6);
         write_big_endian_u32(&mut dol_bytes, 0xD8, 0x8000_4000);
         write_big_endian_u32(&mut dol_bytes, 0xDC, 0x30);
         write_big_endian_u32(&mut dol_bytes, 0xE0, 0x8000_3100);
-        dol_bytes[0x100..0x104].copy_from_slice(&[0x10, 0x11, 0x12, 0x13]);
+        dol_bytes[0x100..0x11C].copy_from_slice(&build_sample_text_section_bytes());
         dol_bytes[0x120..0x126].copy_from_slice(&[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
         dol_bytes
+    }
+
+    fn build_sample_text_section_bytes() -> [u8; 0x1C] {
+        let mut text_section_bytes = [0; 0x1C];
+        write_instruction_word(&mut text_section_bytes, 0x00, 0x3C20_816F);
+        write_instruction_word(&mut text_section_bytes, 0x04, 0x6021_FFF0);
+        write_instruction_word(&mut text_section_bytes, 0x08, 0x3861_0010);
+        write_instruction_word(&mut text_section_bytes, 0x0C, 0x6464_0001);
+        write_instruction_word(&mut text_section_bytes, 0x10, 0x6084_2345);
+        write_instruction_word(&mut text_section_bytes, 0x14, 0x38A0_FFFC);
+        write_instruction_word(&mut text_section_bytes, 0x18, 0x4800_0000);
+        text_section_bytes
     }
 
     fn write_big_endian_u32(
@@ -252,5 +264,13 @@ mod tests {
         value: u32,
     ) {
         destination_bytes[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn write_instruction_word(
+        destination_bytes: &mut [u8],
+        offset: usize,
+        instruction_word: u32,
+    ) {
+        write_big_endian_u32(destination_bytes, offset, instruction_word);
     }
 }

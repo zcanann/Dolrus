@@ -3,8 +3,12 @@ use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason
 
 use crate::BroadwayExecutionState;
 
+const POWERPC_PRIMARY_OPCODE_ADDI: u32 = 14;
+const POWERPC_PRIMARY_OPCODE_ADDIS: u32 = 15;
 const POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE: u32 = 18;
 const POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER: u32 = 19;
+const POWERPC_PRIMARY_OPCODE_ORI: u32 = 24;
+const POWERPC_PRIMARY_OPCODE_ORIS: u32 = 25;
 const POWERPC_BRANCH_CONDITIONAL_TO_LINK_SECONDARY_OPCODE: u32 = 16;
 const POWERPC_UNCONDITIONAL_BRANCH_OPTIONS: u32 = 20;
 
@@ -37,14 +41,56 @@ fn execute_broadway_instruction_word(
 ) -> Result<(), DolrusError> {
     let primary_opcode = instruction_word >> 26;
     match primary_opcode {
+        POWERPC_PRIMARY_OPCODE_ADDI => execute_add_immediate(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_ADDIS => execute_add_immediate_shifted(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE => execute_branch_immediate(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER => {
             execute_branch_conditional_to_register(execution_state, current_instruction_address, instruction_word)
         }
+        POWERPC_PRIMARY_OPCODE_ORI => execute_or_immediate(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_ORIS => execute_or_immediate_shifted(execution_state, current_instruction_address, instruction_word),
         _ => Err(DolrusError::new(format!(
             "broadway interpreter does not yet implement opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
         ))),
     }
+}
+
+fn execute_add_immediate(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let destination_register_index = decode_destination_register_index(instruction_word);
+    let base_register_index = decode_base_register_index(instruction_word);
+    let immediate_value = decode_signed_immediate(instruction_word) as u32;
+    let base_register_value = if base_register_index == 0 {
+        0
+    } else {
+        execution_state.general_purpose_register(base_register_index)?
+    };
+
+    execution_state.set_general_purpose_register(destination_register_index, base_register_value.wrapping_add(immediate_value))?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_add_immediate_shifted(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let destination_register_index = decode_destination_register_index(instruction_word);
+    let base_register_index = decode_base_register_index(instruction_word);
+    let immediate_value = ((decode_signed_immediate(instruction_word) as u32) << 16) as u32;
+    let base_register_value = if base_register_index == 0 {
+        0
+    } else {
+        execution_state.general_purpose_register(base_register_index)?
+    };
+
+    execution_state.set_general_purpose_register(destination_register_index, base_register_value.wrapping_add(immediate_value))?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
 }
 
 fn execute_branch_immediate(
@@ -96,6 +142,52 @@ fn execute_branch_conditional_to_register(
     Ok(())
 }
 
+fn execute_or_immediate(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let source_register_index = decode_source_register_index(instruction_word);
+    let destination_register_index = decode_base_register_index(instruction_word);
+    let source_register_value = execution_state.general_purpose_register(source_register_index)?;
+    let immediate_value = instruction_word & 0xFFFF;
+
+    execution_state.set_general_purpose_register(destination_register_index, source_register_value | immediate_value)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_or_immediate_shifted(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let source_register_index = decode_source_register_index(instruction_word);
+    let destination_register_index = decode_base_register_index(instruction_word);
+    let source_register_value = execution_state.general_purpose_register(source_register_index)?;
+    let immediate_value = (instruction_word & 0xFFFF) << 16;
+
+    execution_state.set_general_purpose_register(destination_register_index, source_register_value | immediate_value)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn decode_destination_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 21) & 0x1F) as usize
+}
+
+fn decode_source_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 21) & 0x1F) as usize
+}
+
+fn decode_base_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 16) & 0x1F) as usize
+}
+
+fn decode_signed_immediate(instruction_word: u32) -> i32 {
+    (instruction_word as i16) as i32
+}
+
 fn decode_branch_immediate_offset(instruction_word: u32) -> i32 {
     ((instruction_word & 0x03FF_FFFC) as i32) << 6 >> 6
 }
@@ -144,6 +236,55 @@ mod tests {
         assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
         assert_eq!(execution_state.program_counter(), 0x8000_3120);
         assert_eq!(execution_state.link_register(), 0x8000_3104);
+    }
+
+    #[test]
+    fn executes_add_immediate_with_zero_base_and_signed_immediates() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            [0; 32],
+            0,
+            0x8000_3100,
+        );
+
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), |_address| {
+            Ok(encode_add_immediate_instruction(5, 0, -4))
+        })
+        .unwrap();
+
+        assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+        assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0xFFFF_FFFC);
+        assert_eq!(execution_state.program_counter(), 0x8000_3104);
+        assert_eq!(execution_state.link_register(), 0);
+    }
+
+    #[test]
+    fn executes_addis_ori_and_oris_sequences_while_advancing_the_program_counter() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            [0; 32],
+            0,
+            0x8000_3100,
+        );
+
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(5), |address| {
+            Ok(match address {
+                0x8000_3100 => encode_addis_instruction(1, 0, 0x816F_u16 as i16),
+                0x8000_3104 => encode_or_immediate_instruction(1, 1, 0xFFF0),
+                0x8000_3108 => encode_add_immediate_instruction(3, 1, 0x10),
+                0x8000_310C => encode_or_immediate_shifted_instruction(3, 4, 0x0001),
+                0x8000_3110 => encode_or_immediate_instruction(4, 4, 0x2345),
+                unexpected_address => panic!("unexpected instruction fetch at 0x{unexpected_address:08X}"),
+            })
+        })
+        .unwrap();
+
+        assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(5, InterpreterStopReason::BudgetExhausted));
+        assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
+        assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8170_0000);
+        assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8171_2345);
+        assert_eq!(execution_state.program_counter(), 0x8000_3114);
+        assert_eq!(execution_state.link_register(), 0);
     }
 
     #[test]
@@ -225,5 +366,37 @@ mod tests {
             | ((branch_target_offset as u32) & 0x03FF_FFFC)
             | (u32::from(absolute_addressing) << 1)
             | u32::from(link)
+    }
+
+    fn encode_add_immediate_instruction(
+        destination_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_ADDI << 26) | (destination_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    fn encode_addis_instruction(
+        destination_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_ADDIS << 26) | (destination_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    fn encode_or_immediate_instruction(
+        source_register_index: u32,
+        destination_register_index: u32,
+        immediate_value: u16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_ORI << 26) | (source_register_index << 21) | (destination_register_index << 16) | u32::from(immediate_value)
+    }
+
+    fn encode_or_immediate_shifted_instruction(
+        source_register_index: u32,
+        destination_register_index: u32,
+        immediate_value: u16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_ORIS << 26) | (source_register_index << 21) | (destination_register_index << 16) | u32::from(immediate_value)
     }
 }
