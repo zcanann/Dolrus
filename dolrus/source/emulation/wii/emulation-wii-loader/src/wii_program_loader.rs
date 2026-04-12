@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_common_disc::{DiscFormat, WiiPartitionKind, WiiPartitionTable};
+use emulation_common_disc::{DiscFormat, WiiPartitionHeader, WiiPartitionKind, WiiPartitionTable};
 use emulation_common_loader::GcWiiOpticalDiscLoader;
 use emulation_powerpc_broadway::BroadwayModel;
 
@@ -20,10 +20,11 @@ impl WiiProgramLoader {
 
         let disc_identity = WiiDiscIdentity::from_disc_header(disc_load_report.disc_header())?;
         let partition_table = WiiPartitionTable::parse(load_request.disc_bytes())?;
-        let data_partition_metadata = partition_table
+        let data_partition_entry = partition_table
             .first_partition_of_kind(WiiPartitionKind::Data)
-            .map(WiiDataPartitionLoadMetadata::from_partition_table_entry)
             .ok_or_else(|| DolrusError::new("wii program loader requires at least one data partition in the partition table"))?;
+        let data_partition_header = WiiPartitionHeader::parse(load_request.disc_bytes(), data_partition_entry.partition_offset_bytes())?;
+        let data_partition_metadata = WiiDataPartitionLoadMetadata::from_partition_table_entry_and_header(data_partition_entry, data_partition_header);
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
@@ -77,6 +78,79 @@ mod tests {
             0x40020
         );
         assert_eq!(load_report.data_partition_metadata().partition_offset_bytes(), 0x50000);
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_header()
+                .tmd_size_bytes(),
+            0x100
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_header()
+                .tmd_offset_bytes(),
+            0x2C0
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_header()
+                .cert_chain_size_bytes(),
+            0x80
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_header()
+                .cert_chain_offset_bytes(),
+            0x400
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_header()
+                .h3_table_offset_bytes(),
+            0x1000
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_header()
+                .data_offset_bytes(),
+            0x20000
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_header()
+                .data_size_bytes(),
+            0x40000
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .tmd_absolute_offset_bytes(),
+            0x502C0
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .cert_chain_absolute_offset_bytes(),
+            0x50400
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .h3_table_absolute_offset_bytes(),
+            0x51000
+        );
+        assert_eq!(
+            load_report
+                .data_partition_metadata()
+                .partition_data_absolute_offset_bytes(),
+            0x70000
+        );
         assert!(load_report.cpu_model().supports_paired_single);
         assert_eq!(
             load_report
@@ -110,6 +184,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rejects_wii_discs_with_truncated_data_partition_headers() {
+        let mut disc_bytes = build_wii_disc_bytes(*b"RMGE01", "Mario Galaxy", &[(0x50000, 0)]);
+        disc_bytes.truncate(0x50000 + 0x2BF);
+
+        let load_error =
+            WiiProgramLoader::build_load_report(WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())).unwrap_err();
+
+        assert_eq!(load_error.message(), "wii partition header requires at least 328384 bytes but received 328383");
+    }
+
     fn build_disc_header_bytes(
         format: DiscFormat,
         disc_id_bytes: [u8; 6],
@@ -141,7 +226,12 @@ mod tests {
         partition_entries: &[(u32, u32)],
     ) -> Vec<u8> {
         let partition_table_offset = 0x40020usize;
-        let disc_byte_count = partition_table_offset + (partition_entries.len() * 8);
+        let maximum_partition_offset = partition_entries
+            .iter()
+            .map(|(partition_offset_bytes, _)| *partition_offset_bytes as usize)
+            .max()
+            .unwrap_or(0);
+        let disc_byte_count = (maximum_partition_offset + 0x20001).max(partition_table_offset + (partition_entries.len() * 8));
         let mut disc_bytes = vec![0u8; disc_byte_count];
 
         disc_bytes[..DISC_HEADER_REQUIRED_BYTE_COUNT].copy_from_slice(&build_disc_header_bytes(DiscFormat::WiiOpticalDisc, disc_id_bytes, game_title_text));
@@ -152,9 +242,23 @@ mod tests {
             let partition_table_entry_offset = partition_table_offset + (partition_index * 8);
             write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset, partition_offset_bytes >> 2);
             write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset + 4, *partition_kind_type_code);
+            write_partition_header_bytes(&mut disc_bytes, *partition_offset_bytes as usize);
         }
 
         disc_bytes
+    }
+
+    fn write_partition_header_bytes(
+        disc_bytes: &mut [u8],
+        partition_offset: usize,
+    ) {
+        write_big_endian_u32(disc_bytes, partition_offset + 0x2A4, 0x100);
+        write_big_endian_u32(disc_bytes, partition_offset + 0x2A8, 0x2C0 >> 2);
+        write_big_endian_u32(disc_bytes, partition_offset + 0x2AC, 0x80);
+        write_big_endian_u32(disc_bytes, partition_offset + 0x2B0, 0x400 >> 2);
+        write_big_endian_u32(disc_bytes, partition_offset + 0x2B4, 0x1000 >> 2);
+        write_big_endian_u32(disc_bytes, partition_offset + 0x2B8, 0x20000 >> 2);
+        write_big_endian_u32(disc_bytes, partition_offset + 0x2BC, 0x40000 >> 2);
     }
 
     fn write_big_endian_u32(

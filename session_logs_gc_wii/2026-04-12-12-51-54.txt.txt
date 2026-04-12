@@ -1,0 +1,28 @@
+Session: 2026-04-12 12:51:54
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and stabilization.
+
+Summary:
+- Added deterministic Wii partition-header parsing in `emulation-common-disc` so the shared GC/Wii optical-disc layer now understands the fixed metadata block at the start of a selected Wii partition, not just the partition table.
+- Introduced `WiiPartitionHeader` plus shared constants for the header and H3 table size, parsing TMD size/offset, cert-chain size/offset, H3 table offset, and partition-data offset/size with overflow and truncation validation.
+- Extended `WiiDataPartitionLoadMetadata` so Wii load reports now carry the parsed partition header for the selected data partition along with absolute TMD, cert-chain, H3, and partition-data offsets for follow-on boot work.
+- Updated `WiiProgramLoader` to parse the selected data partition header after partition-table selection and fail early when the selected partition header is truncated or references unreadable metadata.
+- Added focused unit coverage for successful header parsing, truncated header rejection, truncated TMD/H3/data metadata rejection, richer data-partition metadata accessors, successful Wii load reports, and truncated-data-partition rejection in the Wii loader.
+
+Files changed:
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-disc/src/wii_partition_header.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_data_partition_load_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Workspace verification passed.
+
+Notes:
+- The partition-header parser lives in `emulation-common-disc` because it is still byte-level Wii optical-disc container plumbing below any console-specific runtime or machine behavior.
+- This session intentionally stopped before partition-data decryption or apploader/DOL pointer parsing because normal Wii partition data lives behind the encrypted cluster format; the new absolute offsets are the enabling seam for that next step.
+
+Most likely next step:
+- Build the smallest shared/read-only Wii partition-data access seam above this metadata so the loader can inspect decrypted partition-data boot pointers or apploader metadata without dragging speculative IOS or full machine bring-up into the same change.

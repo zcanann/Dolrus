@@ -1,4 +1,4 @@
-use emulation_common_disc::WiiPartitionTableEntry;
+use emulation_common_disc::{WiiPartitionHeader, WiiPartitionTableEntry};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WiiDataPartitionLoadMetadata {
@@ -6,6 +6,7 @@ pub struct WiiDataPartitionLoadMetadata {
     partition_index_within_group: usize,
     partition_table_entry_offset_bytes: u64,
     partition_offset_bytes: u64,
+    partition_header: WiiPartitionHeader,
 }
 
 impl WiiDataPartitionLoadMetadata {
@@ -14,21 +15,27 @@ impl WiiDataPartitionLoadMetadata {
         partition_index_within_group: usize,
         partition_table_entry_offset_bytes: u64,
         partition_offset_bytes: u64,
+        partition_header: WiiPartitionHeader,
     ) -> Self {
         Self {
             partition_group_index,
             partition_index_within_group,
             partition_table_entry_offset_bytes,
             partition_offset_bytes,
+            partition_header,
         }
     }
 
-    pub const fn from_partition_table_entry(partition_entry: WiiPartitionTableEntry) -> Self {
+    pub const fn from_partition_table_entry_and_header(
+        partition_entry: WiiPartitionTableEntry,
+        partition_header: WiiPartitionHeader,
+    ) -> Self {
         Self::new(
             partition_entry.partition_group_index(),
             partition_entry.partition_index_within_group(),
             partition_entry.partition_table_entry_offset_bytes(),
             partition_entry.partition_offset_bytes(),
+            partition_header,
         )
     }
 
@@ -47,23 +54,49 @@ impl WiiDataPartitionLoadMetadata {
     pub const fn partition_offset_bytes(self) -> u64 {
         self.partition_offset_bytes
     }
+
+    pub const fn partition_header(&self) -> &WiiPartitionHeader {
+        &self.partition_header
+    }
+
+    pub const fn tmd_absolute_offset_bytes(self) -> u64 {
+        self.partition_offset_bytes + self.partition_header.tmd_offset_bytes()
+    }
+
+    pub const fn cert_chain_absolute_offset_bytes(self) -> u64 {
+        self.partition_offset_bytes + self.partition_header.cert_chain_offset_bytes()
+    }
+
+    pub const fn h3_table_absolute_offset_bytes(self) -> u64 {
+        self.partition_offset_bytes + self.partition_header.h3_table_offset_bytes()
+    }
+
+    pub const fn partition_data_absolute_offset_bytes(self) -> u64 {
+        self.partition_offset_bytes + self.partition_header.data_offset_bytes()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use emulation_common_disc::{WiiPartitionKind, WiiPartitionTableEntry};
+    use emulation_common_disc::{WiiPartitionHeader, WiiPartitionKind, WiiPartitionTableEntry};
 
     use super::WiiDataPartitionLoadMetadata;
 
     #[test]
     fn captures_selected_data_partition_coordinates() {
         let partition_entry = WiiPartitionTableEntry::new(0, 1, 0x40028, 0x50000, WiiPartitionKind::Data);
+        let partition_header = WiiPartitionHeader::new(0x100, 0x2C0, 0x80, 0x400, 0x1000, 0x20000, 0x40000);
 
-        let metadata = WiiDataPartitionLoadMetadata::from_partition_table_entry(partition_entry);
+        let metadata = WiiDataPartitionLoadMetadata::from_partition_table_entry_and_header(partition_entry, partition_header);
 
         assert_eq!(metadata.partition_group_index(), 0);
         assert_eq!(metadata.partition_index_within_group(), 1);
         assert_eq!(metadata.partition_table_entry_offset_bytes(), 0x40028);
         assert_eq!(metadata.partition_offset_bytes(), 0x50000);
+        assert_eq!(metadata.partition_header().tmd_size_bytes(), 0x100);
+        assert_eq!(metadata.tmd_absolute_offset_bytes(), 0x502C0);
+        assert_eq!(metadata.cert_chain_absolute_offset_bytes(), 0x50400);
+        assert_eq!(metadata.h3_table_absolute_offset_bytes(), 0x51000);
+        assert_eq!(metadata.partition_data_absolute_offset_bytes(), 0x70000);
     }
 }
