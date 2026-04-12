@@ -2,17 +2,27 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 use emulation_gba_io::{GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 
 use super::super::GbaMachine;
-use super::machine_test_support::{assert_no_pending_dma, read_halfword, read_io_halfword, write_word};
+use super::machine_test_support::{
+    assert_no_pending_dma, build_test_cartridge_rom, copy_bytes_to_rom, read_halfword, read_io_halfword, read_word, write_halfword,
+    write_halfword_bytes_to_rom, write_word, write_word_bytes_to_rom,
+};
 
 const OWNER_ROM_STARTUP_PROLOGUE_FUNCTION_ADDRESS: u32 = 0x0801_7A00;
 const OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_ADDRESS: u32 = 0x0801_8BC0;
 const OWNER_ROM_ALLOCATOR_STUB_ADDRESS: u32 = 0x0801_8DB4;
+const OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS: u32 = 0x0300_7CD0;
+const OWNER_ROM_ALLOCATOR_POINTER_STRIDE: u32 = 0x0000_1000;
 const OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS: u32 = 0x081D_A69C;
 const OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS: u32 = 0x081D_A6AC;
+const OWNER_ROM_FIRST_FOLLOW_ON_INIT_STUB_ADDRESS: u32 = 0x0819_9498;
+const OWNER_ROM_SECOND_FOLLOW_ON_INIT_STUB_ADDRESS: u32 = 0x0819_9424;
+const OWNER_ROM_THIRD_FOLLOW_ON_INIT_STUB_ADDRESS: u32 = 0x0819_A138;
+const OWNER_ROM_MODE_QUERY_STUB_ADDRESS: u32 = 0x0812_33B4;
 const OWNER_ROM_FREE_TAG_ADDRESS: u32 = 0x081D_D7C8;
 const OWNER_ROM_RETURN_SENTINEL_ADDRESS: u32 = 0x081D_D7D0;
 const OWNER_ROM_BLANK_SAVE_INIT_RETURN_ADDRESS: u32 = 0x0801_7AEA;
 const OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS: u32 = 0x0801_7B58;
+const OWNER_ROM_POST_FOLLOW_ON_SETUP_BLOCK_END_ADDRESS: u32 = 0x0801_7C44;
 const OWNER_ROM_STACK_POINTER: u32 = 0x0300_7CE0;
 const OWNER_ROM_STARTUP_STACK_POINTER: u32 = 0x0300_7FFC;
 const OWNER_ROM_GLOBAL_POINTER_TABLE_ADDRESS: u32 = 0x0800_00F4;
@@ -38,8 +48,120 @@ const OWNER_ROM_STARTUP_PROLOGUE_LITERAL_POOL_CONTINUATION_BYTE_COUNT: usize =
 const OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_BYTE_COUNT: usize = 0x00A8;
 const OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER: u32 = 0x0200_0C90;
 const OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_BYTE_COUNT: u32 = 0x0000_0800;
+const OWNER_ROM_FIRST_FOLLOW_ON_ALLOCATION_POINTER: u32 = OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER + OWNER_ROM_ALLOCATOR_POINTER_STRIDE;
+const OWNER_ROM_SECOND_FOLLOW_ON_ALLOCATION_POINTER: u32 = OWNER_ROM_FIRST_FOLLOW_ON_ALLOCATION_POINTER + OWNER_ROM_ALLOCATOR_POINTER_STRIDE;
+const OWNER_ROM_THIRD_FOLLOW_ON_ALLOCATION_POINTER: u32 = OWNER_ROM_SECOND_FOLLOW_ON_ALLOCATION_POINTER + OWNER_ROM_ALLOCATOR_POINTER_STRIDE;
 const OWNER_ROM_POST_BLANK_SAVE_TABLE_FILL_FIRST_WORD: u32 = 0x0000_0200;
 const OWNER_ROM_POST_BLANK_SAVE_TABLE_FILL_SECOND_WORD: u32 = 0x0000_0000;
+const OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS: u32 = 0x0300_034C;
+const OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0078;
+const OWNER_ROM_RUNTIME_DESCRIPTOR_0_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0030;
+const OWNER_ROM_RUNTIME_DESCRIPTOR_1_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0044;
+const OWNER_ROM_RUNTIME_DESCRIPTOR_2_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0058;
+const OWNER_ROM_RUNTIME_DESCRIPTOR_3_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_006C;
+const OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0880;
+const OWNER_ROM_FIRST_FOLLOW_ON_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_08C8;
+const OWNER_ROM_SECOND_FOLLOW_ON_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_08CC;
+const OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS: u32 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_08D0;
+
+#[test]
+fn owner_rom_follow_on_startup_configures_runtime_tables_and_allocates_follow_on_state_before_hardware_setup() {
+    let mut machine = GbaMachine::new().unwrap();
+    let rom_byte_count = (OWNER_ROM_RETURN_SENTINEL_ADDRESS - 0x0800_0000 + 4) as usize;
+    let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
+
+    copy_owner_rom_startup_prologue_function_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_prologue_continuation_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_follow_on_bytes(&mut rom_bytes);
+    copy_owner_rom_blank_save_init_function_bytes(&mut rom_bytes);
+    write_allocator_return_stub_to_rom(&mut rom_bytes);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_FIRST_FOLLOW_ON_INIT_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_SECOND_FOLLOW_ON_INIT_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_THIRD_FOLLOW_ON_INIT_STUB_ADDRESS);
+    write_owner_rom_mode_query_stub_to_rom(&mut rom_bytes);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, 0xDF0B);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS + 2, 0x4770);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS, 0xDF01);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS + 2, 0x4770);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_RETURN_SENTINEL_ADDRESS, 0x46C0);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_RETURN_SENTINEL_ADDRESS + 2, 0xE7FE);
+    write_word_bytes_to_rom(&mut rom_bytes, OWNER_ROM_GLOBAL_POINTER_TABLE_ADDRESS, OWNER_ROM_GLOBAL_WORK_POINTER_ADDRESS);
+    copy_bytes_to_rom(&mut rom_bytes, OWNER_ROM_FREE_TAG_ADDRESS, b"FREE");
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    initialize_allocator_stub_state(&mut machine, OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER);
+    write_word(&mut machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, 0xDEAD_BEEF);
+    write_word(&mut machine, OWNER_ROM_FIRST_FOLLOW_ON_POINTER_SLOT_ADDRESS, 0);
+    write_word(&mut machine, OWNER_ROM_SECOND_FOLLOW_ON_POINTER_SLOT_ADDRESS, 0);
+    write_word(&mut machine, OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS, 0);
+    write_halfword(&mut machine, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS, 0x0000);
+    for descriptor_address in [
+        OWNER_ROM_RUNTIME_DESCRIPTOR_0_ADDRESS,
+        OWNER_ROM_RUNTIME_DESCRIPTOR_1_ADDRESS,
+        OWNER_ROM_RUNTIME_DESCRIPTOR_2_ADDRESS,
+        OWNER_ROM_RUNTIME_DESCRIPTOR_3_ADDRESS,
+    ] {
+        machine.memory_map.write_u8(descriptor_address, 0xFF).unwrap();
+        machine
+            .memory_map
+            .write_u8(descriptor_address + 1, 0xFF)
+            .unwrap();
+    }
+    write_word(&mut machine, OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER, 0x1122_3344);
+    write_word(
+        &mut machine,
+        OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER + OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_BYTE_COUNT - 4,
+        0x5566_7788,
+    );
+    machine.memory_map.write_u8(0x0203_FFFF, 0x00).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET), 0x120E))
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(13, OWNER_ROM_STARTUP_STACK_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_RETURN_SENTINEL_ADDRESS | 1)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_STARTUP_PROLOGUE_FUNCTION_ADDRESS + 4)
+        })
+        .unwrap();
+
+    let reached_follow_on_setup_block_end =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_POST_FOLLOW_ON_SETUP_BLOCK_END_ADDRESS, 262_144);
+
+    assert!(reached_follow_on_setup_block_end);
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS + 0x0000_0080
+    );
+    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS), 0x03FF);
+    for descriptor_address in [
+        OWNER_ROM_RUNTIME_DESCRIPTOR_0_ADDRESS,
+        OWNER_ROM_RUNTIME_DESCRIPTOR_1_ADDRESS,
+        OWNER_ROM_RUNTIME_DESCRIPTOR_2_ADDRESS,
+        OWNER_ROM_RUNTIME_DESCRIPTOR_3_ADDRESS,
+    ] {
+        assert_eq!(machine.memory_map.read_u8(descriptor_address).unwrap(), 0x0A);
+        assert_eq!(machine.memory_map.read_u8(descriptor_address + 1).unwrap(), 0x02);
+    }
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_FIRST_FOLLOW_ON_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_FIRST_FOLLOW_ON_ALLOCATION_POINTER
+    );
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_SECOND_FOLLOW_ON_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_SECOND_FOLLOW_ON_ALLOCATION_POINTER
+    );
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_THIRD_FOLLOW_ON_ALLOCATION_POINTER
+    );
+    assert_no_pending_dma(&machine);
+}
 
 #[test]
 fn owner_rom_post_blank_save_startup_allocates_zero_fills_and_initializes_runtime_tables_before_follow_on_calls() {
@@ -62,6 +184,7 @@ fn owner_rom_post_blank_save_startup_allocates_zero_fills_and_initializes_runtim
     copy_bytes_to_rom(&mut rom_bytes, OWNER_ROM_FREE_TAG_ADDRESS, b"FREE");
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
+    initialize_allocator_stub_state(&mut machine, OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER);
     write_word(&mut machine, OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER, 0x1122_3344);
     write_word(&mut machine, allocated_block_end_address - 4, 0x5566_7788);
     write_word(&mut machine, allocated_block_end_address, 0x99AA_BBCC);
@@ -293,23 +416,6 @@ fn owner_rom_blank_save_initialization_brands_free_metadata_and_clears_the_expec
     assert_no_pending_dma(&machine);
 }
 
-fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
-    let mut rom_bytes = vec![0xFF; rom_byte_count];
-
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
-    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
-    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
-    rom_bytes[0x00B2] = 0x96;
-    rom_bytes[0x00B3] = 0x00;
-    rom_bytes[0x00B4] = 0x00;
-    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
-    rom_bytes[0x00BC] = 3;
-    rom_bytes[0x00BD] = compute_header_complement_check(&rom_bytes);
-
-    rom_bytes
-}
-
 fn copy_owner_rom_blank_save_init_function_bytes(rom_bytes: &mut [u8]) {
     let function_offset = (OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_ADDRESS - 0x0800_0000) as usize;
     rom_bytes[function_offset..function_offset + OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_BYTE_COUNT].copy_from_slice(&OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_BYTES);
@@ -332,55 +438,42 @@ fn copy_owner_rom_startup_prologue_continuation_bytes(rom_bytes: &mut [u8]) {
         .copy_from_slice(&OWNER_ROM_STARTUP_PROLOGUE_LITERAL_POOL_CONTINUATION_BYTES);
 }
 
+fn copy_owner_rom_startup_follow_on_bytes(rom_bytes: &mut [u8]) {
+    let follow_on_offset = (OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS - 0x0800_0000) as usize;
+    rom_bytes[follow_on_offset..follow_on_offset + OWNER_ROM_STARTUP_FOLLOW_ON_BYTE_COUNT].copy_from_slice(&OWNER_ROM_STARTUP_FOLLOW_ON_BYTES);
+    let follow_on_literal_pool_offset = (OWNER_ROM_STARTUP_PROLOGUE_LITERAL_POOL_CONTINUATION_END_ADDRESS - 0x0800_0000) as usize;
+    rom_bytes[follow_on_literal_pool_offset..follow_on_literal_pool_offset + OWNER_ROM_STARTUP_FOLLOW_ON_LITERAL_POOL_BYTE_COUNT]
+        .copy_from_slice(&OWNER_ROM_STARTUP_FOLLOW_ON_LITERAL_POOL_BYTES);
+}
+
 fn write_allocator_return_stub_to_rom(rom_bytes: &mut [u8]) {
-    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS, 0x4800);
-    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 2, 0x4770);
-    write_word_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 4, OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER);
+    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS, 0x4903);
+    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 2, 0x6808);
+    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 4, 0x4A03);
+    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 6, 0x1882);
+    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 8, 0x600A);
+    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 10, 0x4770);
+    write_word_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 16, OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS);
+    write_word_bytes_to_rom(rom_bytes, OWNER_ROM_ALLOCATOR_STUB_ADDRESS + 20, OWNER_ROM_ALLOCATOR_POINTER_STRIDE);
 }
 
-fn copy_bytes_to_rom(
+fn write_owner_rom_return_stub_to_rom(
     rom_bytes: &mut [u8],
     address: u32,
-    bytes: &[u8],
 ) {
-    let offset = (address - 0x0800_0000) as usize;
-    rom_bytes[offset..offset + bytes.len()].copy_from_slice(bytes);
+    write_halfword_bytes_to_rom(rom_bytes, address, 0x4770);
 }
 
-fn write_halfword_bytes_to_rom(
-    rom_bytes: &mut [u8],
-    address: u32,
-    value: u16,
+fn write_owner_rom_mode_query_stub_to_rom(rom_bytes: &mut [u8]) {
+    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_MODE_QUERY_STUB_ADDRESS, 0x2001);
+    write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_MODE_QUERY_STUB_ADDRESS + 2, 0x4770);
+}
+
+fn initialize_allocator_stub_state(
+    machine: &mut GbaMachine,
+    next_pointer: u32,
 ) {
-    let offset = (address - 0x0800_0000) as usize;
-    rom_bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-}
-
-fn write_word_bytes_to_rom(
-    rom_bytes: &mut [u8],
-    address: u32,
-    value: u32,
-) {
-    let offset = (address - 0x0800_0000) as usize;
-    rom_bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-}
-
-fn read_word(
-    machine: &GbaMachine,
-    address: u32,
-) -> u32 {
-    let lower_halfword = u32::from(read_halfword(machine, address));
-    let upper_halfword = u32::from(read_halfword(machine, address + 2));
-
-    lower_halfword | (upper_halfword << 16)
-}
-
-fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
-    let header_sum = rom_bytes[0x00A0..=0x00BC]
-        .iter()
-        .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
-
-    0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+    write_word(machine, OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS, next_pointer);
 }
 
 fn step_machine_until_current_instruction_address(
@@ -438,4 +531,26 @@ const OWNER_ROM_STARTUP_PROLOGUE_CONTINUATION_BYTES: [u8; OWNER_ROM_STARTUP_PROL
 
 const OWNER_ROM_STARTUP_PROLOGUE_LITERAL_POOL_CONTINUATION_BYTES: [u8; OWNER_ROM_STARTUP_PROLOGUE_LITERAL_POOL_CONTINUATION_BYTE_COUNT] = [
     0x90, 0xD7, 0x1D, 0x08, 0x00, 0x02, 0x00, 0x05, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x03, 0x00, 0x00,
+];
+
+const OWNER_ROM_STARTUP_FOLLOW_ON_BYTE_COUNT: usize =
+    (OWNER_ROM_POST_FOLLOW_ON_SETUP_BLOCK_END_ADDRESS - OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS) as usize;
+const OWNER_ROM_STARTUP_FOLLOW_ON_LITERAL_POOL_BYTE_COUNT: usize = 0x0034;
+
+const OWNER_ROM_STARTUP_FOLLOW_ON_BYTES: [u8; OWNER_ROM_STARTUP_FOLLOW_ON_BYTE_COUNT] = [
+    0x7B, 0x4C, 0x7C, 0x4D, 0x63, 0x19, 0x19, 0x78, 0x09, 0x20, 0x40, 0x42, 0x08, 0x40, 0x18, 0x70, 0x88, 0x20, 0x00, 0x01, 0x21, 0x18, 0x20, 0x1C, 0x80, 0x30,
+    0x08, 0x60, 0x22, 0x1C, 0x78, 0x32, 0x10, 0x88, 0x84, 0x4D, 0x29, 0x1C, 0x08, 0x43, 0x10, 0x80, 0x0A, 0x20, 0x02, 0x21, 0x48, 0x3A, 0x10, 0x70, 0x51, 0x70,
+    0x14, 0x32, 0x02, 0x27, 0x10, 0x70, 0x57, 0x70, 0x14, 0x32, 0x10, 0x70, 0x51, 0x70, 0x14, 0x32, 0x10, 0x70, 0x51, 0x70, 0x04, 0x27, 0x26, 0x1C, 0x18, 0x68,
+    0x7A, 0x49, 0x08, 0x40, 0x80, 0x21, 0x89, 0x01, 0x08, 0x43, 0x18, 0x60, 0x78, 0x48, 0x32, 0x18, 0x11, 0x78, 0x1F, 0x20, 0x40, 0x42, 0x08, 0x40, 0x10, 0x70,
+    0x75, 0x49, 0x75, 0x18, 0x28, 0x68, 0x00, 0x28, 0x08, 0xD1, 0x74, 0x48, 0x74, 0x49, 0x40, 0x1A, 0x74, 0x4A, 0x00, 0x21, 0x00, 0x23, 0x01, 0xF0, 0xED, 0xF8,
+    0x28, 0x60, 0x28, 0x68, 0x81, 0xF1, 0x5B, 0xFC, 0x71, 0x4A, 0xB5, 0x18, 0x28, 0x68, 0x00, 0x28, 0x08, 0xD1, 0x6F, 0x48, 0x70, 0x49, 0x40, 0x1A, 0x70, 0x4A,
+    0x00, 0x21, 0x00, 0x23, 0x01, 0xF0, 0xDC, 0xF8, 0x28, 0x60, 0x28, 0x68, 0x81, 0xF1, 0x10, 0xFC, 0x8D, 0x23, 0x1B, 0x01, 0xF5, 0x18, 0x28, 0x68, 0x00, 0x28,
+    0x06, 0xD1, 0x69, 0x48, 0x6A, 0x4A, 0x01, 0x21, 0x00, 0x23, 0x01, 0xF0, 0xCC, 0xF8, 0x28, 0x60, 0x28, 0x68, 0x67, 0x49, 0x82, 0xF1, 0x89, 0xFA, 0x0B, 0xF1,
+    0xC5, 0xFB, 0x00, 0x06, 0x00, 0x0E, 0x48, 0x4D, 0x63, 0x19, 0x01, 0x21, 0x08, 0x40, 0x80, 0x00, 0x1A, 0x78, 0x05, 0x21, 0x49, 0x42, 0x11, 0x40, 0x01, 0x43,
+    0x19, 0x70,
+];
+
+const OWNER_ROM_STARTUP_FOLLOW_ON_LITERAL_POOL_BYTES: [u8; OWNER_ROM_STARTUP_FOLLOW_ON_LITERAL_POOL_BYTE_COUNT] = [
+    0xFF, 0x1F, 0xFE, 0xFF, 0x89, 0x08, 0x00, 0x00, 0xC8, 0x08, 0x00, 0x00, 0x04, 0x85, 0x19, 0x08, 0x20, 0x82, 0x19, 0x08, 0x98, 0xD7, 0x1D, 0x08, 0xCC, 0x08,
+    0x00, 0x00, 0x20, 0x82, 0x19, 0x08, 0xD8, 0x80, 0x19, 0x08, 0xA0, 0xD7, 0x1D, 0x08, 0xC8, 0x09, 0x00, 0x00, 0xA8, 0xD7, 0x1D, 0x08, 0x63, 0x59, 0x89, 0x49,
 ];

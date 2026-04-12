@@ -16,8 +16,9 @@ use emulation_gba_timers::GbaTimerId;
 
 use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, arm7tdmi_timing::GbaMachineArm7tdmiFetchKind};
 use super::machine_test_support::{
-    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, assert_no_pending_dma, configure_dma_registers, initialize_arm7tdmi_instruction_execution, read_halfword,
-    read_io_halfword, service_dma_owned_mmio_halfword_write, step_machine_until_executed_arm7tdmi_instruction_count, write_halfword, write_word,
+    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, assert_no_pending_dma, build_test_cartridge_rom, configure_dma_registers,
+    initialize_arm7tdmi_instruction_execution, read_halfword, read_io_halfword, service_dma_owned_mmio_halfword_write,
+    step_machine_until_executed_arm7tdmi_instruction_count, write_halfword, write_halfword_bytes_to_rom, write_word,
 };
 
 const GBA_EEPROM_SETTLE_CYCLES: u32 = 115_000;
@@ -1345,23 +1346,6 @@ fn dma_control_rewrites_are_reported_as_audio_replay_safe_dma_work() {
     assert_no_pending_dma(&machine);
 }
 
-fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
-    let mut rom_bytes = vec![0xFF; rom_byte_count];
-
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
-    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
-    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
-    rom_bytes[0x00B2] = 0x96;
-    rom_bytes[0x00B3] = 0x00;
-    rom_bytes[0x00B4] = 0x00;
-    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
-    rom_bytes[0x00BC] = 3;
-    rom_bytes[0x00BD] = compute_header_complement_check(&rom_bytes);
-
-    rom_bytes
-}
-
 fn initialize_owner_rom_eeprom_read_helper_machine(
     machine: &mut GbaMachine,
     save_bytes: &[u8],
@@ -1420,23 +1404,6 @@ fn run_owner_rom_eeprom_read_helper(
 fn copy_owner_rom_eeprom_helper_bytes(rom_bytes: &mut [u8]) {
     let helper_offset = (OWNER_ROM_DMA_HELPER_START_ADDRESS - 0x0800_0000) as usize;
     rom_bytes[helper_offset..helper_offset + OWNER_ROM_HELPER_BYTE_COUNT].copy_from_slice(&OWNER_ROM_EEPROM_HELPER_BYTES);
-}
-
-fn write_halfword_bytes_to_rom(
-    rom_bytes: &mut [u8],
-    address: u32,
-    value: u16,
-) {
-    let offset = (address - 0x0800_0000) as usize;
-    rom_bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-}
-
-fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
-    let header_sum = rom_bytes[0x00A0..=0x00BC]
-        .iter()
-        .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
-
-    0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
 }
 
 fn eeprom_write_command_bits(

@@ -1,0 +1,82 @@
+Session: 2026-04-11 17:52:14
+
+Objective
+- Follow the execution runbook and choose the highest-leverage next GBA task from current repo state.
+- Keep the work aligned with the README milestone by advancing the owner-visible Mario startup path toward a narrower bootability boundary instead of doing more generic scaffolding.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-17-24-07.txt.txt`
+- `session_logs/2026-04-11-17-15-35.txt.txt`
+
+Why This Task
+- The last execution session had already locked the owner-ROM startup path through the first post-blank-save allocation, `CpuSet`, and runtime-table initialization block at `0x08017B58`.
+- The current highest-leverage next move was to keep that same caller chain moving forward, but still stop before the later hardware-setup branch fan-out where more speculative stubbing would start to blur what was actually being proven.
+- Disassembling the local Mario & Luigi ROM showed a clean bounded follow-on block from `0x08017B58..0x08017C44` that:
+  - initializes additional runtime-table fields,
+  - allocates three follow-on owner state blocks,
+  - seeds four two-byte runtime descriptors,
+  - and reaches the next control boundary immediately before later hardware setup.
+- That made a new machine integration regression for this exact caller block a better use of the session than broad probing or unrelated polish.
+
+Work Completed
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`.
+- Added a new owner-ROM startup regression:
+  - `owner_rom_follow_on_startup_configures_runtime_tables_and_allocates_follow_on_state_before_hardware_setup`
+- The new regression:
+  - reuses the existing extracted startup prologue and blank-save initialization bytes,
+  - adds the next real owner-ROM block from `0x08017B58..0x08017C44`,
+  - adds the needed literal-pool continuation bytes from `0x08017D90..0x08017DC4`,
+  - upgrades the allocator stub so repeated owner allocations can return deterministic distinct pointers,
+  - stubs the immediate follow-on owner calls just enough to let the caller block complete without inventing deeper behavior,
+  - starts from the real post-`SoftReset` owner startup entry,
+  - steps until control reaches `0x08017C44`,
+  - verifies the runtime table pointer slot is advanced to the expected base-relative location,
+  - verifies the runtime option halfword is configured to `0x03FF`,
+  - verifies the four owner descriptor pairs are initialized to `0x0A, 0x02`,
+  - and verifies the three follow-on owner allocation slots receive the expected distinct pointers.
+- Kept the already-present machine test support consolidation from the prior uncommitted session because it was in the same GBA machine integration area, reduced churn, and stayed architecture-safe.
+- Updated the earlier post-blank-save startup regression to initialize the new allocator stub state so the existing seam kept its prior behavior under the upgraded multi-allocation stub.
+
+Why This Helps
+- Dolrus now locks one more real caller-level startup block on the owner-visible Mario path instead of stopping at the first post-blank-save table-fill loop.
+- The startup path is now narrowed through:
+  - blank-save initialization,
+  - first runtime-table allocation and zero-fill,
+  - table seeding,
+  - and the immediate follow-on runtime-table and owner-state allocation block
+  before later hardware setup starts.
+- That means the next session can focus after `0x08017C44` with less uncertainty about whether the owner ROM reached and configured this follow-on state correctly.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine owner_rom_follow_on_startup_configures_runtime_tables_and_allocates_follow_on_state_before_hardware_setup -- --nocapture`
+- `cargo test -p emulation-gba-machine owner_rom_post_blank_save_startup_allocates_zero_fills_and_initializes_runtime_tables_before_follow_on_calls -- --nocapture`
+- `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_reaches_blank_save_init_and_returns_with_expected_mmio_and_memory_state -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+
+Inherited Workspace State Kept
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+- `session_logs/2026-04-11-17-24-07.txt.txt`
+- I kept these changes because they were the immediately preceding machine-test-support cleanup in the same area, they reduced duplication that would have increased churn in this session, and the full workspace verification stayed green with them present.
+
+Capability Advanced
+- GBA bootability debugging on the owner-visible Mario startup path.
+- This session still did not produce visible pixels by itself, but it advanced the locked-in owner startup boundary one caller block farther toward the later hardware setup that still leaves the display forced blank.
+
+Why No ADR
+- No layer boundaries, crate placement, or dependency direction changed.
+- The work stayed inside existing emulation-layer machine integration tests and existing owner-ROM seam extraction.
+
+Next Likely Task
+- Continue from the same Mario owner-ROM startup path after `0x08017C44`.
+- The next high-leverage target is the immediate hardware-setup and branch-selection block that follows this newly covered runtime-table/owner-state allocation seam, especially the first point where later startup state begins choosing the still-forced-blank path.

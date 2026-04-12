@@ -1,6 +1,7 @@
 use emulation_gba_cartridge::GbaCartridgeSaveType;
 
 use super::super::GbaMachine;
+use super::machine_test_support::build_test_cartridge_rom_with_fill_and_entry_branch;
 use crate::GbaCartridgeEepromCommandState;
 
 #[test]
@@ -14,7 +15,7 @@ fn machine_cartridge_hardware_state_is_absent_without_a_loaded_cartridge() {
 fn machine_cartridge_hardware_state_is_absent_for_plain_loaded_cartridges() {
     let mut machine = GbaMachine::new().unwrap();
     machine
-        .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0x00, 0xEA00_002E))
         .unwrap();
     machine
         .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Sram))
@@ -27,7 +28,7 @@ fn machine_cartridge_hardware_state_is_absent_for_plain_loaded_cartridges() {
 fn machine_cartridge_hardware_state_reports_live_provisioned_cartridge_devices() {
     let mut machine = GbaMachine::new().unwrap();
     machine
-        .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0x00, 0xEA00_002E))
         .unwrap();
     machine
         .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
@@ -66,7 +67,7 @@ fn machine_cartridge_hardware_state_reports_live_provisioned_cartridge_devices()
 #[test]
 fn machine_cartridge_hardware_state_reports_live_eeprom_state_for_eeprom_backed_cartridges() {
     let mut machine = GbaMachine::new().unwrap();
-    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    let mut rom_bytes = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0x00, 0xEA00_002E);
     rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
@@ -76,29 +77,4 @@ fn machine_cartridge_hardware_state_reports_live_eeprom_state_for_eeprom_backed_
     assert_eq!(eeprom_state.command(), GbaCartridgeEepromCommandState::None);
     assert!(!eeprom_state.busy());
     assert_eq!(eeprom_state.storage_byte_count(), 0x0200);
-}
-
-fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
-    let mut rom_bytes = vec![0u8; rom_byte_count];
-
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_002Eu32.to_le_bytes());
-    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
-    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
-    rom_bytes[0x00B2] = 0x96;
-    rom_bytes[0x00B3] = 0x00;
-    rom_bytes[0x00B4] = 0x00;
-    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
-    rom_bytes[0x00BC] = 3;
-    rom_bytes[0x00BD] = compute_header_complement_check(&rom_bytes);
-
-    rom_bytes
-}
-
-fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
-    let header_sum = rom_bytes[0x00A0..=0x00BC]
-        .iter()
-        .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
-
-    0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
 }

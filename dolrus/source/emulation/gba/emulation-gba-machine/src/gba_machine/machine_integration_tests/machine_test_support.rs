@@ -63,6 +63,31 @@ pub(super) fn assert_no_pending_dma(machine: &GbaMachine) {
     assert_eq!(machine.dma_controller.pending_channel(), None);
 }
 
+pub(super) fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+    build_test_cartridge_rom_with_fill_and_entry_branch(rom_byte_count, 0xFF, 0xEA00_0000)
+}
+
+pub(super) fn build_test_cartridge_rom_with_fill_and_entry_branch(
+    rom_byte_count: usize,
+    fill_byte: u8,
+    entry_branch_instruction: u32,
+) -> Vec<u8> {
+    let mut rom_bytes = vec![fill_byte; rom_byte_count];
+
+    rom_bytes[0x0000..0x0004].copy_from_slice(&entry_branch_instruction.to_le_bytes());
+    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+    rom_bytes[0x00B2] = 0x96;
+    rom_bytes[0x00B3] = 0x00;
+    rom_bytes[0x00B4] = 0x00;
+    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+    rom_bytes[0x00BC] = 3;
+    rom_bytes[0x00BD] = compute_header_complement_check(&rom_bytes);
+
+    rom_bytes
+}
+
 pub(super) fn configure_dma_registers(
     machine: &mut GbaMachine,
     channel_id: GbaDmaChannelId,
@@ -157,11 +182,48 @@ pub(super) fn write_word(
     machine.memory_map.write_u8(address + 3, byte_3).unwrap();
 }
 
+pub(super) fn copy_bytes_to_rom(
+    rom_bytes: &mut [u8],
+    address: u32,
+    bytes: &[u8],
+) {
+    let offset = (address - 0x0800_0000) as usize;
+    rom_bytes[offset..offset + bytes.len()].copy_from_slice(bytes);
+}
+
+pub(super) fn write_halfword_bytes_to_rom(
+    rom_bytes: &mut [u8],
+    address: u32,
+    value: u16,
+) {
+    let offset = (address - 0x0800_0000) as usize;
+    rom_bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+}
+
+pub(super) fn write_word_bytes_to_rom(
+    rom_bytes: &mut [u8],
+    address: u32,
+    value: u32,
+) {
+    let offset = (address - 0x0800_0000) as usize;
+    rom_bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
 pub(super) fn read_io_halfword(
     machine: &GbaMachine,
     register_offset: u16,
 ) -> u16 {
     read_halfword(machine, GBA_IO_START_ADDRESS + u32::from(register_offset))
+}
+
+pub(super) fn read_word(
+    machine: &GbaMachine,
+    address: u32,
+) -> u32 {
+    let lower_halfword = u32::from(read_halfword(machine, address));
+    let upper_halfword = u32::from(read_halfword(machine, address + 2));
+
+    lower_halfword | (upper_halfword << 16)
 }
 
 pub(super) fn step_machine_until_executed_arm7tdmi_instruction_count(
@@ -183,4 +245,12 @@ pub(super) fn step_machine_until_executed_arm7tdmi_instruction_count(
 
     assert_eq!(executed_instruction_count, target_instruction_count);
     (executed_instruction_count, serviced_dma_transfer_count)
+}
+
+fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
+    let header_sum = rom_bytes[0x00A0..=0x00BC]
+        .iter()
+        .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
+
+    0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
 }

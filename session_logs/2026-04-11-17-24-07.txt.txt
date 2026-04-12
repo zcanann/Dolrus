@@ -1,0 +1,64 @@
+Session: 2026-04-11 17:24:07
+
+Objective
+- Follow the CONTROLLED BURN runbook and remove unnecessary code in a recent GBA bring-up area that was actively adding churn.
+- Keep the cleanup aligned with the README milestone by preferring work that unblocks future GBA bootability debugging over meta-only reorganization.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-11-17-15-35.txt.txt`
+- `session_logs/2026-04-11-16-36-57.txt.txt`
+
+Why This Task
+- The last two sessions both extended the owner-ROM startup path with more synthetic cartridge setup, ROM byte patching, and validation helpers.
+- Inspecting the touched area showed the same synthetic cartridge ROM builder and ROM byte-writing helpers had already been copied into three separate machine integration files:
+  - `machine_owner_rom_startup_integration_tests.rs`
+  - `machine_runtime_dma_service_integration_tests.rs`
+  - `machine_cartridge_hardware_integration_tests.rs`
+- That duplication was becoming an active drag on future owner-ROM and DMA bring-up work because every new seam risked copying more bespoke helper code instead of only adding the next behavior regression.
+- The highest-leverage controlled-burn task was to delete those duplicate helpers and consolidate them into the existing machine test support surface without changing crate boundaries or test intent.
+
+Work Completed
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_test_support.rs` with shared helpers for:
+  - building synthetic cartridge ROMs,
+  - customizing fill byte and entry branch for tests that need a different cartridge header shape,
+  - writing byte/halfword/word data into synthetic ROM images,
+  - and reading 32-bit words back from machine memory.
+- Updated `machine_owner_rom_startup_integration_tests.rs` to use the shared support helpers and removed its local copies of:
+  - synthetic ROM construction,
+  - ROM byte-copy helpers,
+  - word-read helper,
+  - and header checksum helper.
+- Updated `machine_runtime_dma_service_integration_tests.rs` to use the shared support helpers and removed its duplicate synthetic ROM builder, ROM halfword writer, and header checksum helper.
+- Updated `machine_cartridge_hardware_integration_tests.rs` to use the shared support ROM builder variant and removed its local ROM builder/checksum helper block entirely.
+
+Why This Helps
+- The touched GBA machine test area now has one shared source of truth for synthetic cartridge image setup instead of three copies drifting independently.
+- Future owner-ROM startup or EEPROM helper regressions can focus on the next hardware seam instead of re-adding header setup and ROM byte patch boilerplate.
+- This is a controlled burn because it deletes duplicated support code that was already getting in the way, while preserving the current owner-ROM and DMA coverage that still matters for bootability work.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Result: passed
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Capability Advanced
+- Stabilization of the GBA bootability-debugging test surface.
+- This session did not add new visible output, but it removed duplicated test scaffolding around the owner-ROM and DMA seams so the next porting/debugging session can add the next behavioral lock-in with less churn.
+
+Why No ADR
+- No layer boundaries, crate placement, or dependency direction changed.
+- The work stayed inside existing GBA machine integration test support and existing test modules.
+
+Next Likely Task
+- Continue from the Mario owner-ROM startup path after `0x08017B58`, or the next immediately following EEPROM/helper seam if a direct caller block is easier to isolate.
+- The important follow-up is behavioral, not more scaffolding: use the now-shared ROM helper support to pin the next startup transition that still keeps the display forced blank.
