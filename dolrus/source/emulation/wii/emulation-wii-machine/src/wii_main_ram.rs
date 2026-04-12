@@ -33,6 +33,24 @@ impl WiiMainRam {
         self.write_bytes(address, &value.to_be_bytes())
     }
 
+    #[cfg(test)]
+    pub(crate) fn write_u16(
+        &mut self,
+        address: u32,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        self.write_bytes(address, &value.to_be_bytes())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn write_u8(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<(), DolrusError> {
+        self.write_bytes(address, &[value])
+    }
+
     pub(crate) fn read_bytes(
         &self,
         start_address: u32,
@@ -50,6 +68,25 @@ impl WiiMainRam {
         let mut fixed_read_bytes = [0; 4];
         fixed_read_bytes.copy_from_slice(read_bytes);
         Ok(u32::from_be_bytes(fixed_read_bytes))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn read_u16(
+        &self,
+        address: u32,
+    ) -> Result<u16, DolrusError> {
+        let read_bytes = self.read_bytes(address, 2)?;
+        let mut fixed_read_bytes = [0; 2];
+        fixed_read_bytes.copy_from_slice(read_bytes);
+        Ok(u16::from_be_bytes(fixed_read_bytes))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn read_u8(
+        &self,
+        address: u32,
+    ) -> Result<u8, DolrusError> {
+        Ok(self.read_bytes(address, 1)?[0])
     }
 
     fn address_range_to_offsets(
@@ -94,6 +131,18 @@ mod tests {
         main_ram.write_u32(0x8000_4000, 0x1234_5678).unwrap();
 
         assert_eq!(main_ram.read_u32(0x8000_4000).unwrap(), 0x1234_5678);
+    }
+
+    #[test]
+    fn stores_and_reads_back_big_endian_bytes_and_halfwords() {
+        let mut main_ram = WiiMainRam::new();
+
+        main_ram.write_u8(0x8000_4001, 0xA5).unwrap();
+        main_ram.write_u16(0x8000_4002, 0xEF01).unwrap();
+
+        assert_eq!(main_ram.read_u8(0x8000_4001).unwrap(), 0xA5);
+        assert_eq!(main_ram.read_u16(0x8000_4002).unwrap(), 0xEF01);
+        assert_eq!(main_ram.read_bytes(0x8000_4000, 4).unwrap(), &[0x00, 0xA5, 0xEF, 0x01]);
     }
 
     #[test]

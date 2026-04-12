@@ -11,6 +11,10 @@ const POWERPC_PRIMARY_OPCODE_ORI: u32 = 24;
 const POWERPC_PRIMARY_OPCODE_ORIS: u32 = 25;
 const POWERPC_PRIMARY_OPCODE_LWZ: u32 = 32;
 const POWERPC_PRIMARY_OPCODE_LWZU: u32 = 33;
+const POWERPC_PRIMARY_OPCODE_LBZ: u32 = 34;
+const POWERPC_PRIMARY_OPCODE_STB: u32 = 38;
+const POWERPC_PRIMARY_OPCODE_LHZ: u32 = 40;
+const POWERPC_PRIMARY_OPCODE_STH: u32 = 44;
 const POWERPC_PRIMARY_OPCODE_STW: u32 = 36;
 const POWERPC_PRIMARY_OPCODE_STWU: u32 = 37;
 const POWERPC_BRANCH_CONDITIONAL_TO_LINK_SECONDARY_OPCODE: u32 = 16;
@@ -59,6 +63,10 @@ where
         POWERPC_PRIMARY_OPCODE_ORIS => execute_or_immediate_shifted(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_LWZ => execute_load_word_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_LWZU => execute_load_word_and_zero_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LBZ => execute_load_byte_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STB => execute_store_byte(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LHZ => execute_load_halfword_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STH => execute_store_halfword(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_STW => execute_store_word(execution_state, current_instruction_address, instruction_word, memory_access),
         POWERPC_PRIMARY_OPCODE_STWU => execute_store_word_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
         _ => Err(DolrusError::new(format!(
@@ -216,6 +224,78 @@ where
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
 
     memory_access.write_u32(effective_address, source_register_value)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_load_byte_and_zero<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let target_register_index = decode_target_register_index(instruction_word);
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+    let loaded_byte = memory_access.read_u8(effective_address)?;
+
+    execution_state.set_general_purpose_register(target_register_index, u32::from(loaded_byte))?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_store_byte<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let source_register_index = decode_target_register_index(instruction_word);
+    let source_register_value = execution_state.general_purpose_register(source_register_index)?;
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+
+    memory_access.write_u8(effective_address, source_register_value as u8)?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_load_halfword_and_zero<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let target_register_index = decode_target_register_index(instruction_word);
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+    let loaded_halfword = memory_access.read_u16(effective_address)?;
+
+    execution_state.set_general_purpose_register(target_register_index, u32::from(loaded_halfword))?;
+    execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+fn execute_store_halfword<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let source_register_index = decode_target_register_index(instruction_word);
+    let source_register_value = execution_state.general_purpose_register(source_register_index)?;
+    let effective_address = decode_effective_address(execution_state, instruction_word)?;
+
+    memory_access.write_u16(effective_address, source_register_value as u16)?;
     execution_state.set_program_counter(current_instruction_address.wrapping_add(4));
     Ok(())
 }
@@ -505,6 +585,64 @@ mod tests {
     }
 
     #[test]
+    fn executes_store_and_load_byte_sequences_through_the_memory_access_surface() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            {
+                let mut general_purpose_registers = [0; 32];
+                general_purpose_registers[4] = 0xFFFF_FFA5;
+                general_purpose_registers[6] = 0x8000_3200;
+                general_purpose_registers
+            },
+            0,
+            0x8000_3100,
+        );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+            (0x8000_3100, encode_store_byte_instruction(4, 6, 1)),
+            (0x8000_3104, encode_load_byte_and_zero_instruction(7, 6, 1)),
+            (0x8000_3200, 0x1020_3040),
+        ]);
+
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(2), &mut memory_access).unwrap();
+
+        assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+        assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x0000_00A5);
+        assert_eq!(execution_state.program_counter(), 0x8000_3108);
+        assert_eq!(memory_access.read_byte(0x8000_3201).unwrap(), 0xA5);
+        assert_eq!(memory_access.read_word(0x8000_3200).unwrap(), 0x10A5_3040);
+        assert_eq!(memory_access.byte_writes(), &[(0x8000_3201, 0xA5)]);
+    }
+
+    #[test]
+    fn executes_store_and_load_halfword_sequences_through_the_memory_access_surface() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            {
+                let mut general_purpose_registers = [0; 32];
+                general_purpose_registers[4] = 0x1234_EF01;
+                general_purpose_registers[6] = 0x8000_3200;
+                general_purpose_registers
+            },
+            0,
+            0x8000_3100,
+        );
+        let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+            (0x8000_3100, encode_store_halfword_instruction(4, 6, 2)),
+            (0x8000_3104, encode_load_halfword_and_zero_instruction(7, 6, 2)),
+            (0x8000_3200, 0x1020_3040),
+        ]);
+
+        let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(2), &mut memory_access).unwrap();
+
+        assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+        assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x0000_EF01);
+        assert_eq!(execution_state.program_counter(), 0x8000_3108);
+        assert_eq!(memory_access.read_halfword(0x8000_3202).unwrap(), 0xEF01);
+        assert_eq!(memory_access.read_word(0x8000_3200).unwrap(), 0x1020_EF01);
+        assert_eq!(memory_access.halfword_writes(), &[(0x8000_3202, 0xEF01)]);
+    }
+
+    #[test]
     fn executes_store_and_load_word_update_sequences_while_mutating_the_base_registers() {
         let mut execution_state = BroadwayExecutionState::new(
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -627,6 +765,22 @@ mod tests {
         (super::POWERPC_PRIMARY_OPCODE_LWZ << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
     }
 
+    fn encode_load_byte_and_zero_instruction(
+        target_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_LBZ << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    fn encode_load_halfword_and_zero_instruction(
+        target_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_LHZ << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
     fn encode_load_word_and_zero_update_instruction(
         target_register_index: u32,
         base_register_index: u32,
@@ -643,6 +797,22 @@ mod tests {
         (super::POWERPC_PRIMARY_OPCODE_STW << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
     }
 
+    fn encode_store_byte_instruction(
+        source_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_STB << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
+    fn encode_store_halfword_instruction(
+        source_register_index: u32,
+        base_register_index: u32,
+        immediate_value: i16,
+    ) -> u32 {
+        (super::POWERPC_PRIMARY_OPCODE_STH << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+    }
+
     fn encode_store_word_update_instruction(
         source_register_index: u32,
         base_register_index: u32,
@@ -653,28 +823,46 @@ mod tests {
 
     #[derive(Default)]
     struct TestBroadwayMemoryAccess {
-        words_by_address: RefCell<BTreeMap<u32, u32>>,
+        bytes_by_address: RefCell<BTreeMap<u32, u8>>,
         writes: Vec<(u32, u32)>,
+        byte_writes: Vec<(u32, u8)>,
+        halfword_writes: Vec<(u32, u16)>,
     }
 
     impl TestBroadwayMemoryAccess {
         fn with_word_entries<const ENTRY_COUNT: usize>(entries: [(u32, u32); ENTRY_COUNT]) -> Self {
-            let mut words_by_address = BTreeMap::new();
-            for (address, value) in entries {
-                words_by_address.insert(address, value);
+            let memory_access = Self::default();
+            {
+                let mut bytes_by_address = memory_access.bytes_by_address.borrow_mut();
+                for (address, value) in entries {
+                    insert_big_endian_bytes(&mut bytes_by_address, address, &value.to_be_bytes());
+                }
             }
 
-            Self {
-                words_by_address: RefCell::new(words_by_address),
-                writes: Vec::new(),
-            }
+            memory_access
         }
 
         fn read_word(
             &self,
             address: u32,
         ) -> Result<u32, DolrusError> {
-            self.words_by_address
+            let read_bytes = read_big_endian_bytes::<4>(&self.bytes_by_address.borrow(), address)?;
+            Ok(u32::from_be_bytes(read_bytes))
+        }
+
+        fn read_halfword(
+            &self,
+            address: u32,
+        ) -> Result<u16, DolrusError> {
+            let read_bytes = read_big_endian_bytes::<2>(&self.bytes_by_address.borrow(), address)?;
+            Ok(u16::from_be_bytes(read_bytes))
+        }
+
+        fn read_byte(
+            &self,
+            address: u32,
+        ) -> Result<u8, DolrusError> {
+            self.bytes_by_address
                 .borrow()
                 .get(&address)
                 .copied()
@@ -684,9 +872,31 @@ mod tests {
         fn writes(&self) -> &[(u32, u32)] {
             &self.writes
         }
+
+        fn byte_writes(&self) -> &[(u32, u8)] {
+            &self.byte_writes
+        }
+
+        fn halfword_writes(&self) -> &[(u32, u16)] {
+            &self.halfword_writes
+        }
     }
 
     impl BroadwayMemoryAccess for TestBroadwayMemoryAccess {
+        fn read_u8(
+            &mut self,
+            address: u32,
+        ) -> Result<u8, DolrusError> {
+            self.read_byte(address)
+        }
+
+        fn read_u16(
+            &mut self,
+            address: u32,
+        ) -> Result<u16, DolrusError> {
+            self.read_halfword(address)
+        }
+
         fn read_u32(
             &mut self,
             address: u32,
@@ -694,14 +904,59 @@ mod tests {
             self.read_word(address)
         }
 
+        fn write_u8(
+            &mut self,
+            address: u32,
+            value: u8,
+        ) -> Result<(), DolrusError> {
+            self.bytes_by_address.borrow_mut().insert(address, value);
+            self.byte_writes.push((address, value));
+            Ok(())
+        }
+
+        fn write_u16(
+            &mut self,
+            address: u32,
+            value: u16,
+        ) -> Result<(), DolrusError> {
+            insert_big_endian_bytes(&mut self.bytes_by_address.borrow_mut(), address, &value.to_be_bytes());
+            self.halfword_writes.push((address, value));
+            Ok(())
+        }
+
         fn write_u32(
             &mut self,
             address: u32,
             value: u32,
         ) -> Result<(), DolrusError> {
-            self.words_by_address.borrow_mut().insert(address, value);
+            insert_big_endian_bytes(&mut self.bytes_by_address.borrow_mut(), address, &value.to_be_bytes());
             self.writes.push((address, value));
             Ok(())
         }
+    }
+
+    fn insert_big_endian_bytes(
+        bytes_by_address: &mut BTreeMap<u32, u8>,
+        address: u32,
+        bytes: &[u8],
+    ) {
+        for (byte_offset, byte_value) in bytes.iter().enumerate() {
+            bytes_by_address.insert(address + (byte_offset as u32), *byte_value);
+        }
+    }
+
+    fn read_big_endian_bytes<const BYTE_COUNT: usize>(
+        bytes_by_address: &BTreeMap<u32, u8>,
+        address: u32,
+    ) -> Result<[u8; BYTE_COUNT], DolrusError> {
+        let mut read_bytes = [0; BYTE_COUNT];
+        for (byte_offset, destination_byte) in read_bytes.iter_mut().enumerate() {
+            *destination_byte = bytes_by_address
+                .get(&(address + (byte_offset as u32)))
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("unexpected broadway memory read at 0x{address:08X}")))?;
+        }
+
+        Ok(read_bytes)
     }
 }

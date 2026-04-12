@@ -316,23 +316,23 @@ fn write_main_dol_bytes(
 }
 
 fn build_sample_main_dol_bytes() -> Vec<u8> {
-    let mut dol_bytes = vec![0; 0x132];
+    let mut dol_bytes = vec![0; 0x142];
     write_big_endian_u32(&mut dol_bytes, 0x00, 0x100);
-    write_big_endian_u32(&mut dol_bytes, 0x1C, 0x12C);
+    write_big_endian_u32(&mut dol_bytes, 0x1C, 0x13C);
     write_big_endian_u32(&mut dol_bytes, 0x48, 0x8000_3100);
     write_big_endian_u32(&mut dol_bytes, 0x64, 0x8000_3200);
-    write_big_endian_u32(&mut dol_bytes, 0x90, 0x2C);
+    write_big_endian_u32(&mut dol_bytes, 0x90, 0x3C);
     write_big_endian_u32(&mut dol_bytes, 0xAC, 6);
     write_big_endian_u32(&mut dol_bytes, 0xD8, 0x8000_3300);
     write_big_endian_u32(&mut dol_bytes, 0xDC, 0x20);
     write_big_endian_u32(&mut dol_bytes, 0xE0, 0x8000_3100);
-    dol_bytes[0x100..0x12C].copy_from_slice(&sample_main_dol_text_section_bytes());
-    dol_bytes[0x12C..0x132].copy_from_slice(&[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
+    dol_bytes[0x100..0x13C].copy_from_slice(&sample_main_dol_text_section_bytes());
+    dol_bytes[0x13C..0x142].copy_from_slice(&[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
     dol_bytes
 }
 
-pub(super) fn sample_main_dol_text_section_bytes() -> [u8; 0x2C] {
-    let mut text_section_bytes = [0; 0x2C];
+fn sample_main_dol_text_section_bytes() -> [u8; 0x3C] {
+    let mut text_section_bytes = [0; 0x3C];
     write_instruction_word(&mut text_section_bytes, 0x00, 0x3C20_816F);
     write_instruction_word(&mut text_section_bytes, 0x04, 0x6021_FFF0);
     write_instruction_word(&mut text_section_bytes, 0x08, 0x3861_0010);
@@ -343,7 +343,11 @@ pub(super) fn sample_main_dol_text_section_bytes() -> [u8; 0x2C] {
     write_instruction_word(&mut text_section_bytes, 0x1C, 0x9486_0004);
     write_instruction_word(&mut text_section_bytes, 0x20, 0x3906_FFFC);
     write_instruction_word(&mut text_section_bytes, 0x24, 0x84E8_0004);
-    write_instruction_word(&mut text_section_bytes, 0x28, 0x4800_0000);
+    write_instruction_word(&mut text_section_bytes, 0x28, 0x8926_0004);
+    write_instruction_word(&mut text_section_bytes, 0x2C, 0x9926_0005);
+    write_instruction_word(&mut text_section_bytes, 0x30, 0xA146_0004);
+    write_instruction_word(&mut text_section_bytes, 0x34, 0xB143_0002);
+    write_instruction_word(&mut text_section_bytes, 0x38, 0x4800_0000);
     text_section_bytes
 }
 

@@ -4,7 +4,7 @@ use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason
 
 use crate::WiiMachine;
 
-use super::test_support::{build_standard_wii_load_report, sample_main_dol_text_section_bytes, transition_machine_to_main_dol_ready};
+use super::test_support::{build_standard_wii_load_report, transition_machine_to_main_dol_ready};
 
 #[test]
 fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_surface() {
@@ -30,26 +30,46 @@ fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_s
 #[test]
 fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface() {
     let load_report = build_standard_wii_load_report();
+    let main_dol_image = load_report.main_dol_image().unwrap();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
     transition_machine_to_main_dol_ready(&mut machine, &load_report, 0x8000_3100);
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     let run_outcome = machine
-        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(11))
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(15))
         .unwrap();
 
-    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(11, InterpreterStopReason::BudgetExhausted));
-    assert_eq!(machine.read_main_ram_bytes(0x8000_3100, 0x2C).unwrap(), &sample_main_dol_text_section_bytes());
-    assert_eq!(machine.read_main_ram_u32(0x8000_3100).unwrap(), 0x3C20_816F);
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(15, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(main_dol_image.sections()[0].load_address(), main_dol_image.sections()[0].byte_count(),)
+            .unwrap(),
+        main_dol_image.sections()[0].bytes()
+    );
+    assert_eq!(
+        machine
+            .read_main_ram_u32(main_dol_image.sections()[0].load_address())
+            .unwrap(),
+        0x3C20_816F
+    );
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8170_0000);
     assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8171_2345);
     assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x8000_3200);
     assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x8171_2345);
     assert_eq!(execution_state.general_purpose_register(8).unwrap(), 0x8000_3200);
-    assert_eq!(machine.read_main_ram_bytes(0x8000_3200, 6).unwrap(), &[0x81, 0x71, 0x23, 0x45, 0x24, 0x25]);
-    assert_eq!(execution_state.program_counter(), 0x8000_3128);
+    assert_eq!(execution_state.general_purpose_register(9).unwrap(), 0x0000_0024);
+    assert_eq!(execution_state.general_purpose_register(10).unwrap(), 0x0000_2424);
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(main_dol_image.sections()[1].load_address(), main_dol_image.sections()[1].byte_count(),)
+            .unwrap(),
+        &[0x81, 0x71, 0x23, 0x45, 0x24, 0x24]
+    );
+    assert_eq!(machine.read_main_ram_u8(0x8000_3205).unwrap(), 0x24);
+    assert_eq!(machine.read_main_ram_u16(0x8170_0002).unwrap(), 0x2424);
+    assert_eq!(execution_state.program_counter(), 0x8000_3138);
 }
 
 #[test]

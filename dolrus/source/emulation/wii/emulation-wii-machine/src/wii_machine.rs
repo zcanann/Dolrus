@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+#[cfg(test)]
 use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayLaunchState};
 use emulation_wii_loader::WiiProgramLoadReport;
 
@@ -40,15 +41,18 @@ impl WiiMachine {
         })
     }
 
-    pub const fn apploader_bootstrap_surface(&self) -> WiiMachineApploaderBootstrapSurface {
+    #[cfg(test)]
+    pub(crate) const fn apploader_bootstrap_surface(&self) -> WiiMachineApploaderBootstrapSurface {
         self.apploader_bootstrap_surface
     }
 
-    pub fn broadway_boot_state(&self) -> &WiiMachineBroadwayBootState {
+    #[cfg(test)]
+    pub(crate) fn broadway_boot_state(&self) -> &WiiMachineBroadwayBootState {
         &self.broadway_boot_state
     }
 
-    pub fn read_main_dol_launch_state(&self) -> Result<BroadwayLaunchState, DolrusError> {
+    #[cfg(test)]
+    pub(crate) fn read_main_dol_launch_state(&self) -> Result<BroadwayLaunchState, DolrusError> {
         if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::MainDolReady {
             return Err(DolrusError::new(format!(
                 "wii machine broadway launch state requires the main-dol-ready phase but the current phase is {}",
@@ -71,7 +75,8 @@ impl WiiMachine {
         ))
     }
 
-    pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
+    #[cfg(test)]
+    pub(crate) fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         self.read_main_dol_launch_state()
             .map(BroadwayExecutionState::from)
     }
@@ -338,7 +343,8 @@ impl WiiMachine {
         Ok(())
     }
 
-    pub fn read_main_ram_bytes(
+    #[cfg(test)]
+    pub(crate) fn read_main_ram_bytes(
         &self,
         start_address: u32,
         byte_count: usize,
@@ -346,19 +352,55 @@ impl WiiMachine {
         self.main_ram.read_bytes(start_address, byte_count)
     }
 
-    pub fn read_main_ram_u32(
+    #[cfg(test)]
+    pub(crate) fn read_main_ram_u32(
         &self,
         address: u32,
     ) -> Result<u32, DolrusError> {
         self.main_ram.read_u32(address)
     }
 
+    #[cfg(test)]
+    pub(crate) fn read_main_ram_u16(
+        &self,
+        address: u32,
+    ) -> Result<u16, DolrusError> {
+        self.main_ram.read_u16(address)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn read_main_ram_u8(
+        &self,
+        address: u32,
+    ) -> Result<u8, DolrusError> {
+        self.main_ram.read_u8(address)
+    }
+
+    #[cfg(test)]
     pub(crate) fn write_main_ram_u32(
         &mut self,
         address: u32,
         value: u32,
     ) -> Result<(), DolrusError> {
         self.main_ram.write_u32(address, value)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn write_main_ram_u16(
+        &mut self,
+        address: u32,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        self.main_ram.write_u16(address, value)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn write_main_ram_u8(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<(), DolrusError> {
+        self.main_ram.write_u8(address, value)
     }
 }
 

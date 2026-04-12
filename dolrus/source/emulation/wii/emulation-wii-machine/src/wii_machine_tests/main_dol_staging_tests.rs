@@ -1,10 +1,11 @@
 use crate::{WiiMachine, WiiMachineApploaderPhase};
 
-use super::test_support::{build_standard_wii_load_report, sample_main_dol_text_section_bytes, transition_machine_to_boot_dol};
+use super::test_support::{build_standard_wii_load_report, transition_machine_to_boot_dol};
 
 #[test]
 fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
     let load_report = build_standard_wii_load_report();
+    let main_dol_image = load_report.main_dol_image().unwrap();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
     transition_machine_to_boot_dol(&mut machine, &load_report, 0x8000_3100);
@@ -12,10 +13,21 @@ fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
     machine.stage_main_dol_from_load_report(&load_report).unwrap();
 
     assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::MainDolReady);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8000_3100);
-    assert_eq!(machine.read_main_ram_bytes(0x8000_3100, 0x2C).unwrap(), &sample_main_dol_text_section_bytes());
-    assert_eq!(machine.read_main_ram_bytes(0x8000_3200, 6).unwrap(), &[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
-    assert_eq!(machine.read_main_ram_bytes(0x8000_3300, 0x20).unwrap(), &[0; 0x20]);
+    assert_eq!(machine.broadway_boot_state().program_counter(), main_dol_image.entry_point_address());
+    for section in main_dol_image.sections() {
+        assert_eq!(
+            machine
+                .read_main_ram_bytes(section.load_address(), section.byte_count())
+                .unwrap(),
+            section.bytes()
+        );
+    }
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(main_dol_image.bss_start_address(), usize::try_from(main_dol_image.bss_byte_count()).unwrap(),)
+            .unwrap(),
+        &vec![0; usize::try_from(main_dol_image.bss_byte_count()).unwrap()]
+    );
 }
 
 #[test]

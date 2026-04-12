@@ -1,0 +1,39 @@
+Session: 2026-04-12 16:34:02
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared Broadway narrow MEM1 execution plumbing.
+
+Summary:
+- Extended the shared Broadway execution memory surface beyond 32-bit words so the interpreter can read and write byte and halfword big-endian values through a single GC/Wii-friendly trait.
+- Added Broadway interpreter support and coverage for `lbz`, `stb`, `lhz`, and `sth`, keeping the change in `emulation-powerpc-broadway` rather than pushing Wii-specific execution policy upward.
+- Updated the synthetic Wii main-DOL fixture in both Wii loader and Wii machine test support so the staged entry stub now performs realistic mixed-width MEM1 traffic after its stack/data-pointer setup.
+- Verified the Wii machine execution seam now preserves staged code bytes while mutating MEM1 data with byte and halfword accesses, including a halfword write into the stack-adjacent scratch area.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_memory_access.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_main_ram.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The focused Broadway, Wii loader, and Wii machine test suites passed.
+- `cargo test --workspace` is still blocked by the pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo still reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session deliberately kept the change inside shared PowerPC execution plumbing plus Wii-only MEM1/test seams, which matches `docs/architecture/dependency-rules.md`.
+- The lane already had an uncommitted Wii machine cleanup diff and its prior session log; those changes were preserved rather than reverted.
+
+Most likely next step:
+- Add the next minimal Broadway GC/Wii boot-path instruction family that commonly follows early mixed-width MEM1 setup, most likely update-form narrow accesses or the first SPR moves needed around runtime handoff.
