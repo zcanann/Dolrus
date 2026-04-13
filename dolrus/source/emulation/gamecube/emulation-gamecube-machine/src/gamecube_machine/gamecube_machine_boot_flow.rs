@@ -6,15 +6,16 @@ use super::GameCubeMachine;
 use crate::GameCubeMachineGekkoBootPhase;
 
 impl GameCubeMachine {
-    /// Stages the typed main DOL into MEM1 for a direct-disc boot and leaves the machine at the ready-to-run boundary.
+    /// Short-circuits from apploader entry bootstrap to a staged main DOL until the full GC apploader callback flow exists.
     pub fn boot_main_dol_from_load_report(
         &mut self,
         load_report: &GameCubeProgramLoadReport,
     ) -> Result<(), DolrusError> {
-        if self.gekko_boot_state.boot_phase() != GameCubeMachineGekkoBootPhase::BootDol {
+        let current_phase = self.gekko_boot_state.boot_phase();
+        if current_phase != GameCubeMachineGekkoBootPhase::Entry && current_phase != GameCubeMachineGekkoBootPhase::BootDol {
             return Err(DolrusError::new(format!(
-                "gamecube machine can only boot the main DOL from the boot-dol phase but the current phase is {}",
-                self.gekko_boot_state.boot_phase().as_str()
+                "gamecube machine can only boot the main DOL from the entry or boot-dol phases but the current phase is {}",
+                current_phase.as_str()
             )));
         }
 

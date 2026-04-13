@@ -1,7 +1,9 @@
 use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoadReport};
 use emulation_powerpc_gekko::GekkoModel;
 
-use crate::{GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplLoadMetadata};
+use crate::{
+    GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplLoadMetadata,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameCubeProgramLoadReport {
@@ -9,6 +11,8 @@ pub struct GameCubeProgramLoadReport {
     disc_load_report: GcWiiOpticalDiscLoadReport,
     disc_identity: GameCubeDiscIdentity,
     disc_boot_metadata: GameCubeDiscBootMetadata,
+    apploader_image: GameCubeApploaderImage,
+    apploader_bootstrap_image: GameCubeApploaderBootstrapImage,
     main_dol_image: GcWiiExecutableDolImage,
     ipl_metadata: Option<GameCubeIplLoadMetadata>,
     cpu_model: GekkoModel,
@@ -20,6 +24,8 @@ impl GameCubeProgramLoadReport {
         disc_load_report: GcWiiOpticalDiscLoadReport,
         disc_identity: GameCubeDiscIdentity,
         disc_boot_metadata: GameCubeDiscBootMetadata,
+        apploader_image: GameCubeApploaderImage,
+        apploader_bootstrap_image: GameCubeApploaderBootstrapImage,
         main_dol_image: GcWiiExecutableDolImage,
         ipl_metadata: Option<GameCubeIplLoadMetadata>,
         cpu_model: GekkoModel,
@@ -29,6 +35,8 @@ impl GameCubeProgramLoadReport {
             disc_load_report,
             disc_identity,
             disc_boot_metadata,
+            apploader_image,
+            apploader_bootstrap_image,
             main_dol_image,
             ipl_metadata,
             cpu_model,
@@ -49,6 +57,14 @@ impl GameCubeProgramLoadReport {
 
     pub const fn disc_boot_metadata(&self) -> GameCubeDiscBootMetadata {
         self.disc_boot_metadata
+    }
+
+    pub const fn apploader_image(&self) -> &GameCubeApploaderImage {
+        &self.apploader_image
+    }
+
+    pub const fn apploader_bootstrap_image(&self) -> &GameCubeApploaderBootstrapImage {
+        &self.apploader_bootstrap_image
     }
 
     pub fn main_dol_image(&self) -> &GcWiiExecutableDolImage {

@@ -2,7 +2,13 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::MachineStateRegister;
 use emulation_powerpc_gekko::{GekkoExecutionState, GekkoModel};
 
-use crate::GameCubeMachineGekkoBootPhase;
+use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootPhase};
+
+const GAMECUBE_MACHINE_APPLOADER_STACK_POINTER: u32 = 0x816F_FFF0;
+const GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX: usize = 1;
+const GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX: usize = 3;
+const GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX: usize = 4;
+const GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX: usize = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GameCubeMachineGekkoBootState {
@@ -22,6 +28,20 @@ impl GameCubeMachineGekkoBootState {
             link_register: 0,
             program_counter: 0,
         }
+    }
+
+    pub(crate) fn begin_apploader_entry(
+        &mut self,
+        apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
+        entry_point_address: u32,
+    ) {
+        self.boot_phase = GameCubeMachineGekkoBootPhase::Entry;
+        self.program_counter = entry_point_address;
+        self.link_register = 0;
+        self.general_purpose_registers[GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX] = GAMECUBE_MACHINE_APPLOADER_STACK_POINTER;
+        self.general_purpose_registers[GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.init_function_pointer_address();
+        self.general_purpose_registers[GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.main_function_pointer_address();
+        self.general_purpose_registers[GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.close_function_pointer_address();
     }
 
     pub(crate) fn begin_direct_main_dol(
@@ -90,17 +110,35 @@ mod tests {
     use emulation_powerpc_gekko::GekkoExecutionState;
 
     use super::GameCubeMachineGekkoBootState;
-    use crate::GameCubeMachineGekkoBootPhase;
+    use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootPhase};
+
+    #[test]
+    fn seeds_gekko_registers_for_the_first_apploader_entry_call() {
+        let mut boot_state = GameCubeMachineGekkoBootState::new(emulation_powerpc_gekko::GekkoModel::new());
+
+        boot_state.begin_apploader_entry(GameCubeMachineApploaderBootstrapSurface::new(), 0x8120_0000);
+
+        assert_eq!(boot_state.boot_phase(), GameCubeMachineGekkoBootPhase::Entry);
+        assert_eq!(boot_state.program_counter(), 0x8120_0000);
+        assert_eq!(boot_state.link_register(), 0);
+        assert_eq!(boot_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
+        assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_4000);
+        assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8000_4004);
+        assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8000_4008);
+        assert_eq!(boot_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
+    }
 
     #[test]
     fn advances_the_boot_state_to_the_direct_main_dol_entry_point() {
         let mut boot_state = GameCubeMachineGekkoBootState::new(emulation_powerpc_gekko::GekkoModel::new());
 
+        boot_state.begin_apploader_entry(GameCubeMachineApploaderBootstrapSurface::new(), 0x8120_0000);
         boot_state.begin_direct_main_dol(0x8000_3100);
 
         assert_eq!(boot_state.boot_phase(), GameCubeMachineGekkoBootPhase::BootDol);
         assert_eq!(boot_state.program_counter(), 0x8000_3100);
         assert_eq!(boot_state.link_register(), 0);
+        assert_eq!(boot_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
         assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
         assert_eq!(boot_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
     }
@@ -109,6 +147,7 @@ mod tests {
     fn marks_the_main_dol_as_ready_after_payload_staging_completes() {
         let mut boot_state = GameCubeMachineGekkoBootState::new(emulation_powerpc_gekko::GekkoModel::new());
 
+        boot_state.begin_apploader_entry(GameCubeMachineApploaderBootstrapSurface::new(), 0x8120_0000);
         boot_state.begin_direct_main_dol(0x8000_3100);
         boot_state.complete_main_dol_staging().unwrap();
 

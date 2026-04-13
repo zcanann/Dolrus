@@ -43,6 +43,6 @@ fn rejects_reading_the_main_dol_launch_state_before_the_main_dol_is_ready() {
 
     assert_eq!(
         launch_state_error.message(),
-        "gamecube machine gekko launch state requires the main-dol-ready phase but the current phase is boot-dol"
+        "gamecube machine gekko launch state requires the main-dol-ready phase but the current phase is entry"
     );
 }

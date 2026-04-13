@@ -66,6 +66,7 @@ fn write_gamecube_boot_metadata(disc_bytes: &mut Vec<u8>) {
     write_big_endian_u32(disc_bytes, 0x2450, 0x8120_0000);
     write_big_endian_u32(disc_bytes, 0x2454, 0x1800);
     write_big_endian_u32(disc_bytes, 0x2458, 0x80);
+    write_synthetic_apploader_body_bytes(disc_bytes, 0x2460, 0x1800, 0x80);
     disc_bytes[0x3000..0x3000 + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
 }
 
@@ -122,4 +123,57 @@ fn write_instruction_word(
     instruction_word: u32,
 ) {
     write_big_endian_u32(destination_bytes, offset, instruction_word);
+}
+
+fn write_synthetic_apploader_body_bytes(
+    disc_bytes: &mut [u8],
+    apploader_code_offset: usize,
+    apploader_code_size_bytes: usize,
+    apploader_trailer_size_bytes: usize,
+) {
+    for apploader_code_byte_index in 0..apploader_code_size_bytes {
+        disc_bytes[apploader_code_offset + apploader_code_byte_index] = (apploader_code_byte_index % u8::MAX as usize) as u8;
+    }
+
+    for (instruction_offset, instruction_word) in [
+        (0x00usize, 0x3CE0_8120u32),
+        (0x04, 0x60E7_0040),
+        (0x08, 0x3D00_8120),
+        (0x0C, 0x6108_0060),
+        (0x10, 0x3D20_8120),
+        (0x14, 0x6129_00A0),
+        (0x18, 0x90E3_0000),
+        (0x1C, 0x9104_0000),
+        (0x20, 0x9125_0000),
+        (0x24, 0x4E80_0020),
+        (0x40, 0x4E80_0020),
+        (0x60, 0x3CC0_8000),
+        (0x64, 0x60C6_3100),
+        (0x68, 0x90C3_0000),
+        (0x6C, 0x38E0_0030),
+        (0x70, 0x90E4_0000),
+        (0x74, 0x3900_0C00),
+        (0x78, 0x9105_0000),
+        (0x7C, 0x3D20_8000),
+        (0x80, 0x6129_4004),
+        (0x84, 0x3D40_8120),
+        (0x88, 0x614A_0098),
+        (0x8C, 0x9149_0000),
+        (0x90, 0x3860_0001),
+        (0x94, 0x4E80_0020),
+        (0x98, 0x3860_0000),
+        (0x9C, 0x4E80_0020),
+        (0xA0, 0x3C60_8000),
+        (0xA4, 0x6063_3100),
+        (0xA8, 0x4E80_0020),
+    ]
+    .into_iter()
+    {
+        write_big_endian_u32(disc_bytes, apploader_code_offset + instruction_offset, instruction_word);
+    }
+
+    let apploader_trailer_offset = apploader_code_offset + apploader_code_size_bytes;
+    for apploader_trailer_byte_index in 0..apploader_trailer_size_bytes {
+        disc_bytes[apploader_trailer_offset + apploader_trailer_byte_index] = 0xC0 | ((apploader_trailer_byte_index % 0x20) as u8);
+    }
 }

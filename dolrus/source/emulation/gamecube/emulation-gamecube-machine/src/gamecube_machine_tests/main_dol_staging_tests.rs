@@ -53,6 +53,6 @@ fn rejects_restaging_the_main_dol_after_the_ready_boundary_is_reached() {
 
     assert_eq!(
         stage_error.message(),
-        "gamecube machine can only stage the main DOL during the boot-dol phase but the current phase is main-dol-ready"
+        "gamecube machine can only stage the main DOL during the entry or boot-dol phases but the current phase is main-dol-ready"
     );
 }

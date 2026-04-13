@@ -1,0 +1,41 @@
+Session: 2026-04-12 19:31:02
+Lane: gc_wii
+Capability advanced: GC bring-up by adding the first honest apploader-bootstrap seam, so GameCube optical-disc load reports now carry staged apploader bytes and the GameCube machine now starts from a typed Gekko apploader entry boundary instead of skipping straight to main-DOL metadata only.
+
+Summary:
+- Added `GameCubeApploaderImage` and `GameCubeApploaderBootstrapImage` to `emulation-gamecube-loader`, and extended `GameCubeProgramLoadReport` so GameCube optical-disc reports now preserve the full apploader image plus the stripped bootstrap payload staged into RAM.
+- Updated the synthetic GameCube disc fixtures to include deterministic apploader body and trailer bytes, with loader tests validating both the raw disc apploader header/body and the derived bootstrap payload.
+- Added `GameCubeMachineApploaderBootstrapSurface` and updated `GameCubeMachine::from_program_load_report` to seed the fixed callback/report surfaces, stage the apploader bootstrap image into MEM1, and initialize Gekko registers for the entry callback.
+- Extended the GameCube Gekko boot phases with an `entry` boundary and updated boot-state tests so the machine now exposes a typed apploader entry launch surface before main-DOL staging.
+- Kept the existing direct `main.dol` staging helper as a temporary shortcut by allowing the GameCube boot flow to transition from the new `entry` phase into `boot-dol` until the full GC apploader callback loop is implemented.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_bootstrap_image.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_image.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_load_report.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_boot_flow.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_bootstrap_surface.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_phase.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_launch_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This work stayed inside the emulation layer and reused the existing Wii apploader bootstrap shape only as a reference, without introducing GameCube dependencies on Wii crates.
+- The new GameCube constructor is now closer to a real optical-disc boot path, but the GC apploader callback execution loop itself is still not implemented; the old direct main-DOL staging flow remains available as a deliberate temporary bridge.
+
+Most likely next step:
+- Implement the GameCube apploader callback loop on top of the new staged bootstrap surface, so GC can execute entry/init/main/close from MEM1 and retire the remaining direct main-DOL shortcut.

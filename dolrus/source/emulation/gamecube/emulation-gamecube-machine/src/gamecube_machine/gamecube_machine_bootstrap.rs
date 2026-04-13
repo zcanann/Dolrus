@@ -2,7 +2,9 @@ use common_errors::DolrusError;
 use emulation_gamecube_loader::{GameCubeBootPath, GameCubeProgramLoadReport};
 
 use super::GameCubeMachine;
-use crate::{GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
+use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
+
+const GAMECUBE_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
 
 impl GameCubeMachine {
     /// Builds the first direct-disc GameCube machine bootstrap state from a typed load report.
@@ -13,17 +15,51 @@ impl GameCubeMachine {
             ));
         }
 
+        let apploader_bootstrap_surface = GameCubeMachineApploaderBootstrapSurface::new();
+        let mut main_ram = GameCubeMainRam::new();
+        seed_apploader_bootstrap_surface(&mut main_ram, apploader_bootstrap_surface)?;
+        let apploader_bootstrap_image = load_report.apploader_bootstrap_image();
+        main_ram.write_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.bytes())?;
+
         let mut gekko_boot_state = GameCubeMachineGekkoBootState::new(load_report.cpu_model());
-        gekko_boot_state.begin_direct_main_dol(load_report.main_dol_image().entry_point_address());
+        gekko_boot_state.begin_apploader_entry(apploader_bootstrap_surface, apploader_bootstrap_image.entry_point_address());
 
         Ok(Self {
+            apploader_bootstrap_surface,
             gekko_boot_state,
-            main_ram: GameCubeMainRam::new(),
+            main_ram,
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn apploader_bootstrap_surface(&self) -> GameCubeMachineApploaderBootstrapSurface {
+        self.apploader_bootstrap_surface
     }
 
     #[cfg(test)]
     pub(crate) const fn gekko_boot_state(&self) -> &GameCubeMachineGekkoBootState {
         &self.gekko_boot_state
     }
+}
+
+fn seed_apploader_bootstrap_surface(
+    main_ram: &mut GameCubeMainRam,
+    apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
+) -> Result<(), DolrusError> {
+    for callback_table_address in [
+        apploader_bootstrap_surface.init_function_pointer_address(),
+        apploader_bootstrap_surface.main_function_pointer_address(),
+        apploader_bootstrap_surface.close_function_pointer_address(),
+        apploader_bootstrap_surface.transfer_target_pointer_address(),
+        apploader_bootstrap_surface.transfer_length_pointer_address(),
+        apploader_bootstrap_surface.transfer_disc_offset_pointer_address(),
+    ] {
+        main_ram.write_u32(callback_table_address, 0)?;
+    }
+    main_ram.write_u32(
+        apploader_bootstrap_surface.report_stub_address(),
+        GAMECUBE_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION,
+    )?;
+
+    Ok(())
 }

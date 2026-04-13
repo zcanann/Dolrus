@@ -3,7 +3,10 @@ use emulation_common_disc::DiscFormat;
 use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoader};
 use emulation_powerpc_gekko::GekkoModel;
 
-use crate::{GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplLoadMetadata, GameCubeProgramLoadReport, GameCubeProgramLoadRequest};
+use crate::{
+    GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplLoadMetadata,
+    GameCubeProgramLoadReport, GameCubeProgramLoadRequest,
+};
 
 #[derive(Debug, Default)]
 pub struct GameCubeProgramLoader;
@@ -20,6 +23,8 @@ impl GameCubeProgramLoader {
 
         let disc_identity = GameCubeDiscIdentity::from_disc_header(disc_load_report.disc_header())?;
         let disc_boot_metadata = GameCubeDiscBootMetadata::parse(load_request.disc_bytes())?;
+        let apploader_image = read_apploader_image(load_request.disc_bytes(), disc_boot_metadata.apploader())?;
+        let apploader_bootstrap_image = GameCubeApploaderBootstrapImage::from_disc_image(&apploader_image)?;
         let main_dol_image = read_main_dol_image(load_request.disc_bytes(), disc_boot_metadata.main_dol_offset_bytes())?;
         let boot_path = match load_request.ipl_bytes() {
             Some(_) => GameCubeBootPath::IplThenOpticalDisc,
@@ -40,11 +45,45 @@ impl GameCubeProgramLoader {
             disc_load_report,
             disc_identity,
             disc_boot_metadata,
+            apploader_image,
+            apploader_bootstrap_image,
             main_dol_image,
             ipl_metadata,
             GekkoModel::new(),
         ))
     }
+}
+
+fn read_apploader_image(
+    disc_bytes: &[u8],
+    apploader_load_metadata: crate::GameCubeApploaderLoadMetadata,
+) -> Result<GameCubeApploaderImage, DolrusError> {
+    let apploader_start_offset = usize::try_from(apploader_load_metadata.offset_bytes()).map_err(|_| {
+        DolrusError::new(format!(
+            "gamecube program loader apploader offset {} does not fit in host usize",
+            apploader_load_metadata.offset_bytes()
+        ))
+    })?;
+    let apploader_byte_count = usize::try_from(apploader_load_metadata.total_byte_count()).map_err(|_| {
+        DolrusError::new(format!(
+            "gamecube program loader apploader byte count {} does not fit in host usize",
+            apploader_load_metadata.total_byte_count()
+        ))
+    })?;
+    let apploader_end_offset = apploader_start_offset
+        .checked_add(apploader_byte_count)
+        .ok_or_else(|| {
+            DolrusError::new(format!(
+                "gamecube program loader apploader byte range starting at {} with {} bytes overflowed host usize",
+                apploader_load_metadata.offset_bytes(),
+                apploader_load_metadata.total_byte_count()
+            ))
+        })?;
+
+    Ok(GameCubeApploaderImage::new(
+        apploader_load_metadata,
+        disc_bytes[apploader_start_offset..apploader_end_offset].to_vec(),
+    ))
 }
 
 fn read_main_dol_image(
@@ -111,6 +150,27 @@ mod tests {
         assert_eq!(load_report.disc_boot_metadata().apploader_code_size_bytes(), 0x1800);
         assert_eq!(load_report.disc_boot_metadata().apploader_trailer_size_bytes(), 0x80);
         assert_eq!(load_report.disc_boot_metadata().apploader_total_byte_count(), 0x18A0);
+        let apploader_image = load_report.apploader_image();
+        assert_eq!(apploader_image.load_metadata(), load_report.disc_boot_metadata().apploader());
+        assert_eq!(apploader_image.byte_count(), 0x18A0);
+        assert_eq!(
+            &apploader_image.bytes()[..0x20],
+            &[
+                b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0, 0x81, 0x20, 0x00, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00,
+                0x80, 0x00, 0x00, 0x00, 0x00,
+            ]
+        );
+        let apploader_bootstrap_image = load_report.apploader_bootstrap_image();
+        assert_eq!(apploader_bootstrap_image.load_address(), 0x8120_0000);
+        assert_eq!(apploader_bootstrap_image.entry_point_address(), 0x8120_0000);
+        assert_eq!(apploader_bootstrap_image.byte_count(), 0x1880);
+        assert_eq!(
+            &apploader_bootstrap_image.bytes()[..0x20],
+            &[
+                0x3C, 0xE0, 0x81, 0x20, 0x60, 0xE7, 0x00, 0x40, 0x3D, 0x00, 0x81, 0x20, 0x61, 0x08, 0x00, 0x60, 0x3D, 0x20, 0x81, 0x20, 0x61, 0x29, 0x00, 0xA0,
+                0x90, 0xE3, 0x00, 0x00, 0x91, 0x04, 0x00, 0x00,
+            ]
+        );
         assert_eq!(load_report.main_dol_image().entry_point_address(), 0x8000_3100);
         assert_eq!(load_report.main_dol_image().bss_start_address(), 0x8000_3300);
         assert_eq!(load_report.main_dol_image().bss_byte_count(), 0x20);
@@ -220,6 +280,7 @@ mod tests {
         write_big_endian_u32(disc_bytes, 0x2450, 0x8120_0000);
         write_big_endian_u32(disc_bytes, 0x2454, 0x1800);
         write_big_endian_u32(disc_bytes, 0x2458, 0x80);
+        write_synthetic_apploader_body_bytes(disc_bytes, 0x2460, 0x1800, 0x80);
         disc_bytes[0x3000..0x3000 + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
     }
 
@@ -276,5 +337,58 @@ mod tests {
         instruction_word: u32,
     ) {
         write_big_endian_u32(destination_bytes, offset, instruction_word);
+    }
+
+    fn write_synthetic_apploader_body_bytes(
+        disc_bytes: &mut [u8],
+        apploader_code_offset: usize,
+        apploader_code_size_bytes: usize,
+        apploader_trailer_size_bytes: usize,
+    ) {
+        for apploader_code_byte_index in 0..apploader_code_size_bytes {
+            disc_bytes[apploader_code_offset + apploader_code_byte_index] = (apploader_code_byte_index % u8::MAX as usize) as u8;
+        }
+
+        for (instruction_offset, instruction_word) in [
+            (0x00usize, 0x3CE0_8120u32),
+            (0x04, 0x60E7_0040),
+            (0x08, 0x3D00_8120),
+            (0x0C, 0x6108_0060),
+            (0x10, 0x3D20_8120),
+            (0x14, 0x6129_00A0),
+            (0x18, 0x90E3_0000),
+            (0x1C, 0x9104_0000),
+            (0x20, 0x9125_0000),
+            (0x24, 0x4E80_0020),
+            (0x40, 0x4E80_0020),
+            (0x60, 0x3CC0_8000),
+            (0x64, 0x60C6_3100),
+            (0x68, 0x90C3_0000),
+            (0x6C, 0x38E0_0030),
+            (0x70, 0x90E4_0000),
+            (0x74, 0x3900_0C00),
+            (0x78, 0x9105_0000),
+            (0x7C, 0x3D20_8000),
+            (0x80, 0x6129_4004),
+            (0x84, 0x3D40_8120),
+            (0x88, 0x614A_0098),
+            (0x8C, 0x9149_0000),
+            (0x90, 0x3860_0001),
+            (0x94, 0x4E80_0020),
+            (0x98, 0x3860_0000),
+            (0x9C, 0x4E80_0020),
+            (0xA0, 0x3C60_8000),
+            (0xA4, 0x6063_3100),
+            (0xA8, 0x4E80_0020),
+        ]
+        .into_iter()
+        {
+            write_big_endian_u32(disc_bytes, apploader_code_offset + instruction_offset, instruction_word);
+        }
+
+        let apploader_trailer_offset = apploader_code_offset + apploader_code_size_bytes;
+        for apploader_trailer_byte_index in 0..apploader_trailer_size_bytes {
+            disc_bytes[apploader_trailer_offset + apploader_trailer_byte_index] = 0xC0 | ((apploader_trailer_byte_index % 0x20) as u8);
+        }
     }
 }
