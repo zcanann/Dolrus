@@ -230,6 +230,21 @@ mod tests {
         assert_eq!(ipl_apploader_handoff_state.stack_pointer_register_value(), 0x815E_DCA8);
         assert_eq!(ipl_apploader_handoff_state.small_data_area2_base_register_value(), 0x814B_5B20);
         assert_eq!(ipl_apploader_handoff_state.small_data_area_base_register_value(), 0x814B_4FC0);
+        assert_eq!(
+            ipl_apploader_handoff_state.low_memory_words(),
+            &[
+                crate::GameCubeIplLowMemoryWord::new(0x8000_0020, 0x0D15_EA5E),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_0028, 0x0180_0000),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_002C, 0x1000_0006),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_00CC, 1),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_00D0, 0x0100_0000),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_00F8, 0x09A7_EC80),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_00FC, 0x1CF7_C580),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_0300, 0x4C00_0064),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_0800, 0x4C00_0064),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_0C00, 0x4C00_0064),
+            ]
+        );
         assert_eq!(load_report.main_dol_image().entry_point_address(), 0x8000_3100);
     }
 

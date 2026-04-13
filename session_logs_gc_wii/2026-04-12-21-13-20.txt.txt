@@ -1,0 +1,30 @@
+Session: 2026-04-12 21:13:20
+Lane: gc_wii
+Capability advanced: GC bring-up by extending the IPL-to-apploader handoff so an IPL-backed boot now materializes BS2-owned low-memory words in MEM1 before apploader entry instead of only reseeding BS2 register context.
+
+Summary:
+- Added a typed `GameCubeIplLowMemoryWord` in `emulation-gamecube-loader` and expanded `GameCubeIplApploaderHandoffState` so the IPL handoff now carries both BS2 register seeds and the first fixed low-memory words that BS2 is expected to have initialized before apploader entry.
+- Seeded the handoff low-memory set with the bootrom magic word, MEM1 size, latest-devkit console type, PAL/NTSC TV mode, ARAM size, bus/CPU clocks, and the default DSI/FPU/syscall handler `rfi` words.
+- Applied those typed low-memory writes inside `GameCubeMachine::begin_apploader_entry_from_ipl_load_report` before restaging the apploader bootstrap image and switching the Gekko boot state to the apploader entry boundary.
+- Added focused loader, handoff-state, and machine bootstrap coverage so IPL-backed load reports expose the expected low-memory seed words and the machine surfaces them in MEM1 after the handoff.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_apploader_handoff_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_low_memory_word.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- The low-memory seed set intentionally mirrors the fixed GC BS2 setup words documented by Dolphin's `Boot_BS2Emu.cpp` and YAGCD rather than inventing new Dolrus-only defaults.
+- The PAL vs NTSC choice still comes from disc region because the IPL load path still lacks a typed host-region/config seam. That remains an early bring-up inference rather than a claim that disc region and configured video region are always identical.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Extend the IPL-backed handoff beyond fixed low-memory words by staging additional BS2-owned apploader-visible state such as the boot info/disc-ID block or by introducing a typed host-region/config seam so PAL vs NTSC handoff selection no longer has to infer from disc ID alone.

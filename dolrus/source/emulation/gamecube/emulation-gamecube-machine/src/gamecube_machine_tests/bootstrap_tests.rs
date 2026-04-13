@@ -85,6 +85,20 @@ fn begins_the_apploader_entry_handoff_after_ipl_boot() {
         machine.read_apploader_transfer_request().unwrap(),
         crate::GameCubeMachineApploaderTransferRequest::new(0, 0, 0)
     );
+    for (main_ram_address, expected_word_value) in [
+        (0x8000_0020, 0x0D15_EA5E),
+        (0x8000_0028, 0x0180_0000),
+        (0x8000_002C, 0x1000_0006),
+        (0x8000_00CC, 1),
+        (0x8000_00D0, 0x0100_0000),
+        (0x8000_00F8, 0x09A7_EC80),
+        (0x8000_00FC, 0x1CF7_C580),
+        (0x8000_0300, 0x4C00_0064),
+        (0x8000_0800, 0x4C00_0064),
+        (0x8000_0C00, 0x4C00_0064),
+    ] {
+        assert_eq!(machine.read_main_ram_u32(main_ram_address).unwrap(), expected_word_value);
+    }
 }
 
 #[test]
