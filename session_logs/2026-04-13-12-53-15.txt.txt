@@ -1,0 +1,30 @@
+Session date: 2026-04-13 12:53:15
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-12-42-26.txt.txt
+- session_logs/2026-04-13-12-33-44.txt.txt
+
+Chosen task:
+- Continue low-conflict GBA loader parity work by comparing Dolrus cartridge overrides against the local mGBA override table and porting the next missing owner-visible case.
+
+Why this task:
+- The shared direction in the recent logs was to keep moving GBA behavior forward while avoiding crowded owner-ROM startup and GC/Wii internals.
+- The GBA loader override table is isolated, directly affects real ROM launch/save provisioning behavior, and was not blocked by current machine-core work.
+- A direct compare with mgba/src/gba/overrides.c showed one remaining missing upstream game-code entry in Dolrus: AA2P (Super Mario Advance 2 PAL).
+
+Work completed:
+- Added the missing `AA2P` cartridge override entry in `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_override.rs` as an explicit autodetect/no-extra-hardware override.
+- Added an override-table regression proving `AA2P` resolves to an explicit autodetect override instead of being treated like the forced-EEPROM `AA2J`/`AA2E` entries.
+- Added a loader regression in `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs` proving that an `AA2P` ROM with a detected `SRAM_V` signature preserves the detected SRAM save media and allocates the expected save backing.
+
+Verification:
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed
+
+Notes:
+- This keeps Dolrus aligned with the upstream mGBA cartridge override table for the currently modeled save/hardware metadata surface without pulling on unrelated GC/Wii or owner-ROM startup work.
+- No dependency-boundary changes were needed.

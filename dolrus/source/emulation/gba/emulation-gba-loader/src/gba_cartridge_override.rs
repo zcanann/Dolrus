@@ -311,6 +311,7 @@ const CARTRIDGE_OVERRIDES: &[([u8; 4], GbaCartridgeOverride)] = &[
     (*b"ASLF", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::None))),
     (*b"AA2J", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"AA2E", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
+    (*b"AA2P", GbaCartridgeOverride::new(None)),
     (*b"A3AJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"A3AE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"A3AP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
@@ -453,6 +454,20 @@ mod tests {
         let cartridge_override = lookup_cartridge_override(&header);
 
         assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(None));
+        assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
+        assert!(!cartridge_override.unwrap().requires_gyro_sensor());
+        assert!(!cartridge_override.unwrap().requires_rumble());
+        assert!(!cartridge_override.unwrap().requires_tilt_sensor());
+    }
+
+    #[test]
+    fn supports_explicit_autodetect_overrides_for_known_game_codes() {
+        let header = build_test_header(*b"AA2P");
+
+        let cartridge_override = lookup_cartridge_override(&header);
+
+        assert_eq!(cartridge_override, Some(GbaCartridgeOverride::new(None)));
+        assert_eq!(cartridge_override.unwrap().provisioned_save_type(), None);
         assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
         assert!(!cartridge_override.unwrap().requires_gyro_sensor());
         assert!(!cartridge_override.unwrap().requires_rumble());

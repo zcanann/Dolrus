@@ -355,6 +355,25 @@ fn title_overrides_can_force_no_save_device_even_when_the_rom_signature_detects_
 }
 
 #[test]
+fn title_overrides_can_preserve_autodetected_save_media_for_explicit_autodetect_titles() {
+    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"AA2P", Some((0x0100, b"SRAM_V")));
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+    let cartridge_metadata = load_report.cartridge_metadata().unwrap();
+
+    assert_eq!(cartridge_metadata.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
+    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Sram));
+    assert!(!cartridge_metadata.provisioned_rtc_backed_gpio());
+    assert!(!cartridge_metadata.provisioned_light_sensor());
+    assert!(!cartridge_metadata.provisioned_gyro_sensor());
+    assert!(!cartridge_metadata.provisioned_rumble());
+    assert!(!cartridge_metadata.provisioned_tilt_sensor());
+    assert!(cartridge_metadata.required_hardware_features().is_empty());
+    assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Sram));
+    assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(vec![0xFF; 0x0000_8000]));
+}
+
+#[test]
 fn title_overrides_can_provision_rtc_backed_gpio_for_signatureless_roms() {
     let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"AXVE", None);
 
