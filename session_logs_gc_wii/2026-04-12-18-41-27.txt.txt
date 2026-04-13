@@ -1,0 +1,35 @@
+Session: 2026-04-12 18:41:27
+Lane: gc_wii
+Capability advanced: GC bring-up by making the GameCube loader expose typed boot-header metadata and a parsed main DOL image that future GC machine callers can consume directly.
+
+Summary:
+- Added `GameCubeDiscBootMetadata` to parse the GameCube boot-header region for main-DOL, FST, and apploader coordinates instead of stopping at disc identity metadata.
+- Added `GameCubeApploaderLoadMetadata` so the GameCube load report now carries typed apploader header information alongside the rest of the boot surface.
+- Updated `GameCubeProgramLoadReport` to expose both the parsed boot metadata and the typed `GcWiiExecutableDolImage` for the disc main DOL.
+- Updated `GameCubeProgramLoader` to validate and parse the boot-header region and to read the disc main DOL image during load-report construction.
+- Added crate tests covering the new boot metadata surface, the typed main DOL image path, and truncated-disc validation.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_load_metadata.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_disc_boot_metadata.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_load_report.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-loader` from `dolrus/`.
+- `cargo test -p emulation-gamecube-loader` passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo again reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside the GameCube emulation-layer loader crate, which matches `docs/architecture/dependency-rules.md`.
+- The new loader surface is intentionally shaped as an enabling seam for future GC machine/bootstrap work rather than a partial machine implementation inside the loader crate.
+
+Most likely next step:
+- Consume the new GameCube typed boot metadata and main DOL image from the first GC machine/bootstrap crate or, if that remains too large for one session, add the next smallest GC boot surface that turns this parsed loader data into a typed Gekko launch state.
