@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_common_disc::DiscFormat;
-use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoader, validate_gc_wii_boot_region_layout};
+use emulation_common_loader::{
+    GcWiiExecutableDolImage, GcWiiOpticalDiscLoader, GcWiiReservedMem1Region, validate_gc_wii_boot_region_layout, validate_gc_wii_main_dol_mem1_reservations,
+};
 use emulation_powerpc_gekko::GekkoModel;
 
 use crate::{
@@ -61,6 +63,10 @@ impl GameCubeProgramLoader {
             .as_ref()
             .map(|_| GameCubeIplApploaderHandoffState::from_disc_region_code_and_disc_bytes(disc_identity.region_code(), load_request.disc_bytes()))
             .transpose()?;
+        if let Some(ipl_apploader_handoff_state) = ipl_apploader_handoff_state.as_ref() {
+            let reserved_regions = build_ipl_retained_mem1_reservations(ipl_apploader_handoff_state)?;
+            validate_gc_wii_main_dol_mem1_reservations("gamecube program loader", &main_dol_image, &reserved_regions)?;
+        }
 
         Ok(GameCubeProgramLoadReport::new(
             boot_path,
@@ -136,6 +142,40 @@ fn read_main_dol_image(
     let main_dol_source_bytes = &disc_bytes[main_dol_start_offset..main_dol_start_offset + remaining_disc_byte_count];
 
     GcWiiExecutableDolImage::parse(main_dol_source_bytes)
+}
+
+fn build_ipl_retained_mem1_reservations(ipl_apploader_handoff_state: &GameCubeIplApploaderHandoffState) -> Result<Vec<GcWiiReservedMem1Region>, DolrusError> {
+    let boot_header_byte_count = u32::try_from(ipl_apploader_handoff_state.boot_header_block().bytes().len()).map_err(|_| {
+        DolrusError::new(format!(
+            "gamecube program loader could not represent retained IPL boot header size {} as u32",
+            ipl_apploader_handoff_state.boot_header_block().bytes().len()
+        ))
+    })?;
+    let bi2_byte_count = u32::try_from(ipl_apploader_handoff_state.bi2_block().bytes().len()).map_err(|_| {
+        DolrusError::new(format!(
+            "gamecube program loader could not represent retained IPL BI2 size {} as u32",
+            ipl_apploader_handoff_state.bi2_block().bytes().len()
+        ))
+    })?;
+    let mut reserved_regions = vec![
+        GcWiiReservedMem1Region::new(
+            "retained IPL boot header",
+            ipl_apploader_handoff_state
+                .boot_header_block()
+                .main_ram_address(),
+            boot_header_byte_count,
+        ),
+        GcWiiReservedMem1Region::new("retained IPL BI2", ipl_apploader_handoff_state.bi2_block().main_ram_address(), bi2_byte_count),
+    ];
+    for retained_low_memory_word in ipl_apploader_handoff_state.low_memory_words().iter().copied() {
+        reserved_regions.push(GcWiiReservedMem1Region::new(
+            format!("retained IPL low-memory word at 0x{:08X}", retained_low_memory_word.main_ram_address()),
+            retained_low_memory_word.main_ram_address(),
+            4,
+        ));
+    }
+
+    Ok(reserved_regions)
 }
 
 #[cfg(test)]
@@ -377,6 +417,28 @@ mod tests {
         assert_eq!(
             load_error.message(),
             "gc/wii executable DOL image bss load range 0x817FFFF0..0x81800010 falls outside MEM1 0x80000000..0x81800000"
+        );
+    }
+
+    #[test]
+    fn rejects_ipl_backed_main_dol_sections_that_overlap_retained_boot_header_state() {
+        let mut disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GM8E01", "Mario Kart");
+        write_big_endian_u32(&mut disc_bytes, 0x3048, 0x8000_0000);
+        write_big_endian_u32(&mut disc_bytes, 0x30E0, 0x8000_0000);
+        let expected_ipl_bootstrap_bytes = (0..0x100)
+            .map(|byte_index| byte_index as u8)
+            .collect::<Vec<u8>>();
+        let ipl_bytes = build_raw_ipl_dump_bytes(&expected_ipl_bootstrap_bytes);
+
+        let load_error = GameCubeProgramLoader::build_load_report(
+            GameCubeProgramLoadRequest::new(VirtualPath::new("games/mariokart.gcm"), &disc_bytes)
+                .with_ipl_bytes(VirtualPath::new("firmware/gc-ipl.bin"), &ipl_bytes),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "gamecube program loader typed main DOL section 0 load range 0x80000000..0x80000048 overlaps retained IPL boot header reservation 0x80000000..0x80000020"
         );
     }
 

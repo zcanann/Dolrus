@@ -1,6 +1,9 @@
 use common_errors::DolrusError;
 use emulation_common_disc::{DiscFormat, WiiPartitionHeader, WiiPartitionKind, WiiPartitionTable};
-use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiFileSystemTableImage, GcWiiOpticalDiscLoader, validate_gc_wii_boot_region_layout};
+use emulation_common_loader::{
+    GcWiiExecutableDolImage, GcWiiFileSystemTableImage, GcWiiOpticalDiscLoader, GcWiiReservedMem1Region, validate_gc_wii_boot_region_layout,
+    validate_gc_wii_main_dol_mem1_reservations,
+};
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
@@ -10,6 +13,9 @@ use crate::{
 
 #[derive(Debug, Default)]
 pub struct WiiProgramLoader;
+
+const WII_PROGRAM_LOADER_MEM1_TOP_ADDRESS: u32 = 0x8180_0000;
+const WII_PROGRAM_LOADER_FST_ALIGNMENT_BYTES: u32 = 32;
 
 impl WiiProgramLoader {
     /// Validates Wii optical-disc media and captures boot metadata for future machine bring-up.
@@ -82,6 +88,8 @@ impl WiiProgramLoader {
                 boot_metadata.apploader_offset_bytes(),
                 boot_metadata.apploader_total_byte_count(),
             )?;
+            let reserved_regions = build_wii_bootstrap_mem1_reservations(boot_metadata.fst_maximum_size_bytes())?;
+            validate_gc_wii_main_dol_mem1_reservations("wii program loader", main_dol_image, &reserved_regions)?;
         }
 
         Ok(WiiProgramLoadReport::new(
@@ -125,6 +133,50 @@ fn read_fst_image(
     let fst_source_bytes = partition_data_image.read_bytes(fst_offset_bytes, u64::from(fst_size_bytes))?;
 
     Ok(GcWiiFileSystemTableImage::new(fst_source_bytes.to_vec()))
+}
+
+fn build_wii_bootstrap_mem1_reservations(fst_maximum_size_bytes: u32) -> Result<Vec<GcWiiReservedMem1Region>, DolrusError> {
+    let fst_reservation_byte_count = align_up_u32(fst_maximum_size_bytes, WII_PROGRAM_LOADER_FST_ALIGNMENT_BYTES)?;
+    let fst_reservation_start_address = WII_PROGRAM_LOADER_MEM1_TOP_ADDRESS
+        .checked_sub(fst_reservation_byte_count)
+        .ok_or_else(|| {
+            DolrusError::new(format!(
+                "wii program loader FST reservation of {fst_reservation_byte_count} bytes exceeds MEM1 top address 0x{WII_PROGRAM_LOADER_MEM1_TOP_ADDRESS:08X}"
+            ))
+        })?;
+
+    Ok(vec![
+        GcWiiReservedMem1Region::new("wii low-memory disc id", 0x8000_0000, 6),
+        GcWiiReservedMem1Region::new("wii low-memory bootstrap words", 0x8000_0020, 0x20),
+        GcWiiReservedMem1Region::new("wii low-memory TV mode word", 0x8000_00CC, 4),
+        GcWiiReservedMem1Region::new("wii low-memory thread init word", 0x8000_00E4, 4),
+        GcWiiReservedMem1Region::new("wii low-memory MEM1 shadow words", 0x8000_00F0, 0x10),
+        GcWiiReservedMem1Region::new("wii low-memory EXI words", 0x8000_30C0, 8),
+        GcWiiReservedMem1Region::new("wii low-memory boot scratch words", 0x8000_30D8, 0x0A),
+        GcWiiReservedMem1Region::new("wii low-memory console type halfword", 0x8000_30E6, 2),
+        GcWiiReservedMem1Region::new("wii low-memory apploader state word", 0x8000_30F0, 4),
+        GcWiiReservedMem1Region::new("wii low-memory OS init block", 0x8000_315C, 4),
+        GcWiiReservedMem1Region::new("wii low-memory running game id block", 0x8000_3180, 8),
+        GcWiiReservedMem1Region::new("wii low-memory partition handoff words", 0x8000_3194, 8),
+        GcWiiReservedMem1Region::new("wii bootstrap FST reservation", fst_reservation_start_address, fst_reservation_byte_count),
+    ])
+}
+
+fn align_up_u32(
+    value: u32,
+    alignment_bytes: u32,
+) -> Result<u32, DolrusError> {
+    if alignment_bytes == 0 {
+        return Err(DolrusError::new("wii program loader cannot align an FST reservation to zero bytes"));
+    }
+
+    let alignment_mask = alignment_bytes
+        .checked_sub(1)
+        .ok_or_else(|| DolrusError::new("wii program loader alignment subtraction underflowed"))?;
+    value
+        .checked_add(alignment_mask)
+        .map(|aligned_value| aligned_value & !alignment_mask)
+        .ok_or_else(|| DolrusError::new(format!("wii program loader FST alignment overflowed for {value} bytes")))
 }
 
 #[cfg(test)]
@@ -376,7 +428,7 @@ mod tests {
             data_partition_image
                 .read_bytes(0x3000, main_dol_image.byte_count() as u64)
                 .unwrap(),
-            &build_sample_main_dol_bytes(0x8000_3100, 0x8000_3300)[..]
+            &build_sample_main_dol_bytes(0x8000_3100, 0x8000_3100, 0x8000_3300)[..]
         );
         assert_eq!(
             data_partition_image
@@ -445,6 +497,56 @@ mod tests {
             WiiProgramLoader::build_load_report(WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())).unwrap_err();
 
         assert_eq!(load_error.message(), "wii partition ticket requires at least 328356 bytes but received 328355");
+    }
+
+    #[test]
+    fn rejects_main_dol_sections_that_overlap_wii_low_memory_bootstrap_state() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(
+                EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, 0x0001_0000_524D_4745, 1)
+                    .with_main_dol_text_load_address(0x8000_0020)
+                    .with_main_dol_entry_point_address(0x8000_0020),
+            ),
+        );
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes));
+
+        let load_error = WiiProgramLoader::build_load_report(load_request).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "wii program loader typed main DOL section 0 load range 0x80000020..0x80000068 overlaps wii low-memory bootstrap words reservation 0x80000020..0x80000040"
+        );
+    }
+
+    #[test]
+    fn rejects_main_dol_sections_that_overlap_the_wii_fst_reservation() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(
+                EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, 0x0001_0000_524D_4745, 1)
+                    .with_main_dol_text_load_address(0x817F_F700)
+                    .with_main_dol_entry_point_address(0x817F_F700),
+            ),
+        );
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes));
+
+        let load_error = WiiProgramLoader::build_load_report(load_request).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "wii program loader typed main DOL section 0 load range 0x817FF700..0x817FF748 overlaps wii bootstrap FST reservation reservation 0x817FF700..0x81800000"
+        );
     }
 
     #[test]
@@ -643,6 +745,7 @@ mod tests {
         cluster_user_data_iv_bytes: [u8; 16],
         title_key_bytes: [u8; 16],
         main_dol_offset_bytes: u32,
+        main_dol_text_load_address: u32,
         main_dol_entry_point_address: u32,
         main_dol_bss_start_address: u32,
         apploader_entry_point_address: u32,
@@ -667,6 +770,7 @@ mod tests {
                 cluster_user_data_iv_bytes,
                 title_key_bytes,
                 main_dol_offset_bytes: 0x3000,
+                main_dol_text_load_address: 0x8000_3100,
                 main_dol_entry_point_address: 0x8000_3100,
                 main_dol_bss_start_address: 0x8000_3300,
                 apploader_entry_point_address: 0x8120_0000,
@@ -696,6 +800,16 @@ mod tests {
         ) -> Self {
             Self {
                 main_dol_entry_point_address,
+                ..self
+            }
+        }
+
+        fn with_main_dol_text_load_address(
+            self,
+            main_dol_text_load_address: u32,
+        ) -> Self {
+            Self {
+                main_dol_text_load_address,
                 ..self
             }
         }
@@ -742,6 +856,7 @@ mod tests {
             write_main_dol_bytes(
                 &mut logical_partition_user_data_bytes,
                 self.main_dol_offset_bytes as usize,
+                self.main_dol_text_load_address,
                 self.main_dol_entry_point_address,
                 self.main_dol_bss_start_address,
             );
@@ -811,10 +926,11 @@ mod tests {
     fn write_main_dol_bytes(
         partition_user_data_bytes: &mut [u8],
         main_dol_offset: usize,
+        main_dol_text_load_address: u32,
         main_dol_entry_point_address: u32,
         main_dol_bss_start_address: u32,
     ) {
-        let main_dol_bytes = build_sample_main_dol_bytes(main_dol_entry_point_address, main_dol_bss_start_address);
+        let main_dol_bytes = build_sample_main_dol_bytes(main_dol_text_load_address, main_dol_entry_point_address, main_dol_bss_start_address);
         partition_user_data_bytes[main_dol_offset..main_dol_offset + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
     }
 
@@ -880,13 +996,14 @@ mod tests {
     }
 
     fn build_sample_main_dol_bytes(
+        text_load_address: u32,
         entry_point_address: u32,
         bss_start_address: u32,
     ) -> Vec<u8> {
         let mut dol_bytes = vec![0; 0x14E];
         write_big_endian_u32(&mut dol_bytes, 0x00, 0x100);
         write_big_endian_u32(&mut dol_bytes, 0x1C, 0x148);
-        write_big_endian_u32(&mut dol_bytes, 0x48, 0x8000_3100);
+        write_big_endian_u32(&mut dol_bytes, 0x48, text_load_address);
         write_big_endian_u32(&mut dol_bytes, 0x64, 0x8000_3200);
         write_big_endian_u32(&mut dol_bytes, 0x90, 0x48);
         write_big_endian_u32(&mut dol_bytes, 0xAC, 6);

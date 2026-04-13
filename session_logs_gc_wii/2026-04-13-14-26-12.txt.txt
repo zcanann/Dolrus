@@ -1,0 +1,29 @@
+Session: 2026-04-13 14:26:12
+Lane: gc_wii
+Capability advanced: GC/Wii shared loader hardening by rejecting typed main DOL images that would overwrite bootstrap-retained MEM1 state such as GameCube IPL handoff blocks, Wii low-memory bootstrap words, or the Wii FST reservation before machine staging begins.
+
+Summary:
+- Added a shared `validate_gc_wii_main_dol_mem1_reservations` helper plus `GcWiiReservedMem1Region` in `emulation-common-loader` so GC/Wii loaders can reject typed main DOL section/BSS ranges that collide with reserved MEM1 bootstrap state.
+- Wired the GameCube loader to apply that helper on IPL-backed boots, using the retained boot-header block, BI2 block, and seeded low-memory words from the typed IPL apploader handoff state as reserved regions.
+- Wired the Wii loader to apply the same helper against the seeded low-memory bootstrap regions and the top-of-MEM1 FST reservation derived from the advertised FST maximum size.
+- Added shared helper regressions plus top-level GameCube and Wii loader regressions for an IPL boot-header overlap, a Wii low-memory overlap, and a Wii FST-reservation overlap.
+- Extended the Wii encrypted-partition fixture so loader regressions can vary the main DOL text load address without disturbing the existing entry-point and BSS coverage.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_main_dol_mem1_reservations.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-loader -p emulation-wii-loader` from `dolrus/`.
+- The targeted shared-loader, GameCube loader, and Wii loader suites passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` `include_bytes!` asset-path issue in this lane worktree (`source/app/app-desktop-deprecated/src/app.rs`, `src/ui/fonts/font_library.rs`, and `src/ui/icon_library.rs` under missing `squalr_workspace` paths).
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Most likely next step:
+- Continue the GC/Wii shared-loader lane by moving another machine-only bootstrap assumption up into loader validation, most likely around malformed apploader transfer destinations or another retained MEM1 contract that still only trips after machine bootstrap begins mutating RAM.
