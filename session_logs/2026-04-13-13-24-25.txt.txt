@@ -1,0 +1,38 @@
+Session date: 2026-04-13 13:24:25
+
+Context read:
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-13-16-00.txt.txt
+- session_logs/2026-04-13-12-59-23.txt.txt
+
+Chosen task:
+- Split workspace presentation helpers out of `app-desktop-deprecated` main-window state so the active desktop GBA launch path no longer keeps theme and generic row/button rendering code inside one 1,400-line state file.
+
+Why this task:
+- Recent non-GC/Wii work was concentrated in `app-desktop-deprecated` and GBA launch-path behavior, so this was the highest-leverage cleanup seam that avoided the active GC/Wii lane.
+- The CODE CLEANUP RUNBOOK prioritizes splitting monolithic files and improving folder responsibility boundaries.
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs` had accumulated launch state, persistence orchestration, window shell logic, theme constants, generic row rendering, and bitmap layout helpers in one file. That structure was starting to work against further launch-path work.
+
+Work completed:
+- Added `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_workspace_theme.rs` to hold the reusable docked-workspace palette and theme defaults.
+- Added `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_workspace_widgets.rs` to hold reusable workspace section headers, action buttons, list/detail row drawing helpers, and bitmap-fit sizing.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs` to import those new modules instead of defining the helpers inline.
+- Kept launch behavior unchanged; this was a structural split only.
+- Reduced the main window state file by moving 276 lines of presentation helpers out of the state/orchestration file.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`, ran:
+- `cargo fmt --package app-desktop-deprecated`
+- `cargo test -p app-desktop-deprecated`
+- `cargo test --workspace`
+- Result: all passed
+
+Capability advanced:
+- Usable launch path.
+
+Notes:
+- This cleanup leaves `app_desktop_main_window_state.rs` focused more tightly on selection state, launch lifecycle, persistence restore, and docked shell coordination, which should make the next owner-visible desktop launch-path changes lower risk.
+- No dependency-boundary changes were introduced; all new code stayed inside the same app crate and avoided GC/Wii internals.
