@@ -44,7 +44,7 @@ impl GameCubeMachine {
         Ok(handoff_state)
     }
 
-    pub fn read_main_dol_handoff_state(&self) -> Result<GameCubeMachineMainDolHandoffState, DolrusError> {
+    pub(crate) fn read_main_dol_handoff_state(&self) -> Result<GameCubeMachineMainDolHandoffState, DolrusError> {
         GameCubeMachineMainDolHandoffState::from_boot_state_values(
             self.gekko_boot_state.boot_phase(),
             self.gekko_boot_state.machine_state_register(),

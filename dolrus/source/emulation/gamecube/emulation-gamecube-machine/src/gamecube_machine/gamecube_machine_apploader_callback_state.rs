@@ -173,10 +173,6 @@ impl GameCubeMachineApploaderCallbackState {
         self.callback_kind
     }
 
-    pub const fn machine_state_register(self) -> MachineStateRegister {
-        self.machine_state_register
-    }
-
     pub const fn stack_pointer_register_value(self) -> u32 {
         self.stack_pointer_register_value
     }

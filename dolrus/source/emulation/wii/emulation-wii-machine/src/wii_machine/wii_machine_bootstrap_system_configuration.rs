@@ -152,43 +152,48 @@ impl WiiMachineBootstrapSystemConfiguration {
         })
     }
 
-    pub const fn mem1_size_bytes(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn mem1_size_bytes(self) -> u32 {
         self.mem1_size_bytes
     }
 
-    pub const fn board_model_word_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn board_model_word_value(self) -> u32 {
         self.board_model_word_value
     }
 
-    pub const fn tv_mode_word_value(self) -> u32 {
-        self.tv_mode_word_value
-    }
-
-    pub const fn is_pal_tv_mode(self) -> bool {
+    #[cfg(test)]
+    pub(crate) const fn is_pal_tv_mode(self) -> bool {
         self.tv_mode_word_value != 0
     }
 
-    pub const fn thread_init_word_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn thread_init_word_value(self) -> u32 {
         self.thread_init_word_value
     }
 
-    pub const fn boot_program_start_word_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn boot_program_start_word_value(self) -> u32 {
         self.boot_program_start_word_value
     }
 
-    pub const fn bus_clock_word_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn bus_clock_word_value(self) -> u32 {
         self.bus_clock_word_value
     }
 
-    pub const fn cpu_clock_word_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn cpu_clock_word_value(self) -> u32 {
         self.cpu_clock_word_value
     }
 
-    pub const fn console_type_halfword_value(self) -> u16 {
+    #[cfg(test)]
+    pub(crate) const fn console_type_halfword_value(self) -> u16 {
         self.console_type_halfword_value
     }
 
-    pub const fn boot_program_version_halfword_value(self) -> u16 {
+    #[cfg(test)]
+    pub(crate) const fn boot_program_version_halfword_value(self) -> u16 {
         self.boot_program_version_halfword_value
     }
 }

@@ -94,22 +94,6 @@ impl GameCubeMachineApploaderCallbackCompletionState {
         self.callback_kind
     }
 
-    pub const fn machine_state_register(self) -> MachineStateRegister {
-        self.machine_state_register
-    }
-
-    pub const fn stack_pointer_register_value(self) -> u32 {
-        self.stack_pointer_register_value
-    }
-
-    pub const fn small_data_area2_base_register_value(self) -> u32 {
-        self.small_data_area2_base_register_value
-    }
-
-    pub const fn small_data_area_base_register_value(self) -> u32 {
-        self.small_data_area_base_register_value
-    }
-
     pub const fn callback_return_value(self) -> Option<u32> {
         self.callback_return_value
     }

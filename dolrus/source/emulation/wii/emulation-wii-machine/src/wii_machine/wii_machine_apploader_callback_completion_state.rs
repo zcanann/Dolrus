@@ -94,14 +94,6 @@ impl WiiMachineApploaderCallbackCompletionState {
         self.apploader_phase
     }
 
-    pub const fn machine_state_register(self) -> MachineStateRegister {
-        self.machine_state_register
-    }
-
-    pub const fn stack_pointer_register_value(self) -> u32 {
-        self.stack_pointer_register_value
-    }
-
     pub const fn callback_return_value(self) -> Option<u32> {
         self.callback_return_value
     }

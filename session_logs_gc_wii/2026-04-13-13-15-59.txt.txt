@@ -1,0 +1,30 @@
+Session: 2026-04-13 13:15:59
+Lane: gc_wii
+Capability advanced: GC/Wii stabilization by removing dead non-test apploader callback inspection surface from the production machine crates while preserving the live typed launch-boundary and bootstrap validation paths that current bring-up still exercises.
+
+Summary:
+- Moved the GameCube and Wii apploader callback inspection seam behind `#[cfg(test)]`, including the callback state/completion state module wiring, crate re-exports, and `read_apploader_callback_state()` / `read_apploader_callback_completion_state()` readers, so non-test builds no longer carry unused Dolphin-shaped callback introspection APIs.
+- Kept the still-live typed launch-boundary readers public where they are part of the active GC/Wii machine boundary (`read_apploader_bootstrap_state()`, `read_main_dol_handoff_state()`, and the Wii low-memory bootstrap readers) instead of over-pruning surfaces that current validation and launch-state reconstruction still rely on.
+- Removed the last unused accessors from the now test-only callback state structs so the lane returns to the prior warning profile instead of introducing new GC/Wii dead-code noise.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_completion_state.rs`
+
+Verification:
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification now falls back to the same unrelated pre-existing warning noted in earlier lane logs: `emulation-gba-machine` still reports `format_arm7tdmi_callback_helper_return_register_value_sources` as dead code in lib-test builds.
+- I intentionally did not delete the callback inspection tests themselves; they still provide bring-up assertions, but the corresponding production API surface is now gone from non-test builds.
+
+Most likely next step:
+- Continue controlled burn in the same GC/Wii area by checking whether any remaining typed seam exists only for test scaffolding and can move behind `#[cfg(test)]` without weakening the live typed launch-boundary or staged-payload validation paths.

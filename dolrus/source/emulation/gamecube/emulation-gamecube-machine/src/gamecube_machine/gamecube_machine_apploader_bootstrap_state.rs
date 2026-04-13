@@ -113,31 +113,38 @@ impl GameCubeMachineApploaderBootstrapState {
         ))
     }
 
-    pub const fn init_function_address(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn init_function_address(self) -> u32 {
         self.init_function_address
     }
 
-    pub const fn main_function_address(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn main_function_address(self) -> u32 {
         self.main_function_address
     }
 
-    pub const fn close_function_address(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn close_function_address(self) -> u32 {
         self.close_function_address
     }
 
-    pub const fn transfer_target_address(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn transfer_target_address(self) -> u32 {
         self.transfer_target_address
     }
 
-    pub const fn transfer_byte_count(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn transfer_byte_count(self) -> u32 {
         self.transfer_byte_count
     }
 
-    pub const fn transfer_disc_offset_word_units(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn transfer_disc_offset_word_units(self) -> u32 {
         self.transfer_disc_offset_word_units
     }
 
-    pub const fn transfer_disc_offset_bytes(self) -> u64 {
+    #[cfg(test)]
+    pub(crate) const fn transfer_disc_offset_bytes(self) -> u64 {
         (self.transfer_disc_offset_word_units as u64) << 2
     }
 }

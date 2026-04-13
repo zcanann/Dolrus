@@ -69,27 +69,8 @@ impl WiiMachineBootstrapDiscPartitionHandoff {
         ))
     }
 
-    pub const fn disc_id_bytes(self) -> [u8; WII_MACHINE_DISC_ID_BYTE_COUNT] {
-        self.disc_id_bytes
-    }
-
-    pub const fn running_game_id_bytes(self) -> [u8; WII_MACHINE_RUNNING_GAME_ID_BYTE_COUNT] {
-        self.running_game_id_bytes
-    }
-
-    pub const fn game_id_pointer_address(self) -> u32 {
-        self.game_id_pointer_address
-    }
-
-    pub const fn partition_type_word_value(self) -> u32 {
-        self.partition_type_word_value
-    }
-
-    pub const fn partition_word_offset(self) -> u32 {
-        self.partition_word_offset
-    }
-
-    pub const fn partition_offset_bytes(self) -> u64 {
+    #[cfg(test)]
+    pub(crate) const fn partition_offset_bytes(self) -> u64 {
         (self.partition_word_offset as u64) << 2
     }
 }

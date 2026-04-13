@@ -1,0 +1,39 @@
+Session: 2026-04-13 13:28:20
+Lane: gc_wii
+Capability advanced: GC/Wii stabilization by removing the remaining external typed GC/Wii bootstrap and handoff inspection surface that was only used inside the machine crates and their tests, while preserving the validated launch and boot flows that current bring-up still exercises.
+
+Summary:
+- Reduced the remaining GC/Wii typed bootstrap and handoff readers from public to crate-local where they are only consumed by internal launch validation, staged-main-DOL boot flow code, and crate-local tests.
+- Reduced the corresponding GC/Wii typed state re-exports to crate-local visibility so non-test builds no longer advertise those internal inspection types as part of the external machine API surface.
+- Moved assertion-only accessors on the retained GC/Wii typed state structs behind `#[cfg(test)]` and removed the last truly unused Wii low-memory accessors so the lane returns to the previous warning profile instead of introducing fresh GC/Wii dead-code noise.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+
+Verification:
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification returned to the prior unrelated warning profile: `emulation-gba-machine` still reports `format_arm7tdmi_callback_helper_return_register_value_sources` as dead code in lib-test builds.
+- I kept and verified the immediately prior lane cleanup that was already present in the worktree, and this session intentionally finished the same GC/Wii internal-surface tightening lane instead of branching into a new area.
+
+Most likely next step:
+- Continue the GC/Wii stabilization lane by checking whether any remaining GC/Wii typed boot-state constructors or readers are still wider than their actual ownership requires, but only if that does not start eroding the machine-owned launch boundary that current validation depends on.

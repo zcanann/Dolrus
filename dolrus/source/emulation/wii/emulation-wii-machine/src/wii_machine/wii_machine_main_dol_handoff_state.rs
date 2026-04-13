@@ -87,23 +87,27 @@ impl WiiMachineMainDolHandoffState {
         ))
     }
 
-    pub const fn apploader_phase(self) -> WiiMachineApploaderPhase {
+    #[cfg(test)]
+    pub(crate) const fn apploader_phase(self) -> WiiMachineApploaderPhase {
         self.apploader_phase
     }
 
-    pub const fn machine_state_register(self) -> MachineStateRegister {
+    #[cfg(test)]
+    pub(crate) const fn machine_state_register(self) -> MachineStateRegister {
         self.machine_state_register
     }
 
-    pub const fn stack_pointer_register_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn stack_pointer_register_value(self) -> u32 {
         self.stack_pointer_register_value
     }
 
-    pub const fn entry_point_address(self) -> u32 {
+    pub(crate) const fn entry_point_address(self) -> u32 {
         self.entry_point_address
     }
 
-    pub const fn payload_is_staged(self) -> bool {
+    #[cfg(test)]
+    pub(crate) const fn payload_is_staged(self) -> bool {
         matches!(self.apploader_phase, WiiMachineApploaderPhase::MainDolReady)
     }
 }

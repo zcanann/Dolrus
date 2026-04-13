@@ -39,7 +39,7 @@ impl WiiMachine {
         Ok(())
     }
 
-    pub fn read_main_dol_handoff_state(&self) -> Result<WiiMachineMainDolHandoffState, DolrusError> {
+    pub(crate) fn read_main_dol_handoff_state(&self) -> Result<WiiMachineMainDolHandoffState, DolrusError> {
         WiiMachineMainDolHandoffState::from_boot_state_values(
             self.broadway_boot_state.apploader_phase(),
             self.broadway_boot_state.machine_state_register(),

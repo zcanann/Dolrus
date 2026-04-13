@@ -112,27 +112,31 @@ impl GameCubeMachineMainDolHandoffState {
         ))
     }
 
-    pub const fn machine_state_register(self) -> MachineStateRegister {
+    pub(crate) const fn machine_state_register(self) -> MachineStateRegister {
         self.machine_state_register
     }
 
-    pub const fn stack_pointer_register_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn stack_pointer_register_value(self) -> u32 {
         self.stack_pointer_register_value
     }
 
-    pub const fn small_data_area2_base_register_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn small_data_area2_base_register_value(self) -> u32 {
         self.small_data_area2_base_register_value
     }
 
-    pub const fn small_data_area_base_register_value(self) -> u32 {
+    #[cfg(test)]
+    pub(crate) const fn small_data_area_base_register_value(self) -> u32 {
         self.small_data_area_base_register_value
     }
 
-    pub const fn entry_point_address(self) -> u32 {
+    pub(crate) const fn entry_point_address(self) -> u32 {
         self.entry_point_address
     }
 
-    pub const fn payload_is_staged(self) -> bool {
+    #[cfg(test)]
+    pub(crate) const fn payload_is_staged(self) -> bool {
         matches!(self.boot_phase, GameCubeMachineGekkoBootPhase::MainDolReady)
     }
 }

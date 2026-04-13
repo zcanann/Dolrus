@@ -1,10 +1,13 @@
 use common_errors::DolrusError;
 
 use super::GameCubeMachine;
-use crate::{GameCubeMachineApploaderBootstrapState, GameCubeMachineApploaderCallbackCompletionState, GameCubeMachineApploaderCallbackState};
+use crate::GameCubeMachineApploaderBootstrapState;
+#[cfg(test)]
+use crate::{GameCubeMachineApploaderCallbackCompletionState, GameCubeMachineApploaderCallbackState};
 
 impl GameCubeMachine {
-    pub fn read_apploader_callback_completion_state(&self) -> Result<GameCubeMachineApploaderCallbackCompletionState, DolrusError> {
+    #[cfg(test)]
+    pub(crate) fn read_apploader_callback_completion_state(&self) -> Result<GameCubeMachineApploaderCallbackCompletionState, DolrusError> {
         GameCubeMachineApploaderCallbackCompletionState::from_boot_state_values(
             self.gekko_boot_state.boot_phase(),
             self.gekko_boot_state.machine_state_register(),
@@ -18,7 +21,8 @@ impl GameCubeMachine {
         )
     }
 
-    pub fn read_apploader_callback_state(&self) -> Result<GameCubeMachineApploaderCallbackState, DolrusError> {
+    #[cfg(test)]
+    pub(crate) fn read_apploader_callback_state(&self) -> Result<GameCubeMachineApploaderCallbackState, DolrusError> {
         GameCubeMachineApploaderCallbackState::from_boot_state_values(
             self.gekko_boot_state.boot_phase(),
             self.gekko_boot_state.machine_state_register(),
@@ -36,7 +40,7 @@ impl GameCubeMachine {
         )
     }
 
-    pub fn read_apploader_bootstrap_state(&self) -> Result<GameCubeMachineApploaderBootstrapState, DolrusError> {
+    pub(crate) fn read_apploader_bootstrap_state(&self) -> Result<GameCubeMachineApploaderBootstrapState, DolrusError> {
         GameCubeMachineApploaderBootstrapState::from_boot_state_values(
             self.gekko_boot_state.boot_phase(),
             self.main_ram

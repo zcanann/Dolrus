@@ -14,7 +14,7 @@ use super::wii_machine_bootstrap_low_memory::{
 use crate::{WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBootstrapFileSystemTableLayout, WiiMachineBootstrapSystemConfiguration};
 
 impl WiiMachine {
-    pub fn read_bootstrap_disc_partition_handoff(&self) -> Result<WiiMachineBootstrapDiscPartitionHandoff, DolrusError> {
+    pub(crate) fn read_bootstrap_disc_partition_handoff(&self) -> Result<WiiMachineBootstrapDiscPartitionHandoff, DolrusError> {
         let disc_id_bytes: [u8; 6] = self
             .main_ram
             .read_bytes(WII_MACHINE_DISC_ID_ADDRESS, 6)?
@@ -38,7 +38,7 @@ impl WiiMachine {
         )
     }
 
-    pub fn read_bootstrap_file_system_table_layout(&self) -> Result<Option<WiiMachineBootstrapFileSystemTableLayout>, DolrusError> {
+    pub(crate) fn read_bootstrap_file_system_table_layout(&self) -> Result<Option<WiiMachineBootstrapFileSystemTableLayout>, DolrusError> {
         let arena_high_word_value = self.read_main_ram_u32(WII_MACHINE_ARENA_HIGH_WORD_ADDRESS)?;
         let file_system_table_start_word_value = self.read_main_ram_u32(WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS)?;
         let file_system_table_maximum_size_word_value = self.read_main_ram_u32(WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS)?;
@@ -50,7 +50,7 @@ impl WiiMachine {
         )
     }
 
-    pub fn read_bootstrap_system_configuration(&self) -> Result<WiiMachineBootstrapSystemConfiguration, DolrusError> {
+    pub(crate) fn read_bootstrap_system_configuration(&self) -> Result<WiiMachineBootstrapSystemConfiguration, DolrusError> {
         WiiMachineBootstrapSystemConfiguration::from_low_memory_values(
             self.read_main_ram_u32(WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS)?,
             self.read_main_ram_u32(WII_MACHINE_BOOT_FLAGS_WORD_ADDRESS)?,

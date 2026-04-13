@@ -1,5 +1,6 @@
 mod gamecube_machine;
 mod gamecube_machine_apploader_bootstrap_surface;
+#[cfg(test)]
 mod gamecube_machine_apploader_callback_kind;
 mod gamecube_machine_apploader_entry_function_table;
 mod gamecube_machine_apploader_main_loop_disposition;
@@ -13,12 +14,15 @@ mod gamecube_main_ram;
 mod gamecube_machine_tests;
 
 pub use gamecube_machine::GameCubeMachine;
-pub use gamecube_machine::GameCubeMachineApploaderBootstrapState;
-pub use gamecube_machine::GameCubeMachineApploaderCallbackCompletionState;
-pub use gamecube_machine::GameCubeMachineApploaderCallbackState;
-pub use gamecube_machine::GameCubeMachineMainDolHandoffState;
+pub(crate) use gamecube_machine::GameCubeMachineApploaderBootstrapState;
+#[cfg(test)]
+pub(crate) use gamecube_machine::GameCubeMachineApploaderCallbackCompletionState;
+#[cfg(test)]
+pub(crate) use gamecube_machine::GameCubeMachineApploaderCallbackState;
+pub(crate) use gamecube_machine::GameCubeMachineMainDolHandoffState;
 pub(crate) use gamecube_machine_apploader_bootstrap_surface::GameCubeMachineApploaderBootstrapSurface;
-pub use gamecube_machine_apploader_callback_kind::GameCubeMachineApploaderCallbackKind;
+#[cfg(test)]
+pub(crate) use gamecube_machine_apploader_callback_kind::GameCubeMachineApploaderCallbackKind;
 pub(crate) use gamecube_machine_apploader_entry_function_table::GameCubeMachineApploaderEntryFunctionTable;
 pub(crate) use gamecube_machine_apploader_main_loop_disposition::GameCubeMachineApploaderMainLoopDisposition;
 pub(crate) use gamecube_machine_apploader_transfer_request::GameCubeMachineApploaderTransferRequest;
