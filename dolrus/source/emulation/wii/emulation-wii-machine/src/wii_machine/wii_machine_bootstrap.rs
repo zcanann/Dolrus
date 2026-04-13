@@ -6,6 +6,7 @@ use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wi
 
 const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
 const WII_MACHINE_MEM1_SIZE_BYTES: u32 = 0x0180_0000;
+const WII_MACHINE_DISC_ID_ADDRESS: u32 = 0x8000_0000;
 const WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS: u32 = 0x8000_0020;
 const WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_VALUE: u32 = 0x0D15_EA5E;
 const WII_MACHINE_BOOT_FLAGS_WORD_ADDRESS: u32 = 0x8000_0024;
@@ -40,8 +41,12 @@ const WII_MACHINE_OS_INIT_BYTE_ADDRESS: u32 = 0x8000_315C;
 const WII_MACHINE_OS_INIT_BYTE_VALUE: u8 = 0x80;
 const WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS: u32 = 0x8000_315E;
 const WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_VALUE: u16 = 0x0113;
+const WII_MACHINE_RUNNING_GAME_ID_WORD_ADDRESS: u32 = 0x8000_3180;
 const WII_MACHINE_GAME_ID_POINTER_WORD_ADDRESS: u32 = 0x8000_3184;
 const WII_MACHINE_GAME_ID_POINTER_WORD_VALUE: u32 = 0x8000_0000;
+const WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS: u32 = 0x8000_3194;
+const WII_MACHINE_DATA_PARTITION_TYPE_WORD_VALUE: u32 = 0;
+const WII_MACHINE_PARTITION_OFFSET_WORD_ADDRESS: u32 = 0x8000_3198;
 
 impl WiiMachine {
     /// Builds the first Wii machine bootstrap state from a load report with decrypted apploader bytes.
@@ -99,6 +104,17 @@ fn seed_bootstrap_low_memory_state(
     main_ram: &mut WiiMainRam,
     load_report: &WiiProgramLoadReport,
 ) -> Result<(), DolrusError> {
+    let disc_header = load_report.disc_load_report().disc_header();
+    let data_partition_word_offset = u32::try_from(load_report.data_partition_metadata().partition_offset_bytes() >> 2).map_err(|_| {
+        DolrusError::new(format!(
+            "wii machine could not represent data partition word offset {} as u32",
+            load_report.data_partition_metadata().partition_offset_bytes() >> 2
+        ))
+    })?;
+
+    main_ram.write_bytes(WII_MACHINE_DISC_ID_ADDRESS, disc_header.disc_id_bytes())?;
+    main_ram.write_bytes(WII_MACHINE_RUNNING_GAME_ID_WORD_ADDRESS, &disc_header.disc_id_bytes()[..4])?;
+
     for (address, value) in [
         (
             WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS,
@@ -128,6 +144,8 @@ fn seed_bootstrap_low_memory_state(
         (WII_MACHINE_TIME_WORD_ADDRESS, 0),
         (WII_MACHINE_APPLOADER_STATE_WORD_ADDRESS, 0),
         (WII_MACHINE_GAME_ID_POINTER_WORD_ADDRESS, WII_MACHINE_GAME_ID_POINTER_WORD_VALUE),
+        (WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS, WII_MACHINE_DATA_PARTITION_TYPE_WORD_VALUE),
+        (WII_MACHINE_PARTITION_OFFSET_WORD_ADDRESS, data_partition_word_offset),
     ] {
         main_ram.write_u32(address, value)?;
     }

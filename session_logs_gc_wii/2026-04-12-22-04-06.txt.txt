@@ -1,0 +1,24 @@
+Session: 2026-04-12 22:04:06
+Lane: gc_wii
+Capability advanced: Wii bring-up by seeding typed disc and data-partition low-memory state from the Wii load report so the machine now exposes more of the system-menu and BS2 boot context that early Wii startup code expects.
+
+Summary:
+- Extended `WiiMachine::from_program_load_report` low-memory seeding to copy the six-byte disc ID into `0x8000_0000`, mirror the four-byte running game ID at `0x8000_3180`, and populate the data-partition type and shifted partition offset words at `0x8000_3194` and `0x8000_3198`.
+- Kept the work scoped to the adjacent Wii bootstrap seam by deriving all new values from the existing typed load report instead of adding ad-hoc mutation APIs or widening unrelated machine state.
+- Added Wii bootstrap coverage that asserts the new disc and partition low-memory surfaces are present alongside the previously seeded BS2 state before the first apploader callback runs.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This intentionally ports the nearby Wii disc-launch low-memory setup from Dolphin's BS2/system-menu boot flow without guessing at FST-in-RAM placement that the current typed load report does not yet expose.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue Wii boot-state bring-up by threading the remaining FST-related low-memory handoff once the machine has a typed way to represent the apploader-visible in-RAM FST destination rather than only the partition boot-header disc offsets.

@@ -8,6 +8,7 @@ use super::test_support::{
 #[test]
 fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
     let load_report = build_standard_wii_load_report();
+    let disc_id_bytes = load_report.disc_load_report().disc_header().disc_id_bytes();
 
     let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
     let apploader_bootstrap_image = load_report.apploader_bootstrap_image().unwrap();
@@ -68,6 +69,12 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
         machine.read_apploader_transfer_request().unwrap(),
         crate::WiiMachineApploaderTransferRequest::new(0, 0, 0)
     );
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(0x8000_0000, disc_id_bytes.len())
+            .unwrap(),
+        disc_id_bytes
+    );
     for (main_ram_address, expected_word_value) in [
         (0x8000_0020, 0x0D15_EA5E),
         (0x8000_0024, 1),
@@ -87,9 +94,12 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
         (0x8000_30DC, 0),
         (0x8000_30F0, 0),
         (0x8000_3184, 0x8000_0000),
+        (0x8000_3194, 0),
+        (0x8000_3198, 0x0001_4000),
     ] {
         assert_eq!(machine.read_main_ram_u32(main_ram_address).unwrap(), expected_word_value);
     }
+    assert_eq!(machine.read_main_ram_bytes(0x8000_3180, 4).unwrap(), &disc_id_bytes[..4]);
     assert_eq!(machine.read_main_ram_u16(0x8000_30E0).unwrap(), 0);
     assert_eq!(machine.read_main_ram_u16(0x8000_30E6).unwrap(), 0x8201);
     assert_eq!(machine.read_main_ram_u8(0x8000_315C).unwrap(), 0x80);
