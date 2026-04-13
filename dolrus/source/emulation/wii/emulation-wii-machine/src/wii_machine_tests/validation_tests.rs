@@ -1,4 +1,5 @@
 use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 use super::test_support::{
     STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_function_table,
@@ -350,6 +351,29 @@ fn rejects_reading_typed_main_dol_boundary_state_after_a_completed_return_value_
     assert_eq!(
         launch_error.message(),
         "wii machine broadway main DOL handoff must not expose a completed call return value after the apploader close result has been consumed"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_boundary_state_after_the_machine_state_register_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine
+        .recapture_broadway_boot_execution_state_with_machine_state_register_for_test(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true), false)
+        .unwrap();
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "wii machine broadway main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
+    );
+    assert_eq!(
+        launch_error.message(),
+        "wii machine broadway main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
     );
 }
 

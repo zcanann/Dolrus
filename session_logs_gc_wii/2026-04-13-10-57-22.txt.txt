@@ -1,0 +1,28 @@
+Session: 2026-04-13 10:57:22
+Lane: gc_wii
+Capability advanced: Wii bring-up by tightening the typed main-DOL handoff/launch seam so the post-apploader boundary now also proves Broadway is still carrying the seeded boot machine-state register before launch state is exposed.
+
+Summary:
+- Extended `WiiMachineBroadwayBootState` to retain the seeded boot machine-state register separately from the live captured boot snapshot, which gives the typed main-DOL boundary an explicit expected MSR source instead of inferring from mutable state.
+- Tightened `WiiMachineMainDolHandoffState::from_boot_state_values(...)` so `boot-dol` and `main-dol-ready` now reject a drifted Broadway MSR, alongside the existing stack-pointer, entry-point, link-register, and consumed-return-slot checks.
+- Threaded the retained boot MSR through `WiiMachine::read_main_dol_handoff_state()`, which means `read_main_dol_launch_state()` now inherits the stronger validation automatically.
+- Added unit coverage for the new handoff invariant and a machine-level validation case that deliberately reintroduces a drifted MSR at `main-dol-ready` and verifies both typed handoff and launch readers reject it.
+- Added a narrow `#[cfg(test)]` Wii-machine helper to recapture the current boot execution snapshot with a forced machine-state register so the new boundary failure can be exercised without widening the production API surface.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session stayed on the active Wii apploader/bootstrap-to-main-DOL typed-state seam from the recent lane logs instead of switching to unrelated GC work, because the launch boundary still accepted a drifted Broadway MSR even after the close-result and entry-point invariants had been tightened.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue tightening the Wii post-apploader boundary by checking whether the first CPU-owned Broadway execution handoff should also validate any nearby launch invariants or bootstrap-visible state before later GC/Wii callers start consuming it directly.

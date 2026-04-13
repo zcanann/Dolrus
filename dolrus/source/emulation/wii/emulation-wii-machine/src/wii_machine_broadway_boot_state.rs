@@ -14,6 +14,7 @@ const WII_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX: usize = 5;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WiiMachineBroadwayBootState {
     apploader_phase: WiiMachineApploaderPhase,
+    boot_machine_state_register: MachineStateRegister,
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
     call_return_value_is_available: bool,
@@ -25,6 +26,7 @@ impl WiiMachineBroadwayBootState {
     pub fn new(cpu_model: BroadwayModel) -> Self {
         Self {
             apploader_phase: WiiMachineApploaderPhase::NotStarted,
+            boot_machine_state_register: cpu_model.default_machine_state_register,
             machine_state_register: cpu_model.default_machine_state_register,
             general_purpose_registers: [0; 32],
             call_return_value_is_available: false,
@@ -124,6 +126,10 @@ impl WiiMachineBroadwayBootState {
 
     pub const fn machine_state_register(&self) -> MachineStateRegister {
         self.machine_state_register
+    }
+
+    pub const fn boot_machine_state_register(&self) -> MachineStateRegister {
+        self.boot_machine_state_register
     }
 
     pub const fn link_register(&self) -> u32 {
@@ -354,6 +360,10 @@ mod tests {
 
         boot_state.capture_execution_state(&execution_state, true);
 
+        assert_eq!(
+            boot_state.boot_machine_state_register(),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+        );
         assert_eq!(
             boot_state.machine_state_register(),
             MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)

@@ -32,6 +32,7 @@ impl WiiMachineMainDolHandoffState {
     pub(crate) fn from_boot_state_values(
         apploader_phase: WiiMachineApploaderPhase,
         machine_state_register: MachineStateRegister,
+        expected_machine_state_register: MachineStateRegister,
         stack_pointer_register_value: u32,
         entry_point_register_value: u32,
         call_return_value_is_available: bool,
@@ -42,6 +43,13 @@ impl WiiMachineMainDolHandoffState {
             return Err(DolrusError::new(format!(
                 "wii machine main DOL handoff state requires the boot-dol or main-dol-ready phase but the current phase is {}",
                 apploader_phase.as_str()
+            )));
+        }
+        if machine_state_register != expected_machine_state_register {
+            return Err(DolrusError::new(format!(
+                "wii machine broadway main DOL handoff machine state register has {} instead of {}",
+                format_machine_state_register(machine_state_register),
+                format_machine_state_register(expected_machine_state_register)
             )));
         }
         if stack_pointer_register_value != WII_MACHINE_APPLOADER_STACK_POINTER {
@@ -94,6 +102,18 @@ impl WiiMachineMainDolHandoffState {
     }
 }
 
+fn format_machine_state_register(machine_state_register: MachineStateRegister) -> String {
+    let privilege_level = match machine_state_register.privilege_level {
+        emulation_powerpc_core::PowerPcPrivilegeLevel::User => "user",
+        emulation_powerpc_core::PowerPcPrivilegeLevel::Supervisor => "supervisor",
+    };
+
+    format!(
+        "privilege level {privilege_level} with instruction relocation enabled={} and data relocation enabled={}",
+        machine_state_register.instruction_relocation_enabled, machine_state_register.data_relocation_enabled
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
@@ -105,6 +125,7 @@ mod tests {
     fn reconstructs_a_typed_main_dol_handoff_state_from_boot_dol_values() {
         let handoff_state = WiiMachineMainDolHandoffState::from_boot_state_values(
             WiiMachineApploaderPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
@@ -138,6 +159,7 @@ mod tests {
         let handoff_state = WiiMachineMainDolHandoffState::from_boot_state_values(
             WiiMachineApploaderPhase::MainDolReady,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
             false,
@@ -154,6 +176,7 @@ mod tests {
     fn rejects_non_main_dol_boundary_phases() {
         let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
             WiiMachineApploaderPhase::Close,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
@@ -174,6 +197,7 @@ mod tests {
         let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
             WiiMachineApploaderPhase::BootDol,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFE0,
             0x8000_3100,
             false,
@@ -192,6 +216,7 @@ mod tests {
     fn rejects_an_entry_point_register_that_no_longer_matches_the_program_counter() {
         let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
             WiiMachineApploaderPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3400,
@@ -212,6 +237,7 @@ mod tests {
         let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
             WiiMachineApploaderPhase::MainDolReady,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
             false,
@@ -231,6 +257,7 @@ mod tests {
         let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
             WiiMachineApploaderPhase::BootDol,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
             true,
@@ -242,6 +269,26 @@ mod tests {
         assert_eq!(
             handoff_error.message(),
             "wii machine broadway main DOL handoff must not expose a completed call return value after the apploader close result has been consumed"
+        );
+    }
+
+    #[test]
+    fn rejects_a_drifted_machine_state_register() {
+        let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
+            WiiMachineApploaderPhase::MainDolReady,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            0x816F_FFF0,
+            0x8000_3100,
+            false,
+            0,
+            0x8000_3100,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            handoff_error.message(),
+            "wii machine broadway main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
         );
     }
 }
