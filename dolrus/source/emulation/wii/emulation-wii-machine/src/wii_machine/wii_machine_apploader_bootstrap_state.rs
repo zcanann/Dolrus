@@ -16,7 +16,7 @@ pub struct WiiMachineApploaderBootstrapState {
 }
 
 impl WiiMachineApploaderBootstrapState {
-    pub const fn new(
+    pub(crate) const fn new(
         apploader_phase: WiiMachineApploaderPhase,
         init_function_address: u32,
         main_function_address: u32,

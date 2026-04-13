@@ -12,7 +12,7 @@ const WII_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX: usize = 4;
 const WII_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX: usize = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WiiMachineBroadwayBootState {
+pub(crate) struct WiiMachineBroadwayBootState {
     apploader_phase: WiiMachineApploaderPhase,
     boot_machine_state_register: MachineStateRegister,
     boot_main_dol_entry_point_address: u32,
@@ -24,7 +24,7 @@ pub struct WiiMachineBroadwayBootState {
 }
 
 impl WiiMachineBroadwayBootState {
-    pub fn new(cpu_model: BroadwayModel) -> Self {
+    pub(crate) fn new(cpu_model: BroadwayModel) -> Self {
         Self {
             apploader_phase: WiiMachineApploaderPhase::NotStarted,
             boot_machine_state_register: cpu_model.default_machine_state_register,
@@ -123,27 +123,27 @@ impl WiiMachineBroadwayBootState {
         self.program_counter = execution_state.program_counter();
     }
 
-    pub const fn apploader_phase(&self) -> WiiMachineApploaderPhase {
+    pub(crate) const fn apploader_phase(&self) -> WiiMachineApploaderPhase {
         self.apploader_phase
     }
 
-    pub const fn machine_state_register(&self) -> MachineStateRegister {
+    pub(crate) const fn machine_state_register(&self) -> MachineStateRegister {
         self.machine_state_register
     }
 
-    pub const fn boot_machine_state_register(&self) -> MachineStateRegister {
+    pub(crate) const fn boot_machine_state_register(&self) -> MachineStateRegister {
         self.boot_machine_state_register
     }
 
-    pub const fn boot_main_dol_entry_point_address(&self) -> u32 {
+    pub(crate) const fn boot_main_dol_entry_point_address(&self) -> u32 {
         self.boot_main_dol_entry_point_address
     }
 
-    pub const fn link_register(&self) -> u32 {
+    pub(crate) const fn link_register(&self) -> u32 {
         self.link_register
     }
 
-    pub const fn program_counter(&self) -> u32 {
+    pub(crate) const fn program_counter(&self) -> u32 {
         self.program_counter
     }
 
@@ -170,7 +170,7 @@ impl WiiMachineBroadwayBootState {
         self.call_return_value_is_available
     }
 
-    pub fn general_purpose_register(
+    pub(crate) fn general_purpose_register(
         &self,
         register_index: usize,
     ) -> Result<u32, DolrusError> {

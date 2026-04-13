@@ -12,6 +12,7 @@ mod gamecube_main_ram;
 mod gamecube_machine_tests;
 
 pub use gamecube_machine::GameCubeMachine;
+pub use gamecube_machine::GameCubeMachineMainDolHandoffState;
 pub(crate) use gamecube_machine_apploader_bootstrap_surface::GameCubeMachineApploaderBootstrapSurface;
 pub(crate) use gamecube_machine_apploader_entry_function_table::GameCubeMachineApploaderEntryFunctionTable;
 pub(crate) use gamecube_machine_apploader_main_loop_disposition::GameCubeMachineApploaderMainLoopDisposition;

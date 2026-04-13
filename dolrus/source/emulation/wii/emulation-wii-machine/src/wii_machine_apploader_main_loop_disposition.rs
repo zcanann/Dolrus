@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum WiiMachineApploaderMainLoopDisposition {
+pub(crate) enum WiiMachineApploaderMainLoopDisposition {
     Continue,
     AdvanceToClose,
 }

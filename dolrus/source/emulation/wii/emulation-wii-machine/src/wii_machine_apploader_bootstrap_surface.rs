@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WiiMachineApploaderBootstrapSurface {
+pub(crate) struct WiiMachineApploaderBootstrapSurface {
     entry_function_table_address: u32,
     report_stub_address: u32,
     transfer_target_pointer_address: u32,
@@ -8,7 +8,7 @@ pub struct WiiMachineApploaderBootstrapSurface {
 }
 
 impl WiiMachineApploaderBootstrapSurface {
-    pub const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             entry_function_table_address: 0x8000_4000,
             report_stub_address: 0x8130_0000,
@@ -18,31 +18,31 @@ impl WiiMachineApploaderBootstrapSurface {
         }
     }
 
-    pub const fn init_function_pointer_address(&self) -> u32 {
+    pub(crate) const fn init_function_pointer_address(&self) -> u32 {
         self.entry_function_table_address
     }
 
-    pub const fn main_function_pointer_address(&self) -> u32 {
+    pub(crate) const fn main_function_pointer_address(&self) -> u32 {
         self.entry_function_table_address + 4
     }
 
-    pub const fn close_function_pointer_address(&self) -> u32 {
+    pub(crate) const fn close_function_pointer_address(&self) -> u32 {
         self.entry_function_table_address + 8
     }
 
-    pub const fn report_stub_address(&self) -> u32 {
+    pub(crate) const fn report_stub_address(&self) -> u32 {
         self.report_stub_address
     }
 
-    pub const fn transfer_target_pointer_address(&self) -> u32 {
+    pub(crate) const fn transfer_target_pointer_address(&self) -> u32 {
         self.transfer_target_pointer_address
     }
 
-    pub const fn transfer_length_pointer_address(&self) -> u32 {
+    pub(crate) const fn transfer_length_pointer_address(&self) -> u32 {
         self.transfer_length_pointer_address
     }
 
-    pub const fn transfer_disc_offset_pointer_address(&self) -> u32 {
+    pub(crate) const fn transfer_disc_offset_pointer_address(&self) -> u32 {
         self.transfer_disc_offset_pointer_address
     }
 }

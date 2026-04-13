@@ -16,7 +16,7 @@ pub struct WiiMachineBootstrapFileSystemTableLayout {
 }
 
 impl WiiMachineBootstrapFileSystemTableLayout {
-    pub const fn new(
+    pub(crate) const fn new(
         destination_address: u32,
         maximum_size_bytes: u32,
     ) -> Self {

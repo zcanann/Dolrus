@@ -2,10 +2,13 @@ mod gamecube_machine_apploader;
 mod gamecube_machine_boot_flow;
 mod gamecube_machine_bootstrap;
 mod gamecube_machine_main_dol;
+mod gamecube_machine_main_dol_handoff_state;
 mod gamecube_machine_main_ram_access;
 mod gamecube_machine_state_views;
 
 use emulation_common_loader::GcWiiExecutableDolImage;
+
+pub use self::gamecube_machine_main_dol_handoff_state::GameCubeMachineMainDolHandoffState;
 
 use crate::GameCubeMachineApploaderEntryFunctionTable;
 use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};

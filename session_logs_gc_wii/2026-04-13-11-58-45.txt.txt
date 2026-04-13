@@ -1,0 +1,44 @@
+Session: 2026-04-13 11:58:45
+Lane: gc_wii
+Capability advanced: GameCube/Wii bring-up and API stabilization by adding an explicit typed GameCube main-DOL handoff seam that staging and launch/execution reads now validate through, while carrying forward the already-started Wii typed-view visibility hardening into one verified lane commit.
+
+Summary:
+- Added public `GameCubeMachineMainDolHandoffState` as an explicit post-apploader typed boundary for the GC machine, preserving the machine-owned bootstrap register values that survive into the main-DOL handoff while validating the staged entry-point seam (`r3`, PC, LR, and consumed close return value state).
+- Routed `GameCubeMachine::read_main_dol_launch_state()`, `read_main_dol_execution_state()`, and `stage_main_dol_from_load_report()` through that typed handoff seam instead of reconstructing directly from raw retained boot state, so GC staging and ready-boundary reads now reject handoff drift at the same explicit boundary.
+- Added focused GC regressions for the new typed handoff seam, including pre-ready gating, post-IPL preserved register values, entry-point/PC/LR drift, and a re-exposed completed close return value.
+- Kept the in-flight Wii API-surface hardening work from the prior lane session: `WiiMachineApploaderPhase` is now re-exported publicly, public typed state constructors were narrowed to `pub(crate)`, and internal-only Wii boot/apploader helper structs stayed crate-private.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_handoff_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_bootstrap_surface.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_entry_function_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_main_loop_disposition.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_transfer_request.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- The lane worktree already contained the uncommitted Wii visibility-tightening edits described in `session_logs_gc_wii/2026-04-13-11-49-43.txt.txt`; I kept them, extended the adjacent GC seam instead of branching into unrelated milestone work, and verified the combined result.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue the same GC/Wii typed boot-boundary lane by deciding whether the GameCube side now needs additional typed bootstrap/apploader views comparable to Wii's richer boundary surface, or by tightening any remaining public Wii typed views that still expose machine-created-only constructors too broadly.

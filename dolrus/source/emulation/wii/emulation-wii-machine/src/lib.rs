@@ -22,6 +22,6 @@ pub use wii_machine::WiiMachineMainDolHandoffState;
 pub(crate) use wii_machine_apploader_bootstrap_surface::WiiMachineApploaderBootstrapSurface;
 pub(crate) use wii_machine_apploader_entry_function_table::WiiMachineApploaderEntryFunctionTable;
 pub(crate) use wii_machine_apploader_main_loop_disposition::WiiMachineApploaderMainLoopDisposition;
-pub(crate) use wii_machine_apploader_phase::WiiMachineApploaderPhase;
+pub use wii_machine_apploader_phase::WiiMachineApploaderPhase;
 pub(crate) use wii_machine_apploader_transfer_request::WiiMachineApploaderTransferRequest;
 pub(crate) use wii_machine_broadway_boot_state::WiiMachineBroadwayBootState;

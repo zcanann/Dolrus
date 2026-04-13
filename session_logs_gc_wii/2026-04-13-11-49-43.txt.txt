@@ -1,0 +1,34 @@
+Session: 2026-04-13 11:49:43
+Lane: gc_wii
+Capability advanced: Wii bring-up and API stabilization by tightening the typed boot-boundary surface so validated state views stay machine-owned while the apploader phase enum they expose becomes part of the crate's explicit public API.
+
+Summary:
+- Re-exported `WiiMachineApploaderPhase` from `emulation-wii-machine` so public typed state views no longer return a crate-private phase type through the crate root API.
+- Narrowed unchecked constructors on public typed Wii state views (`WiiMachineApploaderBootstrapState`, `WiiMachineApploaderCallbackState`, `WiiMachineApploaderCallbackCompletionState`, `WiiMachineMainDolHandoffState`, `WiiMachineBootstrapDiscPartitionHandoff`, and `WiiMachineBootstrapFileSystemTableLayout`) to `pub(crate)` so callers must obtain them from the validated machine read paths instead of fabricating unchecked boundary snapshots.
+- Reduced internal visibility on Wii-only helper types used to build those seams (`WiiMachineApploaderBootstrapSurface`, `WiiMachineApploaderEntryFunctionTable`, `WiiMachineApploaderMainLoopDisposition`, `WiiMachineApploaderTransferRequest`, and `WiiMachineBroadwayBootState`) to keep the crate surface focused on owner-meaningful machine APIs rather than internal boot plumbing.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_bootstrap_surface.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_entry_function_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_main_loop_disposition.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_transfer_request.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This stayed in the active Wii typed boot-boundary lane from the recent session logs and followed the cleanup runbook's "expose less than necessary" guidance instead of branching into new milestone work.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue the same API cleanup pass on the remaining public Wii typed bootstrap/state structs that still warrant an explicit "machine-created only" contract, or split the larger typed state files if the next boundary-hardening pass would otherwise keep expanding monolithic validation modules.

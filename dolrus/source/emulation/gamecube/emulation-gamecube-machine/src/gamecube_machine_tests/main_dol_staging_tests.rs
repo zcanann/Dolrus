@@ -59,7 +59,7 @@ fn rejects_staging_a_main_dol_when_the_close_callback_entry_point_disagrees_with
 
     assert_eq!(
         stage_error.message(),
-        "gamecube machine boot-dol entry point 0x80003400 does not match the typed main DOL entry point 0x80003100"
+        "gamecube machine gekko main DOL handoff r3 has 0x80003400 instead of the staged entry point 0x80003100"
     );
 }
 

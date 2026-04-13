@@ -17,7 +17,7 @@ pub struct WiiMachineBootstrapDiscPartitionHandoff {
 }
 
 impl WiiMachineBootstrapDiscPartitionHandoff {
-    pub const fn new(
+    pub(crate) const fn new(
         disc_id_bytes: [u8; WII_MACHINE_DISC_ID_BYTE_COUNT],
         running_game_id_bytes: [u8; WII_MACHINE_RUNNING_GAME_ID_BYTE_COUNT],
         game_id_pointer_address: u32,

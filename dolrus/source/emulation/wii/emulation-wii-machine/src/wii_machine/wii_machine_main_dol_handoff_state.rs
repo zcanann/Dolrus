@@ -15,7 +15,7 @@ pub struct WiiMachineMainDolHandoffState {
 }
 
 impl WiiMachineMainDolHandoffState {
-    pub const fn new(
+    pub(crate) const fn new(
         apploader_phase: WiiMachineApploaderPhase,
         machine_state_register: MachineStateRegister,
         stack_pointer_register_value: u32,
