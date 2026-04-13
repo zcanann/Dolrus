@@ -7,6 +7,8 @@ mod wii_machine_main_dol;
 mod wii_machine_main_ram_access;
 mod wii_machine_state_views;
 
+pub use self::wii_machine_bootstrap_file_system_table::WiiMachineBootstrapFileSystemTableLayout;
+
 use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
 
 #[derive(Debug)]

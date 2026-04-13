@@ -149,3 +149,18 @@ fn rejects_executing_an_apploader_callback_when_it_does_not_return_before_the_gu
         "wii machine apploader entry callback did not return to 0x00000000 within 4 executed instruction(s)"
     );
 }
+
+#[test]
+fn rejects_reading_a_typed_fst_layout_after_low_memory_words_drift_out_of_sync() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_0034, 0x817F_EC60).unwrap();
+
+    let layout_error = machine.read_bootstrap_file_system_table_layout().unwrap_err();
+
+    assert_eq!(
+        layout_error.message(),
+        "wii machine low-memory arena high word at 0x80000034 has 0x817FEC60 but the FST start word at 0x80000038 has 0x817FF700"
+    );
+}

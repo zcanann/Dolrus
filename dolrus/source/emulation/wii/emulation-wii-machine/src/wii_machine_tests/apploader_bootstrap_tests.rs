@@ -1,4 +1,4 @@
-use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase};
+use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase, WiiMachineBootstrapFileSystemTableLayout};
 
 use super::test_support::{
     build_standard_wii_load_report, build_undecrypted_wii_load_report, seed_apploader_entry_function_table, seed_apploader_transfer_request,
@@ -81,6 +81,10 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
             .read_main_ram_bytes(0x817F_F700, fst_image.byte_count())
             .unwrap(),
         fst_image.bytes()
+    );
+    assert_eq!(
+        machine.read_bootstrap_file_system_table_layout().unwrap(),
+        Some(WiiMachineBootstrapFileSystemTableLayout::new(0x817F_F700, 0x900))
     );
     for (main_ram_address, expected_word_value) in [
         (0x8000_0020, 0x0D15_EA5E),

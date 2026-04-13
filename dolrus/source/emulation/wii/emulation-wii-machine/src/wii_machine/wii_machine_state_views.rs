@@ -3,9 +3,12 @@ use emulation_powerpc_broadway::BroadwayExecutionState;
 use emulation_powerpc_broadway::BroadwayLaunchState;
 
 use super::WiiMachine;
-use crate::WiiMachineApploaderPhase;
+use super::wii_machine_bootstrap_low_memory::{
+    WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS, WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS,
+};
 #[cfg(test)]
 use crate::WiiMachineBroadwayBootState;
+use crate::{WiiMachineApploaderPhase, WiiMachineBootstrapFileSystemTableLayout};
 
 impl WiiMachine {
     #[cfg(test)]
@@ -39,6 +42,18 @@ impl WiiMachine {
     pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         self.read_main_dol_launch_state()
             .map(BroadwayExecutionState::from)
+    }
+
+    pub fn read_bootstrap_file_system_table_layout(&self) -> Result<Option<WiiMachineBootstrapFileSystemTableLayout>, DolrusError> {
+        let arena_high_word_value = self.read_main_ram_u32(WII_MACHINE_ARENA_HIGH_WORD_ADDRESS)?;
+        let file_system_table_start_word_value = self.read_main_ram_u32(WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS)?;
+        let file_system_table_maximum_size_word_value = self.read_main_ram_u32(WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS)?;
+
+        WiiMachineBootstrapFileSystemTableLayout::from_low_memory_word_values(
+            arena_high_word_value,
+            file_system_table_start_word_value,
+            file_system_table_maximum_size_word_value,
+        )
     }
 
     #[cfg_attr(not(test), allow(dead_code))]

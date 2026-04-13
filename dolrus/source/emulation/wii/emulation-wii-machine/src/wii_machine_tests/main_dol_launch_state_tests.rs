@@ -1,6 +1,6 @@
 use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
-use crate::WiiMachine;
+use crate::{WiiMachine, WiiMachineBootstrapFileSystemTableLayout};
 
 use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, transition_machine_to_main_dol_ready};
 
@@ -18,6 +18,10 @@ fn exposes_a_typed_broadway_launch_state_after_the_main_dol_has_been_staged() {
     assert_eq!(launch_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
     assert_eq!(launch_state.general_purpose_register(3).unwrap(), 0x8000_3100);
     assert_eq!(launch_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
+    assert_eq!(
+        machine.read_bootstrap_file_system_table_layout().unwrap(),
+        Some(WiiMachineBootstrapFileSystemTableLayout::new(0x817F_F700, 0x900))
+    );
 }
 
 #[test]
