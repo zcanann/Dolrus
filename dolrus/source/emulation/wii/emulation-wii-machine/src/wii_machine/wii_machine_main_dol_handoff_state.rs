@@ -35,6 +35,7 @@ impl WiiMachineMainDolHandoffState {
         expected_machine_state_register: MachineStateRegister,
         stack_pointer_register_value: u32,
         entry_point_register_value: u32,
+        expected_entry_point_address: u32,
         call_return_value_is_available: bool,
         link_register_value: u32,
         program_counter: u32,
@@ -57,9 +58,14 @@ impl WiiMachineMainDolHandoffState {
                 "wii machine broadway main DOL handoff {WII_MACHINE_STACK_POINTER_REGISTER_NAME} has 0x{stack_pointer_register_value:08X} instead of 0x{WII_MACHINE_APPLOADER_STACK_POINTER:08X}"
             )));
         }
-        if entry_point_register_value != program_counter {
+        if entry_point_register_value != expected_entry_point_address {
             return Err(DolrusError::new(format!(
-                "wii machine broadway main DOL handoff {WII_MACHINE_ENTRY_POINT_REGISTER_NAME} has 0x{entry_point_register_value:08X} but the staged entry point is 0x{program_counter:08X}"
+                "wii machine broadway main DOL handoff {WII_MACHINE_ENTRY_POINT_REGISTER_NAME} has 0x{entry_point_register_value:08X} instead of the staged entry point 0x{expected_entry_point_address:08X}"
+            )));
+        }
+        if program_counter != expected_entry_point_address {
+            return Err(DolrusError::new(format!(
+                "wii machine broadway main DOL handoff program counter has 0x{program_counter:08X} instead of the staged entry point 0x{expected_entry_point_address:08X}"
             )));
         }
         if call_return_value_is_available {
@@ -77,7 +83,7 @@ impl WiiMachineMainDolHandoffState {
             apploader_phase,
             machine_state_register,
             stack_pointer_register_value,
-            program_counter,
+            expected_entry_point_address,
         ))
     }
 
@@ -129,6 +135,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
+            0x8000_3100,
             false,
             0,
             0x8000_3100,
@@ -162,6 +169,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
+            0x8000_3100,
             false,
             0,
             0x8000_3100,
@@ -179,6 +187,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
+            0x8000_3100,
             0x8000_3100,
             false,
             0,
@@ -200,6 +209,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFE0,
             0x8000_3100,
+            0x8000_3100,
             false,
             0,
             0x8000_3100,
@@ -213,13 +223,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_an_entry_point_register_that_no_longer_matches_the_program_counter() {
+    fn rejects_a_drifted_entry_point_register_value() {
         let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
             WiiMachineApploaderPhase::BootDol,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3400,
+            0x8000_3100,
             false,
             0,
             0x8000_3100,
@@ -228,7 +239,28 @@ mod tests {
 
         assert_eq!(
             handoff_error.message(),
-            "wii machine broadway main DOL handoff r3 has 0x80003400 but the staged entry point is 0x80003100"
+            "wii machine broadway main DOL handoff r3 has 0x80003400 instead of the staged entry point 0x80003100"
+        );
+    }
+
+    #[test]
+    fn rejects_a_drifted_program_counter() {
+        let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
+            WiiMachineApploaderPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            0x816F_FFF0,
+            0x8000_3100,
+            0x8000_3100,
+            false,
+            0,
+            0x8000_3400,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            handoff_error.message(),
+            "wii machine broadway main DOL handoff program counter has 0x80003400 instead of the staged entry point 0x80003100"
         );
     }
 
@@ -239,6 +271,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
+            0x8000_3100,
             0x8000_3100,
             false,
             0x8123_4567,
@@ -260,6 +293,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
+            0x8000_3100,
             true,
             0,
             0x8000_3100,
@@ -279,6 +313,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
+            0x8000_3100,
             0x8000_3100,
             false,
             0,

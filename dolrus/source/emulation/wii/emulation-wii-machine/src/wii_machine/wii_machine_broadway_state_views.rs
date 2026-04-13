@@ -36,6 +36,7 @@ impl WiiMachine {
             self.broadway_boot_state.boot_machine_state_register(),
             self.broadway_boot_state.general_purpose_register(1)?,
             self.broadway_boot_state.general_purpose_register(3)?,
+            self.broadway_boot_state.boot_main_dol_entry_point_address(),
             self.broadway_boot_state.call_return_value_is_available(),
             self.broadway_boot_state.link_register(),
             self.broadway_boot_state.program_counter(),
@@ -81,6 +82,20 @@ impl WiiMachine {
     ) -> Result<(), DolrusError> {
         let mut execution_state = self.read_broadway_boot_execution_state()?;
         execution_state.set_machine_state_register(machine_state_register);
+        self.broadway_boot_state
+            .capture_execution_state(&execution_state, call_return_value_is_available);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn recapture_broadway_boot_execution_state_with_entry_point_for_test(
+        &mut self,
+        entry_point_address: u32,
+        call_return_value_is_available: bool,
+    ) -> Result<(), DolrusError> {
+        let mut execution_state = self.read_broadway_boot_execution_state()?;
+        execution_state.set_general_purpose_register(3, entry_point_address)?;
+        execution_state.set_program_counter(entry_point_address);
         self.broadway_boot_state
             .capture_execution_state(&execution_state, call_return_value_is_available);
         Ok(())

@@ -15,6 +15,7 @@ const WII_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX: usize = 5;
 pub struct WiiMachineBroadwayBootState {
     apploader_phase: WiiMachineApploaderPhase,
     boot_machine_state_register: MachineStateRegister,
+    boot_main_dol_entry_point_address: u32,
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
     call_return_value_is_available: bool,
@@ -27,6 +28,7 @@ impl WiiMachineBroadwayBootState {
         Self {
             apploader_phase: WiiMachineApploaderPhase::NotStarted,
             boot_machine_state_register: cpu_model.default_machine_state_register,
+            boot_main_dol_entry_point_address: 0,
             machine_state_register: cpu_model.default_machine_state_register,
             general_purpose_registers: [0; 32],
             call_return_value_is_available: false,
@@ -91,6 +93,7 @@ impl WiiMachineBroadwayBootState {
         main_dol_entry_point_address: u32,
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::BootDol;
+        self.boot_main_dol_entry_point_address = main_dol_entry_point_address;
         self.call_return_value_is_available = false;
         self.program_counter = main_dol_entry_point_address;
         self.link_register = 0;
@@ -130,6 +133,10 @@ impl WiiMachineBroadwayBootState {
 
     pub const fn boot_machine_state_register(&self) -> MachineStateRegister {
         self.boot_machine_state_register
+    }
+
+    pub const fn boot_main_dol_entry_point_address(&self) -> u32 {
+        self.boot_main_dol_entry_point_address
     }
 
     pub const fn link_register(&self) -> u32 {
@@ -275,6 +282,7 @@ mod tests {
         boot_state.begin_main_dol(0x8000_3100);
 
         assert_eq!(boot_state.apploader_phase(), WiiMachineApploaderPhase::BootDol);
+        assert_eq!(boot_state.boot_main_dol_entry_point_address(), 0x8000_3100);
         assert_eq!(boot_state.program_counter(), 0x8000_3100);
         assert_eq!(boot_state.link_register(), 0);
         assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
@@ -295,6 +303,7 @@ mod tests {
         boot_state.complete_main_dol_staging().unwrap();
 
         assert_eq!(boot_state.apploader_phase(), WiiMachineApploaderPhase::MainDolReady);
+        assert_eq!(boot_state.boot_main_dol_entry_point_address(), 0x8000_3100);
         assert_eq!(boot_state.program_counter(), 0x8000_3100);
         assert_eq!(boot_state.link_register(), 0);
         assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
@@ -364,6 +373,7 @@ mod tests {
             boot_state.boot_machine_state_register(),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
         );
+        assert_eq!(boot_state.boot_main_dol_entry_point_address(), 0);
         assert_eq!(
             boot_state.machine_state_register(),
             MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)

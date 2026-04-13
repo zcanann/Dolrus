@@ -378,6 +378,29 @@ fn rejects_reading_typed_main_dol_boundary_state_after_the_machine_state_registe
 }
 
 #[test]
+fn rejects_reading_typed_main_dol_boundary_state_after_the_entry_point_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine
+        .recapture_broadway_boot_execution_state_with_entry_point_for_test(0x8000_3400, false)
+        .unwrap();
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "wii machine broadway main DOL handoff r3 has 0x80003400 instead of the staged entry point 0x80003100"
+    );
+    assert_eq!(
+        launch_error.message(),
+        "wii machine broadway main DOL handoff r3 has 0x80003400 instead of the staged entry point 0x80003100"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_main_dol_handoff_state_before_the_main_dol_boundary_is_active() {
     let load_report = build_standard_wii_load_report();
     let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
