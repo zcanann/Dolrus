@@ -53,7 +53,6 @@ impl GekkoMemoryAccess for GameCubeMachine {
 
 impl GameCubeMachine {
     /// Executes Gekko instructions by fetching big-endian instruction words from GameCube MEM1.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn execute_gekko_instructions_from_main_ram(
         &mut self,
         execution_state: &mut GekkoExecutionState,

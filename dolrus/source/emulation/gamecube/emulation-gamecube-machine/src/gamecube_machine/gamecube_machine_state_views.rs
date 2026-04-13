@@ -44,7 +44,6 @@ impl GameCubeMachine {
             .capture_execution_state(execution_state, false);
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn read_gekko_boot_execution_state(&self) -> Result<GekkoExecutionState, DolrusError> {
         let mut general_purpose_registers = [0; 32];
         for register_index in 0..general_purpose_registers.len() {

@@ -9,7 +9,6 @@ use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootSt
 
 #[derive(Debug)]
 pub struct GameCubeMachine {
-    #[cfg_attr(not(test), allow(dead_code))]
     apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
     gekko_boot_state: GameCubeMachineGekkoBootState,
     main_ram: GameCubeMainRam,

@@ -107,7 +107,6 @@ impl GameCubeMachineGekkoBootState {
         Ok(())
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn capture_execution_state(
         &mut self,
         execution_state: &GekkoExecutionState,

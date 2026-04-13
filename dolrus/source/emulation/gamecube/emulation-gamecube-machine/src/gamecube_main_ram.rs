@@ -49,7 +49,6 @@ impl GameCubeMainRam {
         self.write_bytes(address, &[value])
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn read_bytes(
         &self,
         start_address: u32,

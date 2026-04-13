@@ -1,0 +1,30 @@
+Session: 2026-04-12 19:55:48
+Lane: gc_wii
+Capability advanced: Stabilization for GC bring-up by removing redundant bootstrap test coverage and stale dead-code suppression around the now-real GameCube apploader/MEM1 execution path, reducing maintenance noise in the GC machine layer without changing behavior.
+
+Summary:
+- Removed the duplicate GameCube bootstrap staging test from `bootstrap_tests.rs`; that coverage now lives only in `apploader_bootstrap_tests.rs`, which is the more specific test module for the staged apploader surfaces.
+- Deleted the unused `build_gamecube_load_report_with_apploader_function_table` helper from GC machine test support after confirming nothing still depends on the earlier temporary seam.
+- Removed stale `#[cfg_attr(not(test), allow(dead_code))]` suppressions from the GC machine, boot-state, MEM1, and apploader execution helpers that are now exercised by the real production boot flow rather than only by tests.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_main_ram.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This was a controlled-burn cleanup only; no architecture changes or new seams were introduced.
+- Workspace verification still reports an unrelated pre-existing `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; that warning was outside the GC/Wii cleanup scope and was left untouched.
+
+Most likely next step:
+- Continue controlled burn in GC/Wii boot code by pruning any remaining temporary or redundant validation seams that were only needed before the real staged callback execution path existed.

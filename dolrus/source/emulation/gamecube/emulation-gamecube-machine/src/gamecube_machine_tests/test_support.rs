@@ -15,7 +15,6 @@ pub(super) fn build_gamecube_load_report_with_apploader_close_return_value(applo
     build_gamecube_load_report_with_apploader_function_table_and_close_return_value(standard_apploader_function_table(), apploader_close_return_value)
 }
 
-#[allow(dead_code)]
 pub(super) fn build_gamecube_load_report_with_apploader_function_table(
     apploader_function_table: GameCubeMachineApploaderEntryFunctionTable
 ) -> GameCubeProgramLoadReport {
@@ -91,6 +90,15 @@ pub(super) fn transition_machine_to_boot_dol(
         .unwrap();
 
     machine.complete_apploader_close_call().unwrap()
+}
+
+pub(super) fn transition_machine_to_main_dol_ready(
+    machine: &mut GameCubeMachine,
+    load_report: &GameCubeProgramLoadReport,
+) {
+    machine
+        .boot_main_dol_from_load_report(load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
 }
 
 fn build_disc_header_bytes(

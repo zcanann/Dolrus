@@ -1,0 +1,25 @@
+Session: 2026-04-12 20:03:06
+Lane: gc_wii
+Capability advanced: GC bring-up stabilization by adding focused validation coverage for the staged GameCube apploader callback path, so the newly landed entry/init/main/close boot flow now has the same misuse and bounds guards exercised explicitly that the Wii machine path already had.
+
+Summary:
+- Added `gamecube_machine_tests/validation_tests.rs` covering the staged GameCube apploader guard cases: completing main or close from the wrong phase, re-entering the one-shot boot flow from a non-entry phase, callback guard-budget failures, transfer requests that run past the typed optical-disc image, and callback execution attempts after `main-dol-ready`.
+- Added the missing GC validation for the staged main-loop-to-close transition when the apploader entry callback never populated a close function address, matching the failure seam already exercised on the Wii side.
+- Extended GC test support with lane-local helpers for building a custom apploader function table fixture and for transitioning a machine directly to the `main-dol-ready` boundary, keeping the new validation tests narrow and readable.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- The lane still has the earlier uncommitted GC cleanup from the prior session in the worktree; I kept that state intact and added this validation unit on top rather than reverting it.
+- Workspace verification still reports an unrelated pre-existing `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; that warning was outside the GC/Wii scope and was left untouched.
+
+Most likely next step:
+- Add GC staged-callback execution tests at the same granularity as the Wii `broadway_main_ram_execution_tests` module, so each entry/init/main/close callback path is validated through actual MEM1 instruction execution instead of only through higher-level boot helpers and guard failures.
