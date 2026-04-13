@@ -1,0 +1,23 @@
+Session: 2026-04-12 20:09:50
+Lane: gc_wii
+Capability advanced: GC bring-up stabilization by exercising the staged GameCube apploader callback path through real MEM1 instruction execution, bringing the GC machine tests up to the same callback-level execution coverage already present on the Wii side.
+
+Summary:
+- Expanded `gamecube_machine_tests/gekko_main_ram_execution_tests.rs` to cover the MEM1-seeded report stub plus staged apploader entry, init, main, and close callback execution.
+- Validated that the entry callback populates the callback table, the init callback transitions into the main loop, the main callback emits a real transfer request and stages disc bytes into MEM1, and the close callback advances to the main DOL entry point.
+- Switched the existing main DOL execution test to reuse the shared `transition_machine_to_main_dol_ready` helper so the full staged callback flow and the final launch-state execution test stay aligned.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- No architecture changes were needed; this session stayed inside the existing GC machine test surface.
+
+Most likely next step:
+- Extend the same staged execution parity work to any remaining GC/Wii callback-path gaps that are still only covered by high-level boot helpers or validation guards, or move to the next owner-visible GC/Wii boot seam if execution coverage is now sufficient.

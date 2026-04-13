@@ -2,9 +2,161 @@ use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_gekko::GekkoExecutionState;
 use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
-use crate::GameCubeMachine;
+use crate::{GameCubeMachine, GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineApploaderTransferRequest};
 
-use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_gamecube_load_report};
+use super::test_support::{
+    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_gamecube_load_report, standard_apploader_function_table,
+    transition_machine_to_main_dol_ready,
+};
+
+#[test]
+fn executes_mem1_seeded_report_stub_instructions_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let report_stub_address = machine.apploader_bootstrap_surface().report_stub_address();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0x8123_4567,
+        report_stub_address,
+    );
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.program_counter(), 0x8123_4564);
+    assert_eq!(execution_state.link_register(), 0x8123_4567);
+}
+
+#[test]
+fn executes_the_staged_apploader_entry_stub_and_populates_the_callback_table() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    let executed_instruction_count = machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    assert!(executed_instruction_count > 0);
+    assert_eq!(machine.read_apploader_entry_function_table().unwrap(), standard_apploader_function_table());
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0);
+
+    machine.begin_apploader_init_call().unwrap();
+
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0x8120_0040);
+}
+
+#[test]
+fn executes_the_staged_apploader_init_stub_before_transitioning_to_main() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+
+    let executed_instruction_count = machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    assert!(executed_instruction_count > 0);
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0);
+    machine.begin_apploader_main_call().unwrap();
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0x8120_0060);
+}
+
+#[test]
+fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_main_call().unwrap();
+
+    let executed_instruction_count = machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    assert!(executed_instruction_count > 0);
+    let transfer_request = machine.read_apploader_transfer_request().unwrap();
+    assert_eq!(transfer_request, GameCubeMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00));
+
+    let loop_disposition = machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+
+    assert_eq!(loop_disposition, GameCubeMachineApploaderMainLoopDisposition::Continue);
+    assert_eq!(
+        machine.read_apploader_entry_function_table().unwrap(),
+        crate::GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0)
+    );
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0x8120_0098);
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(transfer_request.target_address(), usize::try_from(transfer_request.byte_count()).unwrap(),)
+            .unwrap(),
+        &load_report
+            .optical_disc_image()
+            .read_bytes(
+                u64::from(transfer_request.disc_offset_word_units()) * 4,
+                u64::from(transfer_request.byte_count()),
+            )
+            .unwrap()[..]
+    );
+}
+
+#[test]
+fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_point() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_main_call().unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    let first_loop_disposition = machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+
+    assert_eq!(first_loop_disposition, GameCubeMachineApploaderMainLoopDisposition::Continue);
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0x8120_0098);
+
+    let second_main_executed_instruction_count = machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    assert!(second_main_executed_instruction_count > 0);
+    let second_loop_disposition = machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+
+    assert_eq!(second_loop_disposition, GameCubeMachineApploaderMainLoopDisposition::AdvanceToClose);
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0x8120_00A0);
+
+    let close_executed_instruction_count = machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    assert!(close_executed_instruction_count > 0);
+    let close_call_result = machine.complete_apploader_close_call().unwrap();
+
+    assert_eq!(close_call_result, 0x8000_3100);
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0x8000_3100);
+}
 
 #[test]
 fn executes_the_staged_main_dol_entry_stub_through_the_gamecube_machine_fetch_surface() {
@@ -12,9 +164,7 @@ fn executes_the_staged_main_dol_entry_stub_through_the_gamecube_machine_fetch_su
     let main_dol_image = load_report.main_dol_image();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
-    machine
-        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap();
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     execution_state.set_link_register(0x8123_4567);
