@@ -1,9 +1,10 @@
+use common_errors::DolrusError;
 use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiFileSystemTableImage, GcWiiOpticalDiscLoadReport};
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
-    WiiApploaderBootstrapImage, WiiApploaderImage, WiiBootPath, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiDiscIdentity,
-    WiiPartitionDataImage,
+    WiiApploaderBootstrapImage, WiiApploaderImage, WiiBootPath, WiiBootstrapDiscPartitionHandoff, WiiDataPartitionLoadMetadata,
+    WiiDecryptedPartitionBootMetadata, WiiDiscIdentity, WiiPartitionDataImage,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -64,6 +65,13 @@ impl WiiProgramLoadReport {
 
     pub const fn data_partition_metadata(&self) -> WiiDataPartitionLoadMetadata {
         self.data_partition_metadata
+    }
+
+    pub fn bootstrap_disc_partition_handoff(&self) -> Result<WiiBootstrapDiscPartitionHandoff, DolrusError> {
+        WiiBootstrapDiscPartitionHandoff::from_disc_id_bytes_and_partition_offset_bytes(
+            *self.disc_load_report.disc_header().disc_id_bytes(),
+            self.data_partition_metadata.partition_offset_bytes(),
+        )
     }
 
     pub fn data_partition_image(&self) -> Option<&WiiPartitionDataImage> {

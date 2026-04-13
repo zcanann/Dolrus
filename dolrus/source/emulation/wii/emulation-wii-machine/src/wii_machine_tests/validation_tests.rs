@@ -213,6 +213,36 @@ fn rejects_reading_a_typed_disc_partition_handoff_after_the_running_game_id_drif
 }
 
 #[test]
+fn rejects_reading_a_typed_disc_partition_handoff_after_the_partition_type_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_3194, 1).unwrap();
+
+    let handoff_error = machine.read_bootstrap_disc_partition_handoff().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "wii machine low-memory partition type word has 0x00000001 instead of the data partition type 0x00000000"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_disc_partition_handoff_after_the_partition_offset_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_3198, 0x0001_5000).unwrap();
+
+    let handoff_error = machine.read_bootstrap_disc_partition_handoff().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "wii machine low-memory partition offset word has 0x00015000 but the retained typed handoff expects 0x00014000"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_mem1_size_words_drift() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();

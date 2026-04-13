@@ -36,6 +36,7 @@ impl WiiMachine {
             partition_type_word_value,
             partition_word_offset,
         )
+        .and_then(|handoff| handoff.validate_matches_retained_bootstrap_state(self.retained_bootstrap_disc_partition_handoff))
     }
 
     pub(crate) fn read_bootstrap_file_system_table_layout(&self) -> Result<Option<WiiMachineBootstrapFileSystemTableLayout>, DolrusError> {

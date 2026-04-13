@@ -1,0 +1,40 @@
+Session: 2026-04-13 15:37:46
+Lane: gc_wii
+Capability advanced: Wii bootstrap low-memory handoff consistency by centralizing the disc/partition bootstrap handoff and validating it against retained typed state through launch readiness.
+
+Summary:
+- Added `WiiBootstrapDiscPartitionHandoff` in `emulation-wii-loader` so the canonical low-memory disc id, running game id, game-id pointer, partition type, and partition offset handoff now come from one console-owned helper instead of being derived ad hoc in the machine bootstrap code.
+- Added `WiiProgramLoadReport::bootstrap_disc_partition_handoff()` so the retained handoff can be rebuilt directly from the typed load report.
+- Rewired Wii low-memory bootstrap seeding to consume that shared handoff helper when writing the disc/partition words into MEM1.
+- Extended `WiiMachine` to retain the expected typed disc/partition handoff and made `read_bootstrap_disc_partition_handoff()` compare the reconstructed low-memory state against that retained handoff, which now catches partition-offset drift in addition to the existing internal-consistency checks.
+- Hardened machine-side low-memory reconstruction to reject partition-type drift away from the canonical data-partition kind.
+- Added focused regression coverage for the new shared helper plus retained-state validation of partition-type and partition-offset drift paths.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 46 passed.
+- `emulation-wii-machine` tests passed: 113 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- The new retained-handshake validation specifically closes the gap where low memory could keep a self-consistent disc prefix/pointer pairing while the partition offset drifted away from the load report’s selected data partition.
+
+Most likely next step:
+- Continue Wii bootstrap hardening by centralizing another retained load-report-to-machine handoff surface, with the apploader callback/report bootstrap state still the most likely remaining drift-prone seam in this lane.

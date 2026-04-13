@@ -37,4 +37,5 @@ pub struct WiiMachine {
     broadway_boot_state: WiiMachineBroadwayBootState,
     main_dol_image: Option<GcWiiExecutableDolImage>,
     main_ram: WiiMainRam,
+    retained_bootstrap_disc_partition_handoff: WiiMachineBootstrapDiscPartitionHandoff,
 }

@@ -3,7 +3,7 @@ use emulation_wii_loader::WiiProgramLoadReport;
 
 use super::WiiMachine;
 use super::wii_machine_bootstrap_file_system_table::{WiiMachineBootstrapFileSystemTableLayout, stage_bootstrap_file_system_table_image};
-use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
+use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
 
 const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
 
@@ -16,6 +16,7 @@ impl WiiMachine {
             .apploader_bootstrap_image()
             .ok_or_else(|| DolrusError::new("wii machine requires an apploader bootstrap image in the load report before bootstrap can begin"))?;
         let fst_layout = WiiMachineBootstrapFileSystemTableLayout::from_program_load_report(load_report)?;
+        let retained_bootstrap_disc_partition_handoff = WiiMachineBootstrapDiscPartitionHandoff::from_program_load_report(load_report)?;
 
         let apploader_bootstrap_surface = WiiMachineApploaderBootstrapSurface::new();
         let mut main_ram = WiiMainRam::new();
@@ -32,6 +33,7 @@ impl WiiMachine {
             broadway_boot_state,
             main_dol_image: load_report.main_dol_image().cloned(),
             main_ram,
+            retained_bootstrap_disc_partition_handoff,
         })
     }
 
