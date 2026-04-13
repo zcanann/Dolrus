@@ -1,4 +1,4 @@
-use crate::{GameCubeMachine, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineGekkoBootPhase};
+use crate::{GameCubeMachine, GameCubeMachineApploaderBootstrapState, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineGekkoBootPhase};
 
 use super::test_support::{
     build_standard_gamecube_load_report, seed_apploader_entry_function_table, seed_apploader_transfer_request, standard_apploader_function_table,
@@ -42,6 +42,10 @@ fn stages_the_apploader_bootstrap_image_and_seeds_gekko_entry_state() {
     assert_eq!(
         machine.read_apploader_entry_function_table().unwrap(),
         GameCubeMachineApploaderEntryFunctionTable::new(0, 0, 0)
+    );
+    assert_eq!(
+        machine.read_apploader_bootstrap_state().unwrap(),
+        GameCubeMachineApploaderBootstrapState::new(0, 0, 0, 0, 0, 0)
     );
     assert_eq!(
         machine
@@ -123,6 +127,17 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
 
     assert_eq!(machine.read_apploader_entry_function_table().unwrap(), function_table);
     assert_eq!(machine.read_apploader_transfer_request().unwrap(), transfer_request);
+    assert_eq!(
+        machine.read_apploader_bootstrap_state().unwrap(),
+        GameCubeMachineApploaderBootstrapState::new(
+            function_table.init_function_address(),
+            function_table.main_function_address(),
+            function_table.close_function_address(),
+            transfer_request.target_address(),
+            transfer_request.byte_count(),
+            transfer_request.disc_offset_word_units(),
+        )
+    );
     assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.init_function_pointer_address())

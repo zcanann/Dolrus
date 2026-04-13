@@ -1,0 +1,28 @@
+Session: 2026-04-13 12:08:09
+Lane: gc_wii
+Capability advanced: GameCube bring-up and API stabilization by adding a validated typed apploader-bootstrap read surface so GC boot staging now exposes the same kind of machine-owned bootstrap snapshot that Wii already exposes.
+
+Summary:
+- Added public `GameCubeMachineApploaderBootstrapState` as an explicit typed GameCube apploader bootstrap boundary covering the seeded callback table and transfer request surface without exposing the internal Gekko boot-phase enum directly.
+- Added `GameCubeMachine::read_apploader_bootstrap_state()` so callers can validate and inspect the GC apploader bootstrap seam through one machine-owned read path instead of piecing together raw callback-table and transfer-request reads.
+- Validated the new typed state against the fixed report-stub instruction and the expected callback-word population rules across entry/init/main/close/main-DOL-adjacent phases, mirroring the existing Wii bootstrap-state contract.
+- Extended focused GC regressions so bootstrap staging tests now assert the typed apploader bootstrap view both at initial entry seeding and after callback-table plus transfer-request population, alongside new unit tests for phase/report/callback validation.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This continued the active GC/Wii typed boot-boundary lane from the prior session logs by taking the next adjacent GameCube seam called out there, rather than branching into unrelated milestone work.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue the GameCube typed boot-boundary lane by adding typed GC apploader callback/completion state views comparable to Wii's richer callback surfaces, or by folding the new bootstrap view into any remaining GC launch-path validation seams that still reconstruct raw apploader state indirectly.
