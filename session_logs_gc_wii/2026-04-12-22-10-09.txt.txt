@@ -1,0 +1,25 @@
+Session: 2026-04-12 22:10:09
+Lane: gc_wii
+Capability advanced: Wii bring-up by isolating bootstrap low-memory seeding into its own internal module so the current BS2/apploader seam stays easier to extend for the next typed low-memory handoff work.
+
+Summary:
+- Split the fixed Wii low-memory bootstrap constants and seeding routine out of `wii_machine_bootstrap.rs` into `wii_machine_bootstrap_low_memory.rs`.
+- Kept `wii_machine_bootstrap.rs` focused on machine construction and apploader callback-surface staging, which matches the CODE CLEANUP runbook goal of tightening file responsibilities before more Wii boot-state fields accumulate.
+- Kept the new low-memory helper internal with `pub(super)` visibility so the crate surface did not widen during the cleanup.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This was a behavior-preserving cleanup scoped to the adjacent Wii bootstrap seam touched in the previous two lane sessions.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue the Wii bootstrap bring-up by threading the remaining typed FST-related low-memory state into `wii_machine_bootstrap_low_memory.rs` once the loader exposes the exact handoff fields the apploader or early main DOL should observe.

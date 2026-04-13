@@ -1,0 +1,28 @@
+Session: 2026-04-13 09:09:00
+Lane: gc_wii
+Capability advanced: Wii bring-up by retaining a typed FST image in the load report so the next low-memory/apploader handoff step can use structured data instead of reparsing raw partition bytes.
+
+Summary:
+- Added a shared `GcWiiFileSystemTableImage` type in `emulation-common-loader` with byte-slice accessors and bounds-checked reads.
+- Extended `WiiProgramLoadReport` to carry an optional typed FST image alongside the existing decrypted boot metadata, apploader image, and main DOL image.
+- Updated `WiiProgramLoader` to materialize the FST image from decrypted partition data using the already parsed Wii boot metadata offsets and sizes.
+- Expanded Wii loader coverage to assert that decrypted load reports now retain the expected FST bytes and that non-decrypted reports still leave the FST image absent.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_file_system_table_image.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- I intentionally did not seed `0x8000_0038/0x8000_003C` yet because the loader still does not expose the in-RAM FST destination that those low-memory words represent; guessing that address would add churn.
+- This session kept the existing adjacent uncommitted Wii bootstrap cleanup/refactor in place and added only the next enabling loader seam on top of it.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Thread the newly retained typed FST image through the Wii machine boot flow once the boot path has a typed in-RAM FST destination policy, then populate the corresponding low-memory handoff words from that structured state.

@@ -1,4 +1,4 @@
-use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoadReport};
+use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiFileSystemTableImage, GcWiiOpticalDiscLoadReport};
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
@@ -14,6 +14,7 @@ pub struct WiiProgramLoadReport {
     data_partition_metadata: WiiDataPartitionLoadMetadata,
     data_partition_image: Option<WiiPartitionDataImage>,
     decrypted_partition_boot_metadata: Option<WiiDecryptedPartitionBootMetadata>,
+    fst_image: Option<GcWiiFileSystemTableImage>,
     apploader_image: Option<WiiApploaderImage>,
     apploader_bootstrap_image: Option<WiiApploaderBootstrapImage>,
     main_dol_image: Option<GcWiiExecutableDolImage>,
@@ -28,6 +29,7 @@ impl WiiProgramLoadReport {
         data_partition_metadata: WiiDataPartitionLoadMetadata,
         data_partition_image: Option<WiiPartitionDataImage>,
         decrypted_partition_boot_metadata: Option<WiiDecryptedPartitionBootMetadata>,
+        fst_image: Option<GcWiiFileSystemTableImage>,
         apploader_image: Option<WiiApploaderImage>,
         apploader_bootstrap_image: Option<WiiApploaderBootstrapImage>,
         main_dol_image: Option<GcWiiExecutableDolImage>,
@@ -40,6 +42,7 @@ impl WiiProgramLoadReport {
             data_partition_metadata,
             data_partition_image,
             decrypted_partition_boot_metadata,
+            fst_image,
             apploader_image,
             apploader_bootstrap_image,
             main_dol_image,
@@ -69,6 +72,10 @@ impl WiiProgramLoadReport {
 
     pub const fn decrypted_partition_boot_metadata(&self) -> Option<WiiDecryptedPartitionBootMetadata> {
         self.decrypted_partition_boot_metadata
+    }
+
+    pub fn fst_image(&self) -> Option<&GcWiiFileSystemTableImage> {
+        self.fst_image.as_ref()
     }
 
     pub fn apploader_image(&self) -> Option<&WiiApploaderImage> {

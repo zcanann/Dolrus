@@ -1,6 +1,7 @@
 mod wii_machine_apploader;
 mod wii_machine_boot_flow;
 mod wii_machine_bootstrap;
+mod wii_machine_bootstrap_low_memory;
 mod wii_machine_main_dol;
 mod wii_machine_main_ram_access;
 mod wii_machine_state_views;

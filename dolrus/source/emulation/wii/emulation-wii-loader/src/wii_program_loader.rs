@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_common_disc::{DiscFormat, WiiPartitionHeader, WiiPartitionKind, WiiPartitionTable};
-use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoader};
+use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiFileSystemTableImage, GcWiiOpticalDiscLoader};
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
@@ -63,6 +63,14 @@ impl WiiProgramLoader {
             (Some(partition_data_image), Some(boot_metadata)) => Some(read_main_dol_image(partition_data_image, boot_metadata.main_dol_offset_bytes())?),
             _ => None,
         };
+        let fst_image = match (data_partition_image.as_ref(), decrypted_partition_boot_metadata) {
+            (Some(partition_data_image), Some(boot_metadata)) => Some(read_fst_image(
+                partition_data_image,
+                boot_metadata.fst_offset_bytes(),
+                boot_metadata.fst_size_bytes(),
+            )?),
+            _ => None,
+        };
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
@@ -71,6 +79,7 @@ impl WiiProgramLoader {
             data_partition_metadata,
             data_partition_image,
             decrypted_partition_boot_metadata,
+            fst_image,
             apploader_image,
             apploader_bootstrap_image,
             main_dol_image,
@@ -94,6 +103,16 @@ fn read_main_dol_image(
     let main_dol_source_bytes = partition_data_image.read_bytes(main_dol_offset_bytes, remaining_partition_byte_count)?;
 
     GcWiiExecutableDolImage::parse(main_dol_source_bytes)
+}
+
+fn read_fst_image(
+    partition_data_image: &crate::WiiPartitionDataImage,
+    fst_offset_bytes: u64,
+    fst_size_bytes: u32,
+) -> Result<GcWiiFileSystemTableImage, DolrusError> {
+    let fst_source_bytes = partition_data_image.read_bytes(fst_offset_bytes, u64::from(fst_size_bytes))?;
+
+    Ok(GcWiiFileSystemTableImage::new(fst_source_bytes.to_vec()))
 }
 
 #[cfg(test)]
@@ -222,6 +241,7 @@ mod tests {
         );
         assert!(load_report.decrypted_partition_boot_metadata().is_none());
         assert!(load_report.data_partition_image().is_none());
+        assert!(load_report.fst_image().is_none());
         assert!(load_report.apploader_bootstrap_image().is_none());
         assert!(load_report.main_dol_image().is_none());
         assert_eq!(
@@ -275,7 +295,9 @@ mod tests {
         let load_report = WiiProgramLoader::build_load_report(load_request).unwrap();
         let boot_metadata = load_report.decrypted_partition_boot_metadata().unwrap();
         let data_partition_image = load_report.data_partition_image().unwrap();
+        let fst_image = load_report.fst_image().unwrap();
         let main_dol_image = load_report.main_dol_image().unwrap();
+        let expected_fst_bytes = build_sample_fst_bytes(0x500);
 
         assert_eq!(boot_metadata.main_dol_offset_bytes(), 0x3000);
         assert_eq!(boot_metadata.main_dol_absolute_offset_bytes(), 0x73000);
@@ -296,6 +318,9 @@ mod tests {
         assert_eq!(boot_metadata.apploader_code_size_bytes(), 0x1800);
         assert_eq!(boot_metadata.apploader_trailer_size_bytes(), 0x80);
         assert_eq!(boot_metadata.apploader_total_byte_count(), 0x18A0);
+        assert_eq!(fst_image.byte_count(), 0x500);
+        assert_eq!(fst_image.bytes(), &expected_fst_bytes);
+        assert_eq!(fst_image.read_bytes(0x40, 0x10).unwrap(), &expected_fst_bytes[0x40..0x50]);
         let apploader_image = load_report.apploader_image().unwrap();
         assert_eq!(apploader_image.load_metadata(), boot_metadata.apploader());
         assert_eq!(apploader_image.byte_count(), 0x18A0);
@@ -333,6 +358,12 @@ mod tests {
                 .read_bytes(0x3000, main_dol_image.byte_count() as u64)
                 .unwrap(),
             &build_sample_main_dol_bytes()[..]
+        );
+        assert_eq!(
+            data_partition_image
+                .read_bytes(boot_metadata.fst_offset_bytes(), u64::from(boot_metadata.fst_size_bytes()))
+                .unwrap(),
+            fst_image.bytes()
         );
     }
 
@@ -548,6 +579,7 @@ mod tests {
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x424, 0x4000);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x428, 0x500);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x42C, 0x900);
+            write_fst_bytes(&mut logical_partition_user_data_bytes, 0x4000, 0x500);
             logical_partition_user_data_bytes[0x2440..0x2450].copy_from_slice(&[
                 b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
             ]);
@@ -625,6 +657,14 @@ mod tests {
     ) {
         let main_dol_bytes = build_sample_main_dol_bytes();
         partition_user_data_bytes[main_dol_offset..main_dol_offset + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
+    }
+
+    fn write_fst_bytes(
+        partition_user_data_bytes: &mut [u8],
+        fst_offset: usize,
+        fst_size_bytes: usize,
+    ) {
+        partition_user_data_bytes[fst_offset..fst_offset + fst_size_bytes].copy_from_slice(&build_sample_fst_bytes(fst_size_bytes));
     }
 
     fn write_synthetic_apploader_body_bytes(
@@ -717,6 +757,12 @@ mod tests {
         write_instruction_word(&mut text_section_bytes, 0x40, 0x7D88_03A6);
         write_instruction_word(&mut text_section_bytes, 0x44, 0x4E80_0020);
         text_section_bytes
+    }
+
+    fn build_sample_fst_bytes(fst_size_bytes: usize) -> Vec<u8> {
+        (0..fst_size_bytes)
+            .map(|fst_byte_index| 0x40 | ((fst_byte_index % 0x40) as u8))
+            .collect()
     }
 
     fn write_instruction_word(
