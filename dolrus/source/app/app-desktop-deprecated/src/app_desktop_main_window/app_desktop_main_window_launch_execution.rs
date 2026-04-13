@@ -2,7 +2,10 @@ use std::path::Path;
 
 use common_errors::DolrusError;
 
-use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaLaunchPlan, execute_gba_launch_plan_through_headless_bridge, load_gba_bitmap_capture_from_file};
+use crate::{
+    AppDesktopGbaBitmapCapture, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, execute_gba_launch_plan_through_headless_bridge,
+    load_gba_bitmap_capture_from_file,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppDesktopMainWindowLaunchResult {
@@ -33,6 +36,7 @@ where
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
     BitmapCaptureLoader: FnOnce(&Path) -> Result<AppDesktopGbaBitmapCapture, DolrusError>,
 {
+    require_bitmap_capture_launch_plan(&launch_plan)?;
     let headless_output = headless_bridge_executor(working_directory, &launch_plan)?;
     let bitmap_capture = bitmap_capture_loader(launch_plan.bitmap_output_file_path())?;
 
@@ -68,6 +72,8 @@ where
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
     BitmapCaptureLoader: FnMut(&Path) -> Result<AppDesktopGbaBitmapCapture, DolrusError>,
 {
+    require_bitmap_capture_launch_plan(&launch_plan)?;
+
     match bitmap_capture_loader(launch_plan.bitmap_output_file_path()) {
         Ok(bitmap_capture) => Ok(AppDesktopMainWindowLaunchResult {
             launch_plan,
@@ -104,6 +110,17 @@ where
             })
         }
     }
+}
+
+fn require_bitmap_capture_launch_plan(launch_plan: &AppDesktopGbaLaunchPlan) -> Result<(), DolrusError> {
+    if launch_plan.render_output_kind() != AppDesktopGbaRenderOutputKind::BitmapCapture {
+        return Err(DolrusError::new(format!(
+            "app-desktop native main window only supports bitmap render output, but the launch plan uses kind={}",
+            launch_plan.render_output_kind().label(),
+        )));
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -144,6 +161,38 @@ mod tests {
         assert_eq!(launch_result.headless_output, "Published frames: 1.");
         assert_eq!(launch_result.bitmap_capture.width(), 240);
         assert_eq!(launch_result.bitmap_capture.height(), 160);
+    }
+
+    #[test]
+    fn execute_gba_launch_plan_and_load_bitmap_capture_rejects_html_viewer_launch_plans_before_running_the_headless_bridge() {
+        let headless_bridge_call_count = Cell::new(0);
+        let bitmap_load_call_count = Cell::new(0);
+
+        let error = execute_gba_launch_plan_and_load_bitmap_capture_with_executor(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            build_test_html_launch_plan(),
+            |_working_directory, _received_launch_plan| {
+                headless_bridge_call_count.set(headless_bridge_call_count.get() + 1);
+                Ok("Published frames: 1.".to_owned())
+            },
+            |_bitmap_file_path| {
+                bitmap_load_call_count.set(bitmap_load_call_count.get() + 1);
+                Ok(AppDesktopGbaBitmapCapture::new_for_tests(
+                    PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+                    240,
+                    160,
+                    vec![0xAA; 240 * 160 * 4],
+                ))
+            },
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-desktop native main window only supports bitmap render output, but the launch plan uses kind=html"
+        );
+        assert_eq!(headless_bridge_call_count.get(), 0);
+        assert_eq!(bitmap_load_call_count.get(), 0);
     }
 
     #[test]
@@ -217,6 +266,34 @@ mod tests {
     }
 
     #[test]
+    fn restore_gba_launch_result_with_bitmap_fallback_rejects_html_viewer_launch_plans_without_loading_or_replaying() {
+        let headless_bridge_call_count = Cell::new(0);
+        let bitmap_load_call_count = Cell::new(0);
+
+        let error = restore_gba_launch_result_with_bitmap_fallback_and_executor(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            build_test_html_launch_plan(),
+            "Persisted frames: 1.".to_owned(),
+            |_working_directory, _received_launch_plan| {
+                headless_bridge_call_count.set(headless_bridge_call_count.get() + 1);
+                Ok("unexpected replay".to_owned())
+            },
+            |_bitmap_file_path| {
+                bitmap_load_call_count.set(bitmap_load_call_count.get() + 1);
+                Err(DolrusError::new("unexpected bitmap load"))
+            },
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-desktop native main window only supports bitmap render output, but the launch plan uses kind=html"
+        );
+        assert_eq!(headless_bridge_call_count.get(), 0);
+        assert_eq!(bitmap_load_call_count.get(), 0);
+    }
+
+    #[test]
     fn restore_gba_launch_result_with_bitmap_fallback_reports_both_restore_and_replay_failures() {
         let launch_plan = build_test_launch_plan();
 
@@ -246,6 +323,20 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+        }
+    }
+
+    fn build_test_html_launch_plan() -> AppDesktopGbaLaunchPlan {
+        AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin")),
+                cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                cartridge_save_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav")),
+                cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
+            }],
+            render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
         }
     }
 }

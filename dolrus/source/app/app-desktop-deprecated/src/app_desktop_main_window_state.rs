@@ -167,7 +167,7 @@ impl AppDesktopMainWindowState {
             Err(error) => {
                 self.last_launch_result = None;
                 self.last_error_message = Some(format!(
-                    "app-desktop could not restore the last successful GBA bitmap capture: {}",
+                    "app-desktop could not restore the last successful native GBA launch: {}",
                     error.message()
                 ));
             }
