@@ -469,6 +469,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rejects_apploader_entry_points_outside_the_staged_bootstrap_image() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1).with_apploader_entry_point_address(0x8120_1880)),
+        );
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes));
+
+        let load_error = WiiProgramLoader::build_load_report(load_request).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "wii apploader bootstrap image entry point 0x81201880 falls outside staged apploader image 0x81200000..0x81201880"
+        );
+    }
+
     fn build_disc_header_bytes(
         format: DiscFormat,
         disc_id_bytes: [u8; 6],
@@ -577,6 +599,7 @@ mod tests {
         cluster_user_data_iv_bytes: [u8; 16],
         title_key_bytes: [u8; 16],
         main_dol_offset_bytes: u32,
+        apploader_entry_point_address: u32,
     }
 
     impl EncryptedPartitionBootMetadataFixture {
@@ -598,6 +621,7 @@ mod tests {
                 cluster_user_data_iv_bytes,
                 title_key_bytes,
                 main_dol_offset_bytes: 0x3000,
+                apploader_entry_point_address: 0x8120_0000,
             }
         }
 
@@ -606,6 +630,16 @@ mod tests {
             main_dol_offset_bytes: u32,
         ) -> Self {
             Self { main_dol_offset_bytes, ..self }
+        }
+
+        fn with_apploader_entry_point_address(
+            self,
+            apploader_entry_point_address: u32,
+        ) -> Self {
+            Self {
+                apploader_entry_point_address,
+                ..self
+            }
         }
 
         const fn encrypted_title_key_bytes(self) -> [u8; 16] {
@@ -633,7 +667,7 @@ mod tests {
             logical_partition_user_data_bytes[0x2440..0x2450].copy_from_slice(&[
                 b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
             ]);
-            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, 0x8120_0000);
+            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, self.apploader_entry_point_address);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, 0x1800);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, 0x80);
             write_synthetic_apploader_body_bytes(&mut logical_partition_user_data_bytes, 0x2460, 0x1800, 0x80);

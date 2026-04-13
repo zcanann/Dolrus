@@ -44,10 +44,7 @@ use self::app_desktop_main_window_workspace_widgets::{
     WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, draw_workspace_list_row, fit_bitmap_into_available_space,
     show_workspace_section_header,
 };
-use crate::{
-    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_bitmap_launch_plan,
-    load_gba_game_library_browse_catalog,
-};
+use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_bitmap_launch_plan, load_gba_game_library_browse_catalog};
 
 const MAIN_WINDOW_TITLE_BAR_HEIGHT: f32 = 34.0;
 const MAIN_WINDOW_TOOLBAR_HEIGHT: f32 = 114.0;

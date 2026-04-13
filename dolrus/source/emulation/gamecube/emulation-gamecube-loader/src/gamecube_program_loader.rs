@@ -336,6 +336,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rejects_apploader_entry_points_outside_the_staged_bootstrap_image() {
+        let mut disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
+        write_big_endian_u32(&mut disc_bytes, 0x2450, 0x8120_1880);
+
+        let load_error =
+            GameCubeProgramLoader::build_load_report(GameCubeProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes)).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "gamecube apploader bootstrap image entry point 0x81201880 falls outside staged apploader image 0x81200000..0x81201880"
+        );
+    }
+
     fn build_disc_header_bytes(
         format: DiscFormat,
         disc_id_bytes: [u8; 6],

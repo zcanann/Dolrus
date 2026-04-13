@@ -1,0 +1,30 @@
+Session: 2026-04-13 14:02:05
+Lane: gc_wii
+Capability advanced: GC/Wii shared loader hardening by rejecting apploader metadata whose recorded entry point falls outside the staged apploader bootstrap image before GameCube or Wii machine bootstrap consumes it.
+
+Summary:
+- Added a shared `validate_gc_wii_staged_entry_point` helper in `emulation-common-loader` to validate staged GC/Wii boot entry PCs against the actual staged RAM image window.
+- Wired that validation into both `GameCubeApploaderBootstrapImage::from_disc_image` and `WiiApploaderBootstrapImage::from_disc_image`, so malformed apploader headers now fail during loader-side bootstrap image construction instead of producing invalid machine entry PCs.
+- Added focused regression coverage in the shared helper, both apploader bootstrap image builders, and both top-level program loader paths for entry points that land exactly at the staged image end.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_staged_entry_point.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_bootstrap_image.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-loader -p emulation-wii-loader -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- The targeted shared-loader, GC loader/machine, and Wii loader/machine suites passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` `include_bytes!` asset path issue in this lane worktree (`source/app/app-desktop-deprecated/src/app.rs`, `src/ui/fonts/font_library.rs`, and `src/ui/icon_library.rs` under missing `squalr_workspace` paths).
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- I left the unrelated pre-existing modification to `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs` untouched.
+
+Most likely next step:
+- Continue the GC/Wii shared-loader lane by hardening another malformed apploader or boot-metadata path that can still produce machine-facing state, likely around callback table/bootstrap metadata assumptions that remain loader-visible before first execution.

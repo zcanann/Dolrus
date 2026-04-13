@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_common_loader::validate_gc_wii_staged_entry_point;
 
 use crate::WiiApploaderImage;
 
@@ -49,6 +50,13 @@ impl WiiApploaderBootstrapImage {
                 bootstrap_bytes.len()
             )));
         }
+        validate_gc_wii_staged_entry_point(
+            "wii apploader bootstrap image",
+            "apploader image",
+            WII_APPLOADER_RAM_LOAD_ADDRESS,
+            bootstrap_bytes.len(),
+            load_metadata.entry_point_address(),
+        )?;
 
         Ok(Self {
             load_address: WII_APPLOADER_RAM_LOAD_ADDRESS,
@@ -135,6 +143,31 @@ mod tests {
         assert_eq!(
             build_error.message(),
             "wii apploader bootstrap image requires at least 32 bytes for the disc header but disc image only provided 16"
+        );
+    }
+
+    #[test]
+    fn rejects_entry_points_outside_the_staged_apploader_bytes() {
+        let apploader_image = WiiApploaderImage::new(
+            WiiApploaderLoadMetadata::new(
+                0x2440,
+                0x72440,
+                [
+                    b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
+                ],
+                0x8120_1880,
+                0x1800,
+                0x80,
+                0x18A0,
+            ),
+            build_apploader_disc_image_bytes(),
+        );
+
+        let build_error = WiiApploaderBootstrapImage::from_disc_image(&apploader_image).unwrap_err();
+
+        assert_eq!(
+            build_error.message(),
+            "wii apploader bootstrap image entry point 0x81201880 falls outside staged apploader image 0x81200000..0x81201880"
         );
     }
 
