@@ -4,11 +4,13 @@ use emulation_powerpc_broadway::BroadwayLaunchState;
 
 use super::WiiMachine;
 use super::wii_machine_bootstrap_low_memory::{
-    WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS, WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS,
+    WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, WII_MACHINE_DISC_ID_ADDRESS, WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS,
+    WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS, WII_MACHINE_GAME_ID_POINTER_WORD_ADDRESS, WII_MACHINE_PARTITION_OFFSET_WORD_ADDRESS,
+    WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS, WII_MACHINE_RUNNING_GAME_ID_WORD_ADDRESS,
 };
 #[cfg(test)]
 use crate::WiiMachineBroadwayBootState;
-use crate::{WiiMachineApploaderPhase, WiiMachineBootstrapFileSystemTableLayout};
+use crate::{WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBootstrapFileSystemTableLayout};
 
 impl WiiMachine {
     #[cfg(test)]
@@ -42,6 +44,30 @@ impl WiiMachine {
     pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         self.read_main_dol_launch_state()
             .map(BroadwayExecutionState::from)
+    }
+
+    pub fn read_bootstrap_disc_partition_handoff(&self) -> Result<WiiMachineBootstrapDiscPartitionHandoff, DolrusError> {
+        let disc_id_bytes: [u8; 6] = self
+            .main_ram
+            .read_bytes(WII_MACHINE_DISC_ID_ADDRESS, 6)?
+            .try_into()
+            .map_err(|_| DolrusError::new("wii machine could not read the 6-byte disc id from low memory"))?;
+        let running_game_id_bytes: [u8; 4] = self
+            .main_ram
+            .read_bytes(WII_MACHINE_RUNNING_GAME_ID_WORD_ADDRESS, 4)?
+            .try_into()
+            .map_err(|_| DolrusError::new("wii machine could not read the 4-byte running game id from low memory"))?;
+        let game_id_pointer_address = self.read_main_ram_u32(WII_MACHINE_GAME_ID_POINTER_WORD_ADDRESS)?;
+        let partition_type_word_value = self.read_main_ram_u32(WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS)?;
+        let partition_word_offset = self.read_main_ram_u32(WII_MACHINE_PARTITION_OFFSET_WORD_ADDRESS)?;
+
+        WiiMachineBootstrapDiscPartitionHandoff::from_low_memory_values(
+            disc_id_bytes,
+            running_game_id_bytes,
+            game_id_pointer_address,
+            partition_type_word_value,
+            partition_word_offset,
+        )
     }
 
     pub fn read_bootstrap_file_system_table_layout(&self) -> Result<Option<WiiMachineBootstrapFileSystemTableLayout>, DolrusError> {

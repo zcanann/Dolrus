@@ -164,3 +164,33 @@ fn rejects_reading_a_typed_fst_layout_after_low_memory_words_drift_out_of_sync()
         "wii machine low-memory arena high word at 0x80000034 has 0x817FEC60 but the FST start word at 0x80000038 has 0x817FF700"
     );
 }
+
+#[test]
+fn rejects_reading_a_typed_disc_partition_handoff_after_the_game_id_pointer_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_3184, 0x8000_0020).unwrap();
+
+    let handoff_error = machine.read_bootstrap_disc_partition_handoff().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "wii machine low-memory game id pointer word at 0x80003184 points to 0x80000020 instead of the disc id at 0x80000000"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_disc_partition_handoff_after_the_running_game_id_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_3180, 0x524D_474A).unwrap();
+
+    let handoff_error = machine.read_bootstrap_disc_partition_handoff().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "wii machine low-memory running game id word at 0x80003180 has 0x524D474A but the disc id prefix at 0x80000000 is 0x524D4745"
+    );
+}

@@ -1,0 +1,31 @@
+Session: 2026-04-13 09:36:46
+Lane: gc_wii
+Capability advanced: Wii bring-up by exposing the staged disc/partition low-memory handoff as a typed machine view, so later boot-state checks can validate the active disc identity and partition coordinates from actual MEM1 state instead of raw address-by-address reads.
+
+Summary:
+- Added a typed `WiiMachineBootstrapDiscPartitionHandoff` value that reconstructs the staged low-memory disc id, running game id, game-id pointer, and partition coordinates from MEM1.
+- Hardened that reconstruction to reject inconsistent staged state when the game-id pointer drifts away from the disc id location or when the running game id no longer matches the low-memory disc-id prefix.
+- Exposed `WiiMachine::read_bootstrap_disc_partition_handoff()` alongside the existing typed FST layout view and threaded it through bootstrap and main-DOL-ready coverage.
+- Extended Wii validation tests to assert the new typed handoff at both the bootstrap boundary and the post-apploader main-DOL-ready boundary, plus malformed-state checks for the new consistency rules.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- The typed handoff reader intentionally reconstructs from machine RAM rather than the load report, matching the recent FST handoff work and keeping later boot assertions grounded in the exact staged MEM1 contract the Broadway side will observe.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Add another typed Wii low-memory or post-apploader machine view for the remaining staged boot contract fields that need to stay synchronized across bootstrap, close, and main-DOL-ready boundaries.

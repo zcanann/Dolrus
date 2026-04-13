@@ -12,6 +12,7 @@ mod wii_main_ram;
 mod wii_machine_tests;
 
 pub use wii_machine::WiiMachine;
+pub use wii_machine::WiiMachineBootstrapDiscPartitionHandoff;
 pub use wii_machine::WiiMachineBootstrapFileSystemTableLayout;
 pub(crate) use wii_machine_apploader_bootstrap_surface::WiiMachineApploaderBootstrapSurface;
 pub(crate) use wii_machine_apploader_entry_function_table::WiiMachineApploaderEntryFunctionTable;
