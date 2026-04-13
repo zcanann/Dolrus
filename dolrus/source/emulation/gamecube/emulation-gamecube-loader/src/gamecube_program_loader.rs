@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 use emulation_common_disc::DiscFormat;
 use emulation_common_loader::{
     GcWiiExecutableDolImage, GcWiiOpticalDiscLoader, GcWiiReservedMem1Region, validate_gc_wii_boot_region_layout, validate_gc_wii_main_dol_mem1_reservations,
+    validate_gc_wii_staged_mem1_reservations,
 };
 use emulation_powerpc_gekko::GekkoModel;
 
@@ -67,6 +68,7 @@ impl GameCubeProgramLoader {
             .map(|_| GameCubeIplApploaderHandoffState::from_disc_region_code_and_disc_bytes(disc_identity.region_code(), load_request.disc_bytes()))
             .transpose()?;
         let reserved_regions = build_gamecube_main_dol_mem1_reservations(ipl_apploader_handoff_state.as_ref())?;
+        validate_gamecube_apploader_bootstrap_mem1_reservations(&apploader_bootstrap_image, &reserved_regions)?;
         validate_gc_wii_main_dol_mem1_reservations("gamecube program loader", &main_dol_image, &reserved_regions)?;
 
         Ok(GameCubeProgramLoadReport::new(
@@ -191,6 +193,25 @@ fn build_gamecube_main_dol_mem1_reservations(
     }
 
     Ok(reserved_regions)
+}
+
+fn validate_gamecube_apploader_bootstrap_mem1_reservations(
+    apploader_bootstrap_image: &GameCubeApploaderBootstrapImage,
+    reserved_regions: &[GcWiiReservedMem1Region],
+) -> Result<(), DolrusError> {
+    let bootstrap_byte_count = u32::try_from(apploader_bootstrap_image.byte_count()).map_err(|_| {
+        DolrusError::new(format!(
+            "gamecube program loader could not represent staged apploader bootstrap size {} as u32",
+            apploader_bootstrap_image.byte_count()
+        ))
+    })?;
+    validate_gc_wii_staged_mem1_reservations(
+        "gamecube program loader",
+        "apploader bootstrap image",
+        apploader_bootstrap_image.load_address(),
+        bootstrap_byte_count,
+        reserved_regions,
+    )
 }
 
 #[cfg(test)]
@@ -408,6 +429,29 @@ mod tests {
     }
 
     #[test]
+    fn rejects_apploader_bootstrap_images_that_overlap_the_retained_apploader_report_surface() {
+        let mut disc_bytes = build_raw_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
+        let main_dol_bytes = build_sample_main_dol_bytes();
+        let main_dol_offset = 0x11_0000usize;
+        let fst_offset = 0x12_0000usize;
+        write_gamecube_boot_metadata_with_apploader_sizes(&mut disc_bytes, 0x10_0000, 0x20);
+        if disc_bytes.len() < fst_offset + 0x500 {
+            disc_bytes.resize(fst_offset + 0x500, 0);
+        }
+        write_big_endian_u32(&mut disc_bytes, 0x420, main_dol_offset as u32);
+        write_big_endian_u32(&mut disc_bytes, 0x424, fst_offset as u32);
+        disc_bytes[main_dol_offset..main_dol_offset + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
+
+        let load_error =
+            GameCubeProgramLoader::build_load_report(GameCubeProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes)).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "gamecube program loader apploader bootstrap image load range 0x81200000..0x81300020 overlaps retained apploader report surface reservation 0x81300000..0x81300010"
+        );
+    }
+
+    #[test]
     fn rejects_main_dol_entry_points_outside_loaded_sections() {
         let mut disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
         write_big_endian_u32(&mut disc_bytes, 0x30E0, 0x8000_3148);
@@ -510,8 +554,16 @@ mod tests {
     }
 
     fn write_gamecube_boot_metadata(disc_bytes: &mut Vec<u8>) {
+        write_gamecube_boot_metadata_with_apploader_sizes(disc_bytes, 0x1800, 0x80);
+    }
+
+    fn write_gamecube_boot_metadata_with_apploader_sizes(
+        disc_bytes: &mut Vec<u8>,
+        apploader_code_size_bytes: u32,
+        apploader_trailer_size_bytes: u32,
+    ) {
         let main_dol_bytes = build_sample_main_dol_bytes();
-        let apploader_total_byte_count = 0x18A0usize;
+        let apploader_total_byte_count = 0x20usize + apploader_code_size_bytes as usize + apploader_trailer_size_bytes as usize;
         let required_disc_byte_count = (0x2440 + apploader_total_byte_count)
             .max(0x4000 + 0x500)
             .max(0x3000 + main_dol_bytes.len());
@@ -528,9 +580,9 @@ mod tests {
             b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
         ]);
         write_big_endian_u32(disc_bytes, 0x2450, 0x8120_0000);
-        write_big_endian_u32(disc_bytes, 0x2454, 0x1800);
-        write_big_endian_u32(disc_bytes, 0x2458, 0x80);
-        write_synthetic_apploader_body_bytes(disc_bytes, 0x2460, 0x1800, 0x80);
+        write_big_endian_u32(disc_bytes, 0x2454, apploader_code_size_bytes);
+        write_big_endian_u32(disc_bytes, 0x2458, apploader_trailer_size_bytes);
+        write_synthetic_apploader_body_bytes(disc_bytes, 0x2460, apploader_code_size_bytes as usize, apploader_trailer_size_bytes as usize);
         disc_bytes[0x3000..0x3000 + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
     }
 

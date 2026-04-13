@@ -71,9 +71,29 @@ pub fn validate_gc_wii_main_dol_mem1_reservations(
     Ok(())
 }
 
+pub fn validate_gc_wii_staged_mem1_reservations(
+    error_prefix: &str,
+    region_label: &str,
+    start_address: u32,
+    byte_count: u32,
+    reserved_regions: &[GcWiiReservedMem1Region],
+) -> Result<(), DolrusError> {
+    validate_mem1_region_against_reservations(error_prefix, region_label, start_address, byte_count, reserved_regions)
+}
+
 fn validate_main_dol_region_against_reservations(
     error_prefix: &str,
     region_label: String,
+    start_address: u32,
+    byte_count: u32,
+    reserved_regions: &[GcWiiReservedMem1Region],
+) -> Result<(), DolrusError> {
+    validate_mem1_region_against_reservations(error_prefix, &region_label, start_address, byte_count, reserved_regions)
+}
+
+fn validate_mem1_region_against_reservations(
+    error_prefix: &str,
+    region_label: &str,
     start_address: u32,
     byte_count: u32,
     reserved_regions: &[GcWiiReservedMem1Region],
@@ -88,6 +108,7 @@ fn validate_main_dol_region_against_reservations(
             "{error_prefix} {region_label} load range starting at 0x{start_address:08X} with {byte_count} bytes overflowed the 32-bit address space"
         )));
     }
+    validate_gc_wii_mem1_range(error_prefix, region_label, start_address, exclusive_end_address)?;
 
     for reserved_region in reserved_regions {
         let reserved_region_exclusive_end_address = reserved_region.exclusive_end_address(error_prefix)?;
@@ -104,7 +125,7 @@ fn validate_main_dol_region_against_reservations(
 
 #[cfg(test)]
 mod tests {
-    use super::{GcWiiReservedMem1Region, validate_gc_wii_main_dol_mem1_reservations};
+    use super::{GcWiiReservedMem1Region, validate_gc_wii_main_dol_mem1_reservations, validate_gc_wii_staged_mem1_reservations};
     use crate::GcWiiExecutableDolImage;
 
     #[test]
@@ -144,6 +165,37 @@ mod tests {
         ];
 
         validate_gc_wii_main_dol_mem1_reservations("gc/wii main dol reservation validation", &main_dol_image, &reserved_regions).unwrap();
+    }
+
+    #[test]
+    fn rejects_staged_regions_that_overlap_reserved_mem1_regions() {
+        let reservation = GcWiiReservedMem1Region::new("retained apploader report surface", 0x8130_0000, 0x10);
+
+        let validation_error = validate_gc_wii_staged_mem1_reservations(
+            "gc/wii staged reservation validation",
+            "apploader bootstrap image",
+            0x8120_0000,
+            0x10_0020,
+            &[reservation],
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "gc/wii staged reservation validation apploader bootstrap image load range 0x81200000..0x81300020 overlaps retained apploader report surface reservation 0x81300000..0x81300010"
+        );
+    }
+
+    #[test]
+    fn rejects_staged_regions_that_extend_past_mem1() {
+        let validation_error =
+            validate_gc_wii_staged_mem1_reservations("gc/wii staged reservation validation", "apploader bootstrap image", 0x8120_0000, 0x60_0001, &[])
+                .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "gc/wii staged reservation validation apploader bootstrap image load range 0x81200000..0x81800001 falls outside MEM1 0x80000000..0x81800000"
+        );
     }
 
     fn build_sample_dol_bytes() -> Vec<u8> {

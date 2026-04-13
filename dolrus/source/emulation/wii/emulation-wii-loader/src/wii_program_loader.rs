@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_common_disc::{DiscFormat, WiiPartitionHeader, WiiPartitionKind, WiiPartitionTable};
 use emulation_common_loader::{
     GcWiiExecutableDolImage, GcWiiFileSystemTableImage, GcWiiOpticalDiscLoader, GcWiiReservedMem1Region, validate_gc_wii_boot_region_layout,
-    validate_gc_wii_main_dol_mem1_reservations,
+    validate_gc_wii_main_dol_mem1_reservations, validate_gc_wii_staged_mem1_reservations,
 };
 use emulation_powerpc_broadway::BroadwayModel;
 
@@ -81,19 +81,24 @@ impl WiiProgramLoader {
             )?),
             _ => None,
         };
-        if let (Some(main_dol_image), Some(boot_metadata)) = (main_dol_image.as_ref(), decrypted_partition_boot_metadata) {
-            validate_gc_wii_boot_region_layout(
-                "wii program loader",
-                boot_metadata.main_dol_offset_bytes(),
-                Some(main_dol_image.byte_count() as u64),
-                boot_metadata.fst_offset_bytes(),
-                boot_metadata.fst_size_bytes(),
-                boot_metadata.fst_maximum_size_bytes(),
-                boot_metadata.apploader_offset_bytes(),
-                boot_metadata.apploader_total_byte_count(),
-            )?;
+        if let Some(boot_metadata) = decrypted_partition_boot_metadata {
             let reserved_regions = build_wii_bootstrap_mem1_reservations(boot_metadata.fst_maximum_size_bytes())?;
-            validate_gc_wii_main_dol_mem1_reservations("wii program loader", main_dol_image, &reserved_regions)?;
+            if let Some(apploader_bootstrap_image) = apploader_bootstrap_image.as_ref() {
+                validate_wii_apploader_bootstrap_mem1_reservations(apploader_bootstrap_image, &reserved_regions)?;
+            }
+            if let Some(main_dol_image) = main_dol_image.as_ref() {
+                validate_gc_wii_boot_region_layout(
+                    "wii program loader",
+                    boot_metadata.main_dol_offset_bytes(),
+                    Some(main_dol_image.byte_count() as u64),
+                    boot_metadata.fst_offset_bytes(),
+                    boot_metadata.fst_size_bytes(),
+                    boot_metadata.fst_maximum_size_bytes(),
+                    boot_metadata.apploader_offset_bytes(),
+                    boot_metadata.apploader_total_byte_count(),
+                )?;
+                validate_gc_wii_main_dol_mem1_reservations("wii program loader", main_dol_image, &reserved_regions)?;
+            }
         }
 
         Ok(WiiProgramLoadReport::new(
@@ -174,6 +179,25 @@ fn build_wii_bootstrap_mem1_reservations(fst_maximum_size_bytes: u32) -> Result<
         ),
         GcWiiReservedMem1Region::new("wii bootstrap FST reservation", fst_reservation_start_address, fst_reservation_byte_count),
     ])
+}
+
+fn validate_wii_apploader_bootstrap_mem1_reservations(
+    apploader_bootstrap_image: &WiiApploaderBootstrapImage,
+    reserved_regions: &[GcWiiReservedMem1Region],
+) -> Result<(), DolrusError> {
+    let bootstrap_byte_count = u32::try_from(apploader_bootstrap_image.byte_count()).map_err(|_| {
+        DolrusError::new(format!(
+            "wii program loader could not represent staged apploader bootstrap size {} as u32",
+            apploader_bootstrap_image.byte_count()
+        ))
+    })?;
+    validate_gc_wii_staged_mem1_reservations(
+        "wii program loader",
+        "apploader bootstrap image",
+        apploader_bootstrap_image.load_address(),
+        bootstrap_byte_count,
+        reserved_regions,
+    )
 }
 
 fn align_up_u32(
@@ -664,6 +688,33 @@ mod tests {
     }
 
     #[test]
+    fn rejects_apploader_bootstrap_images_that_overlap_the_wii_apploader_report_surface() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(
+                EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)
+                    .with_main_dol_offset(0x11_0000)
+                    .with_fst_offset_bytes(0x12_0000)
+                    .with_apploader_size_bytes(0x10_0000, 0x20),
+            ),
+        );
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes));
+
+        let load_error = WiiProgramLoader::build_load_report(load_request).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "wii program loader apploader bootstrap image load range 0x81200000..0x81300020 overlaps wii apploader report surface reservation 0x81300000..0x81300010"
+        );
+    }
+
+    #[test]
     fn rejects_main_dol_entry_points_outside_loaded_sections() {
         let common_key_bytes = [0x42; 16];
         let title_key_bytes = [0x24; 16];
@@ -739,6 +790,9 @@ mod tests {
         encrypted_partition_boot_metadata_fixture: Option<EncryptedPartitionBootMetadataFixture>,
     ) -> Vec<u8> {
         let partition_table_offset = 0x40020usize;
+        let partition_data_size_bytes = encrypted_partition_boot_metadata_fixture
+            .map(EncryptedPartitionBootMetadataFixture::required_partition_data_size_bytes)
+            .unwrap_or(0x40000);
         let maximum_partition_offset = partition_entries
             .iter()
             .map(|(partition_offset_bytes, _)| *partition_offset_bytes as usize)
@@ -749,7 +803,7 @@ mod tests {
             maximum_partition_offset
                 + 0x20000
                 + encrypted_partition_boot_metadata_fixture
-                    .encrypted_partition_data_bytes(0x40000)
+                    .encrypted_partition_data_bytes(partition_data_size_bytes)
                     .len()
         } else {
             maximum_partition_offset + 0x20001
@@ -765,7 +819,7 @@ mod tests {
             let partition_table_entry_offset = partition_table_offset + (partition_index * 8);
             write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset, partition_offset_bytes >> 2);
             write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset + 4, *partition_kind_type_code);
-            write_partition_header_bytes(&mut disc_bytes, *partition_offset_bytes as usize);
+            write_partition_header_bytes(&mut disc_bytes, *partition_offset_bytes as usize, partition_data_size_bytes as u32);
             if let Some(encrypted_partition_boot_metadata_fixture) = encrypted_partition_boot_metadata_fixture {
                 write_encrypted_partition_boot_metadata_cluster(&mut disc_bytes, *partition_offset_bytes as usize, encrypted_partition_boot_metadata_fixture);
             }
@@ -777,6 +831,7 @@ mod tests {
     fn write_partition_header_bytes(
         disc_bytes: &mut [u8],
         partition_offset: usize,
+        partition_data_size_bytes: u32,
     ) {
         write_big_endian_u32(disc_bytes, partition_offset, 0x0001_0001);
         disc_bytes[partition_offset + 0x1BF..partition_offset + 0x1CF].copy_from_slice(&[
@@ -790,7 +845,7 @@ mod tests {
         write_big_endian_u32(disc_bytes, partition_offset + 0x2B0, 0x400 >> 2);
         write_big_endian_u32(disc_bytes, partition_offset + 0x2B4, 0x1000 >> 2);
         write_big_endian_u32(disc_bytes, partition_offset + 0x2B8, 0x20000 >> 2);
-        write_big_endian_u32(disc_bytes, partition_offset + 0x2BC, 0x40000 >> 2);
+        write_big_endian_u32(disc_bytes, partition_offset + 0x2BC, partition_data_size_bytes >> 2);
     }
 
     fn write_encrypted_partition_boot_metadata_cluster(
@@ -803,7 +858,8 @@ mod tests {
         disc_bytes[partition_offset + 0x1F1] = encrypted_partition_boot_metadata_fixture.common_key_index();
 
         let data_cluster_offset = partition_offset + 0x20000;
-        let encrypted_partition_data_bytes = encrypted_partition_boot_metadata_fixture.encrypted_partition_data_bytes(0x40000);
+        let encrypted_partition_data_bytes = encrypted_partition_boot_metadata_fixture
+            .encrypted_partition_data_bytes(encrypted_partition_boot_metadata_fixture.required_partition_data_size_bytes());
         disc_bytes[data_cluster_offset..data_cluster_offset + encrypted_partition_data_bytes.len()].copy_from_slice(&encrypted_partition_data_bytes);
     }
 
@@ -815,10 +871,13 @@ mod tests {
         cluster_user_data_iv_bytes: [u8; 16],
         title_key_bytes: [u8; 16],
         main_dol_offset_bytes: u32,
+        fst_offset_bytes: u32,
         main_dol_text_load_address: u32,
         main_dol_entry_point_address: u32,
         main_dol_bss_start_address: u32,
         apploader_entry_point_address: u32,
+        apploader_code_size_bytes: u32,
+        apploader_trailer_size_bytes: u32,
     }
 
     impl EncryptedPartitionBootMetadataFixture {
@@ -840,10 +899,13 @@ mod tests {
                 cluster_user_data_iv_bytes,
                 title_key_bytes,
                 main_dol_offset_bytes: 0x3000,
+                fst_offset_bytes: 0x4000,
                 main_dol_text_load_address: 0x8000_3100,
                 main_dol_entry_point_address: 0x8000_3100,
                 main_dol_bss_start_address: 0x8000_3300,
                 apploader_entry_point_address: 0x8120_0000,
+                apploader_code_size_bytes: 0x1800,
+                apploader_trailer_size_bytes: 0x80,
             }
         }
 
@@ -860,6 +922,25 @@ mod tests {
         ) -> Self {
             Self {
                 apploader_entry_point_address,
+                ..self
+            }
+        }
+
+        fn with_fst_offset_bytes(
+            self,
+            fst_offset_bytes: u32,
+        ) -> Self {
+            Self { fst_offset_bytes, ..self }
+        }
+
+        fn with_apploader_size_bytes(
+            self,
+            apploader_code_size_bytes: u32,
+            apploader_trailer_size_bytes: u32,
+        ) -> Self {
+            Self {
+                apploader_code_size_bytes,
+                apploader_trailer_size_bytes,
                 ..self
             }
         }
@@ -906,23 +987,35 @@ mod tests {
             self.common_key_index
         }
 
+        fn required_partition_data_size_bytes(self) -> usize {
+            (self.main_dol_offset_bytes as usize + 0x14E)
+                .max(self.fst_offset_bytes as usize + 0x500)
+                .max(0x2440 + 0x20 + self.apploader_code_size_bytes as usize + self.apploader_trailer_size_bytes as usize)
+                .max(0x40000)
+        }
+
         fn encrypted_partition_data_bytes(
             self,
             partition_data_size_bytes: usize,
         ) -> Vec<u8> {
             let mut logical_partition_user_data_bytes = vec![0u8; partition_data_size_bytes];
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x420, self.main_dol_offset_bytes);
-            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x424, 0x4000);
+            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x424, self.fst_offset_bytes);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x428, 0x500);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x42C, 0x900);
-            write_fst_bytes(&mut logical_partition_user_data_bytes, 0x4000, 0x500);
+            write_fst_bytes(&mut logical_partition_user_data_bytes, self.fst_offset_bytes as usize, 0x500);
             logical_partition_user_data_bytes[0x2440..0x2450].copy_from_slice(&[
                 b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
             ]);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, self.apploader_entry_point_address);
-            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, 0x1800);
-            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, 0x80);
-            write_synthetic_apploader_body_bytes(&mut logical_partition_user_data_bytes, 0x2460, 0x1800, 0x80);
+            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, self.apploader_code_size_bytes);
+            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, self.apploader_trailer_size_bytes);
+            write_synthetic_apploader_body_bytes(
+                &mut logical_partition_user_data_bytes,
+                0x2460,
+                self.apploader_code_size_bytes as usize,
+                self.apploader_trailer_size_bytes as usize,
+            );
             write_main_dol_bytes(
                 &mut logical_partition_user_data_bytes,
                 self.main_dol_offset_bytes as usize,
