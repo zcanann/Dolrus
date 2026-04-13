@@ -1,8 +1,6 @@
 mod wii_machine;
 mod wii_machine_apploader_bootstrap_surface;
-mod wii_machine_apploader_close_call_result;
 mod wii_machine_apploader_entry_function_table;
-mod wii_machine_apploader_main_call_result;
 mod wii_machine_apploader_main_loop_disposition;
 mod wii_machine_apploader_phase;
 mod wii_machine_apploader_transfer_request;
@@ -15,9 +13,7 @@ mod wii_machine_tests;
 
 pub use wii_machine::WiiMachine;
 pub use wii_machine_apploader_bootstrap_surface::WiiMachineApploaderBootstrapSurface;
-pub use wii_machine_apploader_close_call_result::WiiMachineApploaderCloseCallResult;
 pub use wii_machine_apploader_entry_function_table::WiiMachineApploaderEntryFunctionTable;
-pub use wii_machine_apploader_main_call_result::WiiMachineApploaderMainCallResult;
 pub use wii_machine_apploader_main_loop_disposition::WiiMachineApploaderMainLoopDisposition;
 pub use wii_machine_apploader_phase::WiiMachineApploaderPhase;
 pub use wii_machine_apploader_transfer_request::WiiMachineApploaderTransferRequest;

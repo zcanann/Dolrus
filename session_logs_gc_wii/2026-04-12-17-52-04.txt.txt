@@ -1,0 +1,38 @@
+Session: 2026-04-12 17:52:04
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up by removing redundant manual Wii apploader progression seams now superseded by execution-driven Broadway boot tests.
+
+Summary:
+- Removed the manual Wii apploader main/close result injection types and machine APIs, since the current crate no longer uses them outside legacy test scaffolding.
+- Deleted the duplicate manual apploader progression test module and rewired remaining Wii machine test helpers to drive entry, main-loop, and close progression through real MEM1 execution plus captured Broadway return state.
+- Updated staging, validation, and bootstrap-adjacent tests to read boot-state return availability directly or use execution-state capture instead of reviving the deleted manual result path.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+- Deleted `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_close_call_result.rs`
+- Deleted `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_main_call_result.rs`
+- Deleted `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_progression_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo again reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This controlled-burn session stayed inside Wii emulation-layer boot plumbing and closely related test support, matching `docs/architecture/dependency-rules.md`.
+- The remaining Wii boot path now has one clearer test story: execution-driven apploader progression with a narrow return-value capture seam, instead of parallel manual and execution-driven progression models.
+
+Most likely next step:
+- Remove the next remaining boot helper that exists only to compensate for fixed interpreter step budgets, or add the next Broadway stop/synchronization seam so the execution-driven Wii boot loop can retire more hard-coded test budgeting.

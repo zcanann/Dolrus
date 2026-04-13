@@ -1,0 +1,33 @@
+Session: 2026-04-12 17:57:30
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up by replacing Wii apploader callback step-budget guessing with execution-driven return detection and boot-state synchronization.
+
+Summary:
+- Added a Wii machine helper that executes the currently staged apploader callback until it returns to its expected link-register target, then captures the resulting Broadway execution state back into the machine-owned boot snapshot.
+- Updated the boot snapshot to absorb post-callback Broadway register/MSR/PC/LR state so execution-driven apploader entry/main/close progression can preserve real CPU state instead of relying on narrow manual seams.
+- Reworked Wii machine execution tests and shared test support to use the new callback-return helper instead of hard-coded `10`/`14`/`2`/`3` instruction budgets, and added validation coverage for invalid phase execution and non-returning callbacks.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo again reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside Wii emulation-layer boot plumbing and closely related test support, matching `docs/architecture/dependency-rules.md`.
+- The new helper deliberately uses a guard instruction cap instead of external exact budgets, which makes the execution-driven apploader path less brittle while still surfacing non-returning callback bugs clearly.
+
+Most likely next step:
+- Replace the remaining test-only close-stub patching seam by letting the synthetic close callback itself carry the desired main-DOL entry address through executed code, so the entire Wii apploader progression path stays execution-driven end to end.

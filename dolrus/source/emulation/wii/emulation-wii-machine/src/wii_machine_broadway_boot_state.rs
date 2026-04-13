@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_powerpc_broadway::BroadwayModel;
+use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayModel};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase};
@@ -106,6 +106,18 @@ impl WiiMachineBroadwayBootState {
         Ok(())
     }
 
+    pub(crate) fn capture_execution_state(
+        &mut self,
+        execution_state: &BroadwayExecutionState,
+        call_return_value_is_available: bool,
+    ) {
+        self.machine_state_register = execution_state.machine_state_register();
+        self.general_purpose_registers = *execution_state.general_purpose_registers();
+        self.call_return_value_is_available = call_return_value_is_available;
+        self.link_register = execution_state.link_register();
+        self.program_counter = execution_state.program_counter();
+    }
+
     pub const fn apploader_phase(&self) -> WiiMachineApploaderPhase {
         self.apploader_phase
     }
@@ -153,6 +165,8 @@ impl WiiMachineBroadwayBootState {
 
 #[cfg(test)]
 mod tests {
+    use emulation_powerpc_broadway::BroadwayExecutionState;
+    use emulation_powerpc_core::MachineStateRegister;
     use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
     use super::WiiMachineBroadwayBootState;
@@ -320,5 +334,29 @@ mod tests {
             read_error.message(),
             "wii machine broadway boot state does not have a completed call return value available yet"
         );
+    }
+
+    #[test]
+    fn captures_post_callback_execution_state_into_the_boot_snapshot() {
+        let mut boot_state = WiiMachineBroadwayBootState::new(emulation_powerpc_broadway::BroadwayModel::new());
+        let mut execution_state = BroadwayExecutionState::new(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true), [0; 32], 0x8123_4567, 0);
+        execution_state
+            .set_general_purpose_register(3, 0x8000_3100)
+            .unwrap();
+        execution_state
+            .set_general_purpose_register(7, 0x2468_ACE0)
+            .unwrap();
+
+        boot_state.capture_execution_state(&execution_state, true);
+
+        assert_eq!(
+            boot_state.machine_state_register(),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)
+        );
+        assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
+        assert_eq!(boot_state.general_purpose_register(7).unwrap(), 0x2468_ACE0);
+        assert_eq!(boot_state.link_register(), 0x8123_4567);
+        assert_eq!(boot_state.program_counter(), 0);
+        assert_eq!(boot_state.try_call_return_value().unwrap(), 0x8000_3100);
     }
 }

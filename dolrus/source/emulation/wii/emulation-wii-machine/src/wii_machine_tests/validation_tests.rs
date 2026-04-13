@@ -1,27 +1,15 @@
-use crate::{
-    WiiMachine, WiiMachineApploaderCloseCallResult, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainCallResult,
-    WiiMachineApploaderTransferRequest,
-};
+use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
 
-use super::test_support::build_standard_wii_load_report;
+use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report};
 
 #[test]
-fn rejects_writing_or_completing_an_apploader_main_call_result_outside_the_main_phase() {
+fn rejects_completing_an_apploader_main_call_result_outside_the_main_phase() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-    let main_call_result = WiiMachineApploaderMainCallResult::new(true, WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00));
-
-    let write_error = machine
-        .write_apploader_main_call_result(main_call_result)
-        .unwrap_err();
     let complete_error = machine
         .complete_apploader_main_call_from_load_report(&load_report)
         .unwrap_err();
 
-    assert_eq!(
-        write_error.message(),
-        "wii machine can only write an apploader main call result during the main phase but the current phase is entry"
-    );
     assert_eq!(
         complete_error.message(),
         "wii machine can only complete an apploader main call from the main phase but the current phase is entry"
@@ -29,20 +17,12 @@ fn rejects_writing_or_completing_an_apploader_main_call_result_outside_the_main_
 }
 
 #[test]
-fn rejects_writing_or_completing_an_apploader_close_call_result_outside_the_close_phase() {
+fn rejects_completing_an_apploader_close_call_result_outside_the_close_phase() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-    let close_call_result = WiiMachineApploaderCloseCallResult::new(0x8000_3100);
 
-    let write_error = machine
-        .write_apploader_close_call_result(close_call_result)
-        .unwrap_err();
     let complete_error = machine.complete_apploader_close_call().unwrap_err();
 
-    assert_eq!(
-        write_error.message(),
-        "wii machine can only write an apploader close call result during the close phase but the current phase is entry"
-    );
     assert_eq!(
         complete_error.message(),
         "wii machine can only complete an apploader close call from the close phase but the current phase is entry"
@@ -75,11 +55,10 @@ fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_popul
         .unwrap();
     machine.begin_apploader_init_call().unwrap();
     machine.begin_apploader_main_call().unwrap();
+    let mut execution_state = machine.read_broadway_boot_execution_state().unwrap();
+    execution_state.set_general_purpose_register(3, 0).unwrap();
     machine
-        .write_apploader_main_call_result(WiiMachineApploaderMainCallResult::new(
-            false,
-            WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00),
-        ))
+        .capture_apploader_call_return_value_from_execution_state(&execution_state)
         .unwrap();
 
     let close_error = machine
@@ -107,5 +86,63 @@ fn rejects_apploader_transfer_requests_that_extend_past_the_partition_image() {
     assert_eq!(
         transfer_error.message(),
         "wii partition data image byte range 262128..262160 exceeds the logical partition data size 262144"
+    );
+}
+
+#[test]
+fn rejects_executing_an_apploader_callback_after_the_main_dol_is_ready() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0))
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.begin_apploader_main_call().unwrap();
+    machine
+        .write_apploader_transfer_request(WiiMachineApploaderTransferRequest::new(0x8000_3100, 0, 0))
+        .unwrap();
+    let mut execution_state = machine.read_broadway_boot_execution_state().unwrap();
+    execution_state.set_general_purpose_register(3, 0).unwrap();
+    machine
+        .capture_apploader_call_return_value_from_execution_state(&execution_state)
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+    execution_state = machine.read_broadway_boot_execution_state().unwrap();
+    execution_state
+        .set_general_purpose_register(3, 0x8000_3100)
+        .unwrap();
+    machine
+        .capture_apploader_call_return_value_from_execution_state(&execution_state)
+        .unwrap();
+    machine.complete_apploader_close_call().unwrap();
+    machine.stage_main_dol_from_load_report(&load_report).unwrap();
+
+    let execution_error = machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap_err();
+
+    assert_eq!(
+        execution_error.message(),
+        "wii machine can only execute an apploader callback from the entry, init, main, or close phases but the current phase is main-dol-ready"
+    );
+}
+
+#[test]
+fn rejects_executing_an_apploader_callback_when_it_does_not_return_before_the_guard_budget() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8120_0000, 0x4800_0000).unwrap();
+
+    let execution_error = machine
+        .execute_current_apploader_callback_from_main_ram_until_return(4)
+        .unwrap_err();
+
+    assert_eq!(
+        execution_error.message(),
+        "wii machine apploader entry callback did not return to 0x00000000 within 4 executed instruction(s)"
     );
 }

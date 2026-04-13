@@ -3,14 +3,12 @@ use common_filesystem::VirtualPath;
 use emulation_common_disc::{DISC_HEADER_REQUIRED_BYTE_COUNT, DiscFormat};
 use emulation_wii_loader::{WiiPartitionDecryptionKeys, WiiProgramLoadReport, WiiProgramLoadRequest, WiiProgramLoader};
 
-use crate::{
-    WiiMachine, WiiMachineApploaderCloseCallResult, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainCallResult,
-    WiiMachineApploaderTransferRequest,
-};
+use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
 
 const COMMON_KEY_BYTES: [u8; 16] = [0x42; 16];
 const TITLE_KEY_BYTES: [u8; 16] = [0x24; 16];
 const TITLE_ID: u64 = 0x0001_0000_524D_4745;
+pub(super) const STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT: u64 = 0x100;
 
 pub(super) fn build_standard_wii_load_report() -> WiiProgramLoadReport {
     let disc_bytes = build_wii_disc_bytes(
@@ -41,32 +39,40 @@ pub(super) const fn standard_apploader_transfer_request() -> WiiMachineApploader
     WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x240, 0x1C00)
 }
 
-pub(super) fn seed_machine_to_main_phase(machine: &mut WiiMachine) {
-    machine
-        .write_apploader_entry_function_table(standard_apploader_function_table())
-        .unwrap();
-    machine.begin_apploader_init_call().unwrap();
-    machine.begin_apploader_main_call().unwrap();
-}
-
 pub(super) fn transition_machine_to_boot_dol(
     machine: &mut WiiMachine,
     load_report: &WiiProgramLoadReport,
     close_entry_point: u32,
-) -> WiiMachineApploaderCloseCallResult {
-    seed_machine_to_main_phase(machine);
+) -> u32 {
     machine
-        .write_apploader_main_call_result(WiiMachineApploaderMainCallResult::new(
-            false,
-            WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00),
-        ))
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.begin_apploader_main_call().unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
     machine
         .complete_apploader_main_call_from_load_report(load_report)
         .unwrap();
+
     machine
-        .write_apploader_close_call_result(WiiMachineApploaderCloseCallResult::new(close_entry_point))
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(load_report)
+        .unwrap();
+
+    machine.write_main_ram_u32(0x8120_00A0, 0x3C60_8000).unwrap();
+    machine
+        .write_main_ram_u32(0x8120_00A4, 0x6063_0000 | (close_entry_point & 0xFFFF))
+        .unwrap();
+    machine.write_main_ram_u32(0x8120_00A8, 0x4E80_0020).unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
     machine.complete_apploader_close_call().unwrap()
 }
 

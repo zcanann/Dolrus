@@ -142,7 +142,10 @@ fn begins_the_apploader_main_call_after_init() {
             .unwrap(),
         0x8130_000C
     );
-    let read_error = machine.read_apploader_main_call_result().unwrap_err();
+    let read_error = machine
+        .broadway_boot_state()
+        .try_call_return_value()
+        .unwrap_err();
 
     assert_eq!(
         read_error.message(),
