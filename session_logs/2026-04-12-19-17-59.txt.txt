@@ -25,6 +25,9 @@ Work Completed
   - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
   - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`
   - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests/stack_window_callback_surface_tests.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/ui/icon_library.rs`
 - Extended `GbaMachineExecutionDiagnosticReport` with:
   - shared callback-surface consumer load provenance
   - shared callback-surface consumer source writes
@@ -37,6 +40,7 @@ Work Completed
   - grouped shared callback-surface consumer load provenance formatting
   - retained shared callback-surface consumer source writes after general work-RAM history eviction
   - headless execution-diagnostic line ordering including the new consumer sections
+- After rebasing onto the newer `origin/master`, fixed the `app-desktop-deprecated` `include_bytes!` relative paths for app icon, fonts, and window-control icons so the integrated branch still satisfies `cargo test --workspace`.
 
 Important Outcome
 - The real owner-ROM headless diagnostic surface no longer stops at "this instruction consumed `0x03000C70` / `0x03000C74`."
@@ -53,6 +57,8 @@ Verification
 - `cargo test -p emulation-gba-machine shared_callback_surface_consumer_source_writes_retain_callback_history_after_general_write_eviction -- --nocapture`
 - `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines -- --nocapture`
 - `cargo test --workspace`
+- `git pull --rebase --autostash origin master`
+- `cargo test --workspace`
 - Result: passed
 
 Why No ADR
@@ -63,6 +69,7 @@ Notes
 - I avoided GC/Wii internals as requested.
 - The root worktree is still mixed with many unrelated tracked and untracked changes outside this bounded GBA diagnostics unit, including desktop-shell and GC/Wii loader work.
 - I kept this session scoped to the consumer-side shared callback-surface diagnostics path and did not touch those unrelated areas.
+- `origin/master` advanced during the session, so the final verification result reflects the rebased branch state rather than only the pre-push local branch.
 
 Capability Advanced
 - GBA bootability debugging.
