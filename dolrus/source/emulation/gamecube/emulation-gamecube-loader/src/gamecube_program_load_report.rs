@@ -2,7 +2,7 @@ use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoadRepor
 use emulation_powerpc_gekko::GekkoModel;
 
 use crate::{
-    GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplLoadMetadata,
+    GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplImage,
     GameCubeOpticalDiscImage,
 };
 
@@ -16,7 +16,7 @@ pub struct GameCubeProgramLoadReport {
     apploader_image: GameCubeApploaderImage,
     apploader_bootstrap_image: GameCubeApploaderBootstrapImage,
     main_dol_image: GcWiiExecutableDolImage,
-    ipl_metadata: Option<GameCubeIplLoadMetadata>,
+    ipl_image: Option<GameCubeIplImage>,
     cpu_model: GekkoModel,
 }
 
@@ -30,7 +30,7 @@ impl GameCubeProgramLoadReport {
         apploader_image: GameCubeApploaderImage,
         apploader_bootstrap_image: GameCubeApploaderBootstrapImage,
         main_dol_image: GcWiiExecutableDolImage,
-        ipl_metadata: Option<GameCubeIplLoadMetadata>,
+        ipl_image: Option<GameCubeIplImage>,
         cpu_model: GekkoModel,
     ) -> Self {
         Self {
@@ -42,7 +42,7 @@ impl GameCubeProgramLoadReport {
             apploader_image,
             apploader_bootstrap_image,
             main_dol_image,
-            ipl_metadata,
+            ipl_image,
             cpu_model,
         }
     }
@@ -79,8 +79,15 @@ impl GameCubeProgramLoadReport {
         &self.main_dol_image
     }
 
-    pub const fn ipl_metadata(&self) -> Option<&GameCubeIplLoadMetadata> {
-        self.ipl_metadata.as_ref()
+    pub fn ipl_image(&self) -> Option<&GameCubeIplImage> {
+        self.ipl_image.as_ref()
+    }
+
+    pub fn ipl_metadata(&self) -> Option<&crate::GameCubeIplLoadMetadata> {
+        match self.ipl_image.as_ref() {
+            Some(ipl_image) => Some(ipl_image.load_metadata()),
+            None => None,
+        }
     }
 
     pub const fn cpu_model(&self) -> GekkoModel {

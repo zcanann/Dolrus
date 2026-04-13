@@ -1,0 +1,27 @@
+Session: 2026-04-12 20:17:21
+Lane: gc_wii
+Capability advanced: GC bring-up enabling work by preserving optional IPL media bytes in the typed GameCube load report, so future machine-side IPL boot support has actual firmware bytes available instead of only metadata.
+
+Summary:
+- Added `GameCubeIplImage` to `emulation-gamecube-loader` and threaded it through `GameCubeProgramLoadReport`, keeping the existing `ipl_metadata()` accessor while exposing the retained IPL byte payload for future GC bootstrap work.
+- Updated `GameCubeProgramLoader` to materialize the optional IPL image from `GameCubeProgramLoadRequest` instead of discarding the bytes after computing metadata.
+- Extended loader tests to verify IPL source path, byte count, and preserved byte contents, and tightened the GC machine bootstrap test so it explicitly shows the machine still rejects the unimplemented IPL boot path even though the load report now carries the firmware bytes.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_image.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_load_report.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- No architecture changes were needed; the new IPL image type stays inside the existing GameCube emulation-loader boundary.
+
+Most likely next step:
+- Use the retained `GameCubeIplImage` bytes to define the first honest machine-side IPL bootstrap seam, rather than continuing to reject `IplThenOpticalDisc` load reports at `GameCubeMachine::from_program_load_report`.
