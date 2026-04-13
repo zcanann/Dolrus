@@ -1,5 +1,9 @@
 use super::*;
 
+fn enable_shared_callback_surface_tracking(machine: &mut GbaMachine) {
+    machine.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled = true;
+}
+
 #[test]
 fn current_stack_halfword_window_addresses_cover_every_halfword_in_the_surrounding_aligned_word_window() {
     let mut machine = GbaMachine::new().unwrap();
@@ -103,6 +107,7 @@ fn current_stack_window_work_ram_write_format_includes_adjacent_halfword_slots()
 #[test]
 fn shared_callback_surface_work_ram_write_format_reports_tracked_runtime_slots() {
     let mut machine = GbaMachine::new().unwrap();
+    enable_shared_callback_surface_tracking(&mut machine);
     machine
         .arm7tdmi_execution_diagnostics
         .tracked_shared_callback_surface_work_ram_write_history
@@ -136,6 +141,7 @@ fn shared_callback_surface_producer_instruction_windows_group_related_runtime_sl
     const CALLBACK_SURFACE_PRODUCER_TEST_ADDRESS: u32 = 0x0300_0708;
 
     let mut machine = GbaMachine::new().unwrap();
+    enable_shared_callback_surface_tracking(&mut machine);
     machine
         .memory_map
         .store(CALLBACK_SURFACE_PRODUCER_TEST_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0xE58F_C000)
@@ -173,6 +179,7 @@ fn shared_callback_surface_consumer_instruction_windows_group_related_runtime_sl
     const CALLBACK_SURFACE_CONSUMER_TEST_ADDRESS: u32 = 0x0300_07E4;
 
     let mut machine = GbaMachine::new().unwrap();
+    enable_shared_callback_surface_tracking(&mut machine);
     machine
         .memory_map
         .store(CALLBACK_SURFACE_CONSUMER_TEST_ADDRESS - 4, Arm7tdmiMemoryAccessWidth::Word, 0xE59F_3000)
@@ -224,6 +231,7 @@ fn shared_callback_surface_consumer_load_provenance_groups_related_runtime_slots
     const CALLBACK_SURFACE_CONSUMER_TEST_ADDRESS: u32 = 0x0300_07E4;
 
     let mut machine = GbaMachine::new().unwrap();
+    enable_shared_callback_surface_tracking(&mut machine);
     let mut instruction_general_register_values = [0; ARM_GENERAL_REGISTER_COUNT];
     instruction_general_register_values[0] = 0x0300_0C70;
     machine
@@ -272,6 +280,7 @@ fn shared_callback_surface_consumer_source_writes_retain_callback_history_after_
     const CALLBACK_SURFACE_CONSUMER_TEST_ADDRESS: u32 = 0x0300_07E4;
 
     let mut machine = GbaMachine::new().unwrap();
+    enable_shared_callback_surface_tracking(&mut machine);
     let mut instruction_general_register_values = [0; ARM_GENERAL_REGISTER_COUNT];
     instruction_general_register_values[0] = 0x0300_0C70;
     machine
@@ -379,6 +388,7 @@ fn shared_callback_surface_consumer_source_writes_retain_callback_history_after_
 #[test]
 fn shared_callback_surface_formatting_retains_older_slots_after_general_work_ram_history_eviction() {
     let mut machine = GbaMachine::new().unwrap();
+    enable_shared_callback_surface_tracking(&mut machine);
     machine
         .arm7tdmi_execution_diagnostics
         .tracked_work_ram_write_history
@@ -452,4 +462,75 @@ fn shared_callback_surface_formatting_retains_older_slots_after_general_work_ram
 
     assert!(formatted_history.contains("0x03000C74: Arm 0x08000768: store32 0x03000C74 <- 0x03007CBC"));
     assert!(formatted_history.contains("0x03000C78: Arm 0x080007BC: store32 0x03000C78 <- 0x0800063C"));
+}
+
+#[test]
+fn bios_space_shared_callback_surface_writes_do_not_enable_runtime_callback_surface_tracking() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_general_register_values = [0; ARM_GENERAL_REGISTER_COUNT];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .begin_instruction(&instruction_general_register_values);
+    {
+        let mut memory_view = machine.arm7tdmi_execution_diagnostics.memory_view();
+        memory_view.record_work_ram_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0000_0100,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C6C,
+            0xAAAA_AAAA,
+        );
+    }
+    machine.arm7tdmi_execution_diagnostics.finish_instruction();
+
+    assert!(!machine.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled());
+    assert!(
+        machine
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_write_for_canonical_address(0x0300_0C6C)
+            .is_some()
+    );
+    assert!(
+        machine
+            .arm7tdmi_execution_diagnostics
+            .tracked_shared_callback_surface_work_ram_write_history
+            .latest_write_for_canonical_address(0x0300_0C6C)
+            .is_none()
+    );
+    assert!(machine.format_arm7tdmi_shared_callback_surface_work_ram_writes().is_empty());
+    assert!(machine.format_arm7tdmi_shared_callback_surface_current_values().is_empty());
+}
+
+#[test]
+fn game_pak_shared_callback_surface_writes_enable_runtime_callback_surface_tracking() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_general_register_values = [0; ARM_GENERAL_REGISTER_COUNT];
+    machine
+        .arm7tdmi_execution_diagnostics
+        .begin_instruction(&instruction_general_register_values);
+    {
+        let mut memory_view = machine.arm7tdmi_execution_diagnostics.memory_view();
+        memory_view.record_work_ram_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_0768,
+            Arm7tdmiMemoryAccessWidth::Word,
+            0x0300_0C70,
+            0x0802_0200,
+        );
+    }
+    machine.arm7tdmi_execution_diagnostics.finish_instruction();
+
+    assert!(machine.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled());
+    assert!(
+        machine
+            .arm7tdmi_execution_diagnostics
+            .tracked_shared_callback_surface_work_ram_write_history
+            .latest_write_for_canonical_address(0x0300_0C70)
+            .is_some()
+    );
+
+    let formatted_history = machine.format_arm7tdmi_shared_callback_surface_work_ram_writes();
+    assert!(formatted_history.contains("tracked work RAM writes for shared callback surface addresses:"));
+    assert!(formatted_history.contains("0x03000C70: Arm 0x08000768: store32 0x03000C70 <- 0x08020200"));
 }

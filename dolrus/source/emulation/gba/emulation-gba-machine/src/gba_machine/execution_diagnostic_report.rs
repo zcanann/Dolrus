@@ -2,7 +2,7 @@ use crate::{GbaMachine, GbaMachineExecutionDiagnosticReport};
 
 impl GbaMachine {
     pub fn execution_diagnostic_report(&self) -> Option<GbaMachineExecutionDiagnosticReport> {
-        if !self.arm7tdmi_execution_enabled {
+        if !self.arm7tdmi_execution_enabled || !self.execution_diagnostics_enabled() {
             return None;
         }
 

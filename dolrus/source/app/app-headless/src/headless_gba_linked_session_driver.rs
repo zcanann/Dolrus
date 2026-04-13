@@ -16,6 +16,7 @@ use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLink
 #[derive(Debug)]
 pub(crate) struct HeadlessGbaLinkedSessionDriver {
     linked_session: Box<GbaLinkedSession>,
+    execution_diagnostics_enabled: bool,
     machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
     machine_cartridge_rom_source_paths: Vec<Option<String>>,
     queued_completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
@@ -33,6 +34,7 @@ impl HeadlessGbaLinkedSessionDriver {
         let machine_count = linked_session.topology_summary().console_handles().len();
         Self {
             linked_session: Box::new(linked_session),
+            execution_diagnostics_enabled: true,
             machine_media_provenances: vec![None; machine_count],
             machine_cartridge_rom_source_paths: vec![None; machine_count],
             queued_completed_frame_publications: Vec::new(),
@@ -112,6 +114,15 @@ impl HeadlessGbaLinkedSessionDriver {
         &self.linked_session
     }
 
+    pub(crate) fn set_execution_diagnostics_enabled(
+        &mut self,
+        enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.execution_diagnostics_enabled = enabled;
+        self.linked_session
+            .set_execution_diagnostics_enabled_for_all_machines(enabled)
+    }
+
     pub(crate) fn current_machine_load_report(
         &self,
         console_index: usize,
@@ -175,6 +186,8 @@ impl HeadlessGbaLinkedSessionDriver {
         let load_report = self
             .linked_session
             .load_machine_program(console_index, load_request)?;
+        self.linked_session
+            .set_execution_diagnostics_enabled_for_all_machines(self.execution_diagnostics_enabled)?;
         let machine_media_provenance_slot = self
             .machine_media_provenances
             .get_mut(console_index)
@@ -194,6 +207,8 @@ impl HeadlessGbaLinkedSessionDriver {
         console_index: usize,
     ) -> Result<(), DolrusError> {
         self.linked_session.clear_machine_program(console_index)?;
+        self.linked_session
+            .set_execution_diagnostics_enabled_for_all_machines(self.execution_diagnostics_enabled)?;
         let machine_media_provenance_slot = self
             .machine_media_provenances
             .get_mut(console_index)

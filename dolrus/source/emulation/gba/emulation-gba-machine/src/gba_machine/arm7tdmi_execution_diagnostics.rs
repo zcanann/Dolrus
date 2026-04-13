@@ -68,6 +68,8 @@ const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
 const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
 const GBA_IWRAM_END_ADDRESS: u32 = 0x03FF_FFFF;
 const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
+const GBA_GAME_PAK_ROM_START_ADDRESS: u32 = 0x0800_0000;
+const GBA_GAME_PAK_ROM_END_ADDRESS: u32 = 0x0E00_0000;
 const THUMB_PROGRAM_COUNTER_RELATIVE_BASE_MASK: u32 = 0xFFFF_FFFC;
 const ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES: [u32; 6] = [
     0x0300_0C28,
@@ -80,6 +82,8 @@ const ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES: [u32; 6] = [
 
 #[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
+    enabled: bool,
+    shared_callback_surface_tracking_enabled: bool,
     recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory,
     recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory,
     recent_data_store_history: GbaMachineArm7tdmiRecentDataStoreHistory,
@@ -104,6 +108,8 @@ pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
 impl GbaMachineArm7tdmiExecutionDiagnostics {
     pub(crate) fn new() -> Self {
         Self {
+            enabled: true,
+            shared_callback_surface_tracking_enabled: false,
             recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory::new(),
             recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory::new(),
             recent_data_store_history: GbaMachineArm7tdmiRecentDataStoreHistory::new(),
@@ -145,12 +151,33 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.tracked_shared_callback_surface_work_ram_write_history
             .clear();
         self.retained_stack_base_source_region_write_history.clear();
+        self.shared_callback_surface_tracking_enabled = false;
         self.latest_general_register_value_sources = [None; ARM_GENERAL_REGISTER_COUNT];
         self.active_hle_software_interrupt = None;
         self.current_instruction_sequence_number = None;
         self.current_instruction_general_register_values = None;
         self.current_instruction_general_register_value_sources = None;
         self.next_instruction_sequence_number = 0;
+    }
+
+    pub(crate) const fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    pub(crate) const fn shared_callback_surface_tracking_enabled(&self) -> bool {
+        self.shared_callback_surface_tracking_enabled
+    }
+
+    pub(crate) fn set_enabled(
+        &mut self,
+        enabled: bool,
+    ) {
+        if self.enabled == enabled {
+            return;
+        }
+
+        self.enabled = enabled;
+        self.clear();
     }
 
     #[cfg(test)]
@@ -162,6 +189,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         &mut self,
         current_instruction_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
     ) -> u64 {
+        if !self.enabled {
+            return 0;
+        }
+
         let instruction_sequence_number = self.reserve_execution_sequence_number();
         self.current_instruction_sequence_number = Some(instruction_sequence_number);
         self.current_instruction_general_register_values = Some(*current_instruction_general_register_values);
@@ -170,6 +201,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
     }
 
     pub(crate) fn finish_instruction(&mut self) {
+        if !self.enabled {
+            return;
+        }
+
         self.current_instruction_sequence_number = None;
         self.current_instruction_general_register_values = None;
         self.current_instruction_general_register_value_sources = None;
@@ -183,9 +218,11 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
 
     pub(crate) fn memory_view(&mut self) -> GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         GbaMachineArm7tdmiMemoryDiagnosticsView {
+            enabled: self.enabled,
             instruction_sequence_number: self.current_instruction_sequence_number,
             instruction_general_register_values: self.current_instruction_general_register_values,
             instruction_general_register_value_sources: self.current_instruction_general_register_value_sources,
+            shared_callback_surface_tracking_enabled: &mut self.shared_callback_surface_tracking_enabled,
             recent_data_load_history: &mut self.recent_data_load_history,
             recent_data_store_history: &mut self.recent_data_store_history,
             tracked_data_load_history: &mut self.tracked_data_load_history,
@@ -204,6 +241,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         target_execution_mode: ArmExecutionMode,
         target_instruction_address: u32,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         self.recent_control_transfer_history.record_control_transfer(
             source_execution_mode,
             source_instruction_address,
@@ -219,6 +260,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         self.recent_hle_software_interrupt_history
             .record_software_interrupt(execution_mode, instruction_address, software_interrupt);
     }
@@ -229,10 +274,18 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         self.active_hle_software_interrupt = Some((execution_mode, instruction_address, software_interrupt));
     }
 
     pub(crate) fn clear_active_hle_software_interrupt(&mut self) {
+        if !self.enabled {
+            return;
+        }
+
         self.active_hle_software_interrupt = None;
     }
 
@@ -246,6 +299,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         previous_saved_program_status_register_bits: Option<u32>,
         current_saved_program_status_register_bits: Option<u32>,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         self.recent_program_status_register_history
             .record_program_status_register_change(
                 execution_mode,
@@ -268,6 +325,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
         current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
     ) {
+        if !self.enabled {
+            return;
+        }
+
         let instruction_general_register_values = self
             .current_instruction_general_register_values
             .unwrap_or(*previous_general_register_values);
@@ -384,6 +445,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         address: u32,
         value: u32,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         let Some((execution_mode, instruction_address, software_interrupt)) = self.active_hle_software_interrupt else {
             return;
         };
@@ -393,8 +458,11 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.tracked_work_ram_write_history
             .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
         if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
-            self.tracked_shared_callback_surface_work_ram_write_history
-                .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+            self.enable_shared_callback_surface_tracking_for_address(instruction_address);
+            if self.shared_callback_surface_tracking_enabled {
+                self.tracked_shared_callback_surface_work_ram_write_history
+                    .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+            }
         }
     }
 
@@ -407,6 +475,10 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         value: u32,
         remaining_transfer_unit_count: u32,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         let instruction_sequence_number = self.reserve_execution_sequence_number();
         self.recent_work_ram_write_history.record_dma_write(
             instruction_sequence_number,
@@ -427,16 +499,19 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             remaining_transfer_unit_count,
         );
         if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
-            self.tracked_shared_callback_surface_work_ram_write_history
-                .record_dma_write(
-                    instruction_sequence_number,
-                    channel_id,
-                    source_address,
-                    access_width,
-                    address,
-                    value,
-                    remaining_transfer_unit_count,
-                );
+            self.enable_shared_callback_surface_tracking_for_address(source_address);
+            if self.shared_callback_surface_tracking_enabled {
+                self.tracked_shared_callback_surface_work_ram_write_history
+                    .record_dma_write(
+                        instruction_sequence_number,
+                        channel_id,
+                        source_address,
+                        access_width,
+                        address,
+                        value,
+                        remaining_transfer_unit_count,
+                    );
+            }
         }
     }
 
@@ -447,25 +522,46 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         address: u32,
         value: u32,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         self.recent_work_ram_write_history
             .record_machine_write(machine_write_context, access_width, address, value);
         self.tracked_work_ram_write_history
             .record_machine_write(machine_write_context, access_width, address, value);
-        if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
+        if self.shared_callback_surface_tracking_enabled
+            && work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES)
+        {
             self.tracked_shared_callback_surface_work_ram_write_history
                 .record_machine_write(machine_write_context, access_width, address, value);
         }
     }
 
     pub(crate) fn recent_hle_software_interrupt_state(&self) -> GbaMachineRecentHleSoftwareInterruptState {
+        if !self.enabled {
+            return GbaMachineRecentHleSoftwareInterruptState::default();
+        }
+
         self.recent_hle_software_interrupt_history.snapshot_state()
+    }
+
+    fn enable_shared_callback_surface_tracking_for_address(
+        &mut self,
+        address: u32,
+    ) {
+        if gba_address_is_in_game_pak_rom_region(address) {
+            self.shared_callback_surface_tracking_enabled = true;
+        }
     }
 }
 
 pub(crate) struct GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
+    enabled: bool,
     instruction_sequence_number: Option<u64>,
     instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
     instruction_general_register_value_sources: Option<[Option<GbaMachineArm7tdmiRecentGeneralRegisterWrite>; ARM_GENERAL_REGISTER_COUNT]>,
+    shared_callback_surface_tracking_enabled: &'diagnostics mut bool,
     recent_data_load_history: &'diagnostics mut GbaMachineArm7tdmiRecentDataLoadHistory,
     recent_data_store_history: &'diagnostics mut GbaMachineArm7tdmiRecentDataStoreHistory,
     tracked_data_load_history: &'diagnostics mut GbaMachineArm7tdmiTrackedDataLoadHistory,
@@ -484,6 +580,10 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         address: u32,
         value: u32,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         let Some(instruction_sequence_number) = self.instruction_sequence_number else {
             return;
         };
@@ -515,17 +615,20 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
             value,
         );
         if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
-            self.tracked_shared_callback_surface_data_load_history
-                .record_load(
-                    instruction_sequence_number,
-                    &instruction_general_register_values,
-                    &instruction_general_register_value_sources,
-                    execution_mode,
-                    instruction_address,
-                    access_width,
-                    address,
-                    value,
-                );
+            self.enable_shared_callback_surface_tracking_for_address(instruction_address);
+            if self.shared_callback_surface_tracking_enabled() {
+                self.tracked_shared_callback_surface_data_load_history
+                    .record_load(
+                        instruction_sequence_number,
+                        &instruction_general_register_values,
+                        &instruction_general_register_value_sources,
+                        execution_mode,
+                        instruction_address,
+                        access_width,
+                        address,
+                        value,
+                    );
+            }
         }
     }
 
@@ -537,6 +640,16 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         address: u32,
         value: u32,
     ) {
+        if !self.enabled {
+            return;
+        }
+
+        let touches_shared_callback_surface =
+            work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES);
+        if touches_shared_callback_surface {
+            self.enable_shared_callback_surface_tracking_for_address(instruction_address);
+        }
+
         match (self.instruction_general_register_values, self.instruction_general_register_value_sources) {
             (Some(instruction_general_register_values), Some(instruction_general_register_value_sources)) => {
                 self.recent_work_ram_write_history
@@ -561,7 +674,7 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
                         address,
                         value,
                     );
-                if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
+                if touches_shared_callback_surface && self.shared_callback_surface_tracking_enabled() {
                     self.tracked_shared_callback_surface_work_ram_write_history
                         .record_write_with_instruction_snapshot(
                             self.instruction_sequence_number,
@@ -580,7 +693,7 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
                     .record_write(execution_mode, instruction_address, access_width, address, value);
                 self.tracked_work_ram_write_history
                     .record_write(execution_mode, instruction_address, access_width, address, value);
-                if work_ram_access_touches_canonical_addresses(access_width, address, &ARM7TDMI_SHARED_CALLBACK_SURFACE_CANONICAL_ADDRESSES) {
+                if touches_shared_callback_surface && self.shared_callback_surface_tracking_enabled() {
                     self.tracked_shared_callback_surface_work_ram_write_history
                         .record_write(execution_mode, instruction_address, access_width, address, value);
                 }
@@ -596,8 +709,25 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         address: u32,
         value: u32,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         self.recent_data_store_history
             .record_store(execution_mode, instruction_address, access_width, address, value);
+    }
+
+    fn enable_shared_callback_surface_tracking_for_address(
+        &mut self,
+        address: u32,
+    ) {
+        if gba_address_is_in_game_pak_rom_region(address) {
+            *self.shared_callback_surface_tracking_enabled = true;
+        }
+    }
+
+    fn shared_callback_surface_tracking_enabled(&self) -> bool {
+        *self.shared_callback_surface_tracking_enabled
     }
 }
 
@@ -2631,6 +2761,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_work_ram_writes(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let latest_writes = self
             .arm7tdmi_execution_diagnostics
             .tracked_shared_callback_surface_work_ram_write_history
@@ -2648,6 +2782,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_current_values(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let mut formatted_values = String::from("shared callback surface current values:");
         formatted_values.push_str(&format!(
             "\n  0x03000C28 (gate byte): {}",
@@ -2677,6 +2815,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_data_loads(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let latest_loads = self
             .arm7tdmi_execution_diagnostics
             .tracked_shared_callback_surface_data_load_history
@@ -2699,6 +2841,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_consumer_instruction_windows(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let grouped_loads = self
             .arm7tdmi_execution_diagnostics
             .tracked_shared_callback_surface_data_load_history
@@ -2707,6 +2853,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_consumer_load_provenances(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let grouped_loads = self
             .arm7tdmi_execution_diagnostics
             .tracked_shared_callback_surface_data_load_history
@@ -2715,6 +2865,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_consumer_source_writes(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let grouped_loads = self
             .arm7tdmi_execution_diagnostics
             .tracked_shared_callback_surface_data_load_history
@@ -2723,6 +2877,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_instruction_windows(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let grouped_writes = self
             .arm7tdmi_execution_diagnostics
             .tracked_shared_callback_surface_work_ram_write_history
@@ -2731,6 +2889,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_source_loads(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let grouped_writes = self
             .arm7tdmi_execution_diagnostics
             .tracked_shared_callback_surface_work_ram_write_history
@@ -2739,6 +2901,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_write_provenances(&self) -> String {
+        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+            return String::new();
+        }
+
         let grouped_writes = self
             .arm7tdmi_execution_diagnostics
             .tracked_shared_callback_surface_work_ram_write_history
@@ -4888,6 +5054,10 @@ fn work_ram_access_touches_canonical_addresses(
     canonical_addresses
         .iter()
         .any(|tracked_address| first_canonical_address <= *tracked_address && *tracked_address <= last_canonical_address)
+}
+
+fn gba_address_is_in_game_pak_rom_region(address: u32) -> bool {
+    (GBA_GAME_PAK_ROM_START_ADDRESS..GBA_GAME_PAK_ROM_END_ADDRESS).contains(&address)
 }
 
 #[cfg(test)]

@@ -472,6 +472,62 @@ fn clear_machine_program_discards_existing_load_state_and_stale_frame_publicatio
 }
 
 #[test]
+fn set_execution_diagnostics_enabled_disables_reports_even_after_program_replacement() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-diagnostic-toggle-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(130);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_branch_to_self_multiboot_payload()),
+                )
+                .unwrap();
+            driver.set_execution_diagnostics_enabled(false).unwrap();
+            driver
+                .step_machine_until_executed_arm7tdmi_instruction_count(0, 1)
+                .unwrap();
+
+            let machine = driver.linked_session().machine(0).unwrap();
+            assert!(machine.execution_diagnostic_report().is_none());
+            assert!(
+                machine
+                    .recent_hle_software_interrupt_state()
+                    .unwrap()
+                    .entries()
+                    .is_empty()
+            );
+
+            driver.clear_machine_program(0).unwrap();
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_branch_to_self_multiboot_payload()),
+                )
+                .unwrap();
+            driver
+                .step_machine_until_executed_arm7tdmi_instruction_count(0, 1)
+                .unwrap();
+
+            let reloaded_machine = driver.linked_session().machine(0).unwrap();
+            assert!(reloaded_machine.execution_diagnostic_report().is_none());
+            assert!(
+                reloaded_machine
+                    .recent_hle_software_interrupt_state()
+                    .unwrap()
+                    .entries()
+                    .is_empty()
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn set_pressed_keys_routes_to_the_requested_console_only() {
     let session_id = SessionId(96);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();

@@ -1,0 +1,38 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-14-18-02.txt.txt`
+- `session_logs/2026-04-13-13-24-25.txt.txt`
+
+Chosen task:
+- Make GBA ARM execution diagnostics runtime-toggleable and route `app-headless` summary-only linked-session runs through the disabled path so owner-facing runs stop paying instruction-level diagnostic overhead unless the caller explicitly asks for detailed or diagnostic output.
+
+Why this task:
+- The most recent GBA session improved CPU-visible `VCOUNT` progress, but the owner ROM was still not reaching visible output.
+- A bounded owner-ROM check showed the machine still advancing through BIOS-side work rather than immediately hard-wedging, which made always-on diagnostic collection a higher-leverage launchability drag than another blind correctness guess.
+- This stayed inside current GBA milestone work and avoided GC/Wii internals.
+
+Work completed:
+- Added runtime execution-diagnostic enable/disable support inside `emulation-gba-machine`, with disabled-mode no-ops for instruction, memory, HLE, DMA, and machine-side diagnostic collection.
+- Added GBA machine and linked-session orchestrator helpers to toggle execution diagnostics across all attached machines.
+- Updated `app-headless` linked-session driver state so the chosen diagnostics mode survives program loads and clears.
+- Added diagnostics-aware headless run helpers and threaded runner entry points, then wired `main.rs` so `SummaryOnly` runs disable execution diagnostics while `--diagnostic-report` and `--detailed-report` keep them enabled.
+- Made `execution_diagnostic_report()` and recent HLE interrupt snapshots report empty state when diagnostics are disabled so summary runs avoid stale or partial diagnostic surfaces.
+- Tightened shared callback-surface tracking in ARM diagnostics so it only becomes active after Game Pak code actually touches the tracked runtime addresses, and added regression coverage for BIOS-space versus Game Pak activation.
+- Added a driver regression test proving disabled diagnostics remain disabled after program replacement.
+
+Verification:
+- From `dolrus/`: `cargo test --workspace`
+- Targeted checks:
+  - `cargo test -p app-headless set_execution_diagnostics_enabled_disables_reports_even_after_program_replacement -- --nocapture`
+  - `cargo test -p app-headless run_headless_app_with_arguments_reports_frame_publication_batches_for_default_detailed_runs -- --nocapture`
+  - `cargo test -p app-headless run_headless_app_with_arguments_reports_final_diagnostics_without_frame_publication_lines_for_diagnostic_runs -- --nocapture`
+
+Capability advanced:
+- GBA launchability and owner-visible linked-session run throughput.
+
+Notes:
+- I did not change GC/Wii internals.
+- Workspace tests still report one unrelated pre-existing warning in `emulation-gba-machine`: `format_arm7tdmi_callback_helper_return_register_value_sources` is dead code.

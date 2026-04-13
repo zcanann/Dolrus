@@ -21,14 +21,30 @@ use crate::headless_gba_linked_session_run_outcome::{HeadlessGbaLinkedSessionRun
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode};
 
 pub(crate) fn run_gba_linked_session(configuration: HeadlessGbaLinkedSessionRunConfiguration) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_with_execution_diagnostics_enabled(configuration, true)
+}
+
+pub(crate) fn run_gba_linked_session_with_execution_diagnostics_enabled(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    execution_diagnostics_enabled: bool,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     let linked_session_driver = HeadlessGbaLinkedSessionDriver::new(configuration.session_id(), configuration.machine_count())?;
-    run_gba_linked_session_with_driver(configuration, linked_session_driver)
+    run_gba_linked_session_with_driver_and_execution_diagnostics_enabled(configuration, linked_session_driver, execution_diagnostics_enabled)
 }
 
 pub(crate) fn run_gba_linked_session_with_driver(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     linked_session_driver: HeadlessGbaLinkedSessionDriver,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_with_driver_and_execution_diagnostics_enabled(configuration, linked_session_driver, true)
+}
+
+pub(crate) fn run_gba_linked_session_with_driver_and_execution_diagnostics_enabled(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    mut linked_session_driver: HeadlessGbaLinkedSessionDriver,
+    execution_diagnostics_enabled: bool,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    linked_session_driver.set_execution_diagnostics_enabled(execution_diagnostics_enabled)?;
     run_gba_linked_session_with_driver_and_scripts(
         configuration,
         linked_session_driver,
@@ -101,8 +117,32 @@ pub(crate) fn run_gba_linked_session_with_owner_configuration_and_program_update
     joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled(
+        configuration,
+        program_update_script,
+        cartridge_save_writeback_script,
+        input_script,
+        joybus_bootstrap,
+        joybus_mode_script,
+        joybus_host_transfer_script,
+        joybus_packet_script,
+        true,
+    )
+}
+
+pub(crate) fn run_gba_linked_session_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    program_update_script: HeadlessGbaLinkedSessionProgramUpdateScript,
+    cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+    execution_diagnostics_enabled: bool,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     let linked_session_driver = HeadlessGbaLinkedSessionDriver::new(configuration.session_id(), configuration.machine_count())?;
-    run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+    run_gba_linked_session_with_driver_and_execution_diagnostics_enabled_and_owner_configuration_and_program_updates(
         configuration,
         linked_session_driver,
         program_update_script,
@@ -112,6 +152,7 @@ pub(crate) fn run_gba_linked_session_with_owner_configuration_and_program_update
         joybus_mode_script,
         joybus_host_transfer_script,
         joybus_packet_script,
+        execution_diagnostics_enabled,
     )
 }
 
@@ -119,7 +160,15 @@ pub(crate) fn run_gba_linked_session_program_load_requests(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
-    run_gba_linked_session_program_load_requests_with_owner_configuration_and_program_updates(
+    run_gba_linked_session_program_load_requests_with_execution_diagnostics_enabled(configuration, owned_program_load_requests, true)
+}
+
+pub(crate) fn run_gba_linked_session_program_load_requests_with_execution_diagnostics_enabled(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
+    execution_diagnostics_enabled: bool,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_program_load_requests_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled(
         configuration,
         owned_program_load_requests,
         HeadlessGbaLinkedSessionProgramUpdateScript::default(),
@@ -129,6 +178,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests(
         HeadlessGbaLinkedSessionJoybusModeScript::default(),
         HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
         HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        execution_diagnostics_enabled,
     )
 }
 
@@ -166,6 +216,32 @@ pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configurat
     joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_program_load_requests_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled(
+        configuration,
+        owned_program_load_requests,
+        program_update_script,
+        cartridge_save_writeback_script,
+        input_script,
+        joybus_bootstrap,
+        joybus_mode_script,
+        joybus_host_transfer_script,
+        joybus_packet_script,
+        true,
+    )
+}
+
+pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
+    program_update_script: HeadlessGbaLinkedSessionProgramUpdateScript,
+    cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+    execution_diagnostics_enabled: bool,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     validate_joybus_bootstrap_machine_count(configuration, &joybus_bootstrap)?;
     let mut owned_program_load_requests = owned_program_load_requests;
     joybus_bootstrap.apply_synthesized_program_load_requests(&mut owned_program_load_requests)?;
@@ -176,7 +252,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configurat
         &owned_program_load_requests,
     )?;
 
-    run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+    run_gba_linked_session_with_driver_and_execution_diagnostics_enabled_and_owner_configuration_and_program_updates(
         configuration,
         linked_session_driver,
         program_update_script,
@@ -186,6 +262,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configurat
         joybus_mode_script,
         joybus_host_transfer_script,
         joybus_packet_script,
+        execution_diagnostics_enabled,
     )
 }
 
@@ -214,7 +291,7 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration(
 
 pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
-    mut linked_session_driver: HeadlessGbaLinkedSessionDriver,
+    linked_session_driver: HeadlessGbaLinkedSessionDriver,
     program_update_script: HeadlessGbaLinkedSessionProgramUpdateScript,
     cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
     input_script: HeadlessGbaLinkedSessionInputScript,
@@ -223,6 +300,33 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
     joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_with_driver_and_execution_diagnostics_enabled_and_owner_configuration_and_program_updates(
+        configuration,
+        linked_session_driver,
+        program_update_script,
+        cartridge_save_writeback_script,
+        input_script,
+        joybus_bootstrap,
+        joybus_mode_script,
+        joybus_host_transfer_script,
+        joybus_packet_script,
+        true,
+    )
+}
+
+pub(crate) fn run_gba_linked_session_with_driver_and_execution_diagnostics_enabled_and_owner_configuration_and_program_updates(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    mut linked_session_driver: HeadlessGbaLinkedSessionDriver,
+    program_update_script: HeadlessGbaLinkedSessionProgramUpdateScript,
+    cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+    execution_diagnostics_enabled: bool,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    linked_session_driver.set_execution_diagnostics_enabled(execution_diagnostics_enabled)?;
     validate_driver_matches_run_configuration(configuration, &linked_session_driver)?;
     validate_owner_configuration_targets(
         configuration,

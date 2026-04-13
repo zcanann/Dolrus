@@ -63,9 +63,10 @@ use crate::headless_gba_linked_session_output_formatter::format_gba_linked_sessi
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_on_emulation_thread,
-    run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates, run_gba_linked_session_program_load_requests_on_emulation_thread,
-    run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates,
+    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_on_emulation_thread_with_execution_diagnostics_enabled,
+    run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled,
+    run_gba_linked_session_program_load_requests_on_emulation_thread_with_execution_diagnostics_enabled,
+    run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled,
 };
 
 fn main() {
@@ -231,6 +232,7 @@ fn run_gba_linked_session_command(
     bitmap_output_file_path: Option<&str>,
 ) -> Result<Option<String>, DolrusError> {
     let run_mode = configuration.run_mode();
+    let execution_diagnostics_enabled = output_detail.includes_detail_lines();
     let program_update_script = program_update_files.load_program_update_script(configuration.machine_count())?;
     let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
     validate_configured_media_timeline(
@@ -253,7 +255,7 @@ fn run_gba_linked_session_command(
     let has_step_writeback_steps = cartridge_save_writeback_script.has_writeback_steps();
     let run_outcome = if program_load_files.has_program_load_files() {
         if joybus_bootstrap.has_bootstrap_targets() || has_input_or_joybus_scripts || has_program_update_steps || has_step_writeback_steps {
-            run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates(
+            run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled(
                 configuration,
                 owned_program_load_requests.clone(),
                 program_update_script.clone(),
@@ -263,12 +265,17 @@ fn run_gba_linked_session_command(
                 joybus_mode_script.clone(),
                 joybus_host_transfer_script.clone(),
                 joybus_packet_script.clone(),
+                execution_diagnostics_enabled,
             )?
         } else {
-            run_gba_linked_session_program_load_requests_on_emulation_thread(configuration, owned_program_load_requests.clone())?
+            run_gba_linked_session_program_load_requests_on_emulation_thread_with_execution_diagnostics_enabled(
+                configuration,
+                owned_program_load_requests.clone(),
+                execution_diagnostics_enabled,
+            )?
         }
     } else if joybus_bootstrap.has_bootstrap_targets() {
-        run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates(
+        run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled(
             configuration,
             owned_program_load_requests,
             program_update_script.clone(),
@@ -278,9 +285,10 @@ fn run_gba_linked_session_command(
             joybus_mode_script.clone(),
             joybus_host_transfer_script.clone(),
             joybus_packet_script.clone(),
+            execution_diagnostics_enabled,
         )?
     } else if has_input_or_joybus_scripts || has_program_update_steps || has_step_writeback_steps {
-        run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates(
+        run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled(
             configuration,
             program_update_script,
             cartridge_save_writeback_script.clone(),
@@ -289,9 +297,10 @@ fn run_gba_linked_session_command(
             joybus_mode_script.clone(),
             joybus_host_transfer_script.clone(),
             joybus_packet_script.clone(),
+            execution_diagnostics_enabled,
         )?
     } else {
-        run_gba_linked_session_on_emulation_thread(configuration)?
+        run_gba_linked_session_on_emulation_thread_with_execution_diagnostics_enabled(configuration, execution_diagnostics_enabled)?
     };
 
     let mut writeback_reports = cartridge_save_writeback_script.write_reports_from_run_outcome(&run_outcome)?;
