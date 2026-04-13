@@ -1,0 +1,30 @@
+use common_errors::DolrusError;
+
+use super::WiiMachine;
+use crate::{WiiMachineApploaderBootstrapState, WiiMachineApploaderCallbackState};
+
+impl WiiMachine {
+    pub fn read_apploader_callback_state(&self) -> Result<WiiMachineApploaderCallbackState, DolrusError> {
+        WiiMachineApploaderCallbackState::from_boot_state_values(
+            self.broadway_boot_state.apploader_phase(),
+            self.broadway_boot_state.machine_state_register(),
+            self.broadway_boot_state.general_purpose_register(1)?,
+            self.broadway_boot_state.general_purpose_register(3)?,
+            self.broadway_boot_state.general_purpose_register(4)?,
+            self.broadway_boot_state.general_purpose_register(5)?,
+            self.broadway_boot_state.link_register(),
+            self.broadway_boot_state.program_counter(),
+            self.apploader_bootstrap_surface,
+            self.read_apploader_entry_function_table()?,
+        )
+    }
+
+    pub fn read_apploader_bootstrap_state(&self) -> Result<WiiMachineApploaderBootstrapState, DolrusError> {
+        WiiMachineApploaderBootstrapState::from_boot_state_values(
+            self.broadway_boot_state.apploader_phase(),
+            self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
+            self.read_apploader_entry_function_table()?,
+            self.read_apploader_transfer_request()?,
+        )
+    }
+}

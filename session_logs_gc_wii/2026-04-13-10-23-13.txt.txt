@@ -1,0 +1,30 @@
+Session: 2026-04-13 10:23:13
+Lane: gc_wii
+Capability advanced: Wii bring-up by exposing a typed apploader callback call-state view, so the active entry/init/main/close Broadway register surface can be validated through one reader instead of scattered raw boot-state assertions.
+
+Summary:
+- Added `WiiMachineApploaderCallbackState`, a typed Wii apploader callback view that validates the current callback phase, stack pointer, link register, phase-specific callback entry point, and the expected callback argument registers for entry/init/main/close.
+- Exposed `WiiMachine::read_apploader_callback_state()` and re-exported the new typed state from `emulation-wii-machine`, keeping the callback-call seam alongside the existing typed bootstrap and main-DOL handoff readers.
+- Updated the nearby apploader/bootstrap and Broadway main-RAM execution tests to assert typed callback state at entry, init, main-loop continuation, and close, and added validation coverage for phase mismatch and init callback-table drift.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session intentionally stayed inside the active Wii apploader/bootstrap seam from the recent lane logs instead of switching to a different GC/Wii area, because the active callback execution contract was still only available through raw Broadway boot-state reads.
+- The lane worktree already contained the immediately previous uncommitted Wii state-view split from the prior lane session; this session kept building on that state instead of reverting it.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue collapsing remaining raw Wii boot-state assertions behind typed readers, likely around the post-callback completion seam so callback return availability and post-return transitions can be inspected without direct `broadway_boot_state()` access.

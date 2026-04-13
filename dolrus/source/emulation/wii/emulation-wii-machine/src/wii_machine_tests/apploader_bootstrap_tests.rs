@@ -1,6 +1,6 @@
 use crate::{
-    WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBootstrapFileSystemTableLayout,
-    WiiMachineBootstrapSystemConfiguration,
+    WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderCallbackState, WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff,
+    WiiMachineBootstrapFileSystemTableLayout, WiiMachineBootstrapSystemConfiguration,
 };
 
 use super::test_support::{
@@ -25,39 +25,16 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
         apploader_bootstrap_image.bytes()
     );
     assert_eq!(
-        machine.broadway_boot_state().machine_state_register(),
-        load_report.cpu_model().default_machine_state_register
-    );
-    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Entry);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0000);
-    assert_eq!(machine.broadway_boot_state().link_register(), 0);
-    assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(1)
-            .unwrap(),
-        0x816F_FFF0
-    );
-    assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(3)
-            .unwrap(),
-        apploader_bootstrap_surface.init_function_pointer_address()
-    );
-    assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(4)
-            .unwrap(),
-        apploader_bootstrap_surface.main_function_pointer_address()
-    );
-    assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(5)
-            .unwrap(),
-        apploader_bootstrap_surface.close_function_pointer_address()
+        machine.read_apploader_callback_state().unwrap(),
+        WiiMachineApploaderCallbackState::new(
+            WiiMachineApploaderPhase::Entry,
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
+            0x8120_0000,
+            apploader_bootstrap_surface.init_function_pointer_address(),
+            apploader_bootstrap_surface.main_function_pointer_address(),
+            apploader_bootstrap_surface.close_function_pointer_address(),
+        )
     );
     assert_eq!(
         machine.read_apploader_bootstrap_state().unwrap(),
@@ -152,29 +129,17 @@ fn begins_the_apploader_init_call_from_the_entry_populated_callback_table() {
 
     machine.begin_apploader_init_call().unwrap();
 
-    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Init);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0040);
-    assert_eq!(machine.broadway_boot_state().link_register(), 0);
     assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(3)
-            .unwrap(),
-        0x8130_0000
-    );
-    assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(4)
-            .unwrap(),
-        0x8000_4004
-    );
-    assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(5)
-            .unwrap(),
-        0x8000_4008
+        machine.read_apploader_callback_state().unwrap(),
+        WiiMachineApploaderCallbackState::new(
+            WiiMachineApploaderPhase::Init,
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
+            0x8120_0040,
+            0x8130_0000,
+            0x8000_4004,
+            0x8000_4008,
+        )
     );
 }
 
@@ -188,29 +153,17 @@ fn begins_the_apploader_main_call_after_init() {
 
     machine.begin_apploader_main_call().unwrap();
 
-    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Main);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0060);
-    assert_eq!(machine.broadway_boot_state().link_register(), 0);
     assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(3)
-            .unwrap(),
-        0x8130_0004
-    );
-    assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(4)
-            .unwrap(),
-        0x8130_0008
-    );
-    assert_eq!(
-        machine
-            .broadway_boot_state()
-            .general_purpose_register(5)
-            .unwrap(),
-        0x8130_000C
+        machine.read_apploader_callback_state().unwrap(),
+        WiiMachineApploaderCallbackState::new(
+            WiiMachineApploaderPhase::Main,
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
+            0x8120_0060,
+            0x8130_0004,
+            0x8130_0008,
+            0x8130_000C,
+        )
     );
     let read_error = machine
         .broadway_boot_state()

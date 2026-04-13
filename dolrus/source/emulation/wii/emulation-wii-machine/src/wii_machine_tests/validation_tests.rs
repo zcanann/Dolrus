@@ -257,6 +257,40 @@ fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_close_callback_wo
 }
 
 #[test]
+fn rejects_reading_a_typed_apploader_callback_state_outside_the_callback_phases() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+
+    let callback_error = machine.read_apploader_callback_state().unwrap_err();
+
+    assert_eq!(
+        callback_error.message(),
+        "wii machine apploader callback state requires the entry, init, main, or close phase but the current phase is main-dol-ready"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_apploader_callback_state_after_the_init_callback_word_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.write_main_ram_u32(0x8000_4000, 0x8120_0050).unwrap();
+
+    let callback_error = machine.read_apploader_callback_state().unwrap_err();
+
+    assert_eq!(
+        callback_error.message(),
+        "wii machine apploader init callback state program counter has 0x81200040 but the staged callback entry point is 0x81200050"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_main_dol_handoff_state_before_the_main_dol_boundary_is_active() {
     let load_report = build_standard_wii_load_report();
     let machine = WiiMachine::from_program_load_report(&load_report).unwrap();

@@ -1,0 +1,27 @@
+Session: 2026-04-13 10:14:47
+Lane: gc_wii
+Capability advanced: Wii machine cleanup by splitting the growing typed state-reader surface into focused modules, so Broadway launch/handoff views, apploader bootstrap views, and low-memory bootstrap views no longer accumulate in one cross-cutting implementation file.
+
+Summary:
+- Replaced the monolithic `wii_machine_state_views.rs` implementation with three focused modules: `wii_machine_broadway_state_views.rs`, `wii_machine_apploader_state_views.rs`, and `wii_machine_bootstrap_low_memory_state_views.rs`.
+- Kept the active Wii bring-up seam intact while moving each typed reader next to its own responsibility boundary, reducing the chance that future GC/Wii boot-state additions keep piling into one generic state-view file.
+- Deduplicated Broadway register snapshot assembly behind a private helper in the Broadway view module so both launch-state and execution-state readers share one register materialization path.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_state_views.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session intentionally stayed inside the active Wii boot-state seam from the recent lane logs instead of branching into unrelated GC/Wii work, because the typed view surface was starting to sprawl across Broadway, apploader, and low-memory responsibilities in one file.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue the same cleanup direction inside `emulation-wii-machine` by checking whether the apploader execution/staging path now has a similarly over-broad module boundary, or resume adding the next typed Wii boot-state reader on top of the narrower state-view split.

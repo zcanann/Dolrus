@@ -13,6 +13,7 @@ mod wii_machine_tests;
 
 pub use wii_machine::WiiMachine;
 pub use wii_machine::WiiMachineApploaderBootstrapState;
+pub use wii_machine::WiiMachineApploaderCallbackState;
 pub use wii_machine::WiiMachineBootstrapDiscPartitionHandoff;
 pub use wii_machine::WiiMachineBootstrapFileSystemTableLayout;
 pub use wii_machine::WiiMachineBootstrapSystemConfiguration;

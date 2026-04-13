@@ -1,0 +1,67 @@
+use common_errors::DolrusError;
+use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayLaunchState};
+
+use super::WiiMachine;
+#[cfg(test)]
+use crate::WiiMachineBroadwayBootState;
+use crate::{WiiMachineApploaderPhase, WiiMachineMainDolHandoffState};
+
+impl WiiMachine {
+    #[cfg(test)]
+    pub(crate) fn broadway_boot_state(&self) -> &WiiMachineBroadwayBootState {
+        &self.broadway_boot_state
+    }
+
+    pub fn read_main_dol_launch_state(&self) -> Result<BroadwayLaunchState, DolrusError> {
+        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::MainDolReady {
+            return Err(DolrusError::new(format!(
+                "wii machine broadway launch state requires the main-dol-ready phase but the current phase is {}",
+                self.broadway_boot_state.apploader_phase().as_str()
+            )));
+        }
+        self.read_main_dol_handoff_state()?;
+
+        Ok(BroadwayLaunchState::new(
+            self.broadway_boot_state.machine_state_register(),
+            self.read_broadway_general_purpose_registers()?,
+            self.broadway_boot_state.link_register(),
+            self.broadway_boot_state.program_counter(),
+        ))
+    }
+
+    pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
+        self.read_main_dol_launch_state()
+            .map(BroadwayExecutionState::from)
+    }
+
+    pub fn read_main_dol_handoff_state(&self) -> Result<WiiMachineMainDolHandoffState, DolrusError> {
+        WiiMachineMainDolHandoffState::from_boot_state_values(
+            self.broadway_boot_state.apploader_phase(),
+            self.broadway_boot_state.machine_state_register(),
+            self.broadway_boot_state.general_purpose_register(1)?,
+            self.broadway_boot_state.general_purpose_register(3)?,
+            self.broadway_boot_state.link_register(),
+            self.broadway_boot_state.program_counter(),
+        )
+    }
+
+    pub(crate) fn read_broadway_boot_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
+        Ok(BroadwayExecutionState::new(
+            self.broadway_boot_state.machine_state_register(),
+            self.read_broadway_general_purpose_registers()?,
+            self.broadway_boot_state.link_register(),
+            self.broadway_boot_state.program_counter(),
+        ))
+    }
+
+    fn read_broadway_general_purpose_registers(&self) -> Result<[u32; 32], DolrusError> {
+        let mut general_purpose_registers = [0; 32];
+        for register_index in 0..general_purpose_registers.len() {
+            general_purpose_registers[register_index] = self
+                .broadway_boot_state
+                .general_purpose_register(register_index)?;
+        }
+
+        Ok(general_purpose_registers)
+    }
+}
