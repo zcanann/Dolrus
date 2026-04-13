@@ -23,7 +23,7 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
         load_report.cpu_model().default_machine_state_register
     );
     assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Entry);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_4560);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0000);
     assert_eq!(machine.broadway_boot_state().link_register(), 0);
     assert_eq!(
         machine
@@ -81,7 +81,7 @@ fn begins_the_apploader_init_call_from_the_entry_populated_callback_table() {
     machine.begin_apploader_init_call().unwrap();
 
     assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Init);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_1000);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0040);
     assert_eq!(machine.broadway_boot_state().link_register(), 0);
     assert_eq!(
         machine
@@ -119,7 +119,7 @@ fn begins_the_apploader_main_call_after_init() {
     machine.begin_apploader_main_call().unwrap();
 
     assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Main);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8123_2000);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0060);
     assert_eq!(machine.broadway_boot_state().link_register(), 0);
     assert_eq!(
         machine
@@ -185,19 +185,19 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.init_function_pointer_address())
             .unwrap(),
-        0x8123_1000
+        0x8120_0040
     );
     assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.main_function_pointer_address())
             .unwrap(),
-        0x8123_2000
+        0x8120_0060
     );
     assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.close_function_pointer_address())
             .unwrap(),
-        0x8123_3000
+        0x8120_0080
     );
     assert_eq!(
         machine

@@ -414,7 +414,7 @@ mod tests {
             ]
         );
         assert_eq!(boot_metadata.apploader_build_date_text(), "2006/08/10");
-        assert_eq!(boot_metadata.apploader_entry_point_address(), 0x8123_4560);
+        assert_eq!(boot_metadata.apploader_entry_point_address(), 0x8120_0000);
         assert_eq!(boot_metadata.apploader_code_size_bytes(), 0x1800);
         assert_eq!(boot_metadata.apploader_trailer_size_bytes(), 0x80);
         assert_eq!(boot_metadata.apploader_total_byte_count(), 0x18A0);
@@ -425,7 +425,7 @@ mod tests {
         assert_eq!(
             &apploader_image.bytes()[..WII_APPLOADER_HEADER_BYTE_COUNT as usize],
             &[
-                b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0, 0x81, 0x23, 0x45, 0x60, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00,
+                b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0, 0x81, 0x20, 0x00, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00,
                 0x80, 0, 0, 0, 0,
             ]
         );
@@ -577,9 +577,15 @@ mod tests {
             .copy_from_slice(&[
                 b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
             ]);
-        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, WII_APPLOADER_ENTRY_POINT_OFFSET, 0x8123_4560);
+        write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, WII_APPLOADER_ENTRY_POINT_OFFSET, 0x8120_0000);
         write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, WII_APPLOADER_CODE_SIZE_OFFSET, 0x1800);
         write_big_endian_u32(&mut cluster_user_data_plaintext_bytes, WII_APPLOADER_TRAILER_SIZE_OFFSET, 0x80);
+        write_synthetic_apploader_body_bytes(
+            &mut cluster_user_data_plaintext_bytes,
+            WII_APPLOADER_OFFSET_BYTES as usize + WII_APPLOADER_HEADER_BYTE_COUNT as usize,
+            0x1800,
+            0x80,
+        );
 
         let mut encrypted_cluster_bytes = Vec::with_capacity(WII_PARTITION_DATA_CLUSTER_BYTE_COUNT);
         encrypted_cluster_bytes.extend_from_slice(&aes128_cbc_encrypt_no_padding(
@@ -614,22 +620,19 @@ mod tests {
         partition_user_data_bytes[WII_APPLOADER_BUILD_DATE_OFFSET..WII_APPLOADER_BUILD_DATE_OFFSET + WII_APPLOADER_BUILD_DATE_BYTE_COUNT].copy_from_slice(&[
             b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
         ]);
-        write_big_endian_u32(&mut partition_user_data_bytes, WII_APPLOADER_ENTRY_POINT_OFFSET, 0x8123_4560);
+        write_big_endian_u32(&mut partition_user_data_bytes, WII_APPLOADER_ENTRY_POINT_OFFSET, 0x8120_0000);
         write_big_endian_u32(&mut partition_user_data_bytes, WII_APPLOADER_CODE_SIZE_OFFSET, apploader_code_size_bytes as u32);
         write_big_endian_u32(
             &mut partition_user_data_bytes,
             WII_APPLOADER_TRAILER_SIZE_OFFSET,
             apploader_trailer_size_bytes as u32,
         );
-
-        let apploader_code_offset = WII_APPLOADER_OFFSET_BYTES as usize + WII_APPLOADER_HEADER_BYTE_COUNT as usize;
-        for apploader_code_byte_index in 0..apploader_code_size_bytes {
-            partition_user_data_bytes[apploader_code_offset + apploader_code_byte_index] = (apploader_code_byte_index % u8::MAX as usize) as u8;
-        }
-        let apploader_trailer_offset = apploader_code_offset + apploader_code_size_bytes;
-        for apploader_trailer_byte_index in 0..apploader_trailer_size_bytes {
-            partition_user_data_bytes[apploader_trailer_offset + apploader_trailer_byte_index] = 0xC0 | ((apploader_trailer_byte_index % 0x20) as u8);
-        }
+        write_synthetic_apploader_body_bytes(
+            &mut partition_user_data_bytes,
+            WII_APPLOADER_OFFSET_BYTES as usize + WII_APPLOADER_HEADER_BYTE_COUNT as usize,
+            apploader_code_size_bytes,
+            apploader_trailer_size_bytes,
+        );
 
         partition_user_data_bytes
     }
@@ -735,5 +738,41 @@ mod tests {
         value: u32,
     ) {
         bytes[byte_offset..byte_offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn write_synthetic_apploader_body_bytes(
+        partition_user_data_bytes: &mut [u8],
+        apploader_code_offset: usize,
+        apploader_code_size_bytes: usize,
+        apploader_trailer_size_bytes: usize,
+    ) {
+        for apploader_code_byte_index in 0..apploader_code_size_bytes {
+            partition_user_data_bytes[apploader_code_offset + apploader_code_byte_index] = (apploader_code_byte_index % u8::MAX as usize) as u8;
+        }
+
+        for (instruction_offset, instruction_word) in [
+            (0x00usize, 0x3CE0_8120u32),
+            (0x04, 0x60E7_0040),
+            (0x08, 0x3D00_8120),
+            (0x0C, 0x6108_0060),
+            (0x10, 0x3D20_8120),
+            (0x14, 0x6129_0080),
+            (0x18, 0x90E3_0000),
+            (0x1C, 0x9104_0000),
+            (0x20, 0x9125_0000),
+            (0x24, 0x4E80_0020),
+            (0x40, 0x4E80_0020),
+            (0x60, 0x4E80_0020),
+            (0x80, 0x4E80_0020),
+        ]
+        .into_iter()
+        {
+            write_big_endian_u32(partition_user_data_bytes, apploader_code_offset + instruction_offset, instruction_word);
+        }
+
+        let apploader_trailer_offset = apploader_code_offset + apploader_code_size_bytes;
+        for apploader_trailer_byte_index in 0..apploader_trailer_size_bytes {
+            partition_user_data_bytes[apploader_trailer_offset + apploader_trailer_byte_index] = 0xC0 | ((apploader_trailer_byte_index % 0x20) as u8);
+        }
     }
 }

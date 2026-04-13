@@ -88,21 +88,29 @@ mod tests {
                 [
                     b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
                 ],
-                0x8123_4560,
+                0x8120_0000,
                 0x1800,
                 0x80,
                 0x18A0,
             ),
-            (0..0x18A0).map(|byte_index| byte_index as u8).collect(),
+            build_apploader_disc_image_bytes(),
         );
 
         let bootstrap_image = WiiApploaderBootstrapImage::from_disc_image(&apploader_image).unwrap();
 
         assert_eq!(bootstrap_image.load_address(), 0x8120_0000);
-        assert_eq!(bootstrap_image.entry_point_address(), 0x8123_4560);
+        assert_eq!(bootstrap_image.entry_point_address(), 0x8120_0000);
         assert_eq!(bootstrap_image.byte_count(), 0x1880);
-        assert_eq!(bootstrap_image.bytes()[0], 0x20);
-        assert_eq!(bootstrap_image.bytes()[0x187F], 0x9F);
+        assert_eq!(
+            &bootstrap_image.bytes()[..0x20],
+            &[
+                0x3C, 0xE0, 0x81, 0x20, 0x60, 0xE7, 0x00, 0x40, 0x3D, 0x00, 0x81, 0x20, 0x61, 0x08, 0x00, 0x60, 0x3D, 0x20, 0x81, 0x20, 0x61, 0x29, 0x00, 0x80,
+                0x90, 0xE3, 0x00, 0x00, 0x91, 0x04, 0x00, 0x00,
+            ]
+        );
+        assert_eq!(&bootstrap_image.bytes()[0x20..0x24], &[0x91, 0x25, 0x00, 0x00]);
+        assert_eq!(&bootstrap_image.bytes()[0x24..0x28], &[0x4E, 0x80, 0x00, 0x20]);
+        assert_eq!(&bootstrap_image.bytes()[0x40..0x44], &[0x4E, 0x80, 0x00, 0x20]);
     }
 
     #[test]
@@ -114,7 +122,7 @@ mod tests {
                 [
                     b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
                 ],
-                0x8123_4560,
+                0x8120_0000,
                 0x10,
                 0,
                 0x10,
@@ -128,5 +136,41 @@ mod tests {
             build_error.message(),
             "wii apploader bootstrap image requires at least 32 bytes for the disc header but disc image only provided 16"
         );
+    }
+
+    fn build_apploader_disc_image_bytes() -> Vec<u8> {
+        let mut apploader_disc_image_bytes = vec![0u8; 0x18A0];
+        for apploader_byte_index in 0x20..0x1820 {
+            apploader_disc_image_bytes[apploader_byte_index] = ((apploader_byte_index - 0x20) % u8::MAX as usize) as u8;
+        }
+        for (trailer_byte_index, trailer_byte) in apploader_disc_image_bytes[0x1820..0x18A0]
+            .iter_mut()
+            .enumerate()
+        {
+            *trailer_byte = 0xC0 | ((trailer_byte_index % 0x20) as u8);
+        }
+
+        for (instruction_offset, instruction_word) in [
+            (0x00usize, 0x3CE0_8120u32),
+            (0x04, 0x60E7_0040),
+            (0x08, 0x3D00_8120),
+            (0x0C, 0x6108_0060),
+            (0x10, 0x3D20_8120),
+            (0x14, 0x6129_0080),
+            (0x18, 0x90E3_0000),
+            (0x1C, 0x9104_0000),
+            (0x20, 0x9125_0000),
+            (0x24, 0x4E80_0020),
+            (0x40, 0x4E80_0020),
+            (0x60, 0x4E80_0020),
+            (0x80, 0x4E80_0020),
+        ]
+        .into_iter()
+        {
+            let body_instruction_offset = 0x20 + instruction_offset;
+            apploader_disc_image_bytes[body_instruction_offset..body_instruction_offset + 4].copy_from_slice(&instruction_word.to_be_bytes());
+        }
+
+        apploader_disc_image_bytes
     }
 }

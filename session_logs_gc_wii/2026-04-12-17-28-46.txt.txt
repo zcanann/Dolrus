@@ -1,0 +1,40 @@
+Session: 2026-04-12 17:28:46
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared Wii apploader boot-path fixture realism.
+
+Summary:
+- Reworked the synthetic Wii apploader test fixture so the staged bootstrap image is internally executable instead of advertising an entry point outside the loaded body.
+- Moved the synthetic init/main/close callback addresses into non-overlapping offsets inside the staged apploader image and seeded valid `blr` stubs at those targets.
+- Added a Wii machine execution test that runs the staged apploader entry callback through MEM1 fetch/execution and verifies it populates the callback table before `begin_apploader_init_call`.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_load_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_progression_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The focused Wii loader and Wii machine suites passed.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo still reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside Wii emulation-layer loader/machine test fixtures and boot-state seams, which matches `docs/architecture/dependency-rules.md`.
+- The new execution coverage is still intentionally narrow: it proves the first staged apploader callback can run from MEM1 and populate the fixed callback surface without yet trying to automate init/main/close result harvesting.
+
+Most likely next step:
+- Use the now-executable synthetic apploader callbacks to either add the next narrow Broadway stop/return seam needed for automatic callback completion, or stage minimal synthetic init/main/close behaviors so more of the Wii boot loop can be exercised by execution instead of manual result injection.

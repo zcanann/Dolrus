@@ -4,7 +4,7 @@ use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason
 
 use crate::WiiMachine;
 
-use super::test_support::{build_standard_wii_load_report, transition_machine_to_main_dol_ready};
+use super::test_support::{build_standard_wii_load_report, standard_apploader_function_table, transition_machine_to_main_dol_ready};
 
 #[test]
 fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_surface() {
@@ -25,6 +25,25 @@ fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_s
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
     assert_eq!(execution_state.program_counter(), 0x8123_4564);
     assert_eq!(execution_state.link_register(), 0x8123_4567);
+}
+
+#[test]
+fn executes_the_staged_apploader_entry_stub_and_populates_the_callback_table() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = build_boot_execution_state(&machine);
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(10))
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(10, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(machine.read_apploader_entry_function_table().unwrap(), standard_apploader_function_table());
+    assert_eq!(execution_state.program_counter(), 0);
+
+    machine.begin_apploader_init_call().unwrap();
+
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0040);
 }
 
 #[test]
@@ -116,4 +135,21 @@ fn surfaces_mem1_fetch_failures_with_the_current_program_counter() {
         "wii main RAM byte range 0x81800000..0x81800004 exceeds the MEM1 limit 0x81800000"
     );
     assert_eq!(execution_state.program_counter(), 0x8180_0000);
+}
+
+fn build_boot_execution_state(machine: &WiiMachine) -> BroadwayExecutionState {
+    let mut general_purpose_registers = [0; 32];
+    for register_index in 0..general_purpose_registers.len() {
+        general_purpose_registers[register_index] = machine
+            .broadway_boot_state()
+            .general_purpose_register(register_index)
+            .unwrap();
+    }
+
+    BroadwayExecutionState::new(
+        machine.broadway_boot_state().machine_state_register(),
+        general_purpose_registers,
+        machine.broadway_boot_state().link_register(),
+        machine.broadway_boot_state().program_counter(),
+    )
 }

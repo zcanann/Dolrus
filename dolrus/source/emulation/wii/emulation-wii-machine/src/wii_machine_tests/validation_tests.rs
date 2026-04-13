@@ -55,7 +55,7 @@ fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_popul
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
     machine
-        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0))
+        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0))
         .unwrap();
     machine.begin_apploader_init_call().unwrap();
     machine.begin_apploader_main_call().unwrap();

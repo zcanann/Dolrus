@@ -41,7 +41,7 @@ mod tests {
                 [
                     b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
                 ],
-                0x8123_4560,
+                0x8120_0000,
                 0x1800,
                 0x80,
                 0x18A0,
@@ -51,6 +51,6 @@ mod tests {
 
         assert_eq!(image.byte_count(), 0x18A0);
         assert_eq!(image.bytes()[0], 0xAA);
-        assert_eq!(image.load_metadata().entry_point_address(), 0x8123_4560);
+        assert_eq!(image.load_metadata().entry_point_address(), 0x8120_0000);
     }
 }
