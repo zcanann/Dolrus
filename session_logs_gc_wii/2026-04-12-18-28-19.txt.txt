@@ -1,0 +1,34 @@
+Session: 2026-04-12 18:28:19
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up by making the Wii machine drive the executed apploader entry, init, main, and close callbacks through a single boot path that reaches a staged main-DOL-ready boundary.
+
+Summary:
+- Added `WiiMachine::boot_main_dol_from_load_report`, a higher-level boot flow that executes the staged apploader callbacks in order, including the previously skipped init callback, then stages the typed main DOL into MEM1.
+- Updated the Wii machine test support path so boot helpers no longer skip apploader init execution before entering the main loop.
+- Added validation coverage for the new boot entrypoint, including the non-entry-phase guard and an init-callback guard-budget failure, plus a positive test that reaches `main-dol-ready` through the new path.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_boot_flow.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo again reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside Wii emulation-layer machine code and its crate-local tests, matching `docs/architecture/dependency-rules.md`.
+- The new machine-level boot helper is a better fit for future GC/Wii boot callers than repeating the phase-by-phase callback choreography in test support or higher layers.
+
+Most likely next step:
+- Move the new execution-driven Wii boot helper outward into the next real GC/Wii caller, or start the equivalent early boot-path shaping for GameCube once the next owner-visible GC/Wii seam is clearer than more Wii test/plumbing cleanup.

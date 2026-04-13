@@ -20,6 +20,25 @@ fn rejects_completing_an_apploader_main_call_result_outside_the_main_phase() {
 }
 
 #[test]
+fn rejects_booting_the_main_dol_from_a_non_entry_phase() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+
+    let boot_error = machine
+        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap_err();
+
+    assert_eq!(
+        boot_error.message(),
+        "wii machine can only boot the main DOL from the entry phase but the current phase is init"
+    );
+}
+
+#[test]
 fn rejects_completing_an_apploader_close_call_result_outside_the_close_phase() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -33,6 +52,22 @@ fn rejects_completing_an_apploader_close_call_result_outside_the_close_phase() {
 }
 
 #[test]
+fn booting_the_main_dol_executes_the_init_callback_guard() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    machine.write_main_ram_u32(0x8120_0040, 0x4800_0000).unwrap();
+
+    let boot_error = machine
+        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap_err();
+
+    assert_eq!(
+        boot_error.message(),
+        "wii machine apploader init callback did not return to 0x00000000 within 256 executed instruction(s)"
+    );
+}
+
+#[test]
 fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_populates_the_close_address() {
     let load_report = build_wii_load_report_with_apploader_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0));
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -41,6 +76,9 @@ fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_popul
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
     machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
     machine.begin_apploader_main_call().unwrap();
     machine
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)

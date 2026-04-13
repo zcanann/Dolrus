@@ -1,0 +1,35 @@
+Session: 2026-04-12 18:22:53
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up by splitting the Wii machine boot/apploader implementation into responsibility-named modules and hiding internal boot-only types from the crate's public surface.
+
+Summary:
+- Reduced `emulation-wii-machine`'s monolithic `wii_machine.rs` to a struct-plus-module shell, moving bootstrap setup, apploader flow, main-DOL staging, RAM accessors, and boot-state projection helpers into dedicated `src/wii_machine/` files.
+- Kept the recent execution-driven Wii apploader behavior intact while making the boot flow easier to navigate and extend in smaller units.
+- Tightened the consumable crate surface by changing the root re-exports for `WiiMachineApploaderBootstrapSurface`, `WiiMachineApploaderPhase`, and `WiiMachineBroadwayBootState` from public to crate-only.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_ram_access.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_state_views.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo again reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+
+Notes:
+- This session stayed inside Wii emulation-layer machine code and closely related internal crate-surface cleanup, matching `docs/architecture/dependency-rules.md`.
+- The refactor preserved the existing public `WiiMachine`/apploader request/report APIs while making boot-only helpers internal to the crate.
+
+Most likely next step:
+- Continue cleanup in the same Wii machine area by extracting or simplifying the remaining test-support fixture builder, or move to the next GC/Wii bring-up seam once the machine/test plumbing no longer offers the highest leverage cleanup.

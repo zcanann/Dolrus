@@ -47,6 +47,25 @@ fn executes_the_staged_apploader_entry_stub_and_populates_the_callback_table() {
 }
 
 #[test]
+fn executes_the_staged_apploader_init_stub_before_transitioning_to_main() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+
+    let executed_instruction_count = machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    assert!(executed_instruction_count > 0);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0);
+    machine.begin_apploader_main_call().unwrap();
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0060);
+}
+
+#[test]
 fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -54,6 +73,9 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
     machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
     machine.begin_apploader_main_call().unwrap();
 
     let executed_instruction_count = machine
@@ -94,6 +116,9 @@ fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_p
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
     machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
     machine.begin_apploader_main_call().unwrap();
 
     machine

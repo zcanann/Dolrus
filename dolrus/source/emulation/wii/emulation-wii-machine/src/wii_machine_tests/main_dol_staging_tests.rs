@@ -1,6 +1,9 @@
 use crate::{WiiMachine, WiiMachineApploaderPhase};
 
-use super::test_support::{build_standard_wii_load_report, build_wii_load_report_with_apploader_close_return_value, transition_machine_to_boot_dol};
+use super::test_support::{
+    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_close_return_value,
+    transition_machine_to_boot_dol,
+};
 
 #[test]
 fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
@@ -28,6 +31,20 @@ fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
             .unwrap(),
         &vec![0; usize::try_from(main_dol_image.bss_byte_count()).unwrap()]
     );
+}
+
+#[test]
+fn boots_from_apploader_entry_to_the_main_dol_ready_boundary() {
+    let load_report = build_standard_wii_load_report();
+    let main_dol_image = load_report.main_dol_image().unwrap();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::MainDolReady);
+    assert_eq!(machine.broadway_boot_state().program_counter(), main_dol_image.entry_point_address());
 }
 
 #[test]

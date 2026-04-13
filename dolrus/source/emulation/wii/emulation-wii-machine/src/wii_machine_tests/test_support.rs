@@ -67,6 +67,9 @@ pub(super) fn transition_machine_to_boot_dol(
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
     machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
     machine.begin_apploader_main_call().unwrap();
 
     machine
@@ -93,8 +96,9 @@ pub(super) fn transition_machine_to_main_dol_ready(
     machine: &mut WiiMachine,
     load_report: &WiiProgramLoadReport,
 ) {
-    transition_machine_to_boot_dol(machine, load_report);
-    machine.stage_main_dol_from_load_report(load_report).unwrap();
+    machine
+        .boot_main_dol_from_load_report(load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
 }
 
 fn build_disc_header_bytes(
