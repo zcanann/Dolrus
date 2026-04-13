@@ -215,9 +215,9 @@ mod tests {
         assert_eq!(boot_state.program_counter(), 0x8120_0000);
         assert_eq!(boot_state.link_register(), 0);
         assert_eq!(boot_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
-        assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_4000);
-        assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8000_4004);
-        assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8000_4008);
+        assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
+        assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8000_3104);
+        assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8000_3108);
         assert_eq!(boot_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
     }
 
@@ -311,8 +311,8 @@ mod tests {
         assert_eq!(boot_state.link_register(), 0);
         assert_eq!(boot_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
         assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8130_0000);
-        assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8000_4004);
-        assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8000_4008);
+        assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8000_3104);
+        assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8000_3108);
     }
 
     #[test]

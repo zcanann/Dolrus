@@ -10,7 +10,7 @@ pub(crate) struct GameCubeMachineApploaderBootstrapSurface {
 impl GameCubeMachineApploaderBootstrapSurface {
     pub(crate) const fn new() -> Self {
         Self {
-            entry_function_table_address: 0x8000_4000,
+            entry_function_table_address: 0x8000_3100,
             report_stub_address: 0x8130_0000,
             transfer_target_pointer_address: 0x8130_0004,
             transfer_length_pointer_address: 0x8130_0008,
@@ -61,9 +61,9 @@ mod tests {
     fn exposes_dolphin_compatible_apploader_callback_addresses() {
         let surface = GameCubeMachineApploaderBootstrapSurface::new();
 
-        assert_eq!(surface.init_function_pointer_address(), 0x8000_4000);
-        assert_eq!(surface.main_function_pointer_address(), 0x8000_4004);
-        assert_eq!(surface.close_function_pointer_address(), 0x8000_4008);
+        assert_eq!(surface.init_function_pointer_address(), 0x8000_3100);
+        assert_eq!(surface.main_function_pointer_address(), 0x8000_3104);
+        assert_eq!(surface.close_function_pointer_address(), 0x8000_3108);
         assert_eq!(surface.report_stub_address(), 0x8130_0000);
         assert_eq!(surface.transfer_target_pointer_address(), 0x8130_0004);
         assert_eq!(surface.transfer_length_pointer_address(), 0x8130_0008);

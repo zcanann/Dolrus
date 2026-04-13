@@ -30,6 +30,7 @@ impl GameCubeMachine {
 
         Ok(Self {
             apploader_bootstrap_surface,
+            apploader_entry_function_table: None,
             gekko_boot_state,
             main_ram,
         })

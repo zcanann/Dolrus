@@ -5,11 +5,13 @@ mod gamecube_machine_main_dol;
 mod gamecube_machine_main_ram_access;
 mod gamecube_machine_state_views;
 
+use crate::GameCubeMachineApploaderEntryFunctionTable;
 use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
 
 #[derive(Debug)]
 pub struct GameCubeMachine {
     apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
+    apploader_entry_function_table: Option<GameCubeMachineApploaderEntryFunctionTable>,
     gekko_boot_state: GameCubeMachineGekkoBootState,
     main_ram: GameCubeMainRam,
 }

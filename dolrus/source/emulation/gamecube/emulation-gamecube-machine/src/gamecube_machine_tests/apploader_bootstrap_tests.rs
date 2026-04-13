@@ -67,8 +67,8 @@ fn begins_the_apploader_init_call_from_the_entry_populated_callback_table() {
     assert_eq!(machine.gekko_boot_state().program_counter(), 0x8120_0040);
     assert_eq!(machine.gekko_boot_state().link_register(), 0);
     assert_eq!(machine.gekko_boot_state().general_purpose_register(3).unwrap(), 0x8130_0000);
-    assert_eq!(machine.gekko_boot_state().general_purpose_register(4).unwrap(), 0x8000_4004);
-    assert_eq!(machine.gekko_boot_state().general_purpose_register(5).unwrap(), 0x8000_4008);
+    assert_eq!(machine.gekko_boot_state().general_purpose_register(4).unwrap(), 0x8000_3104);
+    assert_eq!(machine.gekko_boot_state().general_purpose_register(5).unwrap(), 0x8000_3108);
 }
 
 #[test]

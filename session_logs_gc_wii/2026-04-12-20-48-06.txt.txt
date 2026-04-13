@@ -1,0 +1,31 @@
+Session: 2026-04-12 20:48:06
+Lane: gc_wii
+Capability advanced: GC bring-up by aligning the direct BS2 apploader callback surface with Dolphin's real GameCube address map and keeping the boot flow alive when main-DOL transfers overwrite that surface.
+
+Summary:
+- Changed the GameCube direct BS2 apploader callback table surface from the Wii-style `0x8000_4000` block to the GameCube-specific `0x8000_3100` block, matching the local Dolphin `Boot_BS2Emu.cpp` GC path.
+- Added a typed cached apploader entry-function-table snapshot to `GameCubeMachine` so the boot flow no longer depends on rereading callback pointers from MEM1 after apploader transfers begin overwriting `0x8000_3100`.
+- Tightened the capture points so entry/init callbacks snapshot the table directly, while main-loop iterations only refresh the snapshot before a continuing transfer step and intentionally keep the cached close address once the callback-table surface has been overwritten by the staged DOL header.
+- Updated the GC synthetic apploader test harness to self-modify the real `0x8000_3104` callback-table slot instead of the old `0x8000_4004` slot, then refreshed the GC boot-state and machine tests to assert the corrected address map and the intentional callback-table overwrite behavior.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_bootstrap_surface.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- This session used the local `dolphin/Source/Core/Core/Boot/Boot_BS2Emu.cpp` reference to confirm that GameCube direct BS2 should use the `0x8000_3100` callback table while Wii stays on `0x8000_4000`.
+
+Most likely next step:
+- Use the now-correct direct BS2 callback surface as the baseline for the real IPL path by defining the separate BS2-owned apploader handoff surface and register state that an actual staged IPL/BS2 boot should populate before the machine transitions out of the `ipl` phase.

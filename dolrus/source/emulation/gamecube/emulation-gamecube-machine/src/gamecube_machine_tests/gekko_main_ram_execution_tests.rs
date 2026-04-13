@@ -110,6 +110,16 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
             )
             .unwrap()[..]
     );
+    assert_eq!(
+        machine
+            .read_main_ram_u32(
+                machine
+                    .apploader_bootstrap_surface()
+                    .init_function_pointer_address()
+            )
+            .unwrap(),
+        0x0000_0100
+    );
 }
 
 #[test]
