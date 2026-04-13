@@ -1,0 +1,37 @@
+Session: 2026-04-13 16:43:33
+Lane: gc_wii
+Capability advanced: Wii apploader bootstrap shared plumbing by moving the canonical report-surface/bootstrap-state value object into the loader-owned boundary while keeping machine-only phase gating in the Wii machine.
+
+Summary:
+- Added `WiiApploaderBootstrapState` to `emulation-wii-loader` as the shared typed readback over the canonical apploader report stub, callback table, and transfer-request bootstrap surfaces.
+- Re-exported that loader-owned type and updated `emulation-wii-machine` to consume it through a crate alias, deleting the redundant machine-local bootstrap-state struct file.
+- Kept machine-specific apploader phase validation and required-callback checks inside `emulation-wii-machine`, so launch-boundary validation still enforces the same phase semantics while the shared bootstrap readback surface now lives with the loader-owned canonical values.
+- Updated the Wii machine tests to compare against the shared loader-owned bootstrap-state value object instead of the deleted machine-local copy.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 53 passed.
+- `emulation-wii-machine` tests passed: 110 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this was another ownership cleanup inside the existing Wii loader-to-machine bootstrap boundary.
+- This session intentionally stopped after the shared bootstrap-state move, without trying to relocate the machine-specific callback-in-flight/completion readbacks that still depend on machine execution-phase and register-state semantics.
+
+Most likely next step:
+- Continue the Wii retained-bootstrap cleanup by moving the next phase-independent apploader bootstrap helper or readback seam out of `emulation-wii-machine`, or by tightening the remaining machine-only callback-state surfaces around clearly machine-specific execution semantics.

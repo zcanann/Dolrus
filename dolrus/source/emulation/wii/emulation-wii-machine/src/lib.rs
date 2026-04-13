@@ -9,12 +9,11 @@ mod wii_main_ram;
 mod wii_machine_tests;
 
 pub(crate) use emulation_wii_loader::{
-    WiiApploaderEntryFunctionTable as WiiMachineApploaderEntryFunctionTable, WiiApploaderTransferRequest as WiiMachineApploaderTransferRequest,
-    WiiBootstrapApploaderSurface as WiiMachineApploaderBootstrapSurface, WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout,
-    WiiBootstrapSystemConfiguration,
+    WiiApploaderBootstrapState as WiiMachineApploaderBootstrapState, WiiApploaderEntryFunctionTable as WiiMachineApploaderEntryFunctionTable,
+    WiiApploaderTransferRequest as WiiMachineApploaderTransferRequest, WiiBootstrapApploaderSurface as WiiMachineApploaderBootstrapSurface,
+    WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration,
 };
 pub use wii_machine::WiiMachine;
-pub(crate) use wii_machine::WiiMachineApploaderBootstrapState;
 #[cfg(test)]
 pub(crate) use wii_machine::WiiMachineApploaderCallbackCompletionState;
 #[cfg(test)]
