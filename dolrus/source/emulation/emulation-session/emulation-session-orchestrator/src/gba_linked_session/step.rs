@@ -55,6 +55,7 @@ impl GbaLinkedSession {
                 transfer_mode,
                 propagated_primary_transfer_start,
             } => {
+                self.normalize_prepared_normal_transfer_progress_after_machine_step(&prepared_serial_port_states, elapsed_cycles)?;
                 self.validate_prepared_normal_transfer_state(transfer_mode, &prepared_serial_port_states, &machine_step_outcomes)?;
                 if propagated_primary_transfer_start {
                     normal_link_step_outcome.record_propagated_primary_transfer_start();

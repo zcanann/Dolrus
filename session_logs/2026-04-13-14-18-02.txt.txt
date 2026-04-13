@@ -1,0 +1,39 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-13-24-25.txt.txt`
+- `session_logs/2026-04-13-13-31-48.txt.txt`
+
+Chosen task:
+- Move GBA PPU-visible timing forward inside `GbaMachine::step()` so CPU code polling `VCOUNT` can observe scanline progress within a single coarse machine step, while preserving linked-session normal-transfer validation semantics.
+
+Why this task:
+- The two most recent sessions were both desktop launch-path work, so repeating another narrow desktop pass would have violated the runbook guidance.
+- A real owner ROM (`007 - Everything or Nothing (U) (M3).gba`) was visibly stuck in a BIOS-side `VCOUNT` polling loop because PPU runtime updates were deferred until after the whole CPU budget finished.
+- This is a bootability-facing GBA timing seam and fits the current GBA milestone better than touching GC/Wii internals.
+
+Work completed:
+- Refactored `emulation-gba-machine` runtime chunk stepping so active-cycle slices now advance timers, audio, PPU, and local normal-serial state together instead of deferring PPU/serial until the end of the full CPU budget.
+- Aggregated chunked PPU/serial outcomes back into `GbaMachineStepOutcome`, preserving post-edge cycle accounting used by DMA/IRQ handling.
+- Added `GbaSerialStepOutcome::accumulate_with_trailing_cycles(...)` in `emulation-gba-serial` so chunked serial completion timing can be accumulated outside the serial crate.
+- Added `cpu_polling_vcount_observes_ppu_progress_within_one_machine_step` to lock in the regression: a CPU program that busy-waits on `VCOUNT` now completes within one large `machine.step(...)`.
+- Fixed the linked-session regression this exposed by normalizing prepared normal-transfer countdown progress after machine stepping when a guest locally restarts a transfer mid-step; this preserves the session-owned countdown model used by existing normal-link validation tests.
+
+Verification:
+- From `dolrus/`: `cargo test --workspace`
+- Targeted regression checks:
+  - `cargo test -p emulation-gba-machine cpu_polling_vcount_observes_ppu_progress_within_one_machine_step -- --nocapture`
+  - `cargo test -p emulation-session-orchestrator step_rejects_prepared_normal_8_locally_restarted_transfer_before_completion -- --nocapture`
+  - `cargo test -p emulation-session-orchestrator step_rejects_session_owner_locally_restarted_prepared_normal_32_transfer_before_completion -- --nocapture`
+- Owner-ROM spot check:
+  - Ran `target\\debug\\app-headless.exe gba-linked-run --visible-frame-publications 1 --max-session-steps 50 --diagnostic-report --bios-file 0=C:\\Projects\\Dolrus\\game_library\\gba_bios.bin --cartridge-rom-file "0=C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba"`
+  - Result: the patched build published 35 frames over 50 session steps. The final display state was still forced blank and the CPU was still looping on `VCOUNT`, so this improved forward progress but did not yet boot into visible game rendering.
+
+Capability advanced:
+- GBA bootability and CPU-visible display timing.
+
+Notes:
+- `cargo run -p app-headless ...` still hit a Windows file-lock on `target\\debug\\app-headless.exe`, so the owner-ROM spot check used the already-built `target\\debug\\app-headless.exe` directly.
+- Workspace warning still present but unrelated: `format_arm7tdmi_callback_helper_return_register_value_sources` is currently dead code in `emulation-gba-machine`.

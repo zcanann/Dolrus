@@ -1,10 +1,49 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineStepOutcome;
-use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest};
+use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
+    pub(super) fn normalize_prepared_normal_transfer_progress_after_machine_step(
+        &mut self,
+        prepared_serial_port_states: &[GbaSerialPortState],
+        elapsed_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        for (machine_index, prepared_serial_port_state) in prepared_serial_port_states.iter().enumerate() {
+            let prepared_active_transfer = match prepared_serial_port_state.active_transfer() {
+                Some(prepared_active_transfer) => prepared_active_transfer,
+                None => continue,
+            };
+            let current_serial_port_state = self.machine(machine_index)?.serial_port_state()?;
+            if current_serial_port_state.mode() != prepared_serial_port_state.mode()
+                || current_serial_port_state.active_transfer_generation() == prepared_serial_port_state.active_transfer_generation()
+            {
+                continue;
+            }
+
+            let Some(current_active_transfer) = current_serial_port_state.active_transfer() else {
+                continue;
+            };
+            if current_active_transfer.mode() != prepared_active_transfer.mode() {
+                continue;
+            }
+
+            let expected_remaining_cycle_count = prepared_active_transfer
+                .remaining_cycle_count()
+                .saturating_sub(elapsed_cycles);
+            let current_remaining_cycle_count = current_active_transfer.remaining_cycle_count();
+            if current_remaining_cycle_count <= expected_remaining_cycle_count {
+                continue;
+            }
+
+            self.machine_mut(machine_index)?
+                .advance_serial_transfer_cycles(current_remaining_cycle_count - expected_remaining_cycle_count);
+        }
+
+        Ok(())
+    }
+
     pub(super) fn activate_secondary_normal_transfers_with_elapsed(
         &mut self,
         transfer_cycle_count: u32,
