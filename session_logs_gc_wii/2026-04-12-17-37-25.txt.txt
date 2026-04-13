@@ -1,0 +1,41 @@
+Session: 2026-04-12 17:37:25
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared Wii apploader execution-driven callback completion.
+
+Summary:
+- Lifted the Wii MEM1 Broadway execution surface out of test-only module gating so the machine crate now has reusable boot execution plumbing instead of isolated test scaffolding.
+- Added narrow Wii machine seams to snapshot the current Broadway boot execution state and capture executed apploader return values back into the boot-state result surface during main/close phases.
+- Upgraded the synthetic Wii apploader fixture across loader, encrypted-partition reader, bootstrap-image, and machine test support so the staged main callback now writes a real transfer request and returns `continue`, while the staged close callback returns the typed main DOL entry point.
+- Replaced part of the manual Wii machine boot progression with execution-driven tests that now run the staged apploader main and close callbacks through MEM1 fetch/execution and then complete the machine-side phase transitions from the executed results.
+- Lifted Wii MEM1 byte/halfword helpers out of `#[cfg(test)]` on `WiiMainRam` so the reusable execution surface can serve the Broadway interpreter in non-test builds.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_main_ram.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The focused Wii loader and Wii machine suites passed.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo still reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside shared emulation-layer Broadway plumbing plus Wii loader/machine boot fixtures, which matches `docs/architecture/dependency-rules.md`.
+- The new execution-driven path is still intentionally narrow: entry, main, and close can now be exercised through real MEM1 fetch/execution with machine-side result capture, but init remains a minimal stub and the synthetic main callback currently models only a single continuing transfer shape.
+
+Most likely next step:
+- Extend the execution-driven Wii boot loop by either staging a second synthetic main-loop disposition so close can be reached without manual result injection, or by introducing the next real Broadway boot opcode/control seam needed to retire more of the current manual apploader progression helpers.

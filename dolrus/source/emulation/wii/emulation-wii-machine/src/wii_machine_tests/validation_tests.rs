@@ -50,6 +50,22 @@ fn rejects_writing_or_completing_an_apploader_close_call_result_outside_the_clos
 }
 
 #[test]
+fn rejects_capturing_an_executed_apploader_return_value_outside_the_main_or_close_phase() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let execution_state = machine.read_broadway_boot_execution_state().unwrap();
+
+    let capture_error = machine
+        .capture_apploader_call_return_value_from_execution_state(&execution_state)
+        .unwrap_err();
+
+    assert_eq!(
+        capture_error.message(),
+        "wii machine can only capture an executed apploader return value during the main or close phase but the current phase is entry"
+    );
+}
+
+#[test]
 fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_populates_the_close_address() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();

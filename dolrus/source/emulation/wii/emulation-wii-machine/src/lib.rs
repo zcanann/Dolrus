@@ -7,7 +7,6 @@ mod wii_machine_apploader_main_loop_disposition;
 mod wii_machine_apploader_phase;
 mod wii_machine_apploader_transfer_request;
 mod wii_machine_broadway_boot_state;
-#[cfg(test)]
 mod wii_machine_broadway_main_ram_execution;
 mod wii_main_ram;
 

@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
+use emulation_powerpc_broadway::BroadwayExecutionState;
 #[cfg(test)]
-use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayLaunchState};
+use emulation_powerpc_broadway::BroadwayLaunchState;
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use crate::{
@@ -79,6 +80,41 @@ impl WiiMachine {
     pub(crate) fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         self.read_main_dol_launch_state()
             .map(BroadwayExecutionState::from)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn read_broadway_boot_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
+        let mut general_purpose_registers = [0; 32];
+        for register_index in 0..general_purpose_registers.len() {
+            general_purpose_registers[register_index] = self
+                .broadway_boot_state
+                .general_purpose_register(register_index)?;
+        }
+
+        Ok(BroadwayExecutionState::new(
+            self.broadway_boot_state.machine_state_register(),
+            general_purpose_registers,
+            self.broadway_boot_state.link_register(),
+            self.broadway_boot_state.program_counter(),
+        ))
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn capture_apploader_call_return_value_from_execution_state(
+        &mut self,
+        execution_state: &BroadwayExecutionState,
+    ) -> Result<(), DolrusError> {
+        let current_phase = self.broadway_boot_state.apploader_phase();
+        if current_phase != WiiMachineApploaderPhase::Main && current_phase != WiiMachineApploaderPhase::Close {
+            return Err(DolrusError::new(format!(
+                "wii machine can only capture an executed apploader return value during the main or close phase but the current phase is {}",
+                current_phase.as_str()
+            )));
+        }
+
+        self.broadway_boot_state
+            .set_call_return_value(execution_state.general_purpose_register(3)?);
+        Ok(())
     }
 
     pub fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {
@@ -352,7 +388,6 @@ impl WiiMachine {
         self.main_ram.read_bytes(start_address, byte_count)
     }
 
-    #[cfg(test)]
     pub(crate) fn read_main_ram_u32(
         &self,
         address: u32,
@@ -360,7 +395,6 @@ impl WiiMachine {
         self.main_ram.read_u32(address)
     }
 
-    #[cfg(test)]
     pub(crate) fn read_main_ram_u16(
         &self,
         address: u32,
@@ -368,7 +402,6 @@ impl WiiMachine {
         self.main_ram.read_u16(address)
     }
 
-    #[cfg(test)]
     pub(crate) fn read_main_ram_u8(
         &self,
         address: u32,
@@ -376,7 +409,6 @@ impl WiiMachine {
         self.main_ram.read_u8(address)
     }
 
-    #[cfg(test)]
     pub(crate) fn write_main_ram_u32(
         &mut self,
         address: u32,
@@ -385,7 +417,6 @@ impl WiiMachine {
         self.main_ram.write_u32(address, value)
     }
 
-    #[cfg(test)]
     pub(crate) fn write_main_ram_u16(
         &mut self,
         address: u32,
@@ -394,7 +425,6 @@ impl WiiMachine {
         self.main_ram.write_u16(address, value)
     }
 
-    #[cfg(test)]
     pub(crate) fn write_main_ram_u8(
         &mut self,
         address: u32,

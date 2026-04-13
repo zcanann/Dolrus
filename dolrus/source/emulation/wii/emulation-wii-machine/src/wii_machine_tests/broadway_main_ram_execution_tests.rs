@@ -2,9 +2,11 @@ use emulation_powerpc_broadway::BroadwayExecutionState;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
-use crate::WiiMachine;
+use crate::{WiiMachine, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderTransferRequest};
 
-use super::test_support::{build_standard_wii_load_report, standard_apploader_function_table, transition_machine_to_main_dol_ready};
+use super::test_support::{
+    build_standard_wii_load_report, seed_machine_to_main_phase, standard_apploader_function_table, transition_machine_to_main_dol_ready,
+};
 
 #[test]
 fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_surface() {
@@ -31,7 +33,7 @@ fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_s
 fn executes_the_staged_apploader_entry_stub_and_populates_the_callback_table() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-    let mut execution_state = build_boot_execution_state(&machine);
+    let mut execution_state = machine.read_broadway_boot_execution_state().unwrap();
 
     let run_outcome = machine
         .execute_broadway_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(10))
@@ -44,6 +46,79 @@ fn executes_the_staged_apploader_entry_stub_and_populates_the_callback_table() {
     machine.begin_apploader_init_call().unwrap();
 
     assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0040);
+}
+
+#[test]
+fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut entry_execution_state = machine.read_broadway_boot_execution_state().unwrap();
+
+    machine
+        .execute_broadway_instructions_from_main_ram(&mut entry_execution_state, InterpreterStepBudget::new(10))
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.begin_apploader_main_call().unwrap();
+
+    let mut main_execution_state = machine.read_broadway_boot_execution_state().unwrap();
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut main_execution_state, InterpreterStepBudget::new(9))
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(9, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(
+        machine.read_apploader_transfer_request().unwrap(),
+        WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00)
+    );
+
+    machine
+        .capture_apploader_call_return_value_from_execution_state(&main_execution_state)
+        .unwrap();
+    let loop_disposition = machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+
+    assert_eq!(loop_disposition, WiiMachineApploaderMainLoopDisposition::Continue);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0060);
+    assert_eq!(
+        machine.read_main_ram_bytes(0x8000_3100, 0x30).unwrap(),
+        &load_report
+            .data_partition_image()
+            .unwrap()
+            .read_bytes(0x3000, 0x30)
+            .unwrap()[..]
+    );
+}
+
+#[test]
+fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_point() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    seed_machine_to_main_phase(&mut machine);
+    machine
+        .write_apploader_main_call_result(crate::WiiMachineApploaderMainCallResult::new(
+            false,
+            WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00),
+        ))
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+
+    let mut close_execution_state = machine.read_broadway_boot_execution_state().unwrap();
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut close_execution_state, InterpreterStepBudget::new(3))
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    machine
+        .capture_apploader_call_return_value_from_execution_state(&close_execution_state)
+        .unwrap();
+    let close_call_result = machine.complete_apploader_close_call().unwrap();
+
+    assert_eq!(close_call_result, crate::WiiMachineApploaderCloseCallResult::new(0x8000_3100));
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8000_3100);
 }
 
 #[test]
@@ -135,21 +210,4 @@ fn surfaces_mem1_fetch_failures_with_the_current_program_counter() {
         "wii main RAM byte range 0x81800000..0x81800004 exceeds the MEM1 limit 0x81800000"
     );
     assert_eq!(execution_state.program_counter(), 0x8180_0000);
-}
-
-fn build_boot_execution_state(machine: &WiiMachine) -> BroadwayExecutionState {
-    let mut general_purpose_registers = [0; 32];
-    for register_index in 0..general_purpose_registers.len() {
-        general_purpose_registers[register_index] = machine
-            .broadway_boot_state()
-            .general_purpose_register(register_index)
-            .unwrap();
-    }
-
-    BroadwayExecutionState::new(
-        machine.broadway_boot_state().machine_state_register(),
-        general_purpose_registers,
-        machine.broadway_boot_state().link_register(),
-        machine.broadway_boot_state().program_counter(),
-    )
 }

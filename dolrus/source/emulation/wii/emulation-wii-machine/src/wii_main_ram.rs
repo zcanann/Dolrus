@@ -33,7 +33,6 @@ impl WiiMainRam {
         self.write_bytes(address, &value.to_be_bytes())
     }
 
-    #[cfg(test)]
     pub(crate) fn write_u16(
         &mut self,
         address: u32,
@@ -42,7 +41,6 @@ impl WiiMainRam {
         self.write_bytes(address, &value.to_be_bytes())
     }
 
-    #[cfg(test)]
     pub(crate) fn write_u8(
         &mut self,
         address: u32,
@@ -70,7 +68,6 @@ impl WiiMainRam {
         Ok(u32::from_be_bytes(fixed_read_bytes))
     }
 
-    #[cfg(test)]
     pub(crate) fn read_u16(
         &self,
         address: u32,
@@ -81,7 +78,6 @@ impl WiiMainRam {
         Ok(u16::from_be_bytes(fixed_read_bytes))
     }
 
-    #[cfg(test)]
     pub(crate) fn read_u8(
         &self,
         address: u32,
