@@ -197,7 +197,7 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.close_function_pointer_address())
             .unwrap(),
-        0x8120_0080
+        0x8120_00A0
     );
     assert_eq!(
         machine

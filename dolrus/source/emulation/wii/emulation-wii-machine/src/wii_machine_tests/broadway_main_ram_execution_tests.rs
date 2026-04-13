@@ -4,9 +4,7 @@ use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason
 
 use crate::{WiiMachine, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderTransferRequest};
 
-use super::test_support::{
-    build_standard_wii_load_report, seed_machine_to_main_phase, standard_apploader_function_table, transition_machine_to_main_dol_ready,
-};
+use super::test_support::{build_standard_wii_load_report, standard_apploader_function_table, transition_machine_to_main_dol_ready};
 
 #[test]
 fn executes_mem1_seeded_report_stub_instructions_through_the_wii_machine_fetch_surface() {
@@ -62,10 +60,10 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
 
     let mut main_execution_state = machine.read_broadway_boot_execution_state().unwrap();
     let run_outcome = machine
-        .execute_broadway_instructions_from_main_ram(&mut main_execution_state, InterpreterStepBudget::new(9))
+        .execute_broadway_instructions_from_main_ram(&mut main_execution_state, InterpreterStepBudget::new(14))
         .unwrap();
 
-    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(9, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(14, InterpreterStopReason::BudgetExhausted));
     assert_eq!(
         machine.read_apploader_transfer_request().unwrap(),
         WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00)
@@ -79,7 +77,11 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
         .unwrap();
 
     assert_eq!(loop_disposition, WiiMachineApploaderMainLoopDisposition::Continue);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0060);
+    assert_eq!(
+        machine.read_apploader_entry_function_table().unwrap(),
+        crate::WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0)
+    );
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0098);
     assert_eq!(
         machine.read_main_ram_bytes(0x8000_3100, 0x30).unwrap(),
         &load_report
@@ -94,17 +96,46 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
 fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_point() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut entry_execution_state = machine.read_broadway_boot_execution_state().unwrap();
 
-    seed_machine_to_main_phase(&mut machine);
     machine
-        .write_apploader_main_call_result(crate::WiiMachineApploaderMainCallResult::new(
-            false,
-            WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00),
-        ))
+        .execute_broadway_instructions_from_main_ram(&mut entry_execution_state, InterpreterStepBudget::new(10))
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine.begin_apploader_main_call().unwrap();
+
+    let mut first_main_execution_state = machine.read_broadway_boot_execution_state().unwrap();
+    machine
+        .execute_broadway_instructions_from_main_ram(&mut first_main_execution_state, InterpreterStepBudget::new(14))
         .unwrap();
     machine
+        .capture_apploader_call_return_value_from_execution_state(&first_main_execution_state)
+        .unwrap();
+    let first_loop_disposition = machine
         .complete_apploader_main_call_from_load_report(&load_report)
         .unwrap();
+
+    assert_eq!(first_loop_disposition, WiiMachineApploaderMainLoopDisposition::Continue);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0098);
+
+    let mut second_main_execution_state = machine.read_broadway_boot_execution_state().unwrap();
+    let second_main_run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut second_main_execution_state, InterpreterStepBudget::new(2))
+        .unwrap();
+
+    assert_eq!(
+        second_main_run_outcome,
+        PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted)
+    );
+    machine
+        .capture_apploader_call_return_value_from_execution_state(&second_main_execution_state)
+        .unwrap();
+    let second_loop_disposition = machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+
+    assert_eq!(second_loop_disposition, WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_00A0);
 
     let mut close_execution_state = machine.read_broadway_boot_execution_state().unwrap();
     let run_outcome = machine

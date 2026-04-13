@@ -34,7 +34,7 @@ pub(super) fn build_undecrypted_wii_load_report() -> WiiProgramLoadReport {
 }
 
 pub(super) const fn standard_apploader_function_table() -> WiiMachineApploaderEntryFunctionTable {
-    WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_0080)
+    WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0)
 }
 
 pub(super) const fn standard_apploader_transfer_request() -> WiiMachineApploaderTransferRequest {
@@ -332,7 +332,7 @@ fn write_synthetic_apploader_body_bytes(
         (0x08, 0x3D00_8120),
         (0x0C, 0x6108_0060),
         (0x10, 0x3D20_8120),
-        (0x14, 0x6129_0080),
+        (0x14, 0x6129_00A0),
         (0x18, 0x90E3_0000),
         (0x1C, 0x9104_0000),
         (0x20, 0x9125_0000),
@@ -345,11 +345,18 @@ fn write_synthetic_apploader_body_bytes(
         (0x70, 0x90E4_0000),
         (0x74, 0x3900_0C00),
         (0x78, 0x9105_0000),
-        (0x7C, 0x3860_0001),
-        (0x80, 0x3C60_8000),
-        (0x84, 0x6063_3100),
-        (0x88, 0x4E80_0020),
-        (0x8C, 0x4E80_0020),
+        (0x7C, 0x3D20_8000),
+        (0x80, 0x6129_4004),
+        (0x84, 0x3D40_8120),
+        (0x88, 0x614A_0098),
+        (0x8C, 0x9149_0000),
+        (0x90, 0x3860_0001),
+        (0x94, 0x4E80_0020),
+        (0x98, 0x3860_0000),
+        (0x9C, 0x4E80_0020),
+        (0xA0, 0x3C60_8000),
+        (0xA4, 0x6063_3100),
+        (0xA8, 0x4E80_0020),
     ]
     .into_iter()
     {

@@ -97,7 +97,7 @@ fn completes_a_finished_apploader_main_call_by_advancing_toward_close() {
 
     assert_eq!(loop_disposition, WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
     assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::Close);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0080);
+    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_00A0);
     assert_eq!(machine.read_main_ram_bytes(0x8000_3100, 0x30).unwrap(), &[0; 0x30]);
 }
 
