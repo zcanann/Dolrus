@@ -1,0 +1,11 @@
+mod gamecube_machine;
+mod gamecube_machine_gekko_boot_phase;
+mod gamecube_machine_gekko_boot_state;
+mod gamecube_main_ram;
+
+#[cfg(test)]
+mod gamecube_machine_tests;
+
+pub use gamecube_machine::GameCubeMachine;
+pub(crate) use gamecube_machine_gekko_boot_phase::GameCubeMachineGekkoBootPhase;
+pub(crate) use gamecube_machine_gekko_boot_state::GameCubeMachineGekkoBootState;

@@ -1,0 +1,19 @@
+[package]
+name = "emulation-gamecube-machine"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+common-errors.workspace = true
+emulation-gamecube-loader.workspace = true
+emulation-powerpc-core.workspace = true
+emulation-powerpc-gekko.workspace = true
+
+[dev-dependencies]
+common-filesystem.workspace = true
+emulation-common-disc.workspace = true
+
+[lib]
+path = "src/lib.rs"

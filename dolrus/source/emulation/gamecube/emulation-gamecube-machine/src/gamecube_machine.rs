@@ -1,0 +1,13 @@
+mod gamecube_machine_boot_flow;
+mod gamecube_machine_bootstrap;
+mod gamecube_machine_main_dol;
+mod gamecube_machine_main_ram_access;
+mod gamecube_machine_state_views;
+
+use crate::{GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
+
+#[derive(Debug)]
+pub struct GameCubeMachine {
+    gekko_boot_state: GameCubeMachineGekkoBootState,
+    main_ram: GameCubeMainRam,
+}

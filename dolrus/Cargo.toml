@@ -24,6 +24,7 @@ members = [
     "source/emulation/emulation-arm/emulation-arm-interpreter",
     "source/emulation/emulation-arm/emulation-arm-arm7tdmi",
     "source/emulation/gamecube/emulation-gamecube-loader",
+    "source/emulation/gamecube/emulation-gamecube-machine",
     "source/emulation/wii/emulation-wii-loader",
     "source/emulation/wii/emulation-wii-machine",
     "source/emulation/gba/emulation-gba-io",
@@ -76,6 +77,7 @@ emulation-arm-core = { path = "source/emulation/emulation-arm/emulation-arm-core
 emulation-arm-interpreter = { path = "source/emulation/emulation-arm/emulation-arm-interpreter" }
 emulation-arm-arm7tdmi = { path = "source/emulation/emulation-arm/emulation-arm-arm7tdmi" }
 emulation-gamecube-loader = { path = "source/emulation/gamecube/emulation-gamecube-loader" }
+emulation-gamecube-machine = { path = "source/emulation/gamecube/emulation-gamecube-machine" }
 emulation-wii-loader = { path = "source/emulation/wii/emulation-wii-loader" }
 emulation-wii-machine = { path = "source/emulation/wii/emulation-wii-machine" }
 emulation-gba-io = { path = "source/emulation/gba/emulation-gba-io" }

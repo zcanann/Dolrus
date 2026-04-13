@@ -1,0 +1,55 @@
+Session: 2026-04-12 19:01:14
+Lane: gc_wii
+Capability advanced: GC bring-up by adding the first GameCube machine bootstrap seam that stages a typed main DOL into MEM1 for direct-disc boot and exposes typed Gekko launch/execution state at the ready-to-run boundary.
+
+Summary:
+- Added `GekkoLaunchState` and `GekkoExecutionState` to `emulation-powerpc-gekko` so GC callers can hand off typed CPU state without reusing Broadway-only surfaces.
+- Added a new `emulation-gamecube-machine` crate in the emulation layer, matching the dependency rules, with a narrow direct-disc bootstrap path built from `GameCubeProgramLoadReport`.
+- Implemented `GameCubeMachine::from_program_load_report`, `stage_main_dol_from_load_report`, `boot_main_dol_from_load_report`, `boot_main_dol_launch_state_from_load_report`, and `boot_main_dol_execution_state_from_load_report`.
+- Added `GameCubeMainRam` plus boot-state tracking for the `boot-dol` and `main-dol-ready` phases so the staged DOL sections and BSS are materialized into MEM1 and then surfaced as typed Gekko state.
+- Added crate tests covering direct-disc bootstrap, IPL-path rejection, one-shot boot flow behavior, MEM1 staging, launch-state exposure, and execution-state capture.
+- Fixed the pre-existing lane-worktree `app-desktop-deprecated` asset `include_bytes!` paths by adding the missing parent-directory segment so `cargo test --workspace` can resolve the shared `squalr_workspace` assets from this worktree layout.
+
+Files changed this session:
+- `dolrus/Cargo.toml`
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/Cargo.toml`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_launch_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/Cargo.toml`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_boot_flow.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_ram_access.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_phase.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_execution_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_launch_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_main_ram.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-gekko` from `dolrus/`.
+- `cargo test -p emulation-powerpc-gekko` passed.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `cargo test -p emulation-gamecube-machine` passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed after fixing the pre-existing worktree-relative asset include paths in `app-desktop-deprecated`.
+
+Notes:
+- This session stayed in the emulation layer for the main GC work and only touched `app-desktop-deprecated` as the smallest real unblocker for the required workspace verification.
+- The new GameCube machine seam is intentionally direct-disc only; IPL/apploader execution is still out of scope and rejected explicitly rather than being implied.
+
+Most likely next step:
+- Extend `emulation-gamecube-machine` from direct main-DOL staging toward the first honest IPL/apploader-driven boot path, or add the first Gekko main-RAM execution seam that can consume the typed launch state and execute staged instructions from MEM1.

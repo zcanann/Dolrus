@@ -1337,6 +1337,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-gamecube-machine"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "common-filesystem",
+ "emulation-common-disc",
+ "emulation-gamecube-loader",
+ "emulation-powerpc-core",
+ "emulation-powerpc-gekko",
+]
+
+[[package]]
 name = "emulation-gba-audio"
 version = "0.1.0"
 dependencies = [
@@ -1499,6 +1511,7 @@ version = "0.1.0"
 name = "emulation-powerpc-gekko"
 version = "0.1.0"
 dependencies = [
+ "common-errors",
  "emulation-powerpc-core",
 ]
 
