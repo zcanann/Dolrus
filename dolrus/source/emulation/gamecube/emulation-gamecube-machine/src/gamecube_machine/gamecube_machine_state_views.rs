@@ -39,6 +39,7 @@ impl GameCubeMachine {
     fn validate_main_dol_launch_boundary(&self) -> Result<GameCubeMachineMainDolHandoffState, DolrusError> {
         let handoff_state = self.read_main_dol_handoff_state()?;
         self.read_apploader_bootstrap_state()?;
+        self.validate_retained_ipl_bootstrap_state()?;
         self.validate_staged_main_dol_payload()?;
         Ok(handoff_state)
     }

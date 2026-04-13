@@ -424,6 +424,63 @@ fn rejects_reading_typed_main_dol_boundary_state_after_the_post_ipl_small_data_a
 }
 
 #[test]
+fn rejects_reading_typed_main_dol_launch_state_after_a_retained_ipl_boot_header_byte_drifts() {
+    let load_report = build_gamecube_load_report_with_ipl();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .begin_apploader_entry_from_ipl_load_report(&load_report)
+        .unwrap();
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u8(0x8000_0000, 0x52).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine retained IPL boot header byte at 0x80000000 has 0x52 but the retained typed handoff expects 0x47"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_launch_state_after_a_retained_ipl_bi2_byte_drifts() {
+    let load_report = build_gamecube_load_report_with_ipl();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .begin_apploader_entry_from_ipl_load_report(&load_report)
+        .unwrap();
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u8(0x817F_DF80, 0xA5).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine retained IPL BI2 byte at 0x817FDF80 has 0xA5 but the retained typed handoff expects 0x00"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_launch_state_after_the_retained_ipl_bi2_location_word_drifts() {
+    let load_report = build_gamecube_load_report_with_ipl();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .begin_apploader_entry_from_ipl_load_report(&load_report)
+        .unwrap();
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u32(0x8000_00F4, 0x817F_DF00).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine retained IPL BI2 location word at 0x800000F4 has 0x817FDF00 instead of 0x817FDF80"
+    );
+}
+
+#[test]
 fn rejects_reading_typed_main_dol_boundary_state_after_the_entry_point_drifts() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();

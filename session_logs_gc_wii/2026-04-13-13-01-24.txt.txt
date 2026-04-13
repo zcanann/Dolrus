@@ -1,0 +1,27 @@
+Session: 2026-04-13 13:01:24
+Lane: gc_wii
+Capability advanced: GameCube bring-up and API stabilization by tightening the typed main-DOL launch boundary so IPL-originated GC launch-state reads now reject drift in the retained disc-derived bootstrap handoff instead of silently accepting corrupted boot-header, BI2, or low-memory state.
+
+Summary:
+- Retained the optional `GameCubeIplApploaderHandoffState` inside `GameCubeMachine` and refreshed it when the IPL-to-apploader handoff begins so the machine keeps ownership of the boot-header, BI2, and low-memory contract that BS2 seeded into RAM.
+- Added `gamecube_machine_ipl_bootstrap_validation.rs` and threaded it into `validate_main_dol_launch_boundary()` so `read_main_dol_launch_state()` and `read_main_dol_execution_state()` now validate the retained IPL boot header bytes, retained BI2 bytes, and each seeded low-memory word before surfacing a post-apploader launch state.
+- Added focused GC regressions covering post-IPL boot-header drift at `0x80000000`, BI2 drift at `0x817FDF80`, and low-memory BI2-location drift at `0x800000F4` so launch-boundary reads fail on those retained IPL seam violations.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_ipl_bootstrap_validation.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- This stayed inside the active GC typed launch-boundary lane and targeted the exact post-IPL retained seam called out in the prior session logs rather than branching into unrelated GC or Wii work.
+
+Most likely next step:
+- Continue the GC/Wii typed-boundary lane by deciding whether the next highest-leverage GC seam is a public typed view for the retained IPL bootstrap contract itself or another retained machine-owned boot contract that still remains readable outside launch-boundary validation.

@@ -39,6 +39,7 @@ impl GameCubeMachine {
             expected_small_data_area2_base_register_value: GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA2_BASE,
             expected_small_data_area_base_register_value: GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA_BASE,
             gekko_boot_state,
+            retained_ipl_apploader_handoff_state: load_report.ipl_apploader_handoff_state().cloned(),
             main_dol_image: load_report.main_dol_image().clone(),
             main_ram,
         })
@@ -83,6 +84,7 @@ impl GameCubeMachine {
         self.expected_stack_pointer_register_value = ipl_apploader_handoff_state.stack_pointer_register_value();
         self.expected_small_data_area2_base_register_value = ipl_apploader_handoff_state.small_data_area2_base_register_value();
         self.expected_small_data_area_base_register_value = ipl_apploader_handoff_state.small_data_area_base_register_value();
+        self.retained_ipl_apploader_handoff_state = Some(ipl_apploader_handoff_state.clone());
         self.gekko_boot_state.begin_apploader_entry_from_ipl_handoff(
             self.apploader_bootstrap_surface,
             ipl_apploader_handoff_state,
