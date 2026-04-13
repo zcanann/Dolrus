@@ -1,0 +1,29 @@
+Session: 2026-04-13 11:36:27
+Lane: gc_wii
+Capability advanced: GameCube bring-up by tightening the retained `main-dol-ready` launch seam so typed Gekko launch state is only exposed while the staged MEM1 main-DOL payload still matches the retained typed image and zeroed BSS.
+
+Summary:
+- Retained the typed main DOL image inside `GameCubeMachine` so post-apploader launch-state reads can validate staged payload integrity from machine-owned state instead of trusting the original load report call site.
+- Added staged main-DOL payload validation that rechecks every retained section byte in MEM1 and confirms the staged BSS region remains zero-filled before `read_main_dol_launch_state()` materializes a typed Gekko launch state.
+- Added GameCube regressions proving the launch seam now rejects both staged section-byte drift and staged BSS drift after the machine reaches `main-dol-ready`.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/Cargo.toml`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This stayed inside the active GC/Wii typed main-DOL launch-boundary area from the recent lane logs instead of branching into unrelated milestones. The new GameCube validation closes the same retained-payload gap that was just tightened on the Wii side.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Decide whether `read_main_dol_execution_state()` on the GameCube and Wii sides should eventually grow protections independent from the launch-state wrapper, or continue tightening adjacent typed boot-boundary surfaces that can still drift after apploader completion.

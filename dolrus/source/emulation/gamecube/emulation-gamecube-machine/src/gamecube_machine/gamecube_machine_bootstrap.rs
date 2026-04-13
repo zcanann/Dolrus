@@ -32,6 +32,7 @@ impl GameCubeMachine {
             apploader_bootstrap_surface,
             apploader_entry_function_table: None,
             gekko_boot_state,
+            main_dol_image: load_report.main_dol_image().clone(),
             main_ram,
         })
     }

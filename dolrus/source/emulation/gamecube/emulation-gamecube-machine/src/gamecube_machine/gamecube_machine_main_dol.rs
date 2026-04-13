@@ -43,4 +43,68 @@ impl GameCubeMachine {
         self.gekko_boot_state.complete_main_dol_staging()?;
         Ok(())
     }
+
+    pub(crate) fn validate_staged_main_dol_payload(&self) -> Result<(), DolrusError> {
+        for section in self.main_dol_image.sections() {
+            let staged_section_bytes = self
+                .main_ram
+                .read_bytes(section.load_address(), section.byte_count())?;
+            if let Some((byte_offset, staged_byte, expected_byte)) = find_first_byte_difference(staged_section_bytes, section.bytes()) {
+                let byte_address = checked_byte_address(section.load_address(), byte_offset, "section byte")?;
+                return Err(DolrusError::new(format!(
+                    "gamecube machine staged main DOL section byte at 0x{byte_address:08X} has 0x{staged_byte:02X} but the retained typed image has 0x{expected_byte:02X}"
+                )));
+            }
+        }
+
+        if self.main_dol_image.bss_byte_count() != 0 {
+            let bss_byte_count = usize::try_from(self.main_dol_image.bss_byte_count()).map_err(|_| {
+                DolrusError::new(format!(
+                    "gamecube machine could not represent main DOL bss byte count {} as host usize",
+                    self.main_dol_image.bss_byte_count()
+                ))
+            })?;
+            let staged_bss_bytes = self
+                .main_ram
+                .read_bytes(self.main_dol_image.bss_start_address(), bss_byte_count)?;
+            if let Some((byte_offset, staged_byte)) = find_first_non_zero_byte(staged_bss_bytes) {
+                let byte_address = checked_byte_address(self.main_dol_image.bss_start_address(), byte_offset, "bss byte")?;
+                return Err(DolrusError::new(format!(
+                    "gamecube machine staged main DOL bss byte at 0x{byte_address:08X} has 0x{staged_byte:02X} instead of 0x00"
+                )));
+            }
+        }
+
+        Ok(())
+    }
+}
+
+fn find_first_byte_difference(
+    actual_bytes: &[u8],
+    expected_bytes: &[u8],
+) -> Option<(usize, u8, u8)> {
+    actual_bytes
+        .iter()
+        .zip(expected_bytes.iter())
+        .enumerate()
+        .find_map(|(byte_offset, (&actual_byte, &expected_byte))| (actual_byte != expected_byte).then_some((byte_offset, actual_byte, expected_byte)))
+}
+
+fn find_first_non_zero_byte(bytes: &[u8]) -> Option<(usize, u8)> {
+    bytes
+        .iter()
+        .enumerate()
+        .find_map(|(byte_offset, &byte_value)| (byte_value != 0).then_some((byte_offset, byte_value)))
+}
+
+fn checked_byte_address(
+    start_address: u32,
+    byte_offset: usize,
+    context: &str,
+) -> Result<u32, DolrusError> {
+    let byte_offset =
+        u32::try_from(byte_offset).map_err(|_| DolrusError::new(format!("gamecube machine {context} offset {byte_offset} does not fit in u32")))?;
+    start_address
+        .checked_add(byte_offset)
+        .ok_or_else(|| DolrusError::new(format!("gamecube machine {context} address overflowed from 0x{start_address:08X}")))
 }

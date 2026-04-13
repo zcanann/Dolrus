@@ -17,6 +17,7 @@ impl GameCubeMachine {
                 self.gekko_boot_state.boot_phase().as_str()
             )));
         }
+        self.validate_staged_main_dol_payload()?;
 
         let mut general_purpose_registers = [0; 32];
         for register_index in 0..general_purpose_registers.len() {

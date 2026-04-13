@@ -164,6 +164,42 @@ fn rejects_executing_an_apploader_callback_after_the_main_dol_is_ready() {
 }
 
 #[test]
+fn rejects_reading_typed_main_dol_launch_state_after_a_staged_section_byte_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let main_dol_image = load_report.main_dol_image();
+    let section_address = main_dol_image.sections()[0].load_address();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u8(section_address, 0xA5).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        format!("gamecube machine staged main DOL section byte at 0x{section_address:08X} has 0xA5 but the retained typed image has 0x7D")
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_launch_state_after_the_staged_bss_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let main_dol_image = load_report.main_dol_image();
+    let bss_start_address = main_dol_image.bss_start_address();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u8(bss_start_address, 0xA5).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        format!("gamecube machine staged main DOL bss byte at 0x{bss_start_address:08X} has 0xA5 instead of 0x00")
+    );
+}
+
+#[test]
 fn rejects_executing_an_apploader_callback_when_it_does_not_return_before_the_guard_budget() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();

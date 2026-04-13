@@ -1343,6 +1343,7 @@ dependencies = [
  "common-errors",
  "common-filesystem",
  "emulation-common-disc",
+ "emulation-common-loader",
  "emulation-gamecube-loader",
  "emulation-powerpc-core",
  "emulation-powerpc-gekko",
