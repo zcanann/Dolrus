@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
-use emulation_common_loader::{GcWiiReservedMem1Region, validate_gc_wii_staged_mem1_reservations};
-use emulation_gamecube_loader::GameCubeProgramLoadReport;
+use emulation_common_loader::validate_gc_wii_staged_mem1_reservations;
+use emulation_gamecube_loader::{GameCubeProgramLoadReport, build_gamecube_bootstrap_mem1_reservations};
 use emulation_powerpc_interpreter::InterpreterStepBudget;
 
 use super::GameCubeMachine;
@@ -221,44 +221,7 @@ fn validate_gamecube_apploader_transfer_target_range(
     machine: &GameCubeMachine,
     transfer_request: GameCubeMachineApploaderTransferRequest,
 ) -> Result<(), DolrusError> {
-    let mut reserved_regions = vec![GcWiiReservedMem1Region::new(
-        "retained apploader report surface",
-        machine.apploader_bootstrap_surface.report_stub_address(),
-        0x10,
-    )];
-    if let Some(ipl_apploader_handoff_state) = machine.retained_ipl_apploader_handoff_state.as_ref() {
-        let boot_header_byte_count = u32::try_from(ipl_apploader_handoff_state.boot_header_block().bytes().len()).map_err(|_| {
-            DolrusError::new(format!(
-                "gamecube machine could not represent retained IPL boot header size {} as u32",
-                ipl_apploader_handoff_state.boot_header_block().bytes().len()
-            ))
-        })?;
-        let bi2_byte_count = u32::try_from(ipl_apploader_handoff_state.bi2_block().bytes().len()).map_err(|_| {
-            DolrusError::new(format!(
-                "gamecube machine could not represent retained IPL BI2 size {} as u32",
-                ipl_apploader_handoff_state.bi2_block().bytes().len()
-            ))
-        })?;
-        reserved_regions.push(GcWiiReservedMem1Region::new(
-            "retained IPL boot header",
-            ipl_apploader_handoff_state
-                .boot_header_block()
-                .main_ram_address(),
-            boot_header_byte_count,
-        ));
-        reserved_regions.push(GcWiiReservedMem1Region::new(
-            "retained IPL BI2",
-            ipl_apploader_handoff_state.bi2_block().main_ram_address(),
-            bi2_byte_count,
-        ));
-        for retained_low_memory_word in ipl_apploader_handoff_state.low_memory_words().iter().copied() {
-            reserved_regions.push(GcWiiReservedMem1Region::new(
-                format!("retained IPL low-memory word at 0x{:08X}", retained_low_memory_word.main_ram_address()),
-                retained_low_memory_word.main_ram_address(),
-                4,
-            ));
-        }
-    }
+    let reserved_regions = build_gamecube_bootstrap_mem1_reservations(machine.retained_ipl_apploader_handoff_state.as_ref())?;
 
     validate_gc_wii_staged_mem1_reservations(
         "gamecube machine",

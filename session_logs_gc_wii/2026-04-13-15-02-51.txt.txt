@@ -1,0 +1,36 @@
+Session: 2026-04-13 15:02:51
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap reservation consistency by centralizing retained MEM1 reservation builders shared between loader-time validation and machine-time apploader transfer guards.
+
+Summary:
+- Added `build_gamecube_bootstrap_mem1_reservations` in `emulation-gamecube-loader` so the retained apploader report surface plus optional IPL boot-header, BI2, and low-memory reservations now come from one console-owned helper.
+- Added `build_wii_bootstrap_mem1_reservations` in `emulation-wii-loader` so the Wii low-memory bootstrap words, apploader callback/report surfaces, and optional FST reservation now come from one console-owned helper.
+- Rewired `GameCubeProgramLoader` and `GameCubeMachine` apploader transfer validation to consume the same GameCube reservation list instead of maintaining separate copies of the retained bootstrap regions.
+- Rewired `WiiProgramLoader` and `WiiMachine` apploader transfer validation to consume the same Wii reservation list, which also removes the previous loader-vs-machine drift around unaligned FST reservation sizes.
+- Added focused loader-side regression coverage for both new reservation builders so the shared reservation shapes stay explicit even if loader or machine code moves again later.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_bootstrap_mem1_reservations.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_mem1_reservations.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-loader -p emulation-gamecube-machine -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- The targeted GameCube/Wii loader and machine suites passed, including the new reservation-builder tests and the existing apploader transfer-validation coverage.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Most likely next step:
+- Continue GC/Wii bootstrap hardening by pushing more loader/machine drift-prone bootstrap constants behind shared console-owned helpers, with Wii low-memory/FST handoff reconstruction and GameCube retained launch-state validation as the next likely consolidation points.

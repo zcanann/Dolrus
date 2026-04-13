@@ -8,18 +8,11 @@ use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
     WiiApploaderBootstrapImage, WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiPartitionTicket, WiiProgramLoadReport, WiiProgramLoadRequest,
-    wii_encrypted_partition_data_reader::WiiEncryptedPartitionDataReader,
+    build_wii_bootstrap_mem1_reservations, wii_encrypted_partition_data_reader::WiiEncryptedPartitionDataReader,
 };
 
 #[derive(Debug, Default)]
 pub struct WiiProgramLoader;
-
-const WII_PROGRAM_LOADER_MEM1_TOP_ADDRESS: u32 = 0x8180_0000;
-const WII_PROGRAM_LOADER_FST_ALIGNMENT_BYTES: u32 = 32;
-const WII_PROGRAM_LOADER_APPLOADER_CALLBACK_TABLE_START_ADDRESS: u32 = 0x8000_4000;
-const WII_PROGRAM_LOADER_APPLOADER_CALLBACK_TABLE_BYTE_COUNT: u32 = 0x0C;
-const WII_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_START_ADDRESS: u32 = 0x8130_0000;
-const WII_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_BYTE_COUNT: u32 = 0x10;
 
 impl WiiProgramLoader {
     /// Validates Wii optical-disc media and captures boot metadata for future machine bring-up.
@@ -82,7 +75,7 @@ impl WiiProgramLoader {
             _ => None,
         };
         if let Some(boot_metadata) = decrypted_partition_boot_metadata {
-            let reserved_regions = build_wii_bootstrap_mem1_reservations(boot_metadata.fst_maximum_size_bytes())?;
+            let reserved_regions = build_wii_bootstrap_mem1_reservations(Some(boot_metadata.fst_maximum_size_bytes()))?;
             if let Some(apploader_bootstrap_image) = apploader_bootstrap_image.as_ref() {
                 validate_wii_apploader_bootstrap_mem1_reservations(apploader_bootstrap_image, &reserved_regions)?;
             }
@@ -144,43 +137,6 @@ fn read_fst_image(
     Ok(GcWiiFileSystemTableImage::new(fst_source_bytes.to_vec()))
 }
 
-fn build_wii_bootstrap_mem1_reservations(fst_maximum_size_bytes: u32) -> Result<Vec<GcWiiReservedMem1Region>, DolrusError> {
-    let fst_reservation_byte_count = align_up_u32(fst_maximum_size_bytes, WII_PROGRAM_LOADER_FST_ALIGNMENT_BYTES)?;
-    let fst_reservation_start_address = WII_PROGRAM_LOADER_MEM1_TOP_ADDRESS
-        .checked_sub(fst_reservation_byte_count)
-        .ok_or_else(|| {
-            DolrusError::new(format!(
-                "wii program loader FST reservation of {fst_reservation_byte_count} bytes exceeds MEM1 top address 0x{WII_PROGRAM_LOADER_MEM1_TOP_ADDRESS:08X}"
-            ))
-        })?;
-
-    Ok(vec![
-        GcWiiReservedMem1Region::new("wii low-memory disc id", 0x8000_0000, 6),
-        GcWiiReservedMem1Region::new("wii low-memory bootstrap words", 0x8000_0020, 0x20),
-        GcWiiReservedMem1Region::new("wii low-memory TV mode word", 0x8000_00CC, 4),
-        GcWiiReservedMem1Region::new("wii low-memory thread init word", 0x8000_00E4, 4),
-        GcWiiReservedMem1Region::new("wii low-memory MEM1 shadow words", 0x8000_00F0, 0x10),
-        GcWiiReservedMem1Region::new("wii low-memory EXI words", 0x8000_30C0, 8),
-        GcWiiReservedMem1Region::new("wii low-memory boot scratch words", 0x8000_30D8, 0x0A),
-        GcWiiReservedMem1Region::new("wii low-memory console type halfword", 0x8000_30E6, 2),
-        GcWiiReservedMem1Region::new("wii low-memory apploader state word", 0x8000_30F0, 4),
-        GcWiiReservedMem1Region::new("wii low-memory OS init block", 0x8000_315C, 4),
-        GcWiiReservedMem1Region::new("wii low-memory running game id block", 0x8000_3180, 8),
-        GcWiiReservedMem1Region::new("wii low-memory partition handoff words", 0x8000_3194, 8),
-        GcWiiReservedMem1Region::new(
-            "wii apploader callback table",
-            WII_PROGRAM_LOADER_APPLOADER_CALLBACK_TABLE_START_ADDRESS,
-            WII_PROGRAM_LOADER_APPLOADER_CALLBACK_TABLE_BYTE_COUNT,
-        ),
-        GcWiiReservedMem1Region::new(
-            "wii apploader report surface",
-            WII_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_START_ADDRESS,
-            WII_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_BYTE_COUNT,
-        ),
-        GcWiiReservedMem1Region::new("wii bootstrap FST reservation", fst_reservation_start_address, fst_reservation_byte_count),
-    ])
-}
-
 fn validate_wii_apploader_bootstrap_mem1_reservations(
     apploader_bootstrap_image: &WiiApploaderBootstrapImage,
     reserved_regions: &[GcWiiReservedMem1Region],
@@ -198,23 +154,6 @@ fn validate_wii_apploader_bootstrap_mem1_reservations(
         bootstrap_byte_count,
         reserved_regions,
     )
-}
-
-fn align_up_u32(
-    value: u32,
-    alignment_bytes: u32,
-) -> Result<u32, DolrusError> {
-    if alignment_bytes == 0 {
-        return Err(DolrusError::new("wii program loader cannot align an FST reservation to zero bytes"));
-    }
-
-    let alignment_mask = alignment_bytes
-        .checked_sub(1)
-        .ok_or_else(|| DolrusError::new("wii program loader alignment subtraction underflowed"))?;
-    value
-        .checked_add(alignment_mask)
-        .map(|aligned_value| aligned_value & !alignment_mask)
-        .ok_or_else(|| DolrusError::new(format!("wii program loader FST alignment overflowed for {value} bytes")))
 }
 
 #[cfg(test)]

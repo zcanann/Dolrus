@@ -1,15 +1,9 @@
 use common_errors::DolrusError;
-use emulation_common_loader::{GcWiiReservedMem1Region, validate_gc_wii_staged_mem1_reservations};
+use emulation_common_loader::validate_gc_wii_staged_mem1_reservations;
 use emulation_powerpc_interpreter::InterpreterStepBudget;
-use emulation_wii_loader::WiiProgramLoadReport;
+use emulation_wii_loader::{WiiProgramLoadReport, build_wii_bootstrap_mem1_reservations};
 
 use super::WiiMachine;
-use super::wii_machine_bootstrap_file_system_table::WiiMachineBootstrapFileSystemTableLayout;
-use super::wii_machine_bootstrap_low_memory::{
-    WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS, WII_MACHINE_CONSOLE_TYPE_HALFWORD_ADDRESS, WII_MACHINE_DISC_ID_ADDRESS, WII_MACHINE_EXI_WORD_0_ADDRESS,
-    WII_MACHINE_OS_INIT_BYTE_ADDRESS, WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS, WII_MACHINE_SIMULATED_MEM1_SIZE_WORD_ADDRESS,
-    WII_MACHINE_THREAD_INIT_WORD_ADDRESS, WII_MACHINE_TV_MODE_WORD_ADDRESS, WII_MACHINE_UNKNOWN_BOOT_WORD_ADDRESS,
-};
 use crate::{WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest};
 
 const WII_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT: u64 = 4;
@@ -206,29 +200,11 @@ fn validate_wii_apploader_transfer_target_range(
     load_report: &WiiProgramLoadReport,
     transfer_request: WiiMachineApploaderTransferRequest,
 ) -> Result<(), DolrusError> {
-    let mut reserved_regions = vec![
-        GcWiiReservedMem1Region::new("wii low-memory disc id", WII_MACHINE_DISC_ID_ADDRESS, 6),
-        GcWiiReservedMem1Region::new("wii low-memory bootstrap words", WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS, 0x20),
-        GcWiiReservedMem1Region::new("wii low-memory TV mode word", WII_MACHINE_TV_MODE_WORD_ADDRESS, 4),
-        GcWiiReservedMem1Region::new("wii low-memory thread init word", WII_MACHINE_THREAD_INIT_WORD_ADDRESS, 4),
-        GcWiiReservedMem1Region::new("wii low-memory MEM1 shadow words", WII_MACHINE_SIMULATED_MEM1_SIZE_WORD_ADDRESS, 0x10),
-        GcWiiReservedMem1Region::new("wii low-memory EXI words", WII_MACHINE_EXI_WORD_0_ADDRESS, 8),
-        GcWiiReservedMem1Region::new("wii low-memory boot scratch words", WII_MACHINE_UNKNOWN_BOOT_WORD_ADDRESS, 0x0A),
-        GcWiiReservedMem1Region::new("wii low-memory console type halfword", WII_MACHINE_CONSOLE_TYPE_HALFWORD_ADDRESS, 2),
-        GcWiiReservedMem1Region::new("wii low-memory apploader state word", 0x8000_30F0, 4),
-        GcWiiReservedMem1Region::new("wii low-memory OS init block", WII_MACHINE_OS_INIT_BYTE_ADDRESS, 4),
-        GcWiiReservedMem1Region::new("wii low-memory running game id block", 0x8000_3180, 8),
-        GcWiiReservedMem1Region::new("wii low-memory partition handoff words", WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS, 8),
-        GcWiiReservedMem1Region::new("wii apploader callback table", 0x8000_4000, 0x0C),
-        GcWiiReservedMem1Region::new("wii apploader report surface", 0x8130_0000, 0x10),
-    ];
-    if let Some(fst_layout) = WiiMachineBootstrapFileSystemTableLayout::from_program_load_report(load_report)? {
-        reserved_regions.push(GcWiiReservedMem1Region::new(
-            "wii bootstrap FST reservation",
-            fst_layout.destination_address(),
-            fst_layout.maximum_size_bytes(),
-        ));
-    }
+    let reserved_regions = build_wii_bootstrap_mem1_reservations(
+        load_report
+            .decrypted_partition_boot_metadata()
+            .map(|boot_metadata| boot_metadata.fst_maximum_size_bytes()),
+    )?;
 
     validate_gc_wii_staged_mem1_reservations(
         "wii machine",

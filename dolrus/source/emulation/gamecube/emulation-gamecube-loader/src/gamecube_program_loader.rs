@@ -9,14 +9,11 @@ use emulation_powerpc_gekko::GekkoModel;
 use crate::{
     GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity,
     GameCubeIplApploaderHandoffState, GameCubeIplBootstrapImage, GameCubeIplImage, GameCubeIplLoadMetadata, GameCubeOpticalDiscImage,
-    GameCubeProgramLoadReport, GameCubeProgramLoadRequest,
+    GameCubeProgramLoadReport, GameCubeProgramLoadRequest, build_gamecube_bootstrap_mem1_reservations,
 };
 
 #[derive(Debug, Default)]
 pub struct GameCubeProgramLoader;
-
-const GAMECUBE_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_START_ADDRESS: u32 = 0x8130_0000;
-const GAMECUBE_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_BYTE_COUNT: u32 = 0x10;
 
 impl GameCubeProgramLoader {
     /// Validates GameCube optical-disc media and optional IPL bytes, then captures boot metadata for future machine bring-up.
@@ -67,7 +64,7 @@ impl GameCubeProgramLoader {
             .as_ref()
             .map(|_| GameCubeIplApploaderHandoffState::from_disc_region_code_and_disc_bytes(disc_identity.region_code(), load_request.disc_bytes()))
             .transpose()?;
-        let reserved_regions = build_gamecube_main_dol_mem1_reservations(ipl_apploader_handoff_state.as_ref())?;
+        let reserved_regions = build_gamecube_bootstrap_mem1_reservations(ipl_apploader_handoff_state.as_ref())?;
         validate_gamecube_apploader_bootstrap_mem1_reservations(&apploader_bootstrap_image, &reserved_regions)?;
         validate_gc_wii_main_dol_mem1_reservations("gamecube program loader", &main_dol_image, &reserved_regions)?;
 
@@ -145,54 +142,6 @@ fn read_main_dol_image(
     let main_dol_source_bytes = &disc_bytes[main_dol_start_offset..main_dol_start_offset + remaining_disc_byte_count];
 
     GcWiiExecutableDolImage::parse(main_dol_source_bytes)
-}
-
-fn build_gamecube_main_dol_mem1_reservations(
-    ipl_apploader_handoff_state: Option<&GameCubeIplApploaderHandoffState>
-) -> Result<Vec<GcWiiReservedMem1Region>, DolrusError> {
-    let mut reserved_regions = vec![GcWiiReservedMem1Region::new(
-        "retained apploader report surface",
-        GAMECUBE_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_START_ADDRESS,
-        GAMECUBE_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_BYTE_COUNT,
-    )];
-
-    let Some(ipl_apploader_handoff_state) = ipl_apploader_handoff_state else {
-        return Ok(reserved_regions);
-    };
-
-    let boot_header_byte_count = u32::try_from(ipl_apploader_handoff_state.boot_header_block().bytes().len()).map_err(|_| {
-        DolrusError::new(format!(
-            "gamecube program loader could not represent retained IPL boot header size {} as u32",
-            ipl_apploader_handoff_state.boot_header_block().bytes().len()
-        ))
-    })?;
-    let bi2_byte_count = u32::try_from(ipl_apploader_handoff_state.bi2_block().bytes().len()).map_err(|_| {
-        DolrusError::new(format!(
-            "gamecube program loader could not represent retained IPL BI2 size {} as u32",
-            ipl_apploader_handoff_state.bi2_block().bytes().len()
-        ))
-    })?;
-    reserved_regions.push(GcWiiReservedMem1Region::new(
-        "retained IPL boot header",
-        ipl_apploader_handoff_state
-            .boot_header_block()
-            .main_ram_address(),
-        boot_header_byte_count,
-    ));
-    reserved_regions.push(GcWiiReservedMem1Region::new(
-        "retained IPL BI2",
-        ipl_apploader_handoff_state.bi2_block().main_ram_address(),
-        bi2_byte_count,
-    ));
-    for retained_low_memory_word in ipl_apploader_handoff_state.low_memory_words().iter().copied() {
-        reserved_regions.push(GcWiiReservedMem1Region::new(
-            format!("retained IPL low-memory word at 0x{:08X}", retained_low_memory_word.main_ram_address()),
-            retained_low_memory_word.main_ram_address(),
-            4,
-        ));
-    }
-
-    Ok(reserved_regions)
 }
 
 fn validate_gamecube_apploader_bootstrap_mem1_reservations(
