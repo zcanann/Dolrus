@@ -167,6 +167,27 @@ fn rejects_reading_a_typed_fst_layout_after_low_memory_words_drift_out_of_sync()
 }
 
 #[test]
+fn rejects_reading_typed_main_dol_launch_and_execution_state_after_the_fst_layout_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u32(0x8000_0034, 0x817F_EC60).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+    let execution_error = machine.read_main_dol_execution_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        "wii machine low-memory arena high word at 0x80000034 has 0x817FEC60 but the FST start word at 0x80000038 has 0x817FF700"
+    );
+    assert_eq!(
+        execution_error.message(),
+        "wii machine low-memory arena high word at 0x80000034 has 0x817FEC60 but the FST start word at 0x80000038 has 0x817FF700"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_disc_partition_handoff_after_the_game_id_pointer_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -177,6 +198,27 @@ fn rejects_reading_a_typed_disc_partition_handoff_after_the_game_id_pointer_drif
 
     assert_eq!(
         handoff_error.message(),
+        "wii machine low-memory game id pointer word at 0x80003184 points to 0x80000020 instead of the disc id at 0x80000000"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_launch_and_execution_state_after_the_disc_partition_handoff_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u32(0x8000_3184, 0x8000_0020).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+    let execution_error = machine.read_main_dol_execution_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        "wii machine low-memory game id pointer word at 0x80003184 points to 0x80000020 instead of the disc id at 0x80000000"
+    );
+    assert_eq!(
+        execution_error.message(),
         "wii machine low-memory game id pointer word at 0x80003184 points to 0x80000020 instead of the disc id at 0x80000000"
     );
 }
@@ -212,6 +254,27 @@ fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_mem1_size_wo
 }
 
 #[test]
+fn rejects_reading_typed_main_dol_launch_and_execution_state_after_the_bootstrap_system_configuration_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u32(0x8000_00F0, 0x0170_0000).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+    let execution_error = machine.read_main_dol_execution_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        "wii machine low-memory MEM1 size word at 0x80000028 has 0x01800000 but the simulated MEM1 size word at 0x800000F0 has 0x01700000"
+    );
+    assert_eq!(
+        execution_error.message(),
+        "wii machine low-memory MEM1 size word at 0x80000028 has 0x01800000 but the simulated MEM1 size word at 0x800000F0 has 0x01700000"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_tv_mode_drifts_outside_the_seeded_range() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -237,6 +300,27 @@ fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_report_stub_drift
 
     assert_eq!(
         bootstrap_error.message(),
+        "wii machine apploader report stub word at 0x81300000 has 0x60000000 instead of 0x4E800020"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_launch_and_execution_state_after_the_report_stub_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u32(0x8130_0000, 0x6000_0000).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+    let execution_error = machine.read_main_dol_execution_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        "wii machine apploader report stub word at 0x81300000 has 0x60000000 instead of 0x4E800020"
+    );
+    assert_eq!(
+        execution_error.message(),
         "wii machine apploader report stub word at 0x81300000 has 0x60000000 instead of 0x4E800020"
     );
 }

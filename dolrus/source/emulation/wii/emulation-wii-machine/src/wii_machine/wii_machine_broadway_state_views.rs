@@ -14,7 +14,7 @@ impl WiiMachine {
                 self.broadway_boot_state.apploader_phase().as_str()
             )));
         }
-        self.read_main_dol_handoff_state()?;
+        self.validate_main_dol_launch_boundary()?;
 
         Ok(BroadwayLaunchState::new(
             self.broadway_boot_state.machine_state_register(),
@@ -27,6 +27,15 @@ impl WiiMachine {
     pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         self.read_main_dol_launch_state()
             .map(BroadwayExecutionState::from)
+    }
+
+    fn validate_main_dol_launch_boundary(&self) -> Result<(), DolrusError> {
+        self.read_main_dol_handoff_state()?;
+        self.read_apploader_bootstrap_state()?;
+        self.read_bootstrap_file_system_table_layout()?;
+        self.read_bootstrap_disc_partition_handoff()?;
+        self.read_bootstrap_system_configuration()?;
+        Ok(())
     }
 
     pub fn read_main_dol_handoff_state(&self) -> Result<WiiMachineMainDolHandoffState, DolrusError> {
