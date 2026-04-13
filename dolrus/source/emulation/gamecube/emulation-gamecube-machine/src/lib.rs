@@ -13,8 +13,8 @@ mod gamecube_machine_tests;
 
 pub use gamecube_machine::GameCubeMachine;
 pub(crate) use gamecube_machine_apploader_bootstrap_surface::GameCubeMachineApploaderBootstrapSurface;
-pub use gamecube_machine_apploader_entry_function_table::GameCubeMachineApploaderEntryFunctionTable;
-pub use gamecube_machine_apploader_main_loop_disposition::GameCubeMachineApploaderMainLoopDisposition;
-pub use gamecube_machine_apploader_transfer_request::GameCubeMachineApploaderTransferRequest;
+pub(crate) use gamecube_machine_apploader_entry_function_table::GameCubeMachineApploaderEntryFunctionTable;
+pub(crate) use gamecube_machine_apploader_main_loop_disposition::GameCubeMachineApploaderMainLoopDisposition;
+pub(crate) use gamecube_machine_apploader_transfer_request::GameCubeMachineApploaderTransferRequest;
 pub(crate) use gamecube_machine_gekko_boot_phase::GameCubeMachineGekkoBootPhase;
 pub(crate) use gamecube_machine_gekko_boot_state::GameCubeMachineGekkoBootState;

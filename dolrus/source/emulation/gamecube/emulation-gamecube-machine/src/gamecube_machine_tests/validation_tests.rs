@@ -1,8 +1,8 @@
 use crate::{GameCubeMachine, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineApploaderTransferRequest};
 
 use super::test_support::{
-    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_gamecube_load_report_with_apploader_function_table, build_standard_gamecube_load_report,
-    transition_machine_to_main_dol_ready,
+    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_gamecube_load_report_with_apploader_function_table, build_gamecube_load_report_with_ipl,
+    build_standard_gamecube_load_report, transition_machine_to_main_dol_ready,
 };
 
 #[test]
@@ -35,6 +35,21 @@ fn rejects_booting_the_main_dol_from_a_non_entry_phase() {
     assert_eq!(
         boot_error.message(),
         "gamecube machine can only boot the main DOL from the entry phase but the current phase is init"
+    );
+}
+
+#[test]
+fn rejects_booting_the_main_dol_from_the_ipl_phase() {
+    let load_report = build_gamecube_load_report_with_ipl();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    let boot_error = machine
+        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap_err();
+
+    assert_eq!(
+        boot_error.message(),
+        "gamecube machine can only boot the main DOL from the entry phase but the current phase is ipl"
     );
 }
 

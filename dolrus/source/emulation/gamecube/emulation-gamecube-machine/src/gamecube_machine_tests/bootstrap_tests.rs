@@ -1,20 +1,43 @@
-use crate::GameCubeMachine;
+use emulation_powerpc_core::MachineStateRegister;
 
-use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_gamecube_load_report_with_ipl, build_standard_gamecube_load_report};
+use crate::{GameCubeMachine, GameCubeMachineGekkoBootPhase};
+
+use super::test_support::{
+    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_gamecube_load_report_with_ipl, build_standard_gamecube_load_report, expected_ipl_bootstrap_bytes,
+};
 
 #[test]
-fn rejects_ipl_boot_reports_until_the_ipl_boot_path_exists() {
+fn stages_the_ipl_bootstrap_image_and_seeds_the_gekko_for_bs2() {
     let load_report = build_gamecube_load_report_with_ipl();
     let ipl_image = load_report.ipl_image().unwrap();
-
-    let bootstrap_error = GameCubeMachine::from_program_load_report(&load_report).unwrap_err();
+    let ipl_bootstrap_image = load_report.ipl_bootstrap_image().unwrap();
+    let machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
     assert_eq!(ipl_image.load_metadata().source_path().as_str(), "firmware/gc-ipl.bin");
-    assert_eq!(ipl_image.byte_count(), 0x100);
-    assert_eq!(ipl_image.bytes(), &[0xFE; 0x100]);
+    assert_eq!(ipl_image.byte_count(), 0x200);
+    assert_eq!(ipl_bootstrap_image.load_address(), 0x8130_0000);
+    assert_eq!(ipl_bootstrap_image.entry_point_address(), 0x8130_0000);
+    assert_eq!(ipl_bootstrap_image.byte_count(), 0x100);
+    assert_eq!(ipl_bootstrap_image.bytes(), expected_ipl_bootstrap_bytes());
     assert_eq!(
-        bootstrap_error.message(),
-        "gamecube machine bootstrap currently supports only optical-disc direct boot and not IPL-then-optical-disc reports"
+        machine
+            .read_main_ram_bytes(ipl_bootstrap_image.load_address(), ipl_bootstrap_image.byte_count())
+            .unwrap(),
+        ipl_bootstrap_image.bytes()
+    );
+    assert_eq!(machine.gekko_boot_state().boot_phase(), GameCubeMachineGekkoBootPhase::Ipl);
+    assert_eq!(machine.gekko_boot_state().program_counter(), 0x8130_0000);
+    assert_eq!(machine.gekko_boot_state().link_register(), 0);
+    assert_eq!(
+        machine.gekko_boot_state().machine_state_register(),
+        MachineStateRegister::new(
+            load_report
+                .cpu_model()
+                .default_machine_state_register
+                .privilege_level,
+            false,
+            false
+        )
     );
 }
 

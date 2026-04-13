@@ -5,6 +5,7 @@ pub enum WiiMachineApploaderMainLoopDisposition {
 }
 
 impl WiiMachineApploaderMainLoopDisposition {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Continue => "continue",

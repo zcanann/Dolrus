@@ -1,0 +1,27 @@
+Session: 2026-04-12 20:26:01
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up cleanup by shrinking the public machine API down to the owner-meaningful surface and keeping apploader staging helpers internal to their machine crates.
+
+Summary:
+- Reduced the external API surface of `emulation-gamecube-machine` and `emulation-wii-machine` by changing apploader-only helper re-exports in each crate `lib.rs` from `pub` to `pub(crate)`.
+- Narrowed the matching GC/Wii machine apploader helper methods from `pub` to `pub(crate)` because every caller lives inside the same crate or crate-local tests; this keeps staged boot wiring available for internal bring-up without advertising it as stable machine API.
+- Marked the remaining GC/Wii helper members that are intentionally test-only in non-test builds with `#[cfg_attr(not(test), allow(dead_code))]` so the cleanup does not add new warning noise.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_main_loop_disposition.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- No architecture changes were needed; the cleanup stayed inside the existing GC/Wii machine crate boundaries and did not move responsibilities across layers.
+
+Most likely next step:
+- Continue GC/Wii cleanup by checking whether other machine- and loader-level typed bring-up helpers are still exported publicly without cross-crate consumers, or split any remaining GC/Wii boot modules once a file starts carrying both stable machine API and staging-specific internals.

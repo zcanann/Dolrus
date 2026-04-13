@@ -9,20 +9,24 @@ const GAMECUBE_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
 impl GameCubeMachine {
     /// Builds the first direct-disc GameCube machine bootstrap state from a typed load report.
     pub fn from_program_load_report(load_report: &GameCubeProgramLoadReport) -> Result<Self, DolrusError> {
-        if load_report.boot_path() != GameCubeBootPath::OpticalDisc {
-            return Err(DolrusError::new(
-                "gamecube machine bootstrap currently supports only optical-disc direct boot and not IPL-then-optical-disc reports",
-            ));
-        }
-
         let apploader_bootstrap_surface = GameCubeMachineApploaderBootstrapSurface::new();
         let mut main_ram = GameCubeMainRam::new();
-        seed_apploader_bootstrap_surface(&mut main_ram, apploader_bootstrap_surface)?;
-        let apploader_bootstrap_image = load_report.apploader_bootstrap_image();
-        main_ram.write_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.bytes())?;
-
         let mut gekko_boot_state = GameCubeMachineGekkoBootState::new(load_report.cpu_model());
-        gekko_boot_state.begin_apploader_entry(apploader_bootstrap_surface, apploader_bootstrap_image.entry_point_address());
+        match load_report.boot_path() {
+            GameCubeBootPath::OpticalDisc => {
+                seed_apploader_bootstrap_surface(&mut main_ram, apploader_bootstrap_surface)?;
+                let apploader_bootstrap_image = load_report.apploader_bootstrap_image();
+                main_ram.write_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.bytes())?;
+                gekko_boot_state.begin_apploader_entry(apploader_bootstrap_surface, apploader_bootstrap_image.entry_point_address());
+            }
+            GameCubeBootPath::IplThenOpticalDisc => {
+                let ipl_bootstrap_image = load_report
+                    .ipl_bootstrap_image()
+                    .ok_or_else(|| DolrusError::new("gamecube machine requires an IPL bootstrap image in the load report before IPL boot can begin"))?;
+                main_ram.write_bytes(ipl_bootstrap_image.load_address(), ipl_bootstrap_image.bytes())?;
+                gekko_boot_state.begin_ipl(ipl_bootstrap_image.entry_point_address());
+            }
+        }
 
         Ok(Self {
             apploader_bootstrap_surface,

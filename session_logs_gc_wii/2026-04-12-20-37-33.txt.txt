@@ -1,0 +1,34 @@
+Session: 2026-04-12 20:37:33
+Lane: gc_wii
+Capability advanced: GC bring-up by replacing the fake "reject IPL reports" wall with a real BS2 bootstrap seam that preserves raw IPL media, derives a typed staged bootstrap image, and seeds the GameCube machine into an IPL-backed boot state.
+
+Summary:
+- Added `GameCubeIplBootstrapImage` to `emulation-gamecube-loader` so raw IPL dumps now produce a typed BS2 bootstrap image by stripping the 0x100-byte header, descrambling the remaining body, and exposing the staged `0x8130_0000` load/entry address.
+- Threaded the optional GC IPL bootstrap image through `GameCubeProgramLoadReport` and made IPL-backed load requests fail early when the provided dump is too small to contain any BS2 body bytes.
+- Updated `GameCubeMachine::from_program_load_report` and the GC boot-state model to accept `IplThenOpticalDisc` load reports by staging the descrambled BS2 bytes into MEM1 and seeding a new `ipl` boot phase, while intentionally keeping the existing apploader direct-disc path unchanged.
+- Replaced the old GC IPL rejection tests with loader/machine staging coverage and added a validation check that the direct apploader boot helper still refuses to pretend it can skip from the IPL phase straight into the main-DOL path.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_bootstrap_image.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_load_report.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_phase.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- This lane worktree already contained uncommitted prior GC/Wii cleanup plus its existing session log from `2026-04-12-20-26-01`; I preserved that lane state and folded it into the final commit rather than discarding it.
+- The new GC IPL seam is deliberately honest but incomplete: the machine can now stage and enter BS2, but it does not yet emulate the BS2-to-apploader handoff or real IPL-owned callback scratch surfaces.
+
+Most likely next step:
+- Use the new `ipl` boot phase and staged BS2 bytes to define the first real BS2 handoff boundary, especially the memory surface BS2 uses when it eventually calls the apploader entrypoint, instead of reusing the current direct-boot synthetic callback surface at `0x8130_0000`.

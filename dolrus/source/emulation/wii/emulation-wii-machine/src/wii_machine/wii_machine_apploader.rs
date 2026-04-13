@@ -47,7 +47,7 @@ impl WiiMachine {
         )))
     }
 
-    pub fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {
+    pub(crate) fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {
         if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Entry {
             return Err(DolrusError::new(format!(
                 "wii machine can only begin the apploader init call from the entry phase but the current phase is {}",
@@ -67,7 +67,7 @@ impl WiiMachine {
         Ok(())
     }
 
-    pub fn begin_apploader_main_call(&mut self) -> Result<(), DolrusError> {
+    pub(crate) fn begin_apploader_main_call(&mut self) -> Result<(), DolrusError> {
         let current_phase = self.broadway_boot_state.apploader_phase();
         if current_phase != WiiMachineApploaderPhase::Init && current_phase != WiiMachineApploaderPhase::Main {
             return Err(DolrusError::new(format!(
@@ -88,7 +88,7 @@ impl WiiMachine {
         Ok(())
     }
 
-    pub fn read_apploader_entry_function_table(&self) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {
+    pub(crate) fn read_apploader_entry_function_table(&self) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {
         Ok(WiiMachineApploaderEntryFunctionTable::new(
             self.main_ram
                 .read_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
@@ -101,7 +101,8 @@ impl WiiMachine {
         ))
     }
 
-    pub fn write_apploader_entry_function_table(
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn write_apploader_entry_function_table(
         &mut self,
         function_table: WiiMachineApploaderEntryFunctionTable,
     ) -> Result<(), DolrusError> {
@@ -121,7 +122,7 @@ impl WiiMachine {
         Ok(())
     }
 
-    pub fn read_apploader_transfer_request(&self) -> Result<WiiMachineApploaderTransferRequest, DolrusError> {
+    pub(crate) fn read_apploader_transfer_request(&self) -> Result<WiiMachineApploaderTransferRequest, DolrusError> {
         Ok(WiiMachineApploaderTransferRequest::new(
             self.main_ram.read_u32(
                 self.apploader_bootstrap_surface
@@ -138,7 +139,8 @@ impl WiiMachine {
         ))
     }
 
-    pub fn write_apploader_transfer_request(
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn write_apploader_transfer_request(
         &mut self,
         transfer_request: WiiMachineApploaderTransferRequest,
     ) -> Result<(), DolrusError> {
@@ -160,7 +162,7 @@ impl WiiMachine {
         Ok(())
     }
 
-    pub fn complete_apploader_main_call_from_load_report(
+    pub(crate) fn complete_apploader_main_call_from_load_report(
         &mut self,
         load_report: &WiiProgramLoadReport,
     ) -> Result<WiiMachineApploaderMainLoopDisposition, DolrusError> {
@@ -187,7 +189,7 @@ impl WiiMachine {
         Ok(WiiMachineApploaderMainLoopDisposition::Continue)
     }
 
-    pub fn complete_apploader_close_call(&mut self) -> Result<u32, DolrusError> {
+    pub(crate) fn complete_apploader_close_call(&mut self) -> Result<u32, DolrusError> {
         if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Close {
             return Err(DolrusError::new(format!(
                 "wii machine can only complete an apploader close call from the close phase but the current phase is {}",
@@ -202,7 +204,7 @@ impl WiiMachine {
         Ok(main_dol_entry_point_address)
     }
 
-    pub fn satisfy_apploader_transfer_request_from_load_report(
+    pub(crate) fn satisfy_apploader_transfer_request_from_load_report(
         &mut self,
         load_report: &WiiProgramLoadReport,
     ) -> Result<(), DolrusError> {

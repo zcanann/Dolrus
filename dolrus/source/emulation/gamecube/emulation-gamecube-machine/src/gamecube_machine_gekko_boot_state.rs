@@ -33,6 +33,19 @@ impl GameCubeMachineGekkoBootState {
         }
     }
 
+    pub(crate) fn begin_ipl(
+        &mut self,
+        entry_point_address: u32,
+    ) {
+        self.boot_phase = GameCubeMachineGekkoBootPhase::Ipl;
+        self.machine_state_register.instruction_relocation_enabled = false;
+        self.machine_state_register.data_relocation_enabled = false;
+        self.general_purpose_registers = [0; 32];
+        self.call_return_value_is_available = false;
+        self.link_register = 0;
+        self.program_counter = entry_point_address;
+    }
+
     pub(crate) fn begin_apploader_entry(
         &mut self,
         apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
@@ -172,6 +185,25 @@ mod tests {
 
     use super::GameCubeMachineGekkoBootState;
     use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineGekkoBootPhase};
+
+    #[test]
+    fn seeds_the_gekko_for_bs2_execution() {
+        let mut boot_state = GameCubeMachineGekkoBootState::new(emulation_powerpc_gekko::GekkoModel::new());
+
+        boot_state.begin_ipl(0x8130_0000);
+
+        assert_eq!(boot_state.boot_phase(), GameCubeMachineGekkoBootPhase::Ipl);
+        assert_eq!(boot_state.program_counter(), 0x8130_0000);
+        assert_eq!(boot_state.link_register(), 0);
+        assert_eq!(boot_state.general_purpose_register(1).unwrap(), 0);
+        assert_eq!(boot_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
+        assert!(
+            !boot_state
+                .machine_state_register()
+                .instruction_relocation_enabled
+        );
+        assert!(!boot_state.machine_state_register().data_relocation_enabled);
+    }
 
     #[test]
     fn seeds_gekko_registers_for_the_first_apploader_entry_call() {

@@ -23,7 +23,7 @@ pub(super) fn build_gamecube_load_report_with_apploader_function_table(
 
 pub(super) fn build_gamecube_load_report_with_ipl() -> GameCubeProgramLoadReport {
     build_gamecube_load_report(
-        Some([0xFE; 0x100]),
+        Some(build_sample_ipl_dump_bytes()),
         standard_apploader_function_table(),
         STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS,
     )
@@ -37,7 +37,7 @@ fn build_gamecube_load_report_with_apploader_function_table_and_close_return_val
 }
 
 fn build_gamecube_load_report(
-    ipl_bytes: Option<[u8; 0x100]>,
+    ipl_bytes: Option<Vec<u8>>,
     apploader_function_table: GameCubeMachineApploaderEntryFunctionTable,
     apploader_close_return_value: u32,
 ) -> GameCubeProgramLoadReport {
@@ -49,6 +49,10 @@ fn build_gamecube_load_report(
     }
 
     GameCubeProgramLoader::build_load_report(load_request).unwrap()
+}
+
+pub(super) fn expected_ipl_bootstrap_bytes() -> Vec<u8> {
+    (0..0x100).map(|byte_index| byte_index as u8).collect()
 }
 
 pub(super) const fn standard_apploader_function_table() -> GameCubeMachineApploaderEntryFunctionTable {
@@ -202,6 +206,14 @@ fn sample_main_dol_text_section_bytes() -> [u8; 0x48] {
     text_section_bytes
 }
 
+fn build_sample_ipl_dump_bytes() -> Vec<u8> {
+    let mut raw_ipl_dump_bytes = vec![0xAA; 0x100];
+    let mut encrypted_bootstrap_bytes = expected_ipl_bootstrap_bytes();
+    descramble_ipl_bootstrap_bytes(&mut encrypted_bootstrap_bytes);
+    raw_ipl_dump_bytes.extend_from_slice(&encrypted_bootstrap_bytes);
+    raw_ipl_dump_bytes
+}
+
 fn write_big_endian_u32(
     destination_bytes: &mut [u8],
     offset: usize,
@@ -216,6 +228,56 @@ fn write_instruction_word(
     instruction_word: u32,
 ) {
     write_big_endian_u32(destination_bytes, offset, instruction_word);
+}
+
+fn descramble_ipl_bootstrap_bytes(bytes: &mut [u8]) {
+    let mut accumulator = 0u8;
+    let mut accumulated_bit_count = 0u8;
+    let mut t_state = 0x2953u16;
+    let mut u_state = 0xD9C2u16;
+    let mut v_state = 0x3FF1u16;
+    let mut x_state = 1u8;
+
+    for bootstrap_byte in bytes.iter_mut() {
+        for _ in 0..8 {
+            let t_low_bit = (t_state & 1) as u8;
+            let t_next_bit = ((t_state >> 1) & 1) as u8;
+            let u_low_bit = (u_state & 1) as u8;
+            let u_next_bit = ((u_state >> 1) & 1) as u8;
+            let v_low_bit = (v_state & 1) as u8;
+
+            x_state ^= t_next_bit ^ v_low_bit;
+            x_state ^= u_low_bit | u_next_bit;
+            x_state ^= ((t_low_bit ^ u_next_bit ^ v_low_bit) & (t_low_bit ^ u_low_bit)) & 1;
+
+            if t_low_bit == u_low_bit {
+                v_state >>= 1;
+                if v_low_bit != 0 {
+                    v_state ^= 0xB3D0;
+                }
+            }
+
+            if t_low_bit == 0 {
+                u_state >>= 1;
+                if u_low_bit != 0 {
+                    u_state ^= 0xFB10;
+                }
+            }
+
+            t_state >>= 1;
+            if t_low_bit != 0 {
+                t_state ^= 0xA740;
+            }
+
+            accumulated_bit_count += 1;
+            accumulator = (accumulator << 1) | x_state;
+        }
+
+        if accumulated_bit_count == 8 {
+            *bootstrap_byte ^= accumulator;
+            accumulated_bit_count = 0;
+        }
+    }
 }
 
 fn write_synthetic_apploader_body_bytes(
