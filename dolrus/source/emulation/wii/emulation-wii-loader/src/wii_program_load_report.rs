@@ -3,8 +3,8 @@ use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiFileSystemTableImage
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
-    WiiApploaderBootstrapImage, WiiApploaderImage, WiiBootPath, WiiBootstrapDiscPartitionHandoff, WiiDataPartitionLoadMetadata,
-    WiiDecryptedPartitionBootMetadata, WiiDiscIdentity, WiiPartitionDataImage,
+    WiiApploaderBootstrapImage, WiiApploaderImage, WiiBootPath, WiiBootstrapDiscPartitionHandoff, WiiBootstrapSystemConfiguration,
+    WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiDiscIdentity, WiiPartitionDataImage,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -72,6 +72,10 @@ impl WiiProgramLoadReport {
             *self.disc_load_report.disc_header().disc_id_bytes(),
             self.data_partition_metadata.partition_offset_bytes(),
         )
+    }
+
+    pub fn bootstrap_system_configuration(&self) -> WiiBootstrapSystemConfiguration {
+        WiiBootstrapSystemConfiguration::from_disc_region_code(self.disc_identity.region_code())
     }
 
     pub fn data_partition_image(&self) -> Option<&WiiPartitionDataImage> {

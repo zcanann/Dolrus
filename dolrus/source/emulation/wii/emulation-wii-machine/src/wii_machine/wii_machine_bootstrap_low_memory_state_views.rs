@@ -74,5 +74,6 @@ impl WiiMachine {
             self.read_main_ram_u8(WII_MACHINE_OS_INIT_BYTE_ADDRESS)?,
             self.read_main_ram_u16(WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS)?,
         )
+        .and_then(|configuration| configuration.validate_matches_retained_bootstrap_state(self.retained_bootstrap_system_configuration))
     }
 }

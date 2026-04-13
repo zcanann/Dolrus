@@ -1,0 +1,39 @@
+Session: 2026-04-13 15:45:33
+Lane: gc_wii
+Capability advanced: Wii bootstrap low-memory system-configuration consistency by centralizing the canonical retained configuration and validating low-memory state against the load-report-derived bootstrap expectation.
+
+Summary:
+- Added shared `WiiBootstrapSystemConfiguration` in `emulation-wii-loader` so the canonical Wii bootstrap system-configuration values, including the region-derived TV mode, now come from one loader-owned helper instead of being derived ad hoc in machine bootstrap seeding.
+- Added `WiiProgramLoadReport::bootstrap_system_configuration()` so Wii machine bootstrap can rebuild the canonical retained configuration directly from typed load-report state.
+- Rewired Wii low-memory bootstrap seeding to consume the shared system-configuration helper when writing the fixed MEM1 bootstrap words and bytes.
+- Extended `WiiMachine` to retain the expected typed bootstrap system configuration and made `read_bootstrap_system_configuration()` compare reconstructed low-memory state against that retained expectation.
+- Added focused regression coverage for the shared helper plus the retained-state drift path where TV mode stays in-range but no longer matches the load-report-derived bootstrap configuration.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 48 passed.
+- `emulation-wii-machine` tests passed: 115 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- This session closes the bootstrap gap where low-memory TV mode could drift from the load-report-derived retained configuration while still remaining within the previously accepted `0..=1` range.
+
+Most likely next step:
+- Continue Wii retained bootstrap hardening around the apploader callback/report surfaces so more of the early boot contract is derived from shared typed helpers instead of machine-local ad hoc reconstruction.

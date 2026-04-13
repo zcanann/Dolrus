@@ -273,6 +273,21 @@ fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_tv_mode_drif
 }
 
 #[test]
+fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_tv_mode_drifts_away_from_the_retained_configuration() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_00CC, 0).unwrap();
+
+    let configuration_error = machine.read_bootstrap_system_configuration().unwrap_err();
+
+    assert_eq!(
+        configuration_error.message(),
+        "wii machine low-memory TV mode word at 0x800000CC has 0x00000000 but the retained typed configuration expects 0x00000001"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_report_stub_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();

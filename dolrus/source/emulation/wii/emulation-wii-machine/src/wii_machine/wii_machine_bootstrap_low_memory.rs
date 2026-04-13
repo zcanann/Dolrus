@@ -54,6 +54,7 @@ pub(super) fn seed_bootstrap_low_memory_state(
     fst_layout: Option<WiiMachineBootstrapFileSystemTableLayout>,
 ) -> Result<(), DolrusError> {
     let disc_partition_handoff = load_report.bootstrap_disc_partition_handoff()?;
+    let bootstrap_system_configuration = load_report.bootstrap_system_configuration();
     let arena_high_word_value = fst_layout
         .map(WiiMachineBootstrapFileSystemTableLayout::destination_address)
         .unwrap_or(WII_MACHINE_DEFAULT_ARENA_HIGH_WORD_VALUE);
@@ -70,36 +71,35 @@ pub(super) fn seed_bootstrap_low_memory_state(
     for (address, value) in [
         (
             WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS,
-            WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_VALUE,
+            bootstrap_system_configuration.booted_from_bootrom_magic_word_value(),
         ),
-        (WII_MACHINE_BOOT_FLAGS_WORD_ADDRESS, WII_MACHINE_BOOT_FLAGS_WORD_VALUE),
-        (WII_MACHINE_MEM1_SIZE_WORD_ADDRESS, WII_MACHINE_MEM1_SIZE_BYTES),
-        (WII_MACHINE_BOARD_MODEL_WORD_ADDRESS, WII_MACHINE_RETAIL_BOARD_MODEL_WORD_VALUE),
-        (WII_MACHINE_ARENA_LOW_WORD_ADDRESS, WII_MACHINE_ARENA_LOW_WORD_VALUE),
+        (WII_MACHINE_BOOT_FLAGS_WORD_ADDRESS, bootstrap_system_configuration.boot_flags_word_value()),
+        (WII_MACHINE_MEM1_SIZE_WORD_ADDRESS, bootstrap_system_configuration.mem1_size_bytes()),
+        (WII_MACHINE_BOARD_MODEL_WORD_ADDRESS, bootstrap_system_configuration.board_model_word_value()),
+        (WII_MACHINE_ARENA_LOW_WORD_ADDRESS, bootstrap_system_configuration.arena_low_word_value()),
         (WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, arena_high_word_value),
         (WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS, file_system_table_start_word_value),
         (
             WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS,
             file_system_table_maximum_size_word_value,
         ),
+        (WII_MACHINE_TV_MODE_WORD_ADDRESS, bootstrap_system_configuration.tv_mode_word_value()),
+        (WII_MACHINE_THREAD_INIT_WORD_ADDRESS, bootstrap_system_configuration.thread_init_word_value()),
+        (WII_MACHINE_SIMULATED_MEM1_SIZE_WORD_ADDRESS, bootstrap_system_configuration.mem1_size_bytes()),
         (
-            WII_MACHINE_TV_MODE_WORD_ADDRESS,
-            if is_pal_region_code(load_report.disc_identity().region_code()) {
-                1
-            } else {
-                0
-            },
+            WII_MACHINE_BOOT_PROGRAM_START_WORD_ADDRESS,
+            bootstrap_system_configuration.boot_program_start_word_value(),
         ),
-        (WII_MACHINE_THREAD_INIT_WORD_ADDRESS, WII_MACHINE_THREAD_INIT_WORD_VALUE),
-        (WII_MACHINE_SIMULATED_MEM1_SIZE_WORD_ADDRESS, WII_MACHINE_MEM1_SIZE_BYTES),
-        (WII_MACHINE_BOOT_PROGRAM_START_WORD_ADDRESS, WII_MACHINE_BOOT_PROGRAM_START_WORD_VALUE),
-        (WII_MACHINE_BUS_CLOCK_WORD_ADDRESS, WII_MACHINE_BUS_CLOCK_WORD_VALUE),
-        (WII_MACHINE_CPU_CLOCK_WORD_ADDRESS, WII_MACHINE_CPU_CLOCK_WORD_VALUE),
-        (WII_MACHINE_EXI_WORD_0_ADDRESS, 0),
-        (WII_MACHINE_EXI_WORD_1_ADDRESS, 0),
-        (WII_MACHINE_UNKNOWN_BOOT_WORD_ADDRESS, WII_MACHINE_UNKNOWN_BOOT_WORD_VALUE),
-        (WII_MACHINE_TIME_WORD_ADDRESS, 0),
-        (WII_MACHINE_APPLOADER_STATE_WORD_ADDRESS, 0),
+        (WII_MACHINE_BUS_CLOCK_WORD_ADDRESS, bootstrap_system_configuration.bus_clock_word_value()),
+        (WII_MACHINE_CPU_CLOCK_WORD_ADDRESS, bootstrap_system_configuration.cpu_clock_word_value()),
+        (WII_MACHINE_EXI_WORD_0_ADDRESS, bootstrap_system_configuration.exi_word_0_value()),
+        (WII_MACHINE_EXI_WORD_1_ADDRESS, bootstrap_system_configuration.exi_word_1_value()),
+        (WII_MACHINE_UNKNOWN_BOOT_WORD_ADDRESS, bootstrap_system_configuration.unknown_boot_word_value()),
+        (WII_MACHINE_TIME_WORD_ADDRESS, bootstrap_system_configuration.time_word_value()),
+        (
+            WII_MACHINE_APPLOADER_STATE_WORD_ADDRESS,
+            bootstrap_system_configuration.apploader_state_word_value(),
+        ),
         (WII_MACHINE_GAME_ID_POINTER_WORD_ADDRESS, disc_partition_handoff.game_id_pointer_address()),
         (WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS, disc_partition_handoff.partition_type_word_value()),
         (WII_MACHINE_PARTITION_OFFSET_WORD_ADDRESS, disc_partition_handoff.partition_word_offset()),
@@ -107,17 +107,16 @@ pub(super) fn seed_bootstrap_low_memory_state(
         main_ram.write_u32(address, value)?;
     }
 
-    main_ram.write_u16(WII_MACHINE_PAD_INIT_HALFWORD_ADDRESS, 0)?;
-    main_ram.write_u16(WII_MACHINE_CONSOLE_TYPE_HALFWORD_ADDRESS, WII_MACHINE_DEBUG_CONSOLE_TYPE_HALFWORD_VALUE)?;
-    main_ram.write_u8(WII_MACHINE_OS_INIT_BYTE_ADDRESS, WII_MACHINE_OS_INIT_BYTE_VALUE)?;
+    main_ram.write_u16(WII_MACHINE_PAD_INIT_HALFWORD_ADDRESS, bootstrap_system_configuration.pad_init_halfword_value())?;
+    main_ram.write_u16(
+        WII_MACHINE_CONSOLE_TYPE_HALFWORD_ADDRESS,
+        bootstrap_system_configuration.console_type_halfword_value(),
+    )?;
+    main_ram.write_u8(WII_MACHINE_OS_INIT_BYTE_ADDRESS, bootstrap_system_configuration.os_init_byte_value())?;
     main_ram.write_u16(
         WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS,
-        WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_VALUE,
+        bootstrap_system_configuration.boot_program_version_halfword_value(),
     )?;
 
     Ok(())
-}
-
-const fn is_pal_region_code(region_code: char) -> bool {
-    matches!(region_code, 'A' | 'E')
 }

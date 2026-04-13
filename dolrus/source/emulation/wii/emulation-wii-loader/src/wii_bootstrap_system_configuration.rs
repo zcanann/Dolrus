@@ -1,0 +1,161 @@
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WiiBootstrapSystemConfiguration {
+    booted_from_bootrom_magic_word_value: u32,
+    boot_flags_word_value: u32,
+    mem1_size_bytes: u32,
+    board_model_word_value: u32,
+    arena_low_word_value: u32,
+    tv_mode_word_value: u32,
+    thread_init_word_value: u32,
+    boot_program_start_word_value: u32,
+    bus_clock_word_value: u32,
+    cpu_clock_word_value: u32,
+    exi_word_0_value: u32,
+    exi_word_1_value: u32,
+    unknown_boot_word_value: u32,
+    time_word_value: u32,
+    apploader_state_word_value: u32,
+    pad_init_halfword_value: u16,
+    console_type_halfword_value: u16,
+    os_init_byte_value: u8,
+    boot_program_version_halfword_value: u16,
+}
+
+impl WiiBootstrapSystemConfiguration {
+    pub const fn from_disc_region_code(region_code: char) -> Self {
+        Self {
+            booted_from_bootrom_magic_word_value: 0x0D15_EA5E,
+            boot_flags_word_value: 1,
+            mem1_size_bytes: 0x0180_0000,
+            board_model_word_value: 0x23,
+            arena_low_word_value: 0,
+            tv_mode_word_value: if matches!(region_code, 'A' | 'E') { 1 } else { 0 },
+            thread_init_word_value: 0x8008_F7B8,
+            boot_program_start_word_value: 0x8179_B500,
+            bus_clock_word_value: 0x0E7B_E2C0,
+            cpu_clock_word_value: 0x2B73_A840,
+            exi_word_0_value: 0,
+            exi_word_1_value: 0,
+            unknown_boot_word_value: u32::MAX,
+            time_word_value: 0,
+            apploader_state_word_value: 0,
+            pad_init_halfword_value: 0,
+            console_type_halfword_value: 0x8201,
+            os_init_byte_value: 0x80,
+            boot_program_version_halfword_value: 0x0113,
+        }
+    }
+
+    pub const fn booted_from_bootrom_magic_word_value(self) -> u32 {
+        self.booted_from_bootrom_magic_word_value
+    }
+
+    pub const fn boot_flags_word_value(self) -> u32 {
+        self.boot_flags_word_value
+    }
+
+    pub const fn mem1_size_bytes(self) -> u32 {
+        self.mem1_size_bytes
+    }
+
+    pub const fn board_model_word_value(self) -> u32 {
+        self.board_model_word_value
+    }
+
+    pub const fn arena_low_word_value(self) -> u32 {
+        self.arena_low_word_value
+    }
+
+    pub const fn tv_mode_word_value(self) -> u32 {
+        self.tv_mode_word_value
+    }
+
+    pub const fn thread_init_word_value(self) -> u32 {
+        self.thread_init_word_value
+    }
+
+    pub const fn boot_program_start_word_value(self) -> u32 {
+        self.boot_program_start_word_value
+    }
+
+    pub const fn bus_clock_word_value(self) -> u32 {
+        self.bus_clock_word_value
+    }
+
+    pub const fn cpu_clock_word_value(self) -> u32 {
+        self.cpu_clock_word_value
+    }
+
+    pub const fn exi_word_0_value(self) -> u32 {
+        self.exi_word_0_value
+    }
+
+    pub const fn exi_word_1_value(self) -> u32 {
+        self.exi_word_1_value
+    }
+
+    pub const fn unknown_boot_word_value(self) -> u32 {
+        self.unknown_boot_word_value
+    }
+
+    pub const fn time_word_value(self) -> u32 {
+        self.time_word_value
+    }
+
+    pub const fn apploader_state_word_value(self) -> u32 {
+        self.apploader_state_word_value
+    }
+
+    pub const fn pad_init_halfword_value(self) -> u16 {
+        self.pad_init_halfword_value
+    }
+
+    pub const fn console_type_halfword_value(self) -> u16 {
+        self.console_type_halfword_value
+    }
+
+    pub const fn os_init_byte_value(self) -> u8 {
+        self.os_init_byte_value
+    }
+
+    pub const fn boot_program_version_halfword_value(self) -> u16 {
+        self.boot_program_version_halfword_value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WiiBootstrapSystemConfiguration;
+
+    #[test]
+    fn builds_the_expected_configuration_for_an_e_region_disc() {
+        let configuration = WiiBootstrapSystemConfiguration::from_disc_region_code('E');
+
+        assert_eq!(configuration.booted_from_bootrom_magic_word_value(), 0x0D15_EA5E);
+        assert_eq!(configuration.boot_flags_word_value(), 1);
+        assert_eq!(configuration.mem1_size_bytes(), 0x0180_0000);
+        assert_eq!(configuration.board_model_word_value(), 0x23);
+        assert_eq!(configuration.arena_low_word_value(), 0);
+        assert_eq!(configuration.tv_mode_word_value(), 1);
+        assert_eq!(configuration.thread_init_word_value(), 0x8008_F7B8);
+        assert_eq!(configuration.boot_program_start_word_value(), 0x8179_B500);
+        assert_eq!(configuration.bus_clock_word_value(), 0x0E7B_E2C0);
+        assert_eq!(configuration.cpu_clock_word_value(), 0x2B73_A840);
+        assert_eq!(configuration.exi_word_0_value(), 0);
+        assert_eq!(configuration.exi_word_1_value(), 0);
+        assert_eq!(configuration.unknown_boot_word_value(), u32::MAX);
+        assert_eq!(configuration.time_word_value(), 0);
+        assert_eq!(configuration.apploader_state_word_value(), 0);
+        assert_eq!(configuration.pad_init_halfword_value(), 0);
+        assert_eq!(configuration.console_type_halfword_value(), 0x8201);
+        assert_eq!(configuration.os_init_byte_value(), 0x80);
+        assert_eq!(configuration.boot_program_version_halfword_value(), 0x0113);
+    }
+
+    #[test]
+    fn builds_the_expected_configuration_for_a_non_e_region_disc() {
+        let configuration = WiiBootstrapSystemConfiguration::from_disc_region_code('J');
+
+        assert_eq!(configuration.tv_mode_word_value(), 0);
+    }
+}

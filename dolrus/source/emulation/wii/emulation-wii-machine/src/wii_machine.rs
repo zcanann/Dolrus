@@ -38,4 +38,5 @@ pub struct WiiMachine {
     main_dol_image: Option<GcWiiExecutableDolImage>,
     main_ram: WiiMainRam,
     retained_bootstrap_disc_partition_handoff: WiiMachineBootstrapDiscPartitionHandoff,
+    retained_bootstrap_system_configuration: WiiMachineBootstrapSystemConfiguration,
 }
