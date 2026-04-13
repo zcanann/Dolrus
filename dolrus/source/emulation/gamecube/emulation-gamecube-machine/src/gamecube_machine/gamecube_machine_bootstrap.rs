@@ -31,6 +31,7 @@ impl GameCubeMachine {
         Ok(Self {
             apploader_bootstrap_surface,
             apploader_entry_function_table: None,
+            expected_machine_state_register: load_report.cpu_model().default_machine_state_register,
             gekko_boot_state,
             main_dol_image: load_report.main_dol_image().clone(),
             main_ram,

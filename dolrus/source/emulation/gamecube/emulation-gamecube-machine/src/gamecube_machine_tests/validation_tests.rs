@@ -1,3 +1,5 @@
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
+
 use crate::{GameCubeMachine, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineApploaderTransferRequest};
 
 use super::test_support::{
@@ -213,5 +215,28 @@ fn rejects_executing_an_apploader_callback_when_it_does_not_return_before_the_gu
     assert_eq!(
         execution_error.message(),
         "gamecube machine apploader entry callback did not return to 0x00000000 within 4 executed instruction(s)"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_boundary_state_after_the_machine_state_register_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state.set_machine_state_register(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true));
+    machine.capture_main_dol_execution_state(&execution_state);
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine gekko main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
+    );
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine gekko main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
     );
 }

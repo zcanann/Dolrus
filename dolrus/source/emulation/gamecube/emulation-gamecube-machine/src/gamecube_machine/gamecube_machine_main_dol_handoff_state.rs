@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_powerpc_core::MachineStateRegister;
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 use crate::GameCubeMachineGekkoBootPhase;
 
@@ -37,6 +37,7 @@ impl GameCubeMachineMainDolHandoffState {
     pub(crate) fn from_boot_state_values(
         boot_phase: GameCubeMachineGekkoBootPhase,
         machine_state_register: MachineStateRegister,
+        expected_machine_state_register: MachineStateRegister,
         stack_pointer_register_value: u32,
         small_data_area2_base_register_value: u32,
         entry_point_register_value: u32,
@@ -50,6 +51,13 @@ impl GameCubeMachineMainDolHandoffState {
             return Err(DolrusError::new(format!(
                 "gamecube machine main DOL handoff state requires the boot-dol or main-dol-ready phase but the current phase is {}",
                 boot_phase.as_str()
+            )));
+        }
+        if machine_state_register != expected_machine_state_register {
+            return Err(DolrusError::new(format!(
+                "gamecube machine gekko main DOL handoff machine state register has {} instead of {}",
+                format_machine_state_register(machine_state_register),
+                format_machine_state_register(expected_machine_state_register)
             )));
         }
         if entry_point_register_value != expected_entry_point_address {
@@ -108,6 +116,18 @@ impl GameCubeMachineMainDolHandoffState {
     }
 }
 
+fn format_machine_state_register(machine_state_register: MachineStateRegister) -> String {
+    let privilege_level = match machine_state_register.privilege_level {
+        PowerPcPrivilegeLevel::User => "user",
+        PowerPcPrivilegeLevel::Supervisor => "supervisor",
+    };
+
+    format!(
+        "privilege level {privilege_level} with instruction relocation enabled={} and data relocation enabled={}",
+        machine_state_register.instruction_relocation_enabled, machine_state_register.data_relocation_enabled
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
@@ -119,6 +139,7 @@ mod tests {
     fn reconstructs_a_typed_main_dol_handoff_state_from_boot_dol_values() {
         let handoff_state = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x814B_5B20,
@@ -158,6 +179,7 @@ mod tests {
         let handoff_state = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::MainDolReady,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x815E_DCA8,
             0x814B_5B20,
             0x8000_3100,
@@ -179,6 +201,7 @@ mod tests {
     fn rejects_non_main_dol_boundary_phases() {
         let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::Close,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0,
@@ -202,6 +225,7 @@ mod tests {
         let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::BootDol,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0,
             0x8000_3400,
@@ -223,6 +247,7 @@ mod tests {
     fn rejects_a_drifted_program_counter() {
         let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0,
@@ -246,6 +271,7 @@ mod tests {
         let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::MainDolReady,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0,
             0x8000_3100,
@@ -267,6 +293,7 @@ mod tests {
     fn rejects_an_exposed_completed_return_value_after_the_close_result_has_been_consumed() {
         let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0,
@@ -290,6 +317,7 @@ mod tests {
         let handoff_state = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::BootDol,
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x815E_DCA8,
             0x814B_5B20,
             0x8000_3100,
@@ -304,5 +332,28 @@ mod tests {
         assert_eq!(handoff_state.stack_pointer_register_value(), 0x815E_DCA8);
         assert_eq!(handoff_state.small_data_area2_base_register_value(), 0x814B_5B20);
         assert_eq!(handoff_state.small_data_area_base_register_value(), 0x814B_4FC0);
+    }
+
+    #[test]
+    fn rejects_a_drifted_machine_state_register() {
+        let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
+            GameCubeMachineGekkoBootPhase::MainDolReady,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            0x816F_FFF0,
+            0,
+            0x8000_3100,
+            0,
+            0x8000_3100,
+            false,
+            0,
+            0x8000_3100,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            handoff_error.message(),
+            "gamecube machine gekko main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
+        );
     }
 }

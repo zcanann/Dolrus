@@ -11,6 +11,7 @@ mod gamecube_machine_main_ram_access;
 mod gamecube_machine_state_views;
 
 use emulation_common_loader::GcWiiExecutableDolImage;
+use emulation_powerpc_core::MachineStateRegister;
 
 pub use self::gamecube_machine_apploader_bootstrap_state::GameCubeMachineApploaderBootstrapState;
 pub use self::gamecube_machine_apploader_callback_completion_state::GameCubeMachineApploaderCallbackCompletionState;
@@ -24,6 +25,7 @@ use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootSt
 pub struct GameCubeMachine {
     apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
     apploader_entry_function_table: Option<GameCubeMachineApploaderEntryFunctionTable>,
+    expected_machine_state_register: MachineStateRegister,
     gekko_boot_state: GameCubeMachineGekkoBootState,
     main_dol_image: GcWiiExecutableDolImage,
     main_ram: GameCubeMainRam,

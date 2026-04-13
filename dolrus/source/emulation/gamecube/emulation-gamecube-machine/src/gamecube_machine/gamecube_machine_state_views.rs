@@ -41,6 +41,7 @@ impl GameCubeMachine {
         GameCubeMachineMainDolHandoffState::from_boot_state_values(
             self.gekko_boot_state.boot_phase(),
             self.gekko_boot_state.machine_state_register(),
+            self.expected_machine_state_register,
             self.gekko_boot_state.general_purpose_register(1)?,
             self.gekko_boot_state.general_purpose_register(2)?,
             self.gekko_boot_state.general_purpose_register(3)?,

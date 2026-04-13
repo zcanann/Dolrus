@@ -1,0 +1,29 @@
+Session: 2026-04-13 12:31:23
+Lane: gc_wii
+Capability advanced: GameCube bring-up and API stabilization by tightening the typed main-DOL handoff boundary so GC launch/handoff reads now reject a drifted Gekko machine state register instead of surfacing silently corrupted post-apploader execution state.
+
+Summary:
+- Stored the expected Gekko machine state register in `GameCubeMachine` at construction time from the typed load report, keeping the expectation machine-owned instead of forcing callers to reconstruct it from boot context.
+- Extended `GameCubeMachineMainDolHandoffState::from_boot_state_values()` to validate the live machine state register against that retained expected value and return a typed drift error when the boot-to-main-DOL boundary is no longer coherent.
+- Wired `GameCubeMachine::read_main_dol_handoff_state()` through the new expected-machine-state seam so both the direct handoff view and the derived typed launch view fail consistently on GC MSR drift.
+- Added focused GC regressions for the new machine-state invariant in both the handoff-specific tests and the broader validation suite, mirroring the existing Wii typed-boundary guard shape for this seam.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_handoff_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This stayed inside the active GC/Wii typed boot-boundary lane from the recent lane logs and closed a real validation gap rather than branching into unrelated milestone work.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue tightening the remaining GameCube typed apploader/main-DOL seams by adding the next missing GC drift guards that Wii already carries, especially around apploader bootstrap/callback state views that still have lighter validation coverage in `validation_tests.rs`.

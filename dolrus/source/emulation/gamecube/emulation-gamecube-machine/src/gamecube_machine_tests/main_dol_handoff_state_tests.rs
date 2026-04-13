@@ -1,4 +1,5 @@
 use crate::GameCubeMachine;
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 use super::test_support::{
     build_gamecube_load_report_with_ipl, build_standard_gamecube_load_report, transition_machine_to_boot_dol, transition_machine_to_main_dol_ready,
@@ -134,5 +135,23 @@ fn rejects_reading_the_main_dol_handoff_state_when_a_completed_return_value_rema
     assert_eq!(
         handoff_error.message(),
         "gamecube machine gekko main DOL handoff must not expose a completed call return value after the apploader close result has been consumed"
+    );
+}
+
+#[test]
+fn rejects_reading_the_main_dol_handoff_state_after_the_machine_state_register_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state.set_machine_state_register(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true));
+    machine.capture_main_dol_execution_state(&execution_state);
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine gekko main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
     );
 }
