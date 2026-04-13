@@ -1,0 +1,40 @@
+Session date: 2026-04-13 13:31:48
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-13-24-25.txt.txt
+- session_logs/2026-04-13-13-16-00.txt.txt
+
+Chosen task:
+- Make the native desktop GBA path recover persisted launch state when the last bitmap capture is missing or stale by replaying the last launch plan once instead of starting in a dead restore-error state.
+
+Why this task:
+- README priorities still favor real browse/open usability and visible output over more cleanup in the same desktop seam.
+- The immediately previous session already spent effort splitting main-window presentation helpers, so repeating more structural cleanup would have been lower leverage.
+- Repo state showed the docked desktop launcher persists the last successful bitmap-backed launch, but startup restore still hard-failed if the capture file had been removed or invalidated.
+- This was a bounded GBA desktop reliability task that improved owner-visible launchability without touching GC/Wii internals.
+
+Work completed:
+- Added persisted-launch restore fallback logic in `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs`.
+- The new restore path first tries to load the persisted bitmap capture directly, and if that fails it replays the last headless launch plan once and then reloads the regenerated bitmap.
+- Preserved the previously persisted headless output when the bitmap still exists, but replaced it with the replay output when regeneration is required.
+- Improved restore failure surfacing so startup errors now mention both the original bitmap-load failure and the replay failure when both happen.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs` to use the new restore helper during persisted main-window startup restore.
+- Added targeted tests covering successful restore without replay, replay-on-missing-bitmap behavior, and combined restore/replay failure reporting.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`, ran:
+- `cargo fmt --package app-desktop-deprecated`
+- `cargo test -p app-desktop-deprecated`
+- `cargo test --workspace`
+- Result: all passed
+
+Capability advanced:
+- Usable launch path.
+
+Notes:
+- This session intentionally stayed in the desktop GBA seam and avoided GC/Wii internals.
+- The worktree already contained the uncommitted workspace helper split from the immediately previous desktop session (`app_desktop_main_window_workspace_theme.rs`, `app_desktop_main_window_workspace_widgets.rs`, and the matching state-file import updates). I kept that state intact and worked with it rather than reverting it.
