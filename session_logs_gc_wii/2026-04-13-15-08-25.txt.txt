@@ -1,0 +1,40 @@
+Session: 2026-04-13 15:08:25
+Lane: gc_wii
+Capability advanced: Wii bootstrap/FST handoff consistency by centralizing canonical FST MEM1 placement math shared between loader reservations and machine low-memory reconstruction.
+
+Summary:
+- Added `WiiBootstrapFileSystemTableLayout` in `emulation-wii-loader` so the canonical MEM1-top/alignment math for Wii FST bootstrap placement lives in one console-owned helper instead of being duplicated across the loader reservation builder and machine bootstrap code.
+- Rewired `build_wii_bootstrap_mem1_reservations` to consume that shared layout helper when reserving the retained FST window.
+- Rewired `WiiMachineBootstrapFileSystemTableLayout::from_program_load_report` to use the same shared layout helper after checking that the typed FST image still fits within the advertised maximum size.
+- Hardened `WiiMachineBootstrapFileSystemTableLayout::from_low_memory_word_values` so it now rejects low-memory FST handoff values that are internally consistent with each other but no longer match the canonical start address implied by the retained maximum size.
+- Added focused regression coverage for the shared loader layout helper plus the new machine-side noncanonical-low-memory rejection path.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_file_system_table_layout.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_mem1_reservations.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- The touched crates' unit tests passed, but the package-level command still failed afterward because nightly `rustdoc` hit an internal compiler error during Wii machine doc-tests:
+  - `cargo test -p emulation-wii-machine --doc`
+  - rustc ICE artifact was generated at `dolrus/rustc-ice-2026-04-13T22_07_46-79280.txt` and removed after capture.
+- Ran `cargo test -p emulation-wii-loader --lib` from `dolrus/`.
+- `emulation-wii-loader` lib tests passed: 44 passed.
+- Ran `cargo test -p emulation-wii-machine --lib` from `dolrus/`.
+- `emulation-wii-machine` lib tests passed: 110 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- The new Wii low-memory guard specifically covers the case where `arena_hi` and `fst_start` still match each other but drift away from the canonical address implied by the retained maximum FST size, which was previously accepted.
+
+Most likely next step:
+- Continue Wii bootstrap hardening by centralizing more retained low-memory/bootstrap surfaces behind shared console-owned typed helpers, with the partition-handoff or apploader callback/report surfaces as the next likely drift-prone seams.

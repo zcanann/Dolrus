@@ -1,13 +1,10 @@
 use common_errors::DolrusError;
-use emulation_wii_loader::WiiProgramLoadReport;
+use emulation_wii_loader::{WiiBootstrapFileSystemTableLayout, WiiProgramLoadReport};
 
 use super::wii_machine_bootstrap_low_memory::{
     WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS, WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS,
 };
 use crate::wii_main_ram::WiiMainRam;
-
-const WII_MACHINE_MEM1_TOP_ADDRESS: u32 = 0x8180_0000;
-const WII_MACHINE_FILE_SYSTEM_TABLE_ALIGNMENT_BYTES: u32 = 32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct WiiMachineBootstrapFileSystemTableLayout {
@@ -46,16 +43,9 @@ impl WiiMachineBootstrapFileSystemTableLayout {
             )));
         }
 
-        let aligned_maximum_size_bytes = align_up_u32(maximum_size_bytes, WII_MACHINE_FILE_SYSTEM_TABLE_ALIGNMENT_BYTES)?;
-        let destination_address = WII_MACHINE_MEM1_TOP_ADDRESS
-            .checked_sub(aligned_maximum_size_bytes)
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "wii machine FST reservation of {aligned_maximum_size_bytes} bytes exceeds MEM1 top address 0x{WII_MACHINE_MEM1_TOP_ADDRESS:08X}"
-                ))
-            })?;
+        let shared_layout = WiiBootstrapFileSystemTableLayout::from_maximum_size_bytes(maximum_size_bytes)?;
 
-        Ok(Some(Self::new(destination_address, maximum_size_bytes)))
+        Ok(Some(Self::from_shared_layout(shared_layout)))
     }
 
     pub(crate) fn from_low_memory_word_values(
@@ -85,7 +75,15 @@ impl WiiMachineBootstrapFileSystemTableLayout {
             )));
         }
 
-        Ok(Some(Self::new(file_system_table_start_word_value, file_system_table_maximum_size_word_value)))
+        let shared_layout = WiiBootstrapFileSystemTableLayout::from_maximum_size_bytes(file_system_table_maximum_size_word_value)?;
+        if file_system_table_start_word_value != shared_layout.destination_address() {
+            return Err(DolrusError::new(format!(
+                "wii machine low-memory FST start word at 0x{WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS:08X} has 0x{file_system_table_start_word_value:08X} but the canonical start for maximum size 0x{file_system_table_maximum_size_word_value:08X} is 0x{:08X}",
+                shared_layout.destination_address()
+            )));
+        }
+
+        Ok(Some(Self::from_shared_layout(shared_layout)))
     }
 
     pub const fn destination_address(self) -> u32 {
@@ -94,6 +92,10 @@ impl WiiMachineBootstrapFileSystemTableLayout {
 
     pub const fn maximum_size_bytes(self) -> u32 {
         self.maximum_size_bytes
+    }
+
+    const fn from_shared_layout(shared_layout: WiiBootstrapFileSystemTableLayout) -> Self {
+        Self::new(shared_layout.destination_address(), shared_layout.maximum_size_bytes())
     }
 }
 
@@ -111,23 +113,6 @@ pub(super) fn stage_bootstrap_file_system_table_image(
 
     main_ram.write_bytes(fst_layout.destination_address(), fst_image.bytes())?;
     Ok(())
-}
-
-fn align_up_u32(
-    value: u32,
-    alignment_bytes: u32,
-) -> Result<u32, DolrusError> {
-    if alignment_bytes == 0 {
-        return Err(DolrusError::new("wii machine cannot align the FST reservation to zero bytes"));
-    }
-
-    let alignment_mask = alignment_bytes
-        .checked_sub(1)
-        .ok_or_else(|| DolrusError::new("wii machine alignment subtraction underflowed"))?;
-    value
-        .checked_add(alignment_mask)
-        .map(|aligned_value| aligned_value & !alignment_mask)
-        .ok_or_else(|| DolrusError::new(format!("wii machine FST alignment overflowed for {value} bytes")))
 }
 
 #[cfg(test)]
@@ -158,6 +143,16 @@ mod tests {
         assert_eq!(
             layout_error.message(),
             "wii machine low-memory FST handoff at 0x80000038 advertises a start address of 0x817FF700 without a maximum size at 0x8000003C"
+        );
+    }
+
+    #[test]
+    fn rejects_self_consistent_but_noncanonical_low_memory_fst_handoff_words() {
+        let layout_error = WiiMachineBootstrapFileSystemTableLayout::from_low_memory_word_values(0x817F_F6E0, 0x817F_F6E0, 0x900).unwrap_err();
+
+        assert_eq!(
+            layout_error.message(),
+            "wii machine low-memory FST start word at 0x80000038 has 0x817FF6E0 but the canonical start for maximum size 0x00000900 is 0x817FF700"
         );
     }
 }

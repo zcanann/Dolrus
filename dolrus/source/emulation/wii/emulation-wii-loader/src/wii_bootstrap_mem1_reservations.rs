@@ -1,8 +1,8 @@
 use common_errors::DolrusError;
 use emulation_common_loader::GcWiiReservedMem1Region;
 
-const WII_BOOTSTRAP_MEM1_TOP_ADDRESS: u32 = 0x8180_0000;
-const WII_BOOTSTRAP_FILE_SYSTEM_TABLE_ALIGNMENT_BYTES: u32 = 32;
+use crate::WiiBootstrapFileSystemTableLayout;
+
 const WII_BOOTSTRAP_APPLOADER_CALLBACK_TABLE_START_ADDRESS: u32 = 0x8000_4000;
 const WII_BOOTSTRAP_APPLOADER_CALLBACK_TABLE_BYTE_COUNT: u32 = 0x0C;
 const WII_BOOTSTRAP_APPLOADER_REPORT_SURFACE_START_ADDRESS: u32 = 0x8130_0000;
@@ -38,40 +38,14 @@ pub fn build_wii_bootstrap_mem1_reservations(fst_maximum_size_bytes: Option<u32>
         return Ok(reserved_regions);
     };
 
-    let fst_reservation_byte_count = align_up_u32(fst_maximum_size_bytes, WII_BOOTSTRAP_FILE_SYSTEM_TABLE_ALIGNMENT_BYTES)?;
-    let fst_reservation_start_address = WII_BOOTSTRAP_MEM1_TOP_ADDRESS
-        .checked_sub(fst_reservation_byte_count)
-        .ok_or_else(|| {
-            DolrusError::new(format!(
-                "wii bootstrap reservation builder FST reservation of {fst_reservation_byte_count} bytes exceeds MEM1 top address 0x{WII_BOOTSTRAP_MEM1_TOP_ADDRESS:08X}"
-            ))
-        })?;
+    let fst_layout = WiiBootstrapFileSystemTableLayout::from_maximum_size_bytes(fst_maximum_size_bytes)?;
     reserved_regions.push(GcWiiReservedMem1Region::new(
         "wii bootstrap FST reservation",
-        fst_reservation_start_address,
-        fst_reservation_byte_count,
+        fst_layout.destination_address(),
+        fst_layout.reserved_byte_count(),
     ));
 
     Ok(reserved_regions)
-}
-
-fn align_up_u32(
-    value: u32,
-    alignment_bytes: u32,
-) -> Result<u32, DolrusError> {
-    if alignment_bytes == 0 {
-        return Err(DolrusError::new(
-            "wii bootstrap reservation builder cannot align an FST reservation to zero bytes",
-        ));
-    }
-
-    let alignment_mask = alignment_bytes
-        .checked_sub(1)
-        .ok_or_else(|| DolrusError::new("wii bootstrap reservation builder alignment subtraction underflowed"))?;
-    value
-        .checked_add(alignment_mask)
-        .map(|aligned_value| aligned_value & !alignment_mask)
-        .ok_or_else(|| DolrusError::new(format!("wii bootstrap reservation builder FST alignment overflowed for {value} bytes")))
 }
 
 #[cfg(test)]

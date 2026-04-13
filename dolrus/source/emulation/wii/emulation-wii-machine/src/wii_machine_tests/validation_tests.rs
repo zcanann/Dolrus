@@ -167,6 +167,22 @@ fn rejects_reading_a_typed_fst_layout_after_low_memory_words_drift_out_of_sync()
 }
 
 #[test]
+fn rejects_reading_a_typed_fst_layout_after_the_low_memory_start_drifts_to_a_noncanonical_but_matching_value() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_0034, 0x817F_F6E0).unwrap();
+    machine.write_main_ram_u32(0x8000_0038, 0x817F_F6E0).unwrap();
+
+    let layout_error = machine.read_bootstrap_file_system_table_layout().unwrap_err();
+
+    assert_eq!(
+        layout_error.message(),
+        "wii machine low-memory FST start word at 0x80000038 has 0x817FF6E0 but the canonical start for maximum size 0x00000900 is 0x817FF700"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_disc_partition_handoff_after_the_game_id_pointer_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();

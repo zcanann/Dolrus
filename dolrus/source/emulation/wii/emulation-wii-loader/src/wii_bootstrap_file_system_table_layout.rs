@@ -1,0 +1,88 @@
+use common_errors::DolrusError;
+
+const WII_BOOTSTRAP_MEM1_TOP_ADDRESS: u32 = 0x8180_0000;
+const WII_BOOTSTRAP_FILE_SYSTEM_TABLE_ALIGNMENT_BYTES: u32 = 32;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WiiBootstrapFileSystemTableLayout {
+    destination_address: u32,
+    maximum_size_bytes: u32,
+    reserved_byte_count: u32,
+}
+
+impl WiiBootstrapFileSystemTableLayout {
+    pub const fn new(
+        destination_address: u32,
+        maximum_size_bytes: u32,
+        reserved_byte_count: u32,
+    ) -> Self {
+        Self {
+            destination_address,
+            maximum_size_bytes,
+            reserved_byte_count,
+        }
+    }
+
+    pub fn from_maximum_size_bytes(maximum_size_bytes: u32) -> Result<Self, DolrusError> {
+        let reserved_byte_count = align_up_u32(maximum_size_bytes, WII_BOOTSTRAP_FILE_SYSTEM_TABLE_ALIGNMENT_BYTES)?;
+        let destination_address = WII_BOOTSTRAP_MEM1_TOP_ADDRESS
+            .checked_sub(reserved_byte_count)
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "wii bootstrap file-system-table layout reservation of {reserved_byte_count} bytes exceeds MEM1 top address 0x{WII_BOOTSTRAP_MEM1_TOP_ADDRESS:08X}"
+                ))
+            })?;
+
+        Ok(Self::new(destination_address, maximum_size_bytes, reserved_byte_count))
+    }
+
+    pub const fn destination_address(self) -> u32 {
+        self.destination_address
+    }
+
+    pub const fn maximum_size_bytes(self) -> u32 {
+        self.maximum_size_bytes
+    }
+
+    pub const fn reserved_byte_count(self) -> u32 {
+        self.reserved_byte_count
+    }
+}
+
+fn align_up_u32(
+    value: u32,
+    alignment_bytes: u32,
+) -> Result<u32, DolrusError> {
+    if alignment_bytes == 0 {
+        return Err(DolrusError::new(
+            "wii bootstrap file-system-table layout cannot align a reservation to zero bytes",
+        ));
+    }
+
+    let alignment_mask = alignment_bytes
+        .checked_sub(1)
+        .ok_or_else(|| DolrusError::new("wii bootstrap file-system-table layout alignment subtraction underflowed"))?;
+    value
+        .checked_add(alignment_mask)
+        .map(|aligned_value| aligned_value & !alignment_mask)
+        .ok_or_else(|| DolrusError::new(format!("wii bootstrap file-system-table layout alignment overflowed for {value} bytes")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WiiBootstrapFileSystemTableLayout;
+
+    #[test]
+    fn builds_the_canonical_layout_for_an_already_aligned_maximum_size() {
+        let layout = WiiBootstrapFileSystemTableLayout::from_maximum_size_bytes(0x900).unwrap();
+
+        assert_eq!(layout, WiiBootstrapFileSystemTableLayout::new(0x817F_F700, 0x900, 0x900));
+    }
+
+    #[test]
+    fn rounds_the_reserved_byte_count_up_for_unaligned_maximum_sizes() {
+        let layout = WiiBootstrapFileSystemTableLayout::from_maximum_size_bytes(0x901).unwrap();
+
+        assert_eq!(layout, WiiBootstrapFileSystemTableLayout::new(0x817F_F6E0, 0x901, 0x920));
+    }
+}
