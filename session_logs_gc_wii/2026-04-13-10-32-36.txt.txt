@@ -1,0 +1,33 @@
+Session: 2026-04-13 10:32:36
+Lane: gc_wii
+Capability advanced: Wii bring-up by exposing a typed post-apploader callback completion view, so returned callback state and the close-to-main-DOL handoff can be asserted without scattering raw Broadway boot-state reads through the tests.
+
+Summary:
+- Added `WiiMachineApploaderCallbackCompletionState`, a typed Wii apploader post-return view that validates callback phase, stack pointer, zero return address, and whether `r3` should expose a completed return value for entry/init versus main/close callbacks.
+- Exposed `WiiMachine::read_apploader_callback_completion_state()` and the minimal Broadway boot-state accessor it needs for return-value availability, keeping the new reader alongside the existing typed apploader/bootstrap views.
+- Added a direct `WiiMachineMainDolHandoffState::new(...)` constructor and updated the nearby Wii execution, staging, launch-state, and validation tests to assert typed callback completion and handoff state instead of reconstructing expectations from raw Broadway boot-state fields.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session intentionally stayed on the active Wii apploader/bootstrap seam from the recent lane logs instead of branching into unrelated GC work, because the post-return callback seam was still relying on raw Broadway boot-state assertions.
+- The remaining direct `broadway_boot_state()` assertion in `apploader_bootstrap_tests` is still the pre-return availability guard, not the post-return seam targeted here.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue collapsing the last raw Wii boot-state assertions behind typed readers, likely by deciding whether the remaining pre-return `try_call_return_value` guard in the apploader bootstrap tests should become its own typed state surface or just be dropped as redundant coverage.

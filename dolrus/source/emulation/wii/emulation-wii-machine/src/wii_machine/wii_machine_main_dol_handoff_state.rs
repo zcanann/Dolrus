@@ -15,6 +15,20 @@ pub struct WiiMachineMainDolHandoffState {
 }
 
 impl WiiMachineMainDolHandoffState {
+    pub const fn new(
+        apploader_phase: WiiMachineApploaderPhase,
+        machine_state_register: MachineStateRegister,
+        stack_pointer_register_value: u32,
+        entry_point_address: u32,
+    ) -> Self {
+        Self {
+            apploader_phase,
+            machine_state_register,
+            stack_pointer_register_value,
+            entry_point_address,
+        }
+    }
+
     pub(crate) fn from_boot_state_values(
         apploader_phase: WiiMachineApploaderPhase,
         machine_state_register: MachineStateRegister,
@@ -45,12 +59,12 @@ impl WiiMachineMainDolHandoffState {
             )));
         }
 
-        Ok(Self {
+        Ok(Self::new(
             apploader_phase,
             machine_state_register,
             stack_pointer_register_value,
-            entry_point_address: program_counter,
-        })
+            program_counter,
+        ))
     }
 
     pub const fn apploader_phase(self) -> WiiMachineApploaderPhase {
@@ -93,6 +107,15 @@ mod tests {
         )
         .unwrap();
 
+        assert_eq!(
+            handoff_state,
+            WiiMachineMainDolHandoffState::new(
+                WiiMachineApploaderPhase::BootDol,
+                MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+                0x816F_FFF0,
+                0x8000_3100,
+            )
+        );
         assert_eq!(handoff_state.apploader_phase(), WiiMachineApploaderPhase::BootDol);
         assert!(!handoff_state.payload_is_staged());
         assert_eq!(handoff_state.entry_point_address(), 0x8000_3100);

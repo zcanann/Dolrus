@@ -153,6 +153,10 @@ impl WiiMachineBroadwayBootState {
         Ok(self.general_purpose_registers[WII_MACHINE_RETURN_VALUE_REGISTER_INDEX])
     }
 
+    pub(crate) const fn call_return_value_is_available(&self) -> bool {
+        self.call_return_value_is_available
+    }
+
     pub fn general_purpose_register(
         &self,
         register_index: usize,

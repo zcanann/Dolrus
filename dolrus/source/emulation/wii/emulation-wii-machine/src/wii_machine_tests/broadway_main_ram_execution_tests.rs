@@ -3,8 +3,8 @@ use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
 use crate::{
-    WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderCallbackState, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase,
-    WiiMachineApploaderTransferRequest, WiiMachineMainDolHandoffState,
+    WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderCallbackCompletionState, WiiMachineApploaderCallbackState,
+    WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest, WiiMachineMainDolHandoffState,
 };
 
 use super::test_support::{
@@ -42,7 +42,15 @@ fn executes_the_staged_apploader_entry_stub_and_populates_the_callback_table() {
 
     assert!(executed_instruction_count > 0);
     assert_eq!(machine.read_apploader_entry_function_table().unwrap(), standard_apploader_function_table());
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0);
+    assert_eq!(
+        machine.read_apploader_callback_completion_state().unwrap(),
+        WiiMachineApploaderCallbackCompletionState::new(
+            WiiMachineApploaderPhase::Entry,
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
+            None,
+        )
+    );
 
     machine.begin_apploader_init_call().unwrap();
 
@@ -74,7 +82,15 @@ fn executes_the_staged_apploader_init_stub_before_transitioning_to_main() {
         .unwrap();
 
     assert!(executed_instruction_count > 0);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0);
+    assert_eq!(
+        machine.read_apploader_callback_completion_state().unwrap(),
+        WiiMachineApploaderCallbackCompletionState::new(
+            WiiMachineApploaderPhase::Init,
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
+            None,
+        )
+    );
     machine.begin_apploader_main_call().unwrap();
     assert_eq!(
         machine.read_apploader_callback_state().unwrap(),
@@ -165,13 +181,20 @@ fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_p
         .unwrap();
 
     assert_eq!(first_loop_disposition, WiiMachineApploaderMainLoopDisposition::Continue);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0098);
-
     let second_main_executed_instruction_count = machine
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
 
     assert!(second_main_executed_instruction_count > 0);
+    assert_eq!(
+        machine.read_apploader_callback_completion_state().unwrap(),
+        WiiMachineApploaderCallbackCompletionState::new(
+            WiiMachineApploaderPhase::Main,
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
+            Some(0),
+        )
+    );
     let second_loop_disposition = machine
         .complete_apploader_main_call_from_load_report(&load_report)
         .unwrap();
@@ -195,6 +218,15 @@ fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_p
         .unwrap();
 
     assert!(close_executed_instruction_count > 0);
+    assert_eq!(
+        machine.read_apploader_callback_completion_state().unwrap(),
+        WiiMachineApploaderCallbackCompletionState::new(
+            WiiMachineApploaderPhase::Close,
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
+            Some(0x8000_3100),
+        )
+    );
     let close_call_result = machine.complete_apploader_close_call().unwrap();
 
     assert_eq!(close_call_result, 0x8000_3100);
@@ -212,21 +244,12 @@ fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_p
     );
     assert_eq!(
         machine.read_main_dol_handoff_state().unwrap(),
-        WiiMachineMainDolHandoffState::from_boot_state_values(
+        WiiMachineMainDolHandoffState::new(
             crate::WiiMachineApploaderPhase::BootDol,
-            machine.broadway_boot_state().machine_state_register(),
-            machine
-                .broadway_boot_state()
-                .general_purpose_register(1)
-                .unwrap(),
-            machine
-                .broadway_boot_state()
-                .general_purpose_register(3)
-                .unwrap(),
-            machine.broadway_boot_state().link_register(),
-            machine.broadway_boot_state().program_counter(),
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
+            0x8000_3100,
         )
-        .unwrap()
     );
 }
 

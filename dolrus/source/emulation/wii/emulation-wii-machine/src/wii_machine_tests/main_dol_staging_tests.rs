@@ -15,24 +15,14 @@ fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
 
     machine.stage_main_dol_from_load_report(&load_report).unwrap();
 
-    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::MainDolReady);
     assert_eq!(
         machine.read_main_dol_handoff_state().unwrap(),
-        WiiMachineMainDolHandoffState::from_boot_state_values(
+        WiiMachineMainDolHandoffState::new(
             WiiMachineApploaderPhase::MainDolReady,
-            machine.broadway_boot_state().machine_state_register(),
-            machine
-                .broadway_boot_state()
-                .general_purpose_register(1)
-                .unwrap(),
-            machine
-                .broadway_boot_state()
-                .general_purpose_register(3)
-                .unwrap(),
-            machine.broadway_boot_state().link_register(),
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
             main_dol_image.entry_point_address(),
         )
-        .unwrap()
     );
     for section in main_dol_image.sections() {
         assert_eq!(
@@ -62,21 +52,12 @@ fn boots_from_apploader_entry_to_the_main_dol_ready_boundary() {
 
     assert_eq!(
         machine.read_main_dol_handoff_state().unwrap(),
-        WiiMachineMainDolHandoffState::from_boot_state_values(
+        WiiMachineMainDolHandoffState::new(
             WiiMachineApploaderPhase::MainDolReady,
-            machine.broadway_boot_state().machine_state_register(),
-            machine
-                .broadway_boot_state()
-                .general_purpose_register(1)
-                .unwrap(),
-            machine
-                .broadway_boot_state()
-                .general_purpose_register(3)
-                .unwrap(),
-            machine.broadway_boot_state().link_register(),
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
             main_dol_image.entry_point_address(),
         )
-        .unwrap()
     );
 }
 

@@ -291,6 +291,21 @@ fn rejects_reading_a_typed_apploader_callback_state_after_the_init_callback_word
 }
 
 #[test]
+fn rejects_reading_a_typed_apploader_callback_completion_state_outside_the_callback_phases() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+
+    let completion_error = machine.read_apploader_callback_completion_state().unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "wii machine apploader callback completion state requires the entry, init, main, or close phase but the current phase is main-dol-ready"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_main_dol_handoff_state_before_the_main_dol_boundary_is_active() {
     let load_report = build_standard_wii_load_report();
     let machine = WiiMachine::from_program_load_report(&load_report).unwrap();

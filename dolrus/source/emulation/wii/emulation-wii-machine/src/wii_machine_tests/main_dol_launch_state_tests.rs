@@ -16,21 +16,12 @@ fn exposes_a_typed_broadway_launch_state_after_the_main_dol_has_been_staged() {
 
     assert_eq!(
         machine.read_main_dol_handoff_state().unwrap(),
-        WiiMachineMainDolHandoffState::from_boot_state_values(
+        WiiMachineMainDolHandoffState::new(
             WiiMachineApploaderPhase::MainDolReady,
-            machine.broadway_boot_state().machine_state_register(),
-            machine
-                .broadway_boot_state()
-                .general_purpose_register(1)
-                .unwrap(),
-            machine
-                .broadway_boot_state()
-                .general_purpose_register(3)
-                .unwrap(),
-            machine.broadway_boot_state().link_register(),
+            load_report.cpu_model().default_machine_state_register,
+            0x816F_FFF0,
             0x8000_3100,
         )
-        .unwrap()
     );
     let launch_state = machine.read_main_dol_launch_state().unwrap();
 
