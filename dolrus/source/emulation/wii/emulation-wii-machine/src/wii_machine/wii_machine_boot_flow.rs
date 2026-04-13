@@ -54,7 +54,7 @@ impl WiiMachine {
         load_report: &WiiProgramLoadReport,
         maximum_instruction_count: u64,
     ) -> Result<BroadwayExecutionState, DolrusError> {
-        self.boot_main_dol_launch_state_from_load_report(load_report, maximum_instruction_count)
-            .map(BroadwayExecutionState::from)
+        self.boot_main_dol_from_load_report(load_report, maximum_instruction_count)?;
+        self.read_main_dol_execution_state()
     }
 }

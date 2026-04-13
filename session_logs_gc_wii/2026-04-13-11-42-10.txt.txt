@@ -1,0 +1,26 @@
+Session: 2026-04-13 11:42:10
+Lane: gc_wii
+Capability advanced: GameCube/Wii bring-up by pinning the CPU-owned `main-dol-ready` execution-state seam to the same validated boundary as the typed launch-state seam, so post-apploader execution-state reads reject staged drift instead of silently materializing mutated boot payloads.
+
+Summary:
+- Changed the one-call GameCube and Wii `boot_main_dol_execution_state_from_load_report()` helpers to boot to `main-dol-ready` and then read through the explicit execution-state seam, keeping the CPU-owned path tied to the same validated boundary instead of reconstructing from an intermediate launch-state helper.
+- Added GameCube execution-state regressions covering the pre-ready phase gate plus staged section-byte and BSS drift after `main-dol-ready`.
+- Added Wii execution-state regressions covering both low-memory FST-layout drift and staged main-DOL section drift after `main-dol-ready`, proving the execution-state seam still inherits the broader Wii launch-boundary validation stack.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_boot_flow.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_execution_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_boot_flow.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_execution_state_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This stayed inside the active GC/Wii typed main-DOL boot-boundary lane instead of branching into unrelated milestones. The change is small, but it closes a regression gap around the CPU-owned execution-state path that sat adjacent to the recent launch-state hardening work.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Decide whether GameCube now deserves a typed main-DOL handoff boundary comparable to the Wii side, or continue tightening other post-apploader GC/Wii typed views that still rely on retained boot-state invariants without direct regression coverage.

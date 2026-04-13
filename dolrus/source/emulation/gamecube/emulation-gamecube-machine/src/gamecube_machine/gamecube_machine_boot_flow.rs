@@ -54,7 +54,7 @@ impl GameCubeMachine {
         load_report: &GameCubeProgramLoadReport,
         maximum_instruction_count: u64,
     ) -> Result<GekkoExecutionState, DolrusError> {
-        self.boot_main_dol_launch_state_from_load_report(load_report, maximum_instruction_count)
-            .map(GekkoExecutionState::from)
+        self.boot_main_dol_from_load_report(load_report, maximum_instruction_count)?;
+        self.read_main_dol_execution_state()
     }
 }
