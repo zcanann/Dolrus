@@ -2,11 +2,8 @@ use common_errors::DolrusError;
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use super::WiiMachine;
-use super::wii_machine_bootstrap_file_system_table::{WiiMachineBootstrapFileSystemTableLayout, stage_bootstrap_file_system_table_image};
-use crate::{
-    WiiMachineApploaderBootstrapSurface, WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBootstrapSystemConfiguration, WiiMachineBroadwayBootState,
-    wii_main_ram::WiiMainRam,
-};
+use super::wii_machine_bootstrap_file_system_table::stage_bootstrap_file_system_table_image;
+use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
 
 use super::wii_machine_bootstrap_low_memory::seed_bootstrap_low_memory_state;
 
@@ -16,15 +13,15 @@ impl WiiMachine {
         let apploader_bootstrap_image = load_report
             .apploader_bootstrap_image()
             .ok_or_else(|| DolrusError::new("wii machine requires an apploader bootstrap image in the load report before bootstrap can begin"))?;
-        let fst_layout = WiiMachineBootstrapFileSystemTableLayout::from_program_load_report(load_report)?;
-        let retained_bootstrap_disc_partition_handoff = WiiMachineBootstrapDiscPartitionHandoff::from_program_load_report(load_report)?;
-        let retained_bootstrap_system_configuration = WiiMachineBootstrapSystemConfiguration::from_program_load_report(load_report);
+        let retained_bootstrap_file_system_table_layout = load_report.bootstrap_file_system_table_layout()?;
+        let retained_bootstrap_disc_partition_handoff = load_report.bootstrap_disc_partition_handoff()?;
+        let retained_bootstrap_system_configuration = load_report.bootstrap_system_configuration();
 
         let apploader_bootstrap_surface = load_report.bootstrap_apploader_surface();
         let mut main_ram = WiiMainRam::new();
-        seed_bootstrap_low_memory_state(&mut main_ram, load_report, fst_layout)?;
+        seed_bootstrap_low_memory_state(&mut main_ram, load_report, retained_bootstrap_file_system_table_layout)?;
         seed_apploader_bootstrap_surface(&mut main_ram, apploader_bootstrap_surface)?;
-        stage_bootstrap_file_system_table_image(&mut main_ram, load_report, fst_layout)?;
+        stage_bootstrap_file_system_table_image(&mut main_ram, load_report, retained_bootstrap_file_system_table_layout)?;
         main_ram.write_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.bytes())?;
 
         let mut broadway_boot_state = WiiMachineBroadwayBootState::new(load_report.cpu_model());
@@ -35,6 +32,7 @@ impl WiiMachine {
             broadway_boot_state,
             main_dol_image: load_report.main_dol_image().cloned(),
             main_ram,
+            retained_bootstrap_file_system_table_layout,
             retained_bootstrap_disc_partition_handoff,
             retained_bootstrap_system_configuration,
         })

@@ -1,0 +1,41 @@
+Session: 2026-04-13 16:18:04
+Lane: gc_wii
+Capability advanced: Wii bootstrap retained-state controlled burn by deleting machine-local bootstrap wrapper types and reusing the loader-owned canonical typed surfaces for machine retention and low-memory readback validation.
+
+Summary:
+- Removed the redundant machine-local retained bootstrap wrapper types for Wii disc partition handoff, FST layout, and low-memory system configuration.
+- Reworked Wii machine bootstrap construction to retain `emulation-wii-loader` bootstrap types directly from the load report instead of rebuilding machine-only copies.
+- Kept machine-side low-memory validation, but moved it to helper functions that now reconstruct and validate the shared loader types instead of bespoke machine structs.
+- Added a public `WiiBootstrapSystemConfiguration::new(...)` constructor in the loader crate so low-memory readback can rebuild the canonical shared type without machine-local duplication.
+- Updated Wii machine bootstrap tests and main-DOL launch-state tests to assert against the shared loader types directly.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 49 passed.
+- `emulation-wii-machine` tests passed: 115 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- No ADR was needed; this was deletion of redundant machine-owned type shape, not a new architectural choice.
+
+Most likely next step:
+- Continue the Wii controlled-burn pass by removing another machine-local bootstrap reconstruction seam that still duplicates loader-owned canonical data, with the apploader callback/bootstrap readback path being the next likely candidate.

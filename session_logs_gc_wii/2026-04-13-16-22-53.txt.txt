@@ -1,0 +1,36 @@
+Session: 2026-04-13 16:22:53
+Lane: gc_wii
+Capability advanced: Wii bootstrap retained-state FST consistency by moving the canonical FST bootstrap layout derivation onto the loader report and making machine low-memory validation reject drift to alternate canonical layouts.
+
+Summary:
+- Added `WiiProgramLoadReport::bootstrap_file_system_table_layout()` in `emulation-wii-loader` so the canonical optional Wii FST bootstrap layout now comes from the loader-owned typed load report boundary instead of being recomputed in the machine layer.
+- Updated `WiiMachine::from_program_load_report()` to retain that optional shared `WiiBootstrapFileSystemTableLayout` alongside the already retained disc-partition handoff and system configuration bootstrap surfaces.
+- Reworked Wii machine low-memory FST reconstruction to validate the reconstructed layout against the retained typed layout, so a coherent but wrong low-memory FST window now fails instead of silently re-materializing as a different valid layout.
+- Added focused coverage for the new failure mode where low-memory FST words drift to another canonical start/max-size pair that no longer matches the retained bootstrap layout.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 49 passed.
+- `emulation-wii-machine` tests passed: 117 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- This session treated the already-dirty lane worktree from the immediately previous Wii retained-bootstrap sessions as the active baseline instead of resetting it.
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- No ADR was needed; this was another ownership cleanup inside the existing Wii loader-to-machine bootstrap boundary.
+
+Most likely next step:
+- Continue the Wii retained-bootstrap cleanup by centralizing whichever remaining apploader/bootstrap typed seam is still reconstructed solely in `emulation-wii-machine` instead of surfacing from the loader-owned report boundary.

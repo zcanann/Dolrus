@@ -4,7 +4,8 @@ use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
     WiiApploaderBootstrapImage, WiiApploaderImage, WiiBootPath, WiiBootstrapApploaderSurface, WiiBootstrapDiscPartitionHandoff,
-    WiiBootstrapSystemConfiguration, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiDiscIdentity, WiiPartitionDataImage,
+    WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiDiscIdentity,
+    WiiPartitionDataImage,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -76,6 +77,29 @@ impl WiiProgramLoadReport {
 
     pub fn bootstrap_system_configuration(&self) -> WiiBootstrapSystemConfiguration {
         WiiBootstrapSystemConfiguration::from_disc_region_code(self.disc_identity.region_code())
+    }
+
+    pub fn bootstrap_file_system_table_layout(&self) -> Result<Option<WiiBootstrapFileSystemTableLayout>, DolrusError> {
+        let Some(fst_image) = self.fst_image() else {
+            return Ok(None);
+        };
+        let boot_metadata = self
+            .decrypted_partition_boot_metadata()
+            .ok_or_else(|| DolrusError::new("wii loader requires decrypted partition boot metadata to derive a file system table bootstrap layout"))?;
+        let size_bytes = u32::try_from(fst_image.byte_count()).map_err(|_| {
+            DolrusError::new(format!(
+                "wii loader could not represent file system table size {} as u32",
+                fst_image.byte_count()
+            ))
+        })?;
+        let maximum_size_bytes = boot_metadata.fst_maximum_size_bytes();
+        if size_bytes > maximum_size_bytes {
+            return Err(DolrusError::new(format!(
+                "wii loader cannot stage an FST of {size_bytes} bytes into a reserved maximum of {maximum_size_bytes} bytes"
+            )));
+        }
+
+        WiiBootstrapFileSystemTableLayout::from_maximum_size_bytes(maximum_size_bytes).map(Some)
     }
 
     pub fn bootstrap_apploader_surface(&self) -> WiiBootstrapApploaderSurface {

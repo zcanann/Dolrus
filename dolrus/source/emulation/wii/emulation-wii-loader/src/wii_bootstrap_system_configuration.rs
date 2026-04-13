@@ -22,28 +22,73 @@ pub struct WiiBootstrapSystemConfiguration {
 }
 
 impl WiiBootstrapSystemConfiguration {
-    pub const fn from_disc_region_code(region_code: char) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    pub const fn new(
+        booted_from_bootrom_magic_word_value: u32,
+        boot_flags_word_value: u32,
+        mem1_size_bytes: u32,
+        board_model_word_value: u32,
+        arena_low_word_value: u32,
+        tv_mode_word_value: u32,
+        thread_init_word_value: u32,
+        boot_program_start_word_value: u32,
+        bus_clock_word_value: u32,
+        cpu_clock_word_value: u32,
+        exi_word_0_value: u32,
+        exi_word_1_value: u32,
+        unknown_boot_word_value: u32,
+        time_word_value: u32,
+        apploader_state_word_value: u32,
+        pad_init_halfword_value: u16,
+        console_type_halfword_value: u16,
+        os_init_byte_value: u8,
+        boot_program_version_halfword_value: u16,
+    ) -> Self {
         Self {
-            booted_from_bootrom_magic_word_value: 0x0D15_EA5E,
-            boot_flags_word_value: 1,
-            mem1_size_bytes: 0x0180_0000,
-            board_model_word_value: 0x23,
-            arena_low_word_value: 0,
-            tv_mode_word_value: if matches!(region_code, 'A' | 'E') { 1 } else { 0 },
-            thread_init_word_value: 0x8008_F7B8,
-            boot_program_start_word_value: 0x8179_B500,
-            bus_clock_word_value: 0x0E7B_E2C0,
-            cpu_clock_word_value: 0x2B73_A840,
-            exi_word_0_value: 0,
-            exi_word_1_value: 0,
-            unknown_boot_word_value: u32::MAX,
-            time_word_value: 0,
-            apploader_state_word_value: 0,
-            pad_init_halfword_value: 0,
-            console_type_halfword_value: 0x8201,
-            os_init_byte_value: 0x80,
-            boot_program_version_halfword_value: 0x0113,
+            booted_from_bootrom_magic_word_value,
+            boot_flags_word_value,
+            mem1_size_bytes,
+            board_model_word_value,
+            arena_low_word_value,
+            tv_mode_word_value,
+            thread_init_word_value,
+            boot_program_start_word_value,
+            bus_clock_word_value,
+            cpu_clock_word_value,
+            exi_word_0_value,
+            exi_word_1_value,
+            unknown_boot_word_value,
+            time_word_value,
+            apploader_state_word_value,
+            pad_init_halfword_value,
+            console_type_halfword_value,
+            os_init_byte_value,
+            boot_program_version_halfword_value,
         }
+    }
+
+    pub const fn from_disc_region_code(region_code: char) -> Self {
+        Self::new(
+            0x0D15_EA5E,
+            1,
+            0x0180_0000,
+            0x23,
+            0,
+            if matches!(region_code, 'A' | 'E') { 1 } else { 0 },
+            0x8008_F7B8,
+            0x8179_B500,
+            0x0E7B_E2C0,
+            0x2B73_A840,
+            0,
+            0,
+            u32::MAX,
+            0,
+            0,
+            0,
+            0x8201,
+            0x80,
+            0x0113,
+        )
     }
 
     pub const fn booted_from_bootrom_magic_word_value(self) -> u32 {

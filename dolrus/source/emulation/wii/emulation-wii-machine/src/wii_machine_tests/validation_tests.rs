@@ -183,6 +183,23 @@ fn rejects_reading_a_typed_fst_layout_after_the_low_memory_start_drifts_to_a_non
 }
 
 #[test]
+fn rejects_reading_a_typed_fst_layout_after_low_memory_words_drift_to_another_canonical_layout() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_0034, 0x817F_F6E0).unwrap();
+    machine.write_main_ram_u32(0x8000_0038, 0x817F_F6E0).unwrap();
+    machine.write_main_ram_u32(0x8000_003C, 0x0000_0920).unwrap();
+
+    let layout_error = machine.read_bootstrap_file_system_table_layout().unwrap_err();
+
+    assert_eq!(
+        layout_error.message(),
+        "wii machine low-memory FST handoff words at 0x80000038/0x8000003C describe start 0x817FF6E0 and maximum size 0x00000920 but the retained typed layout expects start 0x817FF700 and maximum size 0x00000900"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_disc_partition_handoff_after_the_game_id_pointer_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();

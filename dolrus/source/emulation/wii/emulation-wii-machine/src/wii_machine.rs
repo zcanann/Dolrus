@@ -18,15 +18,13 @@ mod wii_machine_main_dol_handoff_state;
 mod wii_machine_main_ram_access;
 
 use emulation_common_loader::GcWiiExecutableDolImage;
+use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration};
 
 pub(crate) use self::wii_machine_apploader_bootstrap_state::WiiMachineApploaderBootstrapState;
 #[cfg(test)]
 pub(crate) use self::wii_machine_apploader_callback_completion_state::WiiMachineApploaderCallbackCompletionState;
 #[cfg(test)]
 pub(crate) use self::wii_machine_apploader_callback_state::WiiMachineApploaderCallbackState;
-pub(crate) use self::wii_machine_bootstrap_disc_partition_handoff::WiiMachineBootstrapDiscPartitionHandoff;
-pub(crate) use self::wii_machine_bootstrap_file_system_table::WiiMachineBootstrapFileSystemTableLayout;
-pub(crate) use self::wii_machine_bootstrap_system_configuration::WiiMachineBootstrapSystemConfiguration;
 pub(crate) use self::wii_machine_main_dol_handoff_state::WiiMachineMainDolHandoffState;
 
 use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
@@ -37,6 +35,7 @@ pub struct WiiMachine {
     broadway_boot_state: WiiMachineBroadwayBootState,
     main_dol_image: Option<GcWiiExecutableDolImage>,
     main_ram: WiiMainRam,
-    retained_bootstrap_disc_partition_handoff: WiiMachineBootstrapDiscPartitionHandoff,
-    retained_bootstrap_system_configuration: WiiMachineBootstrapSystemConfiguration,
+    retained_bootstrap_file_system_table_layout: Option<WiiBootstrapFileSystemTableLayout>,
+    retained_bootstrap_disc_partition_handoff: WiiBootstrapDiscPartitionHandoff,
+    retained_bootstrap_system_configuration: WiiBootstrapSystemConfiguration,
 }

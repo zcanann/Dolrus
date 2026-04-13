@@ -1,8 +1,8 @@
 use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
 use crate::{
-    WiiMachine, WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBootstrapFileSystemTableLayout,
-    WiiMachineBootstrapSystemConfiguration, WiiMachineMainDolHandoffState,
+    WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration, WiiMachine, WiiMachineApploaderPhase,
+    WiiMachineMainDolHandoffState,
 };
 
 use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, transition_machine_to_main_dol_ready};
@@ -32,15 +32,15 @@ fn exposes_a_typed_broadway_launch_state_after_the_main_dol_has_been_staged() {
     assert_eq!(launch_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
     assert_eq!(
         machine.read_bootstrap_file_system_table_layout().unwrap(),
-        Some(WiiMachineBootstrapFileSystemTableLayout::new(0x817F_F700, 0x900))
+        Some(WiiBootstrapFileSystemTableLayout::new(0x817F_F700, 0x900, 0x900))
     );
     assert_eq!(
         machine.read_bootstrap_disc_partition_handoff().unwrap(),
-        WiiMachineBootstrapDiscPartitionHandoff::new(*b"RMGE01", *b"RMGE", 0x8000_0000, 0, 0x0001_4000)
+        WiiBootstrapDiscPartitionHandoff::from_disc_id_bytes_and_partition_word_offset(*b"RMGE01", 0x0001_4000)
     );
     assert_eq!(
         machine.read_bootstrap_system_configuration().unwrap(),
-        WiiMachineBootstrapSystemConfiguration::from_low_memory_values(
+        WiiBootstrapSystemConfiguration::new(
             0x0D15_EA5E,
             1,
             0x0180_0000,
@@ -48,7 +48,6 @@ fn exposes_a_typed_broadway_launch_state_after_the_main_dol_has_been_staged() {
             0,
             1,
             0x8008_F7B8,
-            0x0180_0000,
             0x8179_B500,
             0x0E7B_E2C0,
             0x2B73_A840,
@@ -62,7 +61,6 @@ fn exposes_a_typed_broadway_launch_state_after_the_main_dol_has_been_staged() {
             0x80,
             0x0113,
         )
-        .unwrap()
     );
 }
 

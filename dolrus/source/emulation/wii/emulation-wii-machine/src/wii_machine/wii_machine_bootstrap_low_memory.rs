@@ -1,8 +1,7 @@
 use common_errors::DolrusError;
 use emulation_wii_loader::WiiProgramLoadReport;
 
-use super::wii_machine_bootstrap_file_system_table::WiiMachineBootstrapFileSystemTableLayout;
-use crate::wii_main_ram::WiiMainRam;
+use crate::{WiiBootstrapFileSystemTableLayout, wii_main_ram::WiiMainRam};
 
 pub(super) const WII_MACHINE_MEM1_SIZE_BYTES: u32 = 0x0180_0000;
 pub(super) const WII_MACHINE_DISC_ID_ADDRESS: u32 = 0x8000_0000;
@@ -51,18 +50,18 @@ pub(super) const WII_MACHINE_PARTITION_OFFSET_WORD_ADDRESS: u32 = 0x8000_3198;
 pub(super) fn seed_bootstrap_low_memory_state(
     main_ram: &mut WiiMainRam,
     load_report: &WiiProgramLoadReport,
-    fst_layout: Option<WiiMachineBootstrapFileSystemTableLayout>,
+    fst_layout: Option<WiiBootstrapFileSystemTableLayout>,
 ) -> Result<(), DolrusError> {
     let disc_partition_handoff = load_report.bootstrap_disc_partition_handoff()?;
     let bootstrap_system_configuration = load_report.bootstrap_system_configuration();
     let arena_high_word_value = fst_layout
-        .map(WiiMachineBootstrapFileSystemTableLayout::destination_address)
+        .map(WiiBootstrapFileSystemTableLayout::destination_address)
         .unwrap_or(WII_MACHINE_DEFAULT_ARENA_HIGH_WORD_VALUE);
     let file_system_table_start_word_value = fst_layout
-        .map(WiiMachineBootstrapFileSystemTableLayout::destination_address)
+        .map(WiiBootstrapFileSystemTableLayout::destination_address)
         .unwrap_or(0);
     let file_system_table_maximum_size_word_value = fst_layout
-        .map(WiiMachineBootstrapFileSystemTableLayout::maximum_size_bytes)
+        .map(WiiBootstrapFileSystemTableLayout::maximum_size_bytes)
         .unwrap_or(0);
 
     main_ram.write_bytes(WII_MACHINE_DISC_ID_ADDRESS, &disc_partition_handoff.disc_id_bytes())?;

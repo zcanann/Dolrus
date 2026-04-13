@@ -10,16 +10,16 @@ mod wii_main_ram;
 #[cfg(test)]
 mod wii_machine_tests;
 
-pub(crate) use emulation_wii_loader::WiiBootstrapApploaderSurface as WiiMachineApploaderBootstrapSurface;
+pub(crate) use emulation_wii_loader::{
+    WiiBootstrapApploaderSurface as WiiMachineApploaderBootstrapSurface, WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout,
+    WiiBootstrapSystemConfiguration,
+};
 pub use wii_machine::WiiMachine;
 pub(crate) use wii_machine::WiiMachineApploaderBootstrapState;
 #[cfg(test)]
 pub(crate) use wii_machine::WiiMachineApploaderCallbackCompletionState;
 #[cfg(test)]
 pub(crate) use wii_machine::WiiMachineApploaderCallbackState;
-pub(crate) use wii_machine::WiiMachineBootstrapDiscPartitionHandoff;
-pub(crate) use wii_machine::WiiMachineBootstrapFileSystemTableLayout;
-pub(crate) use wii_machine::WiiMachineBootstrapSystemConfiguration;
 pub(crate) use wii_machine::WiiMachineMainDolHandoffState;
 pub(crate) use wii_machine_apploader_entry_function_table::WiiMachineApploaderEntryFunctionTable;
 pub(crate) use wii_machine_apploader_main_loop_disposition::WiiMachineApploaderMainLoopDisposition;
