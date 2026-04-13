@@ -8,7 +8,7 @@ use crate::{
 const GAMECUBE_MACHINE_APPLOADER_REPORT_STUB_RETURN_INSTRUCTION: u32 = 0x4E80_0020;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GameCubeMachineApploaderBootstrapState {
+pub(crate) struct GameCubeMachineApploaderBootstrapState {
     init_function_address: u32,
     main_function_address: u32,
     close_function_address: u32,

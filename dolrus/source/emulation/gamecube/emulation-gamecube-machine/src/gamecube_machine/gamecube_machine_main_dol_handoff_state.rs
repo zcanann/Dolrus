@@ -9,7 +9,7 @@ const GAMECUBE_MACHINE_ENTRY_POINT_REGISTER_NAME: &str = "r3";
 const GAMECUBE_MACHINE_SMALL_DATA_AREA_BASE_REGISTER_NAME: &str = "r13";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GameCubeMachineMainDolHandoffState {
+pub(crate) struct GameCubeMachineMainDolHandoffState {
     boot_phase: GameCubeMachineGekkoBootPhase,
     machine_state_register: MachineStateRegister,
     stack_pointer_register_value: u32,

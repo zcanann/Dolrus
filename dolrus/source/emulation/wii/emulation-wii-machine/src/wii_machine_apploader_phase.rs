@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum WiiMachineApploaderPhase {
+pub(crate) enum WiiMachineApploaderPhase {
     NotStarted,
     Entry,
     Init,
@@ -10,7 +10,7 @@ pub enum WiiMachineApploaderPhase {
 }
 
 impl WiiMachineApploaderPhase {
-    pub const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::NotStarted => "not-started",
             Self::Entry => "entry",

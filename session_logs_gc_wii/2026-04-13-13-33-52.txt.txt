@@ -1,0 +1,40 @@
+Session: 2026-04-13 13:33:52
+Lane: gc_wii
+Capability advanced: GC/Wii stabilization by reducing the remaining internal typed GC/Wii apploader and handoff helper definitions to crate-local visibility, so the machine crates keep their boot validation helpers without advertising them as part of the production API surface.
+
+Summary:
+- Tightened the remaining internal GameCube typed apploader helper/state definitions from `pub` to `pub(crate)`, including the entry function table, transfer request, main-loop disposition, callback kind, bootstrap state, callback states, and main-DOL handoff state.
+- Tightened the corresponding Wii typed apploader/bootstrap/handoff helper definitions from `pub` to `pub(crate)`, including the apploader phase enum, typed callback/bootstrap states, low-memory bootstrap reconstruction structs, and main-DOL handoff state.
+- Reduced the Wii crate re-export of `WiiMachineApploaderPhase` to crate-local visibility so the live production surface remains centered on `WiiMachine` instead of typed bring-up internals.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_callback_kind.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_entry_function_table.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_main_loop_disposition.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_transfer_request.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_phase.rs`
+
+Verification:
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` did not complete because `app-desktop-deprecated` currently fails to resolve `squalr_workspace` asset include paths in this lane worktree (`app.rs`, `ui/fonts/font_library.rs`, and `ui/icon_library.rs`).
+- Ran `cargo test -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- The targeted GC/Wii machine crate tests passed.
+
+Notes:
+- The pre-existing unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` is still present before the workspace-level app build blocker triggers.
+- I left the current lane focused on internal GC/Wii machine surface ownership rather than branching into broader app or shared workspace issues, since another agent may be working main milestones and the `app-desktop-deprecated` blocker is outside this lane's coherent unit.
+
+Most likely next step:
+- Continue the same GC/Wii stabilization lane by checking whether any remaining public methods on these now crate-local typed helpers can be narrowed further or moved behind `#[cfg(test)]` without weakening the machine-owned launch and validation boundaries.

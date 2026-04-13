@@ -11,7 +11,7 @@ const GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_NAME: &str = "r4";
 const GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_NAME: &str = "r5";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GameCubeMachineApploaderCallbackState {
+pub(crate) struct GameCubeMachineApploaderCallbackState {
     callback_kind: GameCubeMachineApploaderCallbackKind,
     machine_state_register: MachineStateRegister,
     stack_pointer_register_value: u32,

@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum GameCubeMachineApploaderCallbackKind {
+pub(crate) enum GameCubeMachineApploaderCallbackKind {
     Entry,
     Init,
     Main,

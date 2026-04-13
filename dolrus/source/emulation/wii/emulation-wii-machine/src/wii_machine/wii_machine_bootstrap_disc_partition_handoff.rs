@@ -8,7 +8,7 @@ const WII_MACHINE_DISC_ID_BYTE_COUNT: usize = 6;
 const WII_MACHINE_RUNNING_GAME_ID_BYTE_COUNT: usize = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WiiMachineBootstrapDiscPartitionHandoff {
+pub(crate) struct WiiMachineBootstrapDiscPartitionHandoff {
     disc_id_bytes: [u8; WII_MACHINE_DISC_ID_BYTE_COUNT],
     running_game_id_bytes: [u8; WII_MACHINE_RUNNING_GAME_ID_BYTE_COUNT],
     game_id_pointer_address: u32,

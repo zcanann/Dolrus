@@ -10,7 +10,7 @@ const WII_MACHINE_MEM1_TOP_ADDRESS: u32 = 0x8180_0000;
 const WII_MACHINE_FILE_SYSTEM_TABLE_ALIGNMENT_BYTES: u32 = 32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WiiMachineBootstrapFileSystemTableLayout {
+pub(crate) struct WiiMachineBootstrapFileSystemTableLayout {
     destination_address: u32,
     maximum_size_bytes: u32,
 }

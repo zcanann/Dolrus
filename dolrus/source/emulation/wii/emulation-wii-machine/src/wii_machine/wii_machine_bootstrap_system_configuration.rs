@@ -14,7 +14,7 @@ use super::wii_machine_bootstrap_low_memory::{
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WiiMachineBootstrapSystemConfiguration {
+pub(crate) struct WiiMachineBootstrapSystemConfiguration {
     mem1_size_bytes: u32,
     board_model_word_value: u32,
     tv_mode_word_value: u32,

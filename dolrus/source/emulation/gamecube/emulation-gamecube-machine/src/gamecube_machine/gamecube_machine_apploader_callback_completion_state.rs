@@ -7,7 +7,7 @@ const GAMECUBE_MACHINE_RETURN_VALUE_REGISTER_NAME: &str = "r3";
 const GAMECUBE_MACHINE_CALLBACK_RETURN_ADDRESS: u32 = 0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GameCubeMachineApploaderCallbackCompletionState {
+pub(crate) struct GameCubeMachineApploaderCallbackCompletionState {
     callback_kind: GameCubeMachineApploaderCallbackKind,
     machine_state_register: MachineStateRegister,
     stack_pointer_register_value: u32,

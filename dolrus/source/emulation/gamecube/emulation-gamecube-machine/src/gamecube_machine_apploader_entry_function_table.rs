@@ -1,12 +1,12 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GameCubeMachineApploaderEntryFunctionTable {
+pub(crate) struct GameCubeMachineApploaderEntryFunctionTable {
     init_function_address: u32,
     main_function_address: u32,
     close_function_address: u32,
 }
 
 impl GameCubeMachineApploaderEntryFunctionTable {
-    pub const fn new(
+    pub(crate) const fn new(
         init_function_address: u32,
         main_function_address: u32,
         close_function_address: u32,
@@ -18,15 +18,15 @@ impl GameCubeMachineApploaderEntryFunctionTable {
         }
     }
 
-    pub const fn init_function_address(self) -> u32 {
+    pub(crate) const fn init_function_address(self) -> u32 {
         self.init_function_address
     }
 
-    pub const fn main_function_address(self) -> u32 {
+    pub(crate) const fn main_function_address(self) -> u32 {
         self.main_function_address
     }
 
-    pub const fn close_function_address(self) -> u32 {
+    pub(crate) const fn close_function_address(self) -> u32 {
         self.close_function_address
     }
 }

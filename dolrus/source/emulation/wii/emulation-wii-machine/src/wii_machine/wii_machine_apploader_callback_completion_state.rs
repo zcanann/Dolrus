@@ -8,7 +8,7 @@ const WII_MACHINE_RETURN_VALUE_REGISTER_NAME: &str = "r3";
 const WII_MACHINE_CALLBACK_RETURN_ADDRESS: u32 = 0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WiiMachineApploaderCallbackCompletionState {
+pub(crate) struct WiiMachineApploaderCallbackCompletionState {
     apploader_phase: WiiMachineApploaderPhase,
     machine_state_register: MachineStateRegister,
     stack_pointer_register_value: u32,

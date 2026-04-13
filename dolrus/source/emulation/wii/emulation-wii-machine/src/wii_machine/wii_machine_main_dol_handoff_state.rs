@@ -7,7 +7,7 @@ const WII_MACHINE_STACK_POINTER_REGISTER_NAME: &str = "r1";
 const WII_MACHINE_ENTRY_POINT_REGISTER_NAME: &str = "r3";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WiiMachineMainDolHandoffState {
+pub(crate) struct WiiMachineMainDolHandoffState {
     apploader_phase: WiiMachineApploaderPhase,
     machine_state_register: MachineStateRegister,
     stack_pointer_register_value: u32,

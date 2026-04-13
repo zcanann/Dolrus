@@ -12,7 +12,7 @@ const WII_MACHINE_SECOND_ARGUMENT_REGISTER_NAME: &str = "r4";
 const WII_MACHINE_THIRD_ARGUMENT_REGISTER_NAME: &str = "r5";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WiiMachineApploaderCallbackState {
+pub(crate) struct WiiMachineApploaderCallbackState {
     apploader_phase: WiiMachineApploaderPhase,
     machine_state_register: MachineStateRegister,
     stack_pointer_register_value: u32,
