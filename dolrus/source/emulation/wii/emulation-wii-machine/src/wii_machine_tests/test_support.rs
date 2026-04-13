@@ -59,6 +59,50 @@ pub(super) const fn standard_apploader_transfer_request() -> WiiMachineApploader
     WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x240, 0x1C00)
 }
 
+pub(super) fn seed_apploader_entry_function_table(
+    machine: &mut WiiMachine,
+    function_table: WiiMachineApploaderEntryFunctionTable,
+) {
+    let apploader_bootstrap_surface = machine.apploader_bootstrap_surface();
+    machine
+        .write_main_ram_u32(
+            apploader_bootstrap_surface.init_function_pointer_address(),
+            function_table.init_function_address(),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            apploader_bootstrap_surface.main_function_pointer_address(),
+            function_table.main_function_address(),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            apploader_bootstrap_surface.close_function_pointer_address(),
+            function_table.close_function_address(),
+        )
+        .unwrap();
+}
+
+pub(super) fn seed_apploader_transfer_request(
+    machine: &mut WiiMachine,
+    transfer_request: WiiMachineApploaderTransferRequest,
+) {
+    let apploader_bootstrap_surface = machine.apploader_bootstrap_surface();
+    machine
+        .write_main_ram_u32(apploader_bootstrap_surface.transfer_target_pointer_address(), transfer_request.target_address())
+        .unwrap();
+    machine
+        .write_main_ram_u32(apploader_bootstrap_surface.transfer_length_pointer_address(), transfer_request.byte_count())
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            apploader_bootstrap_surface.transfer_disc_offset_pointer_address(),
+            transfer_request.disc_offset_word_units(),
+        )
+        .unwrap();
+}
+
 pub(super) fn transition_machine_to_boot_dol(
     machine: &mut WiiMachine,
     load_report: &WiiProgramLoadReport,

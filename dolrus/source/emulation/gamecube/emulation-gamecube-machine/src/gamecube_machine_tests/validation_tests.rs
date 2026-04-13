@@ -2,7 +2,7 @@ use crate::{GameCubeMachine, GameCubeMachineApploaderEntryFunctionTable, GameCub
 
 use super::test_support::{
     STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_gamecube_load_report_with_apploader_function_table, build_gamecube_load_report_with_ipl,
-    build_standard_gamecube_load_report, transition_machine_to_main_dol_ready,
+    build_standard_gamecube_load_report, seed_apploader_transfer_request, transition_machine_to_main_dol_ready,
 };
 
 #[test]
@@ -134,9 +134,7 @@ fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_popul
 fn rejects_apploader_transfer_requests_that_extend_past_the_disc_image() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
-    machine
-        .write_apploader_transfer_request(GameCubeMachineApploaderTransferRequest::new(0x8000_3100, 0x20, 0x1139))
-        .unwrap();
+    seed_apploader_transfer_request(&mut machine, GameCubeMachineApploaderTransferRequest::new(0x8000_3100, 0x20, 0x1139));
 
     let transfer_error = machine
         .satisfy_apploader_transfer_request_from_load_report(&load_report)

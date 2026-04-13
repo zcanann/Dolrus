@@ -101,27 +101,6 @@ impl WiiMachine {
         ))
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn write_apploader_entry_function_table(
-        &mut self,
-        function_table: WiiMachineApploaderEntryFunctionTable,
-    ) -> Result<(), DolrusError> {
-        self.main_ram.write_u32(
-            self.apploader_bootstrap_surface.init_function_pointer_address(),
-            function_table.init_function_address(),
-        )?;
-        self.main_ram.write_u32(
-            self.apploader_bootstrap_surface.main_function_pointer_address(),
-            function_table.main_function_address(),
-        )?;
-        self.main_ram.write_u32(
-            self.apploader_bootstrap_surface
-                .close_function_pointer_address(),
-            function_table.close_function_address(),
-        )?;
-        Ok(())
-    }
-
     pub(crate) fn read_apploader_transfer_request(&self) -> Result<WiiMachineApploaderTransferRequest, DolrusError> {
         Ok(WiiMachineApploaderTransferRequest::new(
             self.main_ram.read_u32(
@@ -137,29 +116,6 @@ impl WiiMachine {
                     .transfer_disc_offset_pointer_address(),
             )?,
         ))
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn write_apploader_transfer_request(
-        &mut self,
-        transfer_request: WiiMachineApploaderTransferRequest,
-    ) -> Result<(), DolrusError> {
-        self.main_ram.write_u32(
-            self.apploader_bootstrap_surface
-                .transfer_target_pointer_address(),
-            transfer_request.target_address(),
-        )?;
-        self.main_ram.write_u32(
-            self.apploader_bootstrap_surface
-                .transfer_length_pointer_address(),
-            transfer_request.byte_count(),
-        )?;
-        self.main_ram.write_u32(
-            self.apploader_bootstrap_surface
-                .transfer_disc_offset_pointer_address(),
-            transfer_request.disc_offset_word_units(),
-        )?;
-        Ok(())
     }
 
     pub(crate) fn complete_apploader_main_call_from_load_report(

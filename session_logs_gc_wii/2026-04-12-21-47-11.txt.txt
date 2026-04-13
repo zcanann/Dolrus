@@ -1,0 +1,27 @@
+Session: 2026-04-12 21:47:11
+Lane: gc_wii
+Capability advanced: Wii bring-up and stabilization by removing test-only apploader mutation APIs from the production Wii machine so the live apploader boot path no longer carries harness-specific write seams.
+
+Summary:
+- Deleted `WiiMachine::write_apploader_entry_function_table` and `WiiMachine::write_apploader_transfer_request` from `emulation-wii-machine`; both existed only to support tests and were guarded with `allow(dead_code)` in non-test builds.
+- Added lane-local Wii test support helpers that seed the same fixed apploader bootstrap words through existing MEM1 write accessors instead of expanding the production machine API for harness setup.
+- Updated Wii apploader bootstrap and validation coverage to use the new test-only helpers, preserving the same callback-table and transfer-request assertions after the production cleanup.
+- Kept the work scoped to the adjacent GC/Wii apploader bring-up area; the lane still carries the immediately prior uncommitted GameCube cleanup from the previous session, and workspace verification covered that combined lane state.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This matches the prior GameCube cleanup pattern and keeps production Wii machine APIs focused on typed boot and execution flow instead of test-only RAM mutation seams.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue the GC/Wii boot-state cleanup by identifying the next BS2/boot-info-derived low-memory words or adjacent bootstrap seams that early GC or Wii startup still expects but the typed handoff state does not expose yet.

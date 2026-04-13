@@ -1,0 +1,27 @@
+Session: 2026-04-12 21:42:37
+Lane: gc_wii
+Capability advanced: GC bring-up and stabilization by removing test-only apploader mutation APIs from the production GameCube machine so the live boot path no longer carries harness-specific write seams.
+
+Summary:
+- Deleted `GameCubeMachine::write_apploader_entry_function_table` and `GameCubeMachine::write_apploader_transfer_request` from `emulation-gamecube-machine`; both existed only to support tests and were guarded with `allow(dead_code)` in non-test builds.
+- Added lane-local GC test support helpers that seed the same fixed bootstrap RAM words through existing main-RAM write accessors instead of expanding the production machine API for harness setup.
+- Updated GC apploader bootstrap and validation coverage to use the new test-only helpers, preserving the same callback-table and transfer-request assertions after the production cleanup.
+- Kept the cleanup scoped to the recently touched GC IPL/apploader area so it removes architecture drag without crossing into unrelated milestone work.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This controlled-burn change removes harness-only API surface from the GC machine without changing the typed read/execute boot flow used by actual bring-up code.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Apply the same controlled-burn cleanup to the closely related Wii apploader path, which still carries matching test-only writer methods behind `allow(dead_code)` in production code.

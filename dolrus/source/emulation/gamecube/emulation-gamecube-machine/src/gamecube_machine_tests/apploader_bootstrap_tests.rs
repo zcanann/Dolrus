@@ -1,6 +1,9 @@
 use crate::{GameCubeMachine, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineGekkoBootPhase};
 
-use super::test_support::{build_standard_gamecube_load_report, standard_apploader_function_table, standard_apploader_transfer_request};
+use super::test_support::{
+    build_standard_gamecube_load_report, seed_apploader_entry_function_table, seed_apploader_transfer_request, standard_apploader_function_table,
+    standard_apploader_transfer_request,
+};
 
 #[test]
 fn stages_the_apploader_bootstrap_image_and_seeds_gekko_entry_state() {
@@ -57,9 +60,7 @@ fn begins_the_apploader_init_call_from_the_entry_populated_callback_table() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
-    machine
-        .write_apploader_entry_function_table(standard_apploader_function_table())
-        .unwrap();
+    seed_apploader_entry_function_table(&mut machine, standard_apploader_function_table());
 
     machine.begin_apploader_init_call().unwrap();
 
@@ -76,9 +77,7 @@ fn begins_the_apploader_main_call_after_init() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
-    machine
-        .write_apploader_entry_function_table(standard_apploader_function_table())
-        .unwrap();
+    seed_apploader_entry_function_table(&mut machine, standard_apploader_function_table());
     machine.begin_apploader_init_call().unwrap();
 
     machine.begin_apploader_main_call().unwrap();
@@ -119,12 +118,8 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
     let function_table = standard_apploader_function_table();
     let transfer_request = standard_apploader_transfer_request();
 
-    machine
-        .write_apploader_entry_function_table(function_table)
-        .unwrap();
-    machine
-        .write_apploader_transfer_request(transfer_request)
-        .unwrap();
+    seed_apploader_entry_function_table(&mut machine, function_table);
+    seed_apploader_transfer_request(&mut machine, transfer_request);
 
     assert_eq!(machine.read_apploader_entry_function_table().unwrap(), function_table);
     assert_eq!(machine.read_apploader_transfer_request().unwrap(), transfer_request);

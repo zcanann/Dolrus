@@ -2,7 +2,7 @@ use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineAppload
 
 use super::test_support::{
     STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_function_table,
-    transition_machine_to_main_dol_ready,
+    seed_apploader_transfer_request, transition_machine_to_main_dol_ready,
 };
 
 #[test]
@@ -104,9 +104,7 @@ fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_popul
 fn rejects_apploader_transfer_requests_that_extend_past_the_partition_image() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-    machine
-        .write_apploader_transfer_request(WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x20, 0xFFFC))
-        .unwrap();
+    seed_apploader_transfer_request(&mut machine, WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x20, 0xFFFC));
 
     let transfer_error = machine
         .satisfy_apploader_transfer_request_from_load_report(&load_report)
