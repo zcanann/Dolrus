@@ -1,0 +1,28 @@
+Session: 2026-04-13 09:19:06
+Lane: gc_wii
+Capability advanced: Wii bring-up by giving the retained typed FST image a concrete MEM1 bootstrap destination so the low-memory handoff words and staged RAM contents now agree before main DOL launch.
+
+Summary:
+- Added an internal Wii bootstrap FST layout helper that derives an aligned top-of-MEM1 destination from the decrypted boot metadata's FST maximum size.
+- Updated Wii bootstrap construction to seed the low-memory FST handoff words and stage the typed FST bytes into MEM1 alongside the apploader bootstrap image.
+- Corrected the Wii low-memory bootstrap naming and behavior around arena low/high versus the FST handoff fields so the bootstrap state matches the intended Wii memory map more closely.
+- Expanded Wii bootstrap tests to assert the staged FST bytes and the seeded `0x8000_0034`, `0x8000_0038`, and `0x8000_003C` words.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- The new FST destination policy reserves aligned space from the top of MEM1 using the decrypted boot metadata's FST maximum size, then stages the currently retained typed FST bytes at that address.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Thread the same typed FST bootstrap layout through later Wii boot-state views or apploader/main-DOL tests that need to reason about arena-high/FST relationships beyond the initial bootstrap boundary.

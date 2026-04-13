@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_wii_loader::WiiProgramLoadReport;
 
+use super::wii_machine_bootstrap_file_system_table::WiiMachineBootstrapFileSystemTableLayout;
 use crate::wii_main_ram::WiiMainRam;
 
 const WII_MACHINE_MEM1_SIZE_BYTES: u32 = 0x0180_0000;
@@ -12,10 +13,12 @@ const WII_MACHINE_BOOT_FLAGS_WORD_VALUE: u32 = 1;
 const WII_MACHINE_MEM1_SIZE_WORD_ADDRESS: u32 = 0x8000_0028;
 const WII_MACHINE_BOARD_MODEL_WORD_ADDRESS: u32 = 0x8000_002C;
 const WII_MACHINE_RETAIL_BOARD_MODEL_WORD_VALUE: u32 = 0x23;
-const WII_MACHINE_BOOT_STATUS_WORD_ADDRESS: u32 = 0x8000_0030;
-const WII_MACHINE_BOOT_STATUS_WORD_VALUE: u32 = 0;
-const WII_MACHINE_ARENA_LO_WORD_ADDRESS: u32 = 0x8000_0034;
-const WII_MACHINE_ARENA_LO_WORD_VALUE: u32 = 0x817F_EC60;
+const WII_MACHINE_ARENA_LOW_WORD_ADDRESS: u32 = 0x8000_0030;
+const WII_MACHINE_ARENA_LOW_WORD_VALUE: u32 = 0;
+const WII_MACHINE_ARENA_HIGH_WORD_ADDRESS: u32 = 0x8000_0034;
+const WII_MACHINE_DEFAULT_ARENA_HIGH_WORD_VALUE: u32 = 0x817F_EC60;
+const WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS: u32 = 0x8000_0038;
+const WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS: u32 = 0x8000_003C;
 const WII_MACHINE_TV_MODE_WORD_ADDRESS: u32 = 0x8000_00CC;
 const WII_MACHINE_THREAD_INIT_WORD_ADDRESS: u32 = 0x8000_00E4;
 const WII_MACHINE_THREAD_INIT_WORD_VALUE: u32 = 0x8008_F7B8;
@@ -50,6 +53,7 @@ const WII_MACHINE_PARTITION_OFFSET_WORD_ADDRESS: u32 = 0x8000_3198;
 pub(super) fn seed_bootstrap_low_memory_state(
     main_ram: &mut WiiMainRam,
     load_report: &WiiProgramLoadReport,
+    fst_layout: Option<WiiMachineBootstrapFileSystemTableLayout>,
 ) -> Result<(), DolrusError> {
     let disc_header = load_report.disc_load_report().disc_header();
     let data_partition_word_offset = u32::try_from(load_report.data_partition_metadata().partition_offset_bytes() >> 2).map_err(|_| {
@@ -58,6 +62,15 @@ pub(super) fn seed_bootstrap_low_memory_state(
             load_report.data_partition_metadata().partition_offset_bytes() >> 2
         ))
     })?;
+    let arena_high_word_value = fst_layout
+        .map(WiiMachineBootstrapFileSystemTableLayout::destination_address)
+        .unwrap_or(WII_MACHINE_DEFAULT_ARENA_HIGH_WORD_VALUE);
+    let file_system_table_start_word_value = fst_layout
+        .map(WiiMachineBootstrapFileSystemTableLayout::destination_address)
+        .unwrap_or(0);
+    let file_system_table_maximum_size_word_value = fst_layout
+        .map(WiiMachineBootstrapFileSystemTableLayout::maximum_size_bytes)
+        .unwrap_or(0);
 
     main_ram.write_bytes(WII_MACHINE_DISC_ID_ADDRESS, disc_header.disc_id_bytes())?;
     main_ram.write_bytes(WII_MACHINE_RUNNING_GAME_ID_WORD_ADDRESS, &disc_header.disc_id_bytes()[..4])?;
@@ -70,8 +83,13 @@ pub(super) fn seed_bootstrap_low_memory_state(
         (WII_MACHINE_BOOT_FLAGS_WORD_ADDRESS, WII_MACHINE_BOOT_FLAGS_WORD_VALUE),
         (WII_MACHINE_MEM1_SIZE_WORD_ADDRESS, WII_MACHINE_MEM1_SIZE_BYTES),
         (WII_MACHINE_BOARD_MODEL_WORD_ADDRESS, WII_MACHINE_RETAIL_BOARD_MODEL_WORD_VALUE),
-        (WII_MACHINE_BOOT_STATUS_WORD_ADDRESS, WII_MACHINE_BOOT_STATUS_WORD_VALUE),
-        (WII_MACHINE_ARENA_LO_WORD_ADDRESS, WII_MACHINE_ARENA_LO_WORD_VALUE),
+        (WII_MACHINE_ARENA_LOW_WORD_ADDRESS, WII_MACHINE_ARENA_LOW_WORD_VALUE),
+        (WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, arena_high_word_value),
+        (WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS, file_system_table_start_word_value),
+        (
+            WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS,
+            file_system_table_maximum_size_word_value,
+        ),
         (
             WII_MACHINE_TV_MODE_WORD_ADDRESS,
             if is_pal_region_code(load_report.disc_identity().region_code()) {

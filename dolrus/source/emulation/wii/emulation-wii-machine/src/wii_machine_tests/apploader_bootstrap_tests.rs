@@ -9,6 +9,7 @@ use super::test_support::{
 fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
     let load_report = build_standard_wii_load_report();
     let disc_id_bytes = load_report.disc_load_report().disc_header().disc_id_bytes();
+    let fst_image = load_report.fst_image().unwrap();
 
     let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
     let apploader_bootstrap_image = load_report.apploader_bootstrap_image().unwrap();
@@ -75,13 +76,21 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
             .unwrap(),
         disc_id_bytes
     );
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(0x817F_F700, fst_image.byte_count())
+            .unwrap(),
+        fst_image.bytes()
+    );
     for (main_ram_address, expected_word_value) in [
         (0x8000_0020, 0x0D15_EA5E),
         (0x8000_0024, 1),
         (0x8000_0028, 0x0180_0000),
         (0x8000_002C, 0x23),
         (0x8000_0030, 0),
-        (0x8000_0034, 0x817F_EC60),
+        (0x8000_0034, 0x817F_F700),
+        (0x8000_0038, 0x817F_F700),
+        (0x8000_003C, 0x0000_0900),
         (0x8000_00CC, 1),
         (0x8000_00E4, 0x8008_F7B8),
         (0x8000_00F0, 0x0180_0000),
