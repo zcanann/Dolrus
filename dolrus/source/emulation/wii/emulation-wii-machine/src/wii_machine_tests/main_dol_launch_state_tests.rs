@@ -2,7 +2,7 @@ use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
 use crate::WiiMachine;
 
-use super::test_support::{build_standard_wii_load_report, transition_machine_to_main_dol_ready};
+use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, transition_machine_to_main_dol_ready};
 
 #[test]
 fn exposes_a_typed_broadway_launch_state_after_the_main_dol_has_been_staged() {
@@ -12,6 +12,22 @@ fn exposes_a_typed_broadway_launch_state_after_the_main_dol_has_been_staged() {
     transition_machine_to_main_dol_ready(&mut machine, &load_report);
 
     let launch_state = machine.read_main_dol_launch_state().unwrap();
+
+    assert_eq!(launch_state.program_counter(), 0x8000_3100);
+    assert_eq!(launch_state.link_register(), 0);
+    assert_eq!(launch_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
+    assert_eq!(launch_state.general_purpose_register(3).unwrap(), 0x8000_3100);
+    assert_eq!(launch_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
+}
+
+#[test]
+fn boots_to_a_typed_broadway_launch_state_in_one_call() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    let launch_state = machine
+        .boot_main_dol_launch_state_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
 
     assert_eq!(launch_state.program_counter(), 0x8000_3100);
     assert_eq!(launch_state.link_register(), 0);

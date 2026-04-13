@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayLaunchState};
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use super::WiiMachine;
@@ -35,5 +36,25 @@ impl WiiMachine {
         self.stage_main_dol_from_load_report(load_report)?;
 
         Ok(())
+    }
+
+    /// Executes the staged apploader boot flow and returns the typed Broadway launch state at the main-DOL-ready boundary.
+    pub fn boot_main_dol_launch_state_from_load_report(
+        &mut self,
+        load_report: &WiiProgramLoadReport,
+        maximum_instruction_count: u64,
+    ) -> Result<BroadwayLaunchState, DolrusError> {
+        self.boot_main_dol_from_load_report(load_report, maximum_instruction_count)?;
+        self.read_main_dol_launch_state()
+    }
+
+    /// Executes the staged apploader boot flow and returns a CPU-owned Broadway execution state for the staged main DOL.
+    pub fn boot_main_dol_execution_state_from_load_report(
+        &mut self,
+        load_report: &WiiProgramLoadReport,
+        maximum_instruction_count: u64,
+    ) -> Result<BroadwayExecutionState, DolrusError> {
+        self.boot_main_dol_launch_state_from_load_report(load_report, maximum_instruction_count)
+            .map(BroadwayExecutionState::from)
     }
 }

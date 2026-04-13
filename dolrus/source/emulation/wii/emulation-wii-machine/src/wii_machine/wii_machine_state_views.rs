@@ -1,11 +1,11 @@
 use common_errors::DolrusError;
 use emulation_powerpc_broadway::BroadwayExecutionState;
-#[cfg(test)]
 use emulation_powerpc_broadway::BroadwayLaunchState;
 
 use super::WiiMachine;
+use crate::WiiMachineApploaderPhase;
 #[cfg(test)]
-use crate::{WiiMachineApploaderPhase, WiiMachineBroadwayBootState};
+use crate::WiiMachineBroadwayBootState;
 
 impl WiiMachine {
     #[cfg(test)]
@@ -13,8 +13,7 @@ impl WiiMachine {
         &self.broadway_boot_state
     }
 
-    #[cfg(test)]
-    pub(crate) fn read_main_dol_launch_state(&self) -> Result<BroadwayLaunchState, DolrusError> {
+    pub fn read_main_dol_launch_state(&self) -> Result<BroadwayLaunchState, DolrusError> {
         if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::MainDolReady {
             return Err(DolrusError::new(format!(
                 "wii machine broadway launch state requires the main-dol-ready phase but the current phase is {}",
@@ -37,8 +36,7 @@ impl WiiMachine {
         ))
     }
 
-    #[cfg(test)]
-    pub(crate) fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
+    pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         self.read_main_dol_launch_state()
             .map(BroadwayExecutionState::from)
     }

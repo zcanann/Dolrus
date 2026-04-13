@@ -1,0 +1,32 @@
+Session: 2026-04-12 18:33:39
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up by turning the Wii machine's post-apploader main-DOL boundary into a real consumable Broadway handoff surface for future callers.
+
+Summary:
+- Promoted `WiiMachine::read_main_dol_launch_state` and `WiiMachine::read_main_dol_execution_state` from test-only helpers to public machine APIs so non-test GC/Wii callers can consume the typed Broadway handoff after apploader-driven boot.
+- Added one-shot `WiiMachine::boot_main_dol_launch_state_from_load_report` and `WiiMachine::boot_main_dol_execution_state_from_load_report` helpers that execute the staged Wii apploader flow through close and return the typed Broadway state at the `main-dol-ready` boundary.
+- Added coverage that exercises both new one-shot helpers and confirms they expose the expected PC/register/MSR state after staging the synthetic main DOL.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_boot_flow.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_execution_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo again reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside Wii emulation-layer machine code and its crate-local tests, matching `docs/architecture/dependency-rules.md`.
+- The new handoff helpers are intended to reduce test-only choreography and make the current Wii boot path easier to consume from the next real GC/Wii caller.
+
+Most likely next step:
+- Use the new public Wii main-DOL handoff helpers from the next real GC/Wii caller, or start the equivalent typed handoff shaping on the earliest GameCube machine seam once that path is ready to advance.
