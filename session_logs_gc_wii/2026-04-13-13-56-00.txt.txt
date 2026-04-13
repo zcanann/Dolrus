@@ -1,0 +1,32 @@
+Session: 2026-04-13 13:56:00
+Lane: gc_wii
+Capability advanced: GC/Wii shared loader hardening by rejecting malformed FST reservations and FST-overlap boot layouts before GameCube or Wii boot plumbing stages them.
+
+Summary:
+- Added a shared `validate_gc_wii_boot_region_layout` helper in `emulation-common-loader` to enforce two invariants used by both GC and Wii boot loading: the FST must fit inside its reserved maximum size, and the FST window must not overlap the parsed main DOL window or the apploader window.
+- Wired that validation into `GameCubeDiscBootMetadata::parse` and `WiiEncryptedPartitionDataReader::read_boot_metadata` so oversized FST reservations fail as soon as shared boot metadata is parsed.
+- Wired the same validation into `GameCubeProgramLoader` and `WiiProgramLoader` after the typed main DOL image is parsed so malformed layouts with a real FST/main-DOL overlap now fail in the loader instead of leaking into later boot staging.
+- Added focused regression tests for oversized FST reservations and overlapping FST/main-DOL layouts in the shared helper, GameCube loader path, Wii decrypted boot-metadata path, and Wii loader path.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_boot_region_layout.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_disc_boot_metadata.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-loader -p emulation-wii-loader -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- The targeted shared-loader, GC loader/machine, and Wii loader/machine suites passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` asset include-path issue in this lane worktree (`source/app/app-desktop-deprecated/src/app.rs`, `src/ui/fonts/font_library.rs`, and `src/ui/icon_library.rs` under missing `squalr_workspace` paths).
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- I left the unrelated pre-existing modification to `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs` untouched.
+- This work built on the still-uncommitted prior GC/Wii lane loader changes already present in the worktree rather than reverting them.
+
+Most likely next step:
+- Continue the GC/Wii shared-loader lane by hardening another concrete malformed boot path that still reaches machine staging, likely around apploader callback metadata or another read-only GC/Wii loader surface that still mixes raw construction detail with boot-facing state.

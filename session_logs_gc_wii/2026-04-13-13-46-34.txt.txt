@@ -1,0 +1,32 @@
+Session: 2026-04-13 13:46:34
+Lane: gc_wii
+Capability advanced: GC/Wii shared loader stabilization by tightening the shared loader API surface so GameCube/Wii boot plumbing keeps the data it needs without exposing construction helpers and parser-detail state unnecessarily.
+
+Summary:
+- Made `BootImage` field-private and added focused accessors so shared GC/Wii load metadata is still readable by sibling crates without leaving its shape fully mutable/open.
+- Narrowed shared-loader construction helpers by making `BootImage::new` and `GcWiiOpticalDiscLoadReport::new` crate-local, keeping report creation inside `emulation-common-loader`.
+- Removed the public re-export of the internal DOL section-kind enum and kept the section-kind helper test-only, so the shared DOL image API now exposes only the section data GC/Wii loaders and machines actually consume.
+- Updated GC and Wii loader assertions to use the new `BootImage` accessors, preserving behavior while shrinking the cross-crate API surface.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/boot_image.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_executable_dol_image.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_optical_disc_load_report.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_optical_disc_loader.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-loader -p emulation-wii-loader -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- The targeted shared-loader, GC loader/machine, and Wii loader/machine suites passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` `include_bytes!` asset path issue in this lane worktree (`source/app/app-desktop-deprecated/src/app.rs`, `src/ui/fonts/font_library.rs`, and `src/ui/icon_library.rs` under missing `squalr_workspace` paths).
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- There was already an unrelated modified file in the worktree, `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`; I left it untouched.
+
+Most likely next step:
+- Continue the GC/Wii cleanup lane by tightening any remaining shared-loader types whose constructors or internal enums are still wider than their actual GC/Wii consumers require, or by extracting another small shared validation seam if a GC/Wii loader API still mixes construction details with read-only boot metadata.

@@ -39,8 +39,8 @@ mod tests {
 
         let load_report = GcWiiOpticalDiscLoader::build_load_report(load_request).unwrap();
 
-        assert_eq!(load_report.boot_image().load_target, LoadTarget::OpticalDisc);
-        assert_eq!(load_report.boot_image().source_path.as_str(), "games/zelda.gcm");
+        assert_eq!(load_report.boot_image().load_target(), LoadTarget::OpticalDisc);
+        assert_eq!(load_report.boot_image().source_path().as_str(), "games/zelda.gcm");
         assert_eq!(load_report.disc_layout().format, DiscFormat::GameCubeOpticalDisc);
         assert_eq!(
             load_report.disc_layout().digest,

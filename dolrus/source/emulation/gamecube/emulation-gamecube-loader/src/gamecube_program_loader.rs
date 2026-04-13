@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_common_disc::DiscFormat;
-use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoader};
+use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoader, validate_gc_wii_boot_region_layout};
 use emulation_powerpc_gekko::GekkoModel;
 
 use crate::{
@@ -27,6 +27,16 @@ impl GameCubeProgramLoader {
         let apploader_image = read_apploader_image(load_request.disc_bytes(), disc_boot_metadata.apploader())?;
         let apploader_bootstrap_image = GameCubeApploaderBootstrapImage::from_disc_image(&apploader_image)?;
         let main_dol_image = read_main_dol_image(load_request.disc_bytes(), disc_boot_metadata.main_dol_offset_bytes())?;
+        validate_gc_wii_boot_region_layout(
+            "gamecube program loader",
+            disc_boot_metadata.main_dol_offset_bytes(),
+            Some(main_dol_image.byte_count() as u64),
+            disc_boot_metadata.fst_offset_bytes(),
+            disc_boot_metadata.fst_size_bytes(),
+            disc_boot_metadata.fst_maximum_size_bytes(),
+            disc_boot_metadata.apploader_offset_bytes(),
+            disc_boot_metadata.apploader_total_byte_count(),
+        )?;
         let boot_path = match load_request.ipl_bytes() {
             Some(_) => GameCubeBootPath::IplThenOpticalDisc,
             None => GameCubeBootPath::OpticalDisc,
@@ -146,7 +156,14 @@ mod tests {
         let load_report = GameCubeProgramLoader::build_load_report(load_request).unwrap();
 
         assert_eq!(load_report.boot_path(), GameCubeBootPath::OpticalDisc);
-        assert_eq!(load_report.disc_load_report().boot_image().source_path.as_str(), "games/zelda.gcm");
+        assert_eq!(
+            load_report
+                .disc_load_report()
+                .boot_image()
+                .source_path()
+                .as_str(),
+            "games/zelda.gcm"
+        );
         assert_eq!(load_report.disc_load_report().disc_layout().format, DiscFormat::GameCubeOpticalDisc);
         assert_eq!(load_report.optical_disc_image().byte_count(), disc_bytes.len());
         assert_eq!(load_report.optical_disc_image().read_bytes(0x3000, 4).unwrap(), &[0, 0, 0x01, 0]);
@@ -302,6 +319,20 @@ mod tests {
         assert_eq!(
             load_error.message(),
             "gamecube disc boot metadata requires at least 9308 bytes but disc only contains 96"
+        );
+    }
+
+    #[test]
+    fn rejects_main_dol_regions_that_overlap_the_fst_window() {
+        let mut disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
+        write_big_endian_u32(&mut disc_bytes, 0x420, 0x3F80);
+
+        let load_error =
+            GameCubeProgramLoader::build_load_report(GameCubeProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes)).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "gamecube program loader fst region 0x4000..0x4500 overlaps main dol region 0x3F80..0x4080"
         );
     }
 

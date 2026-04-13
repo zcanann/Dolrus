@@ -5,7 +5,7 @@ const GC_WII_EXECUTABLE_DOL_TEXT_SECTION_COUNT: usize = 7;
 const GC_WII_EXECUTABLE_DOL_DATA_SECTION_COUNT: usize = 11;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum GcWiiExecutableDolSectionKind {
+pub(crate) enum GcWiiExecutableDolSectionKind {
     Text,
     Data,
 }
@@ -26,7 +26,8 @@ impl GcWiiExecutableDolSection {
         Self { kind, load_address, bytes }
     }
 
-    pub const fn kind(&self) -> GcWiiExecutableDolSectionKind {
+    #[cfg(test)]
+    pub(crate) const fn kind(&self) -> GcWiiExecutableDolSectionKind {
         self.kind
     }
 

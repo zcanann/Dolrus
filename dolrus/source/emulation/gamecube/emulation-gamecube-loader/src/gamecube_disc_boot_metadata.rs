@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_common_loader::validate_gc_wii_boot_region_layout;
 
 use crate::GameCubeApploaderLoadMetadata;
 
@@ -51,6 +52,16 @@ impl GameCubeDiscBootMetadata {
             GAMECUBE_APPLOADER_OFFSET_BYTES,
             apploader_total_byte_count,
             "apploader",
+        )?;
+        validate_gc_wii_boot_region_layout(
+            "gamecube disc boot metadata",
+            main_dol_offset_bytes,
+            None,
+            fst_offset_bytes,
+            fst_size_bytes,
+            fst_maximum_size_bytes,
+            GAMECUBE_APPLOADER_OFFSET_BYTES,
+            apploader_total_byte_count,
         )?;
 
         Ok(Self {
@@ -227,6 +238,16 @@ mod tests {
         assert_eq!(
             parse_error.message(),
             "gamecube disc boot metadata fst requires 17664 bytes inside the disc image but disc only contains 17408"
+        );
+    }
+
+    #[test]
+    fn rejects_fst_sizes_that_exceed_the_reserved_maximum() {
+        let parse_error = GameCubeDiscBootMetadata::parse(&build_disc_boot_bytes(0x3000, 0x4000, 0x900, 0x500, 0x1800, 0x80)).unwrap_err();
+
+        assert_eq!(
+            parse_error.message(),
+            "gamecube disc boot metadata fst size 2304 exceeds its reserved maximum 1280"
         );
     }
 

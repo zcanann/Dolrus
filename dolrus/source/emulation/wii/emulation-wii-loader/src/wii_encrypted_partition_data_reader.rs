@@ -3,6 +3,7 @@ use std::convert::TryFrom;
 use aes::Aes128;
 use aes::cipher::{BlockDecrypt, KeyInit, generic_array::GenericArray};
 use common_errors::DolrusError;
+use emulation_common_loader::validate_gc_wii_boot_region_layout;
 
 use crate::{
     WiiApploaderImage, WiiApploaderLoadMetadata, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiPartitionDataImage,
@@ -68,6 +69,16 @@ impl WiiEncryptedPartitionDataReader {
             WII_APPLOADER_OFFSET_BYTES,
             apploader_total_byte_count,
             "apploader",
+        )?;
+        validate_gc_wii_boot_region_layout(
+            "wii encrypted partition data reader",
+            main_dol_offset_bytes,
+            None,
+            fst_offset_bytes,
+            fst_size_bytes,
+            fst_maximum_size_bytes,
+            WII_APPLOADER_OFFSET_BYTES,
+            apploader_total_byte_count,
         )?;
 
         let partition_data_absolute_offset_bytes = partition_metadata.partition_data_absolute_offset_bytes();
@@ -369,7 +380,7 @@ mod tests {
         WII_APPLOADER_ENTRY_POINT_OFFSET, WII_APPLOADER_HEADER_BYTE_COUNT, WII_APPLOADER_OFFSET_BYTES, WII_APPLOADER_TRAILER_SIZE_OFFSET,
         WII_BOOT_HEADER_FST_MAXIMUM_SIZE_OFFSET, WII_BOOT_HEADER_FST_OFFSET_OFFSET, WII_BOOT_HEADER_FST_SIZE_OFFSET, WII_BOOT_HEADER_MAIN_DOL_OFFSET_OFFSET,
         WII_PARTITION_DATA_CLUSTER_BYTE_COUNT, WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT, WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT,
-        WII_PARTITION_DATA_CLUSTER_USER_DATA_IV_OFFSET, WiiEncryptedPartitionDataReader,
+        WII_PARTITION_DATA_CLUSTER_USER_DATA_IV_OFFSET, WiiEncryptedPartitionDataReader, aes128_cbc_decrypt_no_padding, read_fixed_byte_array,
     };
     use crate::{WiiDataPartitionLoadMetadata, WiiPartitionDecryptionKeys, WiiPartitionTicket};
 
@@ -540,6 +551,55 @@ mod tests {
         assert_eq!(
             read_error.message(),
             "wii encrypted partition data reader fst requires 17664 bytes inside partition data but partition only declares 17152"
+        );
+    }
+
+    #[test]
+    fn rejects_fst_sizes_that_exceed_the_reserved_maximum() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let partition_metadata = build_partition_metadata(0x40000, encrypt_title_key(&common_key_bytes, title_id, &title_key_bytes), title_id, 1);
+        let mut disc_bytes = vec![0u8; partition_metadata.partition_data_absolute_offset_bytes() as usize + WII_PARTITION_DATA_CLUSTER_BYTE_COUNT];
+        let mut encrypted_cluster_bytes = build_encrypted_cluster(&title_key_bytes, [0x90; 16]);
+        let decrypted_cluster_hash_bytes = aes128_cbc_decrypt_no_padding(
+            &title_key_bytes,
+            &[0; WII_AES_BLOCK_BYTE_COUNT],
+            &encrypted_cluster_bytes[..WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT],
+        )
+        .unwrap();
+        let cluster_user_data_iv_bytes = read_fixed_byte_array(
+            &decrypted_cluster_hash_bytes,
+            WII_PARTITION_DATA_CLUSTER_USER_DATA_IV_OFFSET,
+            "cluster user-data iv",
+        )
+        .unwrap();
+        let mut decrypted_cluster_user_data_bytes = aes128_cbc_decrypt_no_padding(
+            &title_key_bytes,
+            &cluster_user_data_iv_bytes,
+            &encrypted_cluster_bytes
+                [WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT..WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT + WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT],
+        )
+        .unwrap();
+        write_big_endian_u32(&mut decrypted_cluster_user_data_bytes, WII_BOOT_HEADER_FST_SIZE_OFFSET, 0x900);
+        write_big_endian_u32(&mut decrypted_cluster_user_data_bytes, WII_BOOT_HEADER_FST_MAXIMUM_SIZE_OFFSET, 0x500);
+        encrypted_cluster_bytes[..WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT].copy_from_slice(&aes128_cbc_encrypt_no_padding(
+            &title_key_bytes,
+            &[0; WII_AES_BLOCK_BYTE_COUNT],
+            &decrypted_cluster_hash_bytes,
+        ));
+        encrypted_cluster_bytes[WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT..WII_PARTITION_DATA_CLUSTER_BYTE_COUNT].copy_from_slice(
+            &aes128_cbc_encrypt_no_padding(&title_key_bytes, &cluster_user_data_iv_bytes, &decrypted_cluster_user_data_bytes),
+        );
+        let cluster_offset = partition_metadata.partition_data_absolute_offset_bytes() as usize;
+        disc_bytes[cluster_offset..cluster_offset + WII_PARTITION_DATA_CLUSTER_BYTE_COUNT].copy_from_slice(&encrypted_cluster_bytes);
+        let decryption_keys = WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes);
+
+        let read_error = WiiEncryptedPartitionDataReader::read_boot_metadata(&disc_bytes, partition_metadata, &decryption_keys).unwrap_err();
+
+        assert_eq!(
+            read_error.message(),
+            "wii encrypted partition data reader fst size 2304 exceeds its reserved maximum 1280"
         );
     }
 

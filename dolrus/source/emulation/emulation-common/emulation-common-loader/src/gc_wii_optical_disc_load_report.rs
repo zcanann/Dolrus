@@ -11,7 +11,7 @@ pub struct GcWiiOpticalDiscLoadReport {
 }
 
 impl GcWiiOpticalDiscLoadReport {
-    pub fn new(
+    pub(crate) fn new(
         boot_image: BootImage,
         disc_layout: DiscLayout,
         disc_header: DiscHeader,

@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_common_disc::{DiscFormat, WiiPartitionHeader, WiiPartitionKind, WiiPartitionTable};
-use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiFileSystemTableImage, GcWiiOpticalDiscLoader};
+use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiFileSystemTableImage, GcWiiOpticalDiscLoader, validate_gc_wii_boot_region_layout};
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
@@ -71,6 +71,18 @@ impl WiiProgramLoader {
             )?),
             _ => None,
         };
+        if let (Some(main_dol_image), Some(boot_metadata)) = (main_dol_image.as_ref(), decrypted_partition_boot_metadata) {
+            validate_gc_wii_boot_region_layout(
+                "wii program loader",
+                boot_metadata.main_dol_offset_bytes(),
+                Some(main_dol_image.byte_count() as u64),
+                boot_metadata.fst_offset_bytes(),
+                boot_metadata.fst_size_bytes(),
+                boot_metadata.fst_maximum_size_bytes(),
+                boot_metadata.apploader_offset_bytes(),
+                boot_metadata.apploader_total_byte_count(),
+            )?;
+        }
 
         Ok(WiiProgramLoadReport::new(
             WiiBootPath::OpticalDisc,
@@ -135,7 +147,14 @@ mod tests {
         let load_report = WiiProgramLoader::build_load_report(load_request).unwrap();
 
         assert_eq!(load_report.boot_path(), WiiBootPath::OpticalDisc);
-        assert_eq!(load_report.disc_load_report().boot_image().source_path.as_str(), "games/galaxy.iso");
+        assert_eq!(
+            load_report
+                .disc_load_report()
+                .boot_image()
+                .source_path()
+                .as_str(),
+            "games/galaxy.iso"
+        );
         assert_eq!(load_report.disc_load_report().disc_layout().format, DiscFormat::WiiOpticalDisc);
         assert_eq!(
             load_report.disc_load_report().disc_layout().digest,
@@ -428,6 +447,28 @@ mod tests {
         assert_eq!(load_error.message(), "wii partition ticket requires at least 328356 bytes but received 328355");
     }
 
+    #[test]
+    fn rejects_main_dol_regions_that_overlap_the_fst_window() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1).with_main_dol_offset(0x3F80)),
+        );
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes));
+
+        let load_error = WiiProgramLoader::build_load_report(load_request).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "wii program loader fst region 0x4000..0x4500 overlaps main dol region 0x3F80..0x40CE"
+        );
+    }
+
     fn build_disc_header_bytes(
         format: DiscFormat,
         disc_id_bytes: [u8; 6],
@@ -535,6 +576,7 @@ mod tests {
         common_key_index: u8,
         cluster_user_data_iv_bytes: [u8; 16],
         title_key_bytes: [u8; 16],
+        main_dol_offset_bytes: u32,
     }
 
     impl EncryptedPartitionBootMetadataFixture {
@@ -555,7 +597,15 @@ mod tests {
                 common_key_index,
                 cluster_user_data_iv_bytes,
                 title_key_bytes,
+                main_dol_offset_bytes: 0x3000,
             }
+        }
+
+        fn with_main_dol_offset(
+            self,
+            main_dol_offset_bytes: u32,
+        ) -> Self {
+            Self { main_dol_offset_bytes, ..self }
         }
 
         const fn encrypted_title_key_bytes(self) -> [u8; 16] {
@@ -575,7 +625,7 @@ mod tests {
             partition_data_size_bytes: usize,
         ) -> Vec<u8> {
             let mut logical_partition_user_data_bytes = vec![0u8; partition_data_size_bytes];
-            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x420, 0x3000);
+            write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x420, self.main_dol_offset_bytes);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x424, 0x4000);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x428, 0x500);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x42C, 0x900);
@@ -587,7 +637,7 @@ mod tests {
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, 0x1800);
             write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, 0x80);
             write_synthetic_apploader_body_bytes(&mut logical_partition_user_data_bytes, 0x2460, 0x1800, 0x80);
-            write_main_dol_bytes(&mut logical_partition_user_data_bytes, 0x3000);
+            write_main_dol_bytes(&mut logical_partition_user_data_bytes, self.main_dol_offset_bytes as usize);
 
             let cluster_user_data_byte_count = 0x7C00usize;
             let cluster_count = logical_partition_user_data_bytes
