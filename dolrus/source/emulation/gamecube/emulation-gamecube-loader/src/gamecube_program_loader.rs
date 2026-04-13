@@ -49,7 +49,8 @@ impl GameCubeProgramLoader {
         };
         let ipl_apploader_handoff_state = ipl_image
             .as_ref()
-            .map(|_| GameCubeIplApploaderHandoffState::from_disc_region_code(disc_identity.region_code()));
+            .map(|_| GameCubeIplApploaderHandoffState::from_disc_region_code_and_disc_bytes(disc_identity.region_code(), load_request.disc_bytes()))
+            .transpose()?;
 
         Ok(GameCubeProgramLoadReport::new(
             boot_path,
@@ -230,6 +231,12 @@ mod tests {
         assert_eq!(ipl_apploader_handoff_state.stack_pointer_register_value(), 0x815E_DCA8);
         assert_eq!(ipl_apploader_handoff_state.small_data_area2_base_register_value(), 0x814B_5B20);
         assert_eq!(ipl_apploader_handoff_state.small_data_area_base_register_value(), 0x814B_4FC0);
+        assert_eq!(
+            ipl_apploader_handoff_state.boot_header_block().bytes(),
+            &[
+                b'G', b'M', b'8', b'E', b'0', b'1', 1, 2, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC2, 0x33, 0x9F, 0x3D,
+            ]
+        );
         assert_eq!(
             ipl_apploader_handoff_state.low_memory_words(),
             &[

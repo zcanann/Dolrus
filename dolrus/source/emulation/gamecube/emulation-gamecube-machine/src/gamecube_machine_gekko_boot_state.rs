@@ -253,7 +253,12 @@ mod tests {
 
         boot_state.begin_apploader_entry_from_ipl_handoff(
             GameCubeMachineApploaderBootstrapSurface::new(),
-            emulation_gamecube_loader::GameCubeIplApploaderHandoffState::from_disc_region_code('E'),
+            emulation_gamecube_loader::GameCubeIplApploaderHandoffState::from_disc_region_code_and_boot_header_block(
+                'E',
+                emulation_gamecube_loader::GameCubeIplBootHeaderBlock::new([
+                    b'G', b'Z', b'L', b'E', b'0', b'1', 1, 2, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC2, 0x33, 0x9F, 0x3D,
+                ]),
+            ),
             0x8120_0000,
         );
 

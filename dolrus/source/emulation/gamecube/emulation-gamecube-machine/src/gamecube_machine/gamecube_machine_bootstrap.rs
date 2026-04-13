@@ -55,6 +55,12 @@ impl GameCubeMachine {
                 "gamecube machine requires an IPL apploader handoff state in the load report before IPL boot can begin the apploader entry handoff",
             )
         })?;
+        self.main_ram.write_bytes(
+            ipl_apploader_handoff_state
+                .boot_header_block()
+                .main_ram_address(),
+            ipl_apploader_handoff_state.boot_header_block().bytes(),
+        )?;
         for low_memory_word in ipl_apploader_handoff_state.low_memory_words().iter().copied() {
             self.main_ram
                 .write_u32(low_memory_word.main_ram_address(), low_memory_word.word_value())?;

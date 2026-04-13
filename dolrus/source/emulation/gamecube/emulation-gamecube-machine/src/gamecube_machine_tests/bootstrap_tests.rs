@@ -76,6 +76,12 @@ fn begins_the_apploader_entry_handoff_after_ipl_boot() {
     );
     assert_eq!(machine.gekko_boot_state().general_purpose_register(13).unwrap(), 0x814B_4FC0);
     assert_eq!(
+        machine.read_main_ram_bytes(0x8000_0000, 0x20).unwrap(),
+        &[
+            b'G', b'Z', b'L', b'E', b'0', b'1', 1, 2, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC2, 0x33, 0x9F, 0x3D,
+        ]
+    );
+    assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.report_stub_address())
             .unwrap(),

@@ -1,4 +1,6 @@
-use crate::GameCubeIplLowMemoryWord;
+use common_errors::DolrusError;
+
+use crate::{GameCubeIplBootHeaderBlock, GameCubeIplLowMemoryWord};
 
 const GAMECUBE_IPL_LOW_MEMORY_WORD_COUNT: usize = 10;
 const GAMECUBE_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS: u32 = 0x8000_0020;
@@ -24,17 +26,31 @@ pub struct GameCubeIplApploaderHandoffState {
     stack_pointer_register_value: u32,
     small_data_area2_base_register_value: u32,
     small_data_area_base_register_value: u32,
+    boot_header_block: GameCubeIplBootHeaderBlock,
     low_memory_words: [GameCubeIplLowMemoryWord; GAMECUBE_IPL_LOW_MEMORY_WORD_COUNT],
 }
 
 impl GameCubeIplApploaderHandoffState {
-    pub const fn from_disc_region_code(region_code: char) -> Self {
+    pub fn from_disc_region_code_and_disc_bytes(
+        region_code: char,
+        disc_bytes: &[u8],
+    ) -> Result<Self, DolrusError> {
+        let boot_header_block = GameCubeIplBootHeaderBlock::from_disc_bytes(disc_bytes)?;
+
+        Ok(Self::from_disc_region_code_and_boot_header_block(region_code, boot_header_block))
+    }
+
+    pub const fn from_disc_region_code_and_boot_header_block(
+        region_code: char,
+        boot_header_block: GameCubeIplBootHeaderBlock,
+    ) -> Self {
         let is_pal_region = matches!(region_code, 'A' | 'E');
         if matches!(region_code, 'A' | 'E') {
             return Self {
                 stack_pointer_register_value: 0x815E_DCA8,
                 small_data_area2_base_register_value: 0x814B_5B20,
                 small_data_area_base_register_value: 0x814B_4FC0,
+                boot_header_block,
                 low_memory_words: build_low_memory_words(is_pal_region),
             };
         }
@@ -43,6 +59,7 @@ impl GameCubeIplApploaderHandoffState {
             stack_pointer_register_value: 0x8156_6550,
             small_data_area2_base_register_value: 0x8146_5CC0,
             small_data_area_base_register_value: 0x8146_5320,
+            boot_header_block,
             low_memory_words: build_low_memory_words(is_pal_region),
         }
     }
@@ -57,6 +74,10 @@ impl GameCubeIplApploaderHandoffState {
 
     pub const fn small_data_area_base_register_value(self) -> u32 {
         self.small_data_area_base_register_value
+    }
+
+    pub const fn boot_header_block(self) -> GameCubeIplBootHeaderBlock {
+        self.boot_header_block
     }
 
     pub const fn low_memory_words(&self) -> &[GameCubeIplLowMemoryWord; GAMECUBE_IPL_LOW_MEMORY_WORD_COUNT] {
@@ -82,14 +103,18 @@ const fn build_low_memory_words(is_pal_region: bool) -> [GameCubeIplLowMemoryWor
 #[cfg(test)]
 mod tests {
     use super::GameCubeIplApploaderHandoffState;
+    use crate::GameCubeIplBootHeaderBlock;
 
     #[test]
     fn uses_pal_bs2_register_seed_values_for_pal_region_codes() {
-        let handoff_state = GameCubeIplApploaderHandoffState::from_disc_region_code('E');
+        let handoff_state =
+            GameCubeIplApploaderHandoffState::from_disc_region_code_and_boot_header_block('E', GameCubeIplBootHeaderBlock::new(build_boot_header_bytes()));
 
         assert_eq!(handoff_state.stack_pointer_register_value(), 0x815E_DCA8);
         assert_eq!(handoff_state.small_data_area2_base_register_value(), 0x814B_5B20);
         assert_eq!(handoff_state.small_data_area_base_register_value(), 0x814B_4FC0);
+        assert_eq!(handoff_state.boot_header_block().main_ram_address(), 0x8000_0000);
+        assert_eq!(handoff_state.boot_header_block().bytes(), &build_boot_header_bytes());
         assert_eq!(
             handoff_state.low_memory_words(),
             &[
@@ -109,11 +134,27 @@ mod tests {
 
     #[test]
     fn uses_ntsc_bs2_register_seed_values_for_non_pal_region_codes() {
-        let handoff_state = GameCubeIplApploaderHandoffState::from_disc_region_code('J');
+        let handoff_state =
+            GameCubeIplApploaderHandoffState::from_disc_region_code_and_boot_header_block('J', GameCubeIplBootHeaderBlock::new(build_boot_header_bytes()));
 
         assert_eq!(handoff_state.stack_pointer_register_value(), 0x8156_6550);
         assert_eq!(handoff_state.small_data_area2_base_register_value(), 0x8146_5CC0);
         assert_eq!(handoff_state.small_data_area_base_register_value(), 0x8146_5320);
         assert_eq!(handoff_state.low_memory_words()[3], crate::GameCubeIplLowMemoryWord::new(0x8000_00CC, 0));
+    }
+
+    #[test]
+    fn copies_the_boot_header_block_from_disc_bytes() {
+        let boot_header_bytes = build_boot_header_bytes();
+
+        let handoff_state = GameCubeIplApploaderHandoffState::from_disc_region_code_and_disc_bytes('E', &boot_header_bytes).unwrap();
+
+        assert_eq!(handoff_state.boot_header_block().bytes(), &boot_header_bytes);
+    }
+
+    fn build_boot_header_bytes() -> [u8; 0x20] {
+        [
+            b'G', b'Z', b'L', b'E', b'0', b'1', 1, 2, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC2, 0x33, 0x9F, 0x3D,
+        ]
     }
 }
