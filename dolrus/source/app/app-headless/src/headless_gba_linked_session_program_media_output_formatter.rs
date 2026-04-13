@@ -117,19 +117,37 @@ pub(crate) fn format_final_machine_execution_diagnostic_lines(
         &mut diagnostic_lines,
         session_id,
         final_machine_media_view.console_index(),
-        execution_diagnostic_report.current_stack_window_producer_write_provenance_report(),
-    );
-    append_prefixed_execution_diagnostic_lines(
-        &mut diagnostic_lines,
-        session_id,
-        final_machine_media_view.console_index(),
-        execution_diagnostic_report.current_stack_window_producer_source_loads_report(),
-    );
-    append_prefixed_execution_diagnostic_lines(
-        &mut diagnostic_lines,
-        session_id,
-        final_machine_media_view.console_index(),
         execution_diagnostic_report.shared_callback_surface_work_ram_writes_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_current_values_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_data_loads_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_consumer_instruction_windows_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_consumer_load_provenances_report(),
+    );
+    append_prefixed_execution_diagnostic_lines(
+        &mut diagnostic_lines,
+        session_id,
+        final_machine_media_view.console_index(),
+        execution_diagnostic_report.shared_callback_surface_consumer_source_writes_report(),
     );
     append_prefixed_execution_diagnostic_lines(
         &mut diagnostic_lines,
@@ -141,7 +159,7 @@ pub(crate) fn format_final_machine_execution_diagnostic_lines(
         &mut diagnostic_lines,
         session_id,
         final_machine_media_view.console_index(),
-        execution_diagnostic_report.shared_callback_surface_producer_write_provenance_report(),
+        execution_diagnostic_report.shared_callback_surface_producer_write_provenances_report(),
     );
     append_prefixed_execution_diagnostic_lines(
         &mut diagnostic_lines,

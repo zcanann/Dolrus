@@ -1,0 +1,73 @@
+Session: 2026-04-12 19:17:59
+
+Objective
+- Follow the EXECUTION RUNBOOK using the requested docs and recent session logs.
+- Choose one bounded GBA bring-up task that advances the active owner-ROM startup investigation without drifting into GC/Wii internals.
+
+Context Read
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-12-19-06-17.txt.txt`
+- `session_logs/2026-04-12-18-56-51.txt.txt`
+
+Why This Task
+- The recent sessions extended the real owner-ROM execution-diagnostic path through shared callback-surface producer provenance and then consumer instruction windows.
+- The next highest-leverage gap was still on the first post-return consumer seam: the headless report could show where the callback surface was consumed, but not how that load decoded or which retained callback-surface write still fed it.
+- Rather than move to another synthetic harness checkpoint, I chose the smallest real unblocker: add consumer-side provenance and source-write reporting to the shared callback-surface execution diagnostics, and make that source-write chain use the retained shared-callback write history so it survives general work-RAM history eviction.
+
+Work Completed
+- Updated:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_execution_diagnostic_report.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/tests/stack_window_callback_surface_tests.rs`
+- Extended `GbaMachineExecutionDiagnosticReport` with:
+  - shared callback-surface consumer load provenance
+  - shared callback-surface consumer source writes
+- Wired the machine-side report builder and the headless execution-diagnostic formatter so those new sections appear between:
+  - shared callback-surface consumer instruction windows
+  - shared callback-surface producer instruction windows
+- Added consumer-side group formatting that keeps adjacent callback-surface slots together under the same consumer instruction while still reporting per-slot provenance and source writes.
+- Updated the data-load source-write resolution path to prefer `tracked_shared_callback_surface_work_ram_write_history` when the load source is the shared callback surface, so the new consumer source-write report remains useful after the general tracked work-RAM write history evicts those callback writes.
+- Added regressions covering:
+  - grouped shared callback-surface consumer load provenance formatting
+  - retained shared callback-surface consumer source writes after general work-RAM history eviction
+  - headless execution-diagnostic line ordering including the new consumer sections
+
+Important Outcome
+- The real owner-ROM headless diagnostic surface no longer stops at "this instruction consumed `0x03000C70` / `0x03000C74`."
+- It now also exposes how that consumer load decoded and which retained callback-surface writes still feed those slots, even if the general tracked work-RAM history has already rolled past them.
+
+Why This Helps
+- The active owner-ROM startup investigation can now inspect the first meaningful shared callback-surface consumer seam from the real run path with both load provenance and retained source-write context already present.
+- That is a better next-step anchor than another producer-side expansion because the likely next question is whether the consumer reload itself is wrong, or whether the consumer is faithfully loading already-wrong callback-surface state.
+
+Verification
+- `cd dolrus`
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine shared_callback_surface_consumer_load_provenance_groups_related_runtime_slots -- --nocapture`
+- `cargo test -p emulation-gba-machine shared_callback_surface_consumer_source_writes_retain_callback_history_after_general_write_eviction -- --nocapture`
+- `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines -- --nocapture`
+- `cargo test --workspace`
+- Result: passed
+
+Why No ADR
+- No dependency direction, layer placement, or architecture rule changed.
+- This was a diagnostics-surface extension inside the existing GBA machine and headless app boundaries.
+
+Notes
+- I avoided GC/Wii internals as requested.
+- The root worktree is still mixed with many unrelated tracked and untracked changes outside this bounded GBA diagnostics unit, including desktop-shell and GC/Wii loader work.
+- I kept this session scoped to the consumer-side shared callback-surface diagnostics path and did not touch those unrelated areas.
+
+Capability Advanced
+- GBA bootability debugging.
+- More specifically, the real owner-ROM headless execution-diagnostic path now emits shared callback-surface consumer provenance and retained source-write context in addition to the existing producer-side surfaces.
+
+Next Likely Task
+- Re-run the owner-ROM headless diagnostic capture and inspect whether the first shared callback-surface consumer now points directly at the first state divergence.
+- If the consumer still looks correct, add the next smallest consumer-adjacent diagnostic seam after that reload site instead of further broadening producer-side output.
