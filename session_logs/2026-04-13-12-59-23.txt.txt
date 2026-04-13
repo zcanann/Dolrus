@@ -1,0 +1,39 @@
+Session date: 2026-04-13 12:59:23
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-12-53-15.txt.txt
+- session_logs/2026-04-13-12-42-26.txt.txt
+
+Chosen task:
+- Port the missing Classic NES Series fallback save override from local mGBA reference behavior into `emulation-gba-loader`.
+
+Why this task:
+- The recent logs had already covered a narrow override-table parity entry and a diagnostics cleanup; repeating those areas again would have been lower leverage.
+- mGBA's `src/gba/overrides.c` still had one owner-visible loader rule that Dolrus had not ported: unlisted game codes starting with `F` should provision EEPROM for Classic NES Series cartridges.
+- This is low-conflict GBA work that directly affects real ROM launch/save provisioning behavior without touching crowded GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_override.rs` so unlisted game codes beginning with `F` now resolve to an explicit EEPROM provisioning override after the static title table is checked.
+- Added a loader-override regression proving `FMBE` resolves through the Classic NES fallback instead of being treated as an ordinary unlisted title.
+- Replaced the prior Classic NES loader regression so it now proves both:
+- the ROM still reports the expected mirrored visible size; and
+- the loader provisions EEPROM save media and allocates the expected save backing for the cart family.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`, ran:
+- `cargo test -p emulation-gba-loader supports_classic_nes_fallback_overrides_for_unlisted_f_game_codes -- --nocapture`
+- `cargo test -p emulation-gba-loader classic_nes_game_codes_provision_eeprom_without_disturbing_rom_mirroring -- --nocapture`
+- `cargo fmt --package emulation-gba-loader`
+- `cargo test --workspace`
+- Result: all passed
+
+Capability advanced:
+- GBA launchability and save provisioning parity for real cartridges.
+
+Notes:
+- This keeps the change bounded to the GBA loader seam and matches the upstream mGBA fallback rule without introducing any dependency-boundary changes.
+- The Classic NES fallback remains lower priority than broader bootability work overall, but it is still owner-visible because it affects whether these carts start with the correct save medium through the normal load path.

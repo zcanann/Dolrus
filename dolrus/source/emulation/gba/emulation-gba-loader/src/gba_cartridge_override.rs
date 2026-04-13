@@ -358,6 +358,10 @@ pub(super) fn lookup_cartridge_override(header: &GbaCartridgeHeader) -> Option<G
         }
     }
 
+    if game_code[0] == b'F' {
+        return Some(GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)));
+    }
+
     None
 }
 
@@ -468,6 +472,20 @@ mod tests {
 
         assert_eq!(cartridge_override, Some(GbaCartridgeOverride::new(None)));
         assert_eq!(cartridge_override.unwrap().provisioned_save_type(), None);
+        assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
+        assert!(!cartridge_override.unwrap().requires_gyro_sensor());
+        assert!(!cartridge_override.unwrap().requires_rumble());
+        assert!(!cartridge_override.unwrap().requires_tilt_sensor());
+    }
+
+    #[test]
+    fn supports_classic_nes_fallback_overrides_for_unlisted_f_game_codes() {
+        let header = build_test_header(*b"FMBE");
+
+        let cartridge_override = lookup_cartridge_override(&header);
+
+        assert_eq!(cartridge_override, Some(GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))));
+        assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(Some(GbaCartridgeSaveType::Eeprom)));
         assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
         assert!(!cartridge_override.unwrap().requires_gyro_sensor());
         assert!(!cartridge_override.unwrap().requires_rumble());
