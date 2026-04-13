@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_gamecube_loader::{GameCubeBootPath, GameCubeProgramLoadReport};
 
 use super::GameCubeMachine;
-use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
+use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootPhase, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
 
 const GAMECUBE_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
 
@@ -34,6 +34,29 @@ impl GameCubeMachine {
             gekko_boot_state,
             main_ram,
         })
+    }
+
+    /// Stages the apploader entry boundary after an IPL-backed boot reaches the BS2 handoff point.
+    pub fn begin_apploader_entry_from_ipl_load_report(
+        &mut self,
+        load_report: &GameCubeProgramLoadReport,
+    ) -> Result<(), DolrusError> {
+        if self.gekko_boot_state.boot_phase() != GameCubeMachineGekkoBootPhase::Ipl {
+            return Err(DolrusError::new(format!(
+                "gamecube machine can only begin the apploader entry handoff from the ipl phase but the current phase is {}",
+                self.gekko_boot_state.boot_phase().as_str()
+            )));
+        }
+
+        seed_apploader_bootstrap_surface(&mut self.main_ram, self.apploader_bootstrap_surface)?;
+        let apploader_bootstrap_image = load_report.apploader_bootstrap_image();
+        self.main_ram
+            .write_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.bytes())?;
+        self.apploader_entry_function_table = None;
+        self.gekko_boot_state
+            .begin_apploader_entry(self.apploader_bootstrap_surface, apploader_bootstrap_image.entry_point_address());
+
+        Ok(())
     }
 
     #[cfg(test)]

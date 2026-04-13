@@ -1,0 +1,26 @@
+Session: 2026-04-12 20:56:12
+Lane: gc_wii
+Capability advanced: GC bring-up by defining the first explicit IPL-to-apploader handoff boundary so IPL-backed loads can leave the `ipl` phase and enter the real apploader entry state without pretending the direct-disc bootstrap path and the BS2-owned handoff are the same step.
+
+Summary:
+- Added `GameCubeMachine::begin_apploader_entry_from_ipl_load_report` so a machine that started from staged IPL/BS2 bytes can explicitly transition from the `ipl` phase into the apploader entry boundary.
+- Kept the direct-disc bootstrap path unchanged while reusing the existing GC apploader callback/transfer scratch surfaces only at the moment the IPL path chooses to hand off into apploader execution.
+- Seeded the apploader handoff surface during that transition, restaged the typed apploader bootstrap image at its MEM1 load address, cleared any cached callback table state, and retargeted the Gekko boot snapshot to the apploader entrypoint.
+- Added GC tests covering the successful IPL-to-entry handoff plus phase validation that rejects calling the new handoff outside the `ipl` phase.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- The new handoff is deliberately explicit rather than hidden inside `boot_main_dol_from_load_report`, so IPL-backed loads still do not pretend they can skip straight from `ipl` to a fully booted main DOL.
+
+Most likely next step:
+- Drive the new handoff boundary from real or synthetic BS2 execution state by populating the IPL-owned memory/register context that should exist immediately before the apploader entry call, instead of invoking the handoff transition manually from tests or higher-level orchestration.

@@ -54,6 +54,21 @@ fn rejects_booting_the_main_dol_from_the_ipl_phase() {
 }
 
 #[test]
+fn rejects_beginning_the_apploader_entry_handoff_outside_the_ipl_phase() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    let handoff_error = machine
+        .begin_apploader_entry_from_ipl_load_report(&load_report)
+        .unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine can only begin the apploader entry handoff from the ipl phase but the current phase is entry"
+    );
+}
+
+#[test]
 fn rejects_completing_an_apploader_close_call_result_outside_the_close_phase() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();

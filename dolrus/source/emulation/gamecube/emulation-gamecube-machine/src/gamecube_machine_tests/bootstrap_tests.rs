@@ -42,6 +42,49 @@ fn stages_the_ipl_bootstrap_image_and_seeds_the_gekko_for_bs2() {
 }
 
 #[test]
+fn begins_the_apploader_entry_handoff_after_ipl_boot() {
+    let load_report = build_gamecube_load_report_with_ipl();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let apploader_bootstrap_image = load_report.apploader_bootstrap_image();
+    let apploader_bootstrap_surface = machine.apploader_bootstrap_surface();
+
+    machine
+        .begin_apploader_entry_from_ipl_load_report(&load_report)
+        .unwrap();
+
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.byte_count())
+            .unwrap(),
+        apploader_bootstrap_image.bytes()
+    );
+    assert_eq!(machine.gekko_boot_state().boot_phase(), GameCubeMachineGekkoBootPhase::Entry);
+    assert_eq!(machine.gekko_boot_state().program_counter(), apploader_bootstrap_image.entry_point_address());
+    assert_eq!(
+        machine.gekko_boot_state().general_purpose_register(3).unwrap(),
+        apploader_bootstrap_surface.init_function_pointer_address()
+    );
+    assert_eq!(
+        machine.gekko_boot_state().general_purpose_register(4).unwrap(),
+        apploader_bootstrap_surface.main_function_pointer_address()
+    );
+    assert_eq!(
+        machine.gekko_boot_state().general_purpose_register(5).unwrap(),
+        apploader_bootstrap_surface.close_function_pointer_address()
+    );
+    assert_eq!(
+        machine
+            .read_main_ram_u32(apploader_bootstrap_surface.report_stub_address())
+            .unwrap(),
+        0x4E80_0020
+    );
+    assert_eq!(
+        machine.read_apploader_transfer_request().unwrap(),
+        crate::GameCubeMachineApploaderTransferRequest::new(0, 0, 0)
+    );
+}
+
+#[test]
 fn rejects_rebooting_the_one_shot_boot_flow_after_the_machine_is_ready() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
