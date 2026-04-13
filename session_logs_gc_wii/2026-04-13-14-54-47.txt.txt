@@ -1,0 +1,34 @@
+Session: 2026-04-13 14:54:47
+Lane: gc_wii
+Capability advanced: GC/Wii apploader bootstrap hardening by rejecting dynamic transfer writes that would clobber retained bootstrap surfaces before the machine mutates MEM1.
+
+Summary:
+- Added GameCube apploader transfer-target validation against the retained apploader report surface plus any retained IPL handoff state, so dynamic transfer requests now fail before overwriting those bootstrap surfaces.
+- Added Wii apploader transfer-target validation against the low-memory bootstrap handoff words, the fixed apploader callback/report surfaces, and the reserved FST window derived from the typed load report.
+- Kept the validation at the machine transfer boundary rather than the generic RAM writer, so normal main-DOL staging still works while only the apploader DMA-style path gets the retained-surface guard.
+- Added focused GameCube and Wii regression tests in dedicated transfer-validation modules to cover report-surface, IPL boot-header, callback-table, and FST-reservation overlaps without touching the active lane validation cleanup file.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_transfer_validation_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_transfer_validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- The targeted GameCube and Wii machine suites passed, including the new transfer-validation regressions.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- This lane already had an uncommitted prior validation-cleanup diff in `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs` plus the previous lane log when the session began; I left those intact and worked in separate files.
+
+Most likely next step:
+- Continue GC/Wii bootstrap hardening by centralizing the retained bootstrap reservation sets shared between loader-time and machine-time validation so future guardrails do not have to duplicate region definitions across crates.
