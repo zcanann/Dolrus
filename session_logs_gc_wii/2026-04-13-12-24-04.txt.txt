@@ -1,0 +1,33 @@
+Session: 2026-04-13 12:24:04
+Lane: gc_wii
+Capability advanced: GameCube bring-up and API stabilization by adding typed apploader callback and callback-completion seams, so in-flight and just-returned GC apploader execution can now be inspected through machine-owned validated state instead of raw boot-register reconstruction.
+
+Summary:
+- Added public `GameCubeMachineApploaderCallbackKind` plus typed `GameCubeMachineApploaderCallbackState` and `GameCubeMachineApploaderCallbackCompletionState` surfaces for the GameCube machine, covering entry/init/main/close callback execution and completed-return boundaries without exposing the internal Gekko boot-phase enum.
+- Added `GameCubeMachine::read_apploader_callback_state()` and `GameCubeMachine::read_apploader_callback_completion_state()` so callers can inspect GC apploader callback execution and completion through one validated machine-owned seam, alongside the existing bootstrap and main-DOL handoff views.
+- Kept the GameCube callback contract GC-specific by preserving IPL-seeded `r1`, `r2`, and `r13` values in the typed state instead of hard-coding Wii-style fixed-stack assumptions, while still validating callback entry points, staged pointer arguments, and return-value availability rules.
+- Added focused GC regressions for direct-disc and IPL-backed boot paths plus standalone validation tests for the new typed callback surfaces, including main-loop and close completion coverage.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_callback_kind.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_callback_completion_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_callback_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This continued the same GC typed boot-boundary lane from the previous two lane logs by filling the next missing apploader seam rather than branching into unrelated milestone work.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Add a small set of GameCube machine validation tests mirroring the Wii callback-surface drift guards for the new typed callback views, or continue the same lane by tightening any remaining GC boot/apploader seams that still require callers to reconstruct validated state indirectly.

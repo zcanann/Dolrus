@@ -1,5 +1,7 @@
 mod gamecube_machine_apploader;
 mod gamecube_machine_apploader_bootstrap_state;
+mod gamecube_machine_apploader_callback_completion_state;
+mod gamecube_machine_apploader_callback_state;
 mod gamecube_machine_apploader_state_views;
 mod gamecube_machine_boot_flow;
 mod gamecube_machine_bootstrap;
@@ -11,6 +13,8 @@ mod gamecube_machine_state_views;
 use emulation_common_loader::GcWiiExecutableDolImage;
 
 pub use self::gamecube_machine_apploader_bootstrap_state::GameCubeMachineApploaderBootstrapState;
+pub use self::gamecube_machine_apploader_callback_completion_state::GameCubeMachineApploaderCallbackCompletionState;
+pub use self::gamecube_machine_apploader_callback_state::GameCubeMachineApploaderCallbackState;
 pub use self::gamecube_machine_main_dol_handoff_state::GameCubeMachineMainDolHandoffState;
 
 use crate::GameCubeMachineApploaderEntryFunctionTable;

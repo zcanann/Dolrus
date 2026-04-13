@@ -1,4 +1,6 @@
 mod apploader_bootstrap_tests;
+mod apploader_callback_completion_state_tests;
+mod apploader_callback_state_tests;
 mod bootstrap_tests;
 mod gekko_main_ram_execution_tests;
 mod main_dol_execution_state_tests;
