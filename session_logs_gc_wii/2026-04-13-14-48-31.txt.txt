@@ -1,0 +1,28 @@
+Session: 2026-04-13 14:48:31
+Lane: gc_wii
+Capability advanced: GC/Wii shared bootstrap validation maintenance by trimming redundant Wii main-DOL launch-state propagation tests that were only restating already-covered leaf validation failures.
+
+Summary:
+- Removed three redundant `emulation-wii-machine` validation tests that only rechecked `read_main_dol_launch_state()` bubbling the exact same FST, disc-partition-handoff, and bootstrap-system-configuration drift errors already covered by the direct typed readers.
+- Kept representative launch-state failure coverage for staged payload drift and apploader bootstrap drift, so the composed launch-state path still has explicit negative coverage instead of becoming success-only.
+- Narrowed three "typed main DOL boundary state" tests to assert the direct `read_main_dol_handoff_state()` failure they actually exercise, and renamed them accordingly instead of double-asserting the identical propagated `read_main_dol_launch_state()` error.
+- Reduced maintenance churn in the Wii machine validation suite without weakening direct coverage of the underlying invariants.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- The Wii machine suite passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Most likely next step:
+- Continue controlled burn in GC/Wii bootstrap and machine coverage by pruning or collapsing other transitive validation tests that only mirror already-tested leaf readers, or by deleting similarly redundant late-failure assertions once the loader or direct state readers already own the invariant.

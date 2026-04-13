@@ -167,22 +167,6 @@ fn rejects_reading_a_typed_fst_layout_after_low_memory_words_drift_out_of_sync()
 }
 
 #[test]
-fn rejects_reading_typed_main_dol_launch_state_after_the_fst_layout_drifts() {
-    let load_report = build_standard_wii_load_report();
-    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-
-    transition_machine_to_main_dol_ready(&mut machine, &load_report);
-    machine.write_main_ram_u32(0x8000_0034, 0x817F_EC60).unwrap();
-
-    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
-
-    assert_eq!(
-        launch_error.message(),
-        "wii machine low-memory arena high word at 0x80000034 has 0x817FEC60 but the FST start word at 0x80000038 has 0x817FF700"
-    );
-}
-
-#[test]
 fn rejects_reading_a_typed_disc_partition_handoff_after_the_game_id_pointer_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -193,22 +177,6 @@ fn rejects_reading_a_typed_disc_partition_handoff_after_the_game_id_pointer_drif
 
     assert_eq!(
         handoff_error.message(),
-        "wii machine low-memory game id pointer word at 0x80003184 points to 0x80000020 instead of the disc id at 0x80000000"
-    );
-}
-
-#[test]
-fn rejects_reading_typed_main_dol_launch_state_after_the_disc_partition_handoff_drifts() {
-    let load_report = build_standard_wii_load_report();
-    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-
-    transition_machine_to_main_dol_ready(&mut machine, &load_report);
-    machine.write_main_ram_u32(0x8000_3184, 0x8000_0020).unwrap();
-
-    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
-
-    assert_eq!(
-        launch_error.message(),
         "wii machine low-memory game id pointer word at 0x80003184 points to 0x80000020 instead of the disc id at 0x80000000"
     );
 }
@@ -239,22 +207,6 @@ fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_mem1_size_wo
 
     assert_eq!(
         configuration_error.message(),
-        "wii machine low-memory MEM1 size word at 0x80000028 has 0x01800000 but the simulated MEM1 size word at 0x800000F0 has 0x01700000"
-    );
-}
-
-#[test]
-fn rejects_reading_typed_main_dol_launch_state_after_the_bootstrap_system_configuration_drifts() {
-    let load_report = build_standard_wii_load_report();
-    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-
-    transition_machine_to_main_dol_ready(&mut machine, &load_report);
-    machine.write_main_ram_u32(0x8000_00F0, 0x0170_0000).unwrap();
-
-    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
-
-    assert_eq!(
-        launch_error.message(),
         "wii machine low-memory MEM1 size word at 0x80000028 has 0x01800000 but the simulated MEM1 size word at 0x800000F0 has 0x01700000"
     );
 }
@@ -438,7 +390,7 @@ fn rejects_reading_a_typed_apploader_callback_completion_state_outside_the_callb
 }
 
 #[test]
-fn rejects_reading_typed_main_dol_boundary_state_after_a_completed_return_value_reappears() {
+fn rejects_reading_a_typed_main_dol_handoff_state_after_a_completed_return_value_reappears() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
@@ -448,20 +400,15 @@ fn rejects_reading_typed_main_dol_boundary_state_after_a_completed_return_value_
         .unwrap();
 
     let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
-    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
 
     assert_eq!(
         handoff_error.message(),
         "wii machine broadway main DOL handoff must not expose a completed call return value after the apploader close result has been consumed"
     );
-    assert_eq!(
-        launch_error.message(),
-        "wii machine broadway main DOL handoff must not expose a completed call return value after the apploader close result has been consumed"
-    );
 }
 
 #[test]
-fn rejects_reading_typed_main_dol_boundary_state_after_the_machine_state_register_drifts() {
+fn rejects_reading_a_typed_main_dol_handoff_state_after_the_machine_state_register_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
@@ -471,20 +418,15 @@ fn rejects_reading_typed_main_dol_boundary_state_after_the_machine_state_registe
         .unwrap();
 
     let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
-    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
 
     assert_eq!(
         handoff_error.message(),
         "wii machine broadway main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
     );
-    assert_eq!(
-        launch_error.message(),
-        "wii machine broadway main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
-    );
 }
 
 #[test]
-fn rejects_reading_typed_main_dol_boundary_state_after_the_entry_point_drifts() {
+fn rejects_reading_a_typed_main_dol_handoff_state_after_the_entry_point_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
@@ -494,14 +436,9 @@ fn rejects_reading_typed_main_dol_boundary_state_after_the_entry_point_drifts() 
         .unwrap();
 
     let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
-    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
 
     assert_eq!(
         handoff_error.message(),
-        "wii machine broadway main DOL handoff r3 has 0x80003400 instead of the staged entry point 0x80003100"
-    );
-    assert_eq!(
-        launch_error.message(),
         "wii machine broadway main DOL handoff r3 has 0x80003400 instead of the staged entry point 0x80003100"
     );
 }
