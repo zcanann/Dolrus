@@ -1,0 +1,28 @@
+Session: 2026-04-13 12:54:02
+Lane: gc_wii
+Capability advanced: GameCube bring-up and API stabilization by tightening the typed main-DOL handoff boundary so GC launch-state reads now reject drifted retained bootstrap registers from both direct-disc and IPL-originated boot paths instead of surfacing silently corrupted post-apploader execution state.
+
+Summary:
+- Retained the expected GameCube main-DOL handoff bootstrap registers in `GameCubeMachine`, using direct-disc defaults for `r1`/`r2`/`r13` and overriding them with the typed IPL handoff values when the BS2-to-apploader seam is entered.
+- Extended `GameCubeMachineMainDolHandoffState::from_boot_state_values()` to validate the live `r1`, `r2`, and `r13` registers against that retained machine-owned contract in addition to the existing machine-state-register, entry-point, link-register, program-counter, and completed-return-value checks.
+- Added focused GC regressions for direct-boot stack-pointer drift and post-IPL small-data-register drift in both the handoff-specific tests and the broader boundary validation suite so `read_main_dol_handoff_state()` and `read_main_dol_launch_state()` now fail consistently on these retained bootstrap seam violations.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_handoff_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- This stayed inside the active GC typed boot-boundary lane and focused on the next retained seam that was still machine-visible but not yet machine-validated after the previous main-DOL handoff and apploader-bootstrap checks.
+
+Most likely next step:
+- Continue the GC/Wii typed-boundary lane by identifying the next retained GameCube bootstrap or launch seam that should propagate through `read_main_dol_launch_state()` or adjacent typed views, especially anywhere post-IPL low-memory or staged boot-header/BI2 contracts remain readable without machine-owned validation.

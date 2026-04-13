@@ -3,7 +3,10 @@ use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 use crate::GameCubeMachineGekkoBootPhase;
 
+const GAMECUBE_MACHINE_STACK_POINTER_REGISTER_NAME: &str = "r1";
+const GAMECUBE_MACHINE_SMALL_DATA_AREA2_BASE_REGISTER_NAME: &str = "r2";
 const GAMECUBE_MACHINE_ENTRY_POINT_REGISTER_NAME: &str = "r3";
+const GAMECUBE_MACHINE_SMALL_DATA_AREA_BASE_REGISTER_NAME: &str = "r13";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GameCubeMachineMainDolHandoffState {
@@ -42,6 +45,9 @@ impl GameCubeMachineMainDolHandoffState {
         small_data_area2_base_register_value: u32,
         entry_point_register_value: u32,
         small_data_area_base_register_value: u32,
+        expected_stack_pointer_register_value: u32,
+        expected_small_data_area2_base_register_value: u32,
+        expected_small_data_area_base_register_value: u32,
         expected_entry_point_address: u32,
         call_return_value_is_available: bool,
         link_register_value: u32,
@@ -60,9 +66,24 @@ impl GameCubeMachineMainDolHandoffState {
                 format_machine_state_register(expected_machine_state_register)
             )));
         }
+        if stack_pointer_register_value != expected_stack_pointer_register_value {
+            return Err(DolrusError::new(format!(
+                "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_STACK_POINTER_REGISTER_NAME} has 0x{stack_pointer_register_value:08X} instead of the retained bootstrap stack pointer 0x{expected_stack_pointer_register_value:08X}"
+            )));
+        }
+        if small_data_area2_base_register_value != expected_small_data_area2_base_register_value {
+            return Err(DolrusError::new(format!(
+                "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_SMALL_DATA_AREA2_BASE_REGISTER_NAME} has 0x{small_data_area2_base_register_value:08X} instead of the retained bootstrap small data area 2 base 0x{expected_small_data_area2_base_register_value:08X}"
+            )));
+        }
         if entry_point_register_value != expected_entry_point_address {
             return Err(DolrusError::new(format!(
                 "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_ENTRY_POINT_REGISTER_NAME} has 0x{entry_point_register_value:08X} instead of the staged entry point 0x{expected_entry_point_address:08X}"
+            )));
+        }
+        if small_data_area_base_register_value != expected_small_data_area_base_register_value {
+            return Err(DolrusError::new(format!(
+                "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_SMALL_DATA_AREA_BASE_REGISTER_NAME} has 0x{small_data_area_base_register_value:08X} instead of the retained bootstrap small data area base 0x{expected_small_data_area_base_register_value:08X}"
             )));
         }
         if program_counter != expected_entry_point_address {
@@ -145,6 +166,9 @@ mod tests {
             0x814B_5B20,
             0x8000_3100,
             0x814B_4FC0,
+            0x816F_FFF0,
+            0x814B_5B20,
+            0x814B_4FC0,
             0x8000_3100,
             false,
             0,
@@ -184,6 +208,9 @@ mod tests {
             0x814B_5B20,
             0x8000_3100,
             0x814B_4FC0,
+            0x815E_DCA8,
+            0x814B_5B20,
+            0x814B_4FC0,
             0x8000_3100,
             false,
             0,
@@ -207,6 +234,9 @@ mod tests {
             0,
             0x8000_3100,
             0,
+            0x816F_FFF0,
+            0,
+            0,
             0x8000_3100,
             false,
             0,
@@ -221,6 +251,58 @@ mod tests {
     }
 
     #[test]
+    fn rejects_a_drifted_stack_pointer_register_value() {
+        let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
+            GameCubeMachineGekkoBootPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            0x816F_FFE0,
+            0,
+            0x8000_3100,
+            0,
+            0x816F_FFF0,
+            0,
+            0,
+            0x8000_3100,
+            false,
+            0,
+            0x8000_3100,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            handoff_error.message(),
+            "gamecube machine gekko main DOL handoff r1 has 0x816FFFE0 instead of the retained bootstrap stack pointer 0x816FFFF0"
+        );
+    }
+
+    #[test]
+    fn rejects_a_drifted_small_data_area2_base_register_value() {
+        let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
+            GameCubeMachineGekkoBootPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            0x815E_DCA8,
+            0x814B_5B00,
+            0x8000_3100,
+            0x814B_4FC0,
+            0x815E_DCA8,
+            0x814B_5B20,
+            0x814B_4FC0,
+            0x8000_3100,
+            false,
+            0,
+            0x8000_3100,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            handoff_error.message(),
+            "gamecube machine gekko main DOL handoff r2 has 0x814B5B00 instead of the retained bootstrap small data area 2 base 0x814B5B20"
+        );
+    }
+
+    #[test]
     fn rejects_a_drifted_entry_point_register_value() {
         let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::BootDol,
@@ -229,6 +311,9 @@ mod tests {
             0x816F_FFF0,
             0,
             0x8000_3400,
+            0,
+            0x816F_FFF0,
+            0,
             0,
             0x8000_3100,
             false,
@@ -244,6 +329,32 @@ mod tests {
     }
 
     #[test]
+    fn rejects_a_drifted_small_data_area_base_register_value() {
+        let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
+            GameCubeMachineGekkoBootPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            0x815E_DCA8,
+            0x814B_5B20,
+            0x8000_3100,
+            0x814B_4F00,
+            0x815E_DCA8,
+            0x814B_5B20,
+            0x814B_4FC0,
+            0x8000_3100,
+            false,
+            0,
+            0x8000_3100,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            handoff_error.message(),
+            "gamecube machine gekko main DOL handoff r13 has 0x814B4F00 instead of the retained bootstrap small data area base 0x814B4FC0"
+        );
+    }
+
+    #[test]
     fn rejects_a_drifted_program_counter() {
         let handoff_error = GameCubeMachineMainDolHandoffState::from_boot_state_values(
             GameCubeMachineGekkoBootPhase::BootDol,
@@ -252,6 +363,9 @@ mod tests {
             0x816F_FFF0,
             0,
             0x8000_3100,
+            0,
+            0x816F_FFF0,
+            0,
             0,
             0x8000_3100,
             false,
@@ -276,6 +390,9 @@ mod tests {
             0,
             0x8000_3100,
             0,
+            0x816F_FFF0,
+            0,
+            0,
             0x8000_3100,
             false,
             0x8123_4567,
@@ -298,6 +415,9 @@ mod tests {
             0x816F_FFF0,
             0,
             0x8000_3100,
+            0,
+            0x816F_FFF0,
+            0,
             0,
             0x8000_3100,
             true,
@@ -322,6 +442,9 @@ mod tests {
             0x814B_5B20,
             0x8000_3100,
             0x814B_4FC0,
+            0x815E_DCA8,
+            0x814B_5B20,
+            0x814B_4FC0,
             0x8000_3100,
             false,
             0,
@@ -343,6 +466,9 @@ mod tests {
             0x816F_FFF0,
             0,
             0x8000_3100,
+            0,
+            0x816F_FFF0,
+            0,
             0,
             0x8000_3100,
             false,

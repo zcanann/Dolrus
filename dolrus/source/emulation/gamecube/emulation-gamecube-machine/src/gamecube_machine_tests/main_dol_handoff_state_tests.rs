@@ -155,3 +155,46 @@ fn rejects_reading_the_main_dol_handoff_state_after_the_machine_state_register_d
         "gamecube machine gekko main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
     );
 }
+
+#[test]
+fn rejects_reading_the_main_dol_handoff_state_after_the_direct_boot_stack_pointer_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state
+        .set_general_purpose_register(1, 0x816F_FFE0)
+        .unwrap();
+    machine.capture_main_dol_execution_state(&execution_state);
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine gekko main DOL handoff r1 has 0x816FFFE0 instead of the retained bootstrap stack pointer 0x816FFFF0"
+    );
+}
+
+#[test]
+fn rejects_reading_the_main_dol_handoff_state_after_the_post_ipl_small_data_area2_base_drifts() {
+    let load_report = build_gamecube_load_report_with_ipl();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .begin_apploader_entry_from_ipl_load_report(&load_report)
+        .unwrap();
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state
+        .set_general_purpose_register(2, 0x814B_5B00)
+        .unwrap();
+    machine.capture_main_dol_execution_state(&execution_state);
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine gekko main DOL handoff r2 has 0x814B5B00 instead of the retained bootstrap small data area 2 base 0x814B5B20"
+    );
+}

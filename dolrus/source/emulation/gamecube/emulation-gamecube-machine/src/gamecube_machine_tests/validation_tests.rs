@@ -371,6 +371,59 @@ fn rejects_reading_typed_main_dol_boundary_state_after_the_machine_state_registe
 }
 
 #[test]
+fn rejects_reading_typed_main_dol_boundary_state_after_the_direct_boot_stack_pointer_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state
+        .set_general_purpose_register(1, 0x816F_FFE0)
+        .unwrap();
+    machine.capture_main_dol_execution_state(&execution_state);
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine gekko main DOL handoff r1 has 0x816FFFE0 instead of the retained bootstrap stack pointer 0x816FFFF0"
+    );
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine gekko main DOL handoff r1 has 0x816FFFE0 instead of the retained bootstrap stack pointer 0x816FFFF0"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_boundary_state_after_the_post_ipl_small_data_area_base_drifts() {
+    let load_report = build_gamecube_load_report_with_ipl();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .begin_apploader_entry_from_ipl_load_report(&load_report)
+        .unwrap();
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state
+        .set_general_purpose_register(13, 0x814B_4F00)
+        .unwrap();
+    machine.capture_main_dol_execution_state(&execution_state);
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine gekko main DOL handoff r13 has 0x814B4F00 instead of the retained bootstrap small data area base 0x814B4FC0"
+    );
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine gekko main DOL handoff r13 has 0x814B4F00 instead of the retained bootstrap small data area base 0x814B4FC0"
+    );
+}
+
+#[test]
 fn rejects_reading_typed_main_dol_boundary_state_after_the_entry_point_drifts() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();

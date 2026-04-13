@@ -5,6 +5,9 @@ use super::GameCubeMachine;
 use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootPhase, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
 
 const GAMECUBE_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
+const GAMECUBE_MACHINE_DIRECT_DISC_STACK_POINTER: u32 = 0x816F_FFF0;
+const GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA2_BASE: u32 = 0;
+const GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA_BASE: u32 = 0;
 
 impl GameCubeMachine {
     /// Builds the first direct-disc GameCube machine bootstrap state from a typed load report.
@@ -32,6 +35,9 @@ impl GameCubeMachine {
             apploader_bootstrap_surface,
             apploader_entry_function_table: None,
             expected_machine_state_register: load_report.cpu_model().default_machine_state_register,
+            expected_stack_pointer_register_value: GAMECUBE_MACHINE_DIRECT_DISC_STACK_POINTER,
+            expected_small_data_area2_base_register_value: GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA2_BASE,
+            expected_small_data_area_base_register_value: GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA_BASE,
             gekko_boot_state,
             main_dol_image: load_report.main_dol_image().clone(),
             main_ram,
@@ -74,6 +80,9 @@ impl GameCubeMachine {
         self.main_ram
             .write_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.bytes())?;
         self.apploader_entry_function_table = None;
+        self.expected_stack_pointer_register_value = ipl_apploader_handoff_state.stack_pointer_register_value();
+        self.expected_small_data_area2_base_register_value = ipl_apploader_handoff_state.small_data_area2_base_register_value();
+        self.expected_small_data_area_base_register_value = ipl_apploader_handoff_state.small_data_area_base_register_value();
         self.gekko_boot_state.begin_apploader_entry_from_ipl_handoff(
             self.apploader_bootstrap_surface,
             ipl_apploader_handoff_state,
