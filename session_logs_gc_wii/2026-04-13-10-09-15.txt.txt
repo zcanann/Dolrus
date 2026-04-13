@@ -1,0 +1,29 @@
+Session: 2026-04-13 10:09:15
+Lane: gc_wii
+Capability advanced: Wii bring-up by exposing a typed apploader-bootstrap surface view, so the mutable callback table and transfer staging contract can be validated through one machine reader across the entry/init/main/close-to-main-DOL seam.
+
+Summary:
+- Added `WiiMachineApploaderBootstrapState`, a typed Wii apploader surface view that validates the fixed report-stub word plus phase-appropriate callback-table population before exposing the staged callback and transfer values.
+- Exposed `WiiMachine::read_apploader_bootstrap_state()` and re-exported the new view from `emulation-wii-machine`, so tests and callers can inspect the entry/init/main/close/bootstrap handoff surface without re-reading raw MEM1 words.
+- Updated Wii bootstrap, main-ram execution, and validation coverage to assert the typed surface at entry, main-loop continuation, and boot-dol handoff, plus drift rejection for the report stub and close callback word.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session intentionally stayed in the active Wii apploader/bootstrap seam from the prior lane logs rather than switching to a different GC/Wii area, because the mutable callback-table and transfer staging contract was still only available through scattered raw surface reads.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Add the next typed Wii view for the active callback-execution contract itself, likely covering the phase-specific Broadway PC/register call surface so the remaining raw apploader entry/init/main assertions can collapse behind typed readers too.

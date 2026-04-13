@@ -2,7 +2,10 @@ use emulation_powerpc_broadway::BroadwayExecutionState;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
-use crate::{WiiMachine, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderTransferRequest, WiiMachineMainDolHandoffState};
+use crate::{
+    WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest,
+    WiiMachineMainDolHandoffState,
+};
 
 use super::test_support::{
     STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, standard_apploader_function_table, transition_machine_to_main_dol_ready,
@@ -94,8 +97,8 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
 
     assert_eq!(loop_disposition, WiiMachineApploaderMainLoopDisposition::Continue);
     assert_eq!(
-        machine.read_apploader_entry_function_table().unwrap(),
-        crate::WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0)
+        machine.read_apploader_bootstrap_state().unwrap(),
+        WiiMachineApploaderBootstrapState::new(WiiMachineApploaderPhase::Main, 0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
     );
     assert_eq!(machine.broadway_boot_state().program_counter(), 0x8120_0098);
     assert_eq!(
@@ -151,6 +154,18 @@ fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_p
     let close_call_result = machine.complete_apploader_close_call().unwrap();
 
     assert_eq!(close_call_result, 0x8000_3100);
+    assert_eq!(
+        machine.read_apploader_bootstrap_state().unwrap(),
+        WiiMachineApploaderBootstrapState::new(
+            WiiMachineApploaderPhase::BootDol,
+            0x8120_0040,
+            0x8120_0098,
+            0x8120_00A0,
+            0x8000_3100,
+            0x30,
+            0x0C00
+        )
+    );
     assert_eq!(
         machine.read_main_dol_handoff_state().unwrap(),
         WiiMachineMainDolHandoffState::from_boot_state_values(

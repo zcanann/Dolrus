@@ -1,6 +1,6 @@
 use crate::{
-    WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff,
-    WiiMachineBootstrapFileSystemTableLayout, WiiMachineBootstrapSystemConfiguration,
+    WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBootstrapFileSystemTableLayout,
+    WiiMachineBootstrapSystemConfiguration,
 };
 
 use super::test_support::{
@@ -60,18 +60,8 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
         apploader_bootstrap_surface.close_function_pointer_address()
     );
     assert_eq!(
-        machine.read_apploader_entry_function_table().unwrap(),
-        WiiMachineApploaderEntryFunctionTable::new(0, 0, 0)
-    );
-    assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.report_stub_address())
-            .unwrap(),
-        0x4E80_0020
-    );
-    assert_eq!(
-        machine.read_apploader_transfer_request().unwrap(),
-        crate::WiiMachineApploaderTransferRequest::new(0, 0, 0)
+        machine.read_apploader_bootstrap_state().unwrap(),
+        WiiMachineApploaderBootstrapState::new(WiiMachineApploaderPhase::Entry, 0, 0, 0, 0, 0, 0)
     );
     assert_eq!(
         machine
@@ -251,50 +241,23 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
     let load_report = build_standard_wii_load_report();
 
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-    let apploader_bootstrap_surface = machine.apploader_bootstrap_surface();
     let function_table = standard_apploader_function_table();
     let transfer_request = standard_apploader_transfer_request();
 
     seed_apploader_entry_function_table(&mut machine, function_table);
     seed_apploader_transfer_request(&mut machine, transfer_request);
 
-    assert_eq!(machine.read_apploader_entry_function_table().unwrap(), function_table);
-    assert_eq!(machine.read_apploader_transfer_request().unwrap(), transfer_request);
     assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.init_function_pointer_address())
-            .unwrap(),
-        0x8120_0040
-    );
-    assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.main_function_pointer_address())
-            .unwrap(),
-        0x8120_0060
-    );
-    assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.close_function_pointer_address())
-            .unwrap(),
-        0x8120_00A0
-    );
-    assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.transfer_target_pointer_address())
-            .unwrap(),
-        0x8000_3100
-    );
-    assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.transfer_length_pointer_address())
-            .unwrap(),
-        0x240
-    );
-    assert_eq!(
-        machine
-            .read_main_ram_u32(apploader_bootstrap_surface.transfer_disc_offset_pointer_address())
-            .unwrap(),
-        0x1C00
+        machine.read_apploader_bootstrap_state().unwrap(),
+        WiiMachineApploaderBootstrapState::new(
+            WiiMachineApploaderPhase::Entry,
+            function_table.init_function_address(),
+            function_table.main_function_address(),
+            function_table.close_function_address(),
+            transfer_request.target_address(),
+            transfer_request.byte_count(),
+            transfer_request.disc_offset_word_units(),
+        )
     );
 }
 

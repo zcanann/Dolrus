@@ -16,8 +16,8 @@ use super::wii_machine_bootstrap_low_memory::{
 #[cfg(test)]
 use crate::WiiMachineBroadwayBootState;
 use crate::{
-    WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBootstrapFileSystemTableLayout, WiiMachineBootstrapSystemConfiguration,
-    WiiMachineMainDolHandoffState,
+    WiiMachineApploaderBootstrapState, WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff, WiiMachineBootstrapFileSystemTableLayout,
+    WiiMachineBootstrapSystemConfiguration, WiiMachineMainDolHandoffState,
 };
 
 impl WiiMachine {
@@ -53,6 +53,15 @@ impl WiiMachine {
     pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         self.read_main_dol_launch_state()
             .map(BroadwayExecutionState::from)
+    }
+
+    pub fn read_apploader_bootstrap_state(&self) -> Result<WiiMachineApploaderBootstrapState, DolrusError> {
+        WiiMachineApploaderBootstrapState::from_boot_state_values(
+            self.broadway_boot_state.apploader_phase(),
+            self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
+            self.read_apploader_entry_function_table()?,
+            self.read_apploader_transfer_request()?,
+        )
     }
 
     pub fn read_main_dol_handoff_state(&self) -> Result<WiiMachineMainDolHandoffState, DolrusError> {

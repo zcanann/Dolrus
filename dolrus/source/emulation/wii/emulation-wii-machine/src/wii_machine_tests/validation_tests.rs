@@ -226,6 +226,37 @@ fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_tv_mode_drif
 }
 
 #[test]
+fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_report_stub_drifts() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8130_0000, 0x6000_0000).unwrap();
+
+    let bootstrap_error = machine.read_apploader_bootstrap_state().unwrap_err();
+
+    assert_eq!(
+        bootstrap_error.message(),
+        "wii machine apploader report stub word at 0x81300000 has 0x60000000 instead of 0x4E800020"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_close_callback_word_drifts_before_main_dol_ready() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u32(0x8000_4008, 0).unwrap();
+
+    let bootstrap_error = machine.read_apploader_bootstrap_state().unwrap_err();
+
+    assert_eq!(
+        bootstrap_error.message(),
+        "wii machine apploader close function word at 0x80004008 is still zero even though the current phase is main-dol-ready"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_main_dol_handoff_state_before_the_main_dol_boundary_is_active() {
     let load_report = build_standard_wii_load_report();
     let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
