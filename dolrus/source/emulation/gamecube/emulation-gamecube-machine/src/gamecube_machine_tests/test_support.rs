@@ -144,6 +144,7 @@ fn write_gamecube_boot_metadata(
         disc_bytes.resize(required_disc_byte_count, 0);
     }
 
+    disc_bytes[0x440..0x2440].copy_from_slice(&build_sample_bi2_bytes());
     write_big_endian_u32(disc_bytes.as_mut_slice(), 0x420, 0x3000);
     write_big_endian_u32(disc_bytes.as_mut_slice(), 0x424, 0x4000);
     write_big_endian_u32(disc_bytes.as_mut_slice(), 0x428, 0x500);
@@ -165,6 +166,19 @@ fn write_gamecube_boot_metadata(
     disc_bytes[0x3000..0x3000 + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
 
     disc_bytes
+}
+
+fn build_sample_bi2_bytes() -> [u8; 0x2000] {
+    let mut bi2_bytes = [0u8; 0x2000];
+    for bi2_byte_index in 0..bi2_bytes.len() {
+        bi2_bytes[bi2_byte_index] = (bi2_byte_index % u8::MAX as usize) as u8;
+    }
+    write_big_endian_u32(&mut bi2_bytes, 0x00, 0x20);
+    write_big_endian_u32(&mut bi2_bytes, 0x04, 0x0180_0000);
+    write_big_endian_u32(&mut bi2_bytes, 0x08, 0x100);
+    write_big_endian_u32(&mut bi2_bytes, 0x0C, 1);
+    write_big_endian_u32(&mut bi2_bytes, 0x18, 1);
+    bi2_bytes
 }
 
 fn build_sample_main_dol_bytes() -> Vec<u8> {

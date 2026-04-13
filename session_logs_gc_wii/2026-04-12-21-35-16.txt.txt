@@ -1,0 +1,32 @@
+Session: 2026-04-12 21:35:16
+Lane: gc_wii
+Capability advanced: GC bring-up by extending the IPL-to-apploader handoff with the disc BI2 block and its low-memory pointer so BS2-owned boot info now exists in MEM1 before apploader entry instead of only the boot header bytes and fixed low-memory words.
+
+Summary:
+- Added a typed `GameCubeIplBi2Block` in `emulation-gamecube-loader` that copies the disc `bi2.bin` window, reports the BS2-owned MEM1 destination, and exposes the BI2 simulated-memory-size field for low-memory seeding.
+- Expanded `GameCubeIplApploaderHandoffState` to carry the BI2 block alongside the boot header block and register seeds, and updated its low-memory seed set to include the simulated MEM1 size at `0x8000_00F0` plus the BI2 pointer at `0x8000_00F4`.
+- Switched the IPL handoff access path from by-value copies to borrowed references so the handoff state can own the full 8 KiB BI2 payload without forcing large copies through the loader and machine bootstrap APIs.
+- Applied the BI2 block inside `GameCubeMachine::begin_apploader_entry_from_ipl_load_report` before restaging the apploader bootstrap image, and extended loader/machine tests so the IPL handoff now proves both the BI2 bytes and their low-memory pointer are visible in MEM1.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_apploader_handoff_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_bi2_block.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_load_report.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- The BI2 MEM1 destination is currently the fixed high-MEM1 placement reflected by the low-memory BI2 pointer (`0x817F_DF80`), matching the intended BS2-owned boot-info seam rather than leaving the pointer unset.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Extend the IPL-backed handoff with more BS2-owned boot state adjacent to BI2, such as debug-monitor-related low-memory fields or additional boot-info-derived globals that `OSInit` and early main-DOL startup expect after apploader close.

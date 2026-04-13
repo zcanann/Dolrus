@@ -93,8 +93,8 @@ impl GameCubeProgramLoadReport {
         self.ipl_bootstrap_image.as_ref()
     }
 
-    pub const fn ipl_apploader_handoff_state(&self) -> Option<GameCubeIplApploaderHandoffState> {
-        self.ipl_apploader_handoff_state
+    pub fn ipl_apploader_handoff_state(&self) -> Option<&GameCubeIplApploaderHandoffState> {
+        self.ipl_apploader_handoff_state.as_ref()
     }
 
     pub fn ipl_metadata(&self) -> Option<&crate::GameCubeIplLoadMetadata> {

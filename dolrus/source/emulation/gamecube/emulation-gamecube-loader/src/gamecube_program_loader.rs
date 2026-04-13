@@ -237,6 +237,14 @@ mod tests {
                 b'G', b'M', b'8', b'E', b'0', b'1', 1, 2, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC2, 0x33, 0x9F, 0x3D,
             ]
         );
+        assert_eq!(ipl_apploader_handoff_state.bi2_block().main_ram_address(), 0x817F_DF80);
+        assert_eq!(
+            ipl_apploader_handoff_state
+                .bi2_block()
+                .simulated_memory_size_bytes(),
+            0x0180_0000
+        );
+        assert_eq!(ipl_apploader_handoff_state.bi2_block().bytes()[..0x10], build_sample_bi2_bytes()[..0x10]);
         assert_eq!(
             ipl_apploader_handoff_state.low_memory_words(),
             &[
@@ -245,6 +253,8 @@ mod tests {
                 crate::GameCubeIplLowMemoryWord::new(0x8000_002C, 0x1000_0006),
                 crate::GameCubeIplLowMemoryWord::new(0x8000_00CC, 1),
                 crate::GameCubeIplLowMemoryWord::new(0x8000_00D0, 0x0100_0000),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_00F0, 0x0180_0000),
+                crate::GameCubeIplLowMemoryWord::new(0x8000_00F4, 0x817F_DF80),
                 crate::GameCubeIplLowMemoryWord::new(0x8000_00F8, 0x09A7_EC80),
                 crate::GameCubeIplLowMemoryWord::new(0x8000_00FC, 0x1CF7_C580),
                 crate::GameCubeIplLowMemoryWord::new(0x8000_0300, 0x4C00_0064),
@@ -342,6 +352,7 @@ mod tests {
             disc_bytes.resize(required_disc_byte_count, 0);
         }
 
+        disc_bytes[0x440..0x2440].copy_from_slice(&build_sample_bi2_bytes());
         write_big_endian_u32(disc_bytes, 0x420, 0x3000);
         write_big_endian_u32(disc_bytes, 0x424, 0x4000);
         write_big_endian_u32(disc_bytes, 0x428, 0x500);
@@ -354,6 +365,19 @@ mod tests {
         write_big_endian_u32(disc_bytes, 0x2458, 0x80);
         write_synthetic_apploader_body_bytes(disc_bytes, 0x2460, 0x1800, 0x80);
         disc_bytes[0x3000..0x3000 + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
+    }
+
+    fn build_sample_bi2_bytes() -> [u8; 0x2000] {
+        let mut bi2_bytes = [0u8; 0x2000];
+        for bi2_byte_index in 0..bi2_bytes.len() {
+            bi2_bytes[bi2_byte_index] = (bi2_byte_index % u8::MAX as usize) as u8;
+        }
+        write_big_endian_u32(&mut bi2_bytes, 0x00, 0x20);
+        write_big_endian_u32(&mut bi2_bytes, 0x04, 0x0180_0000);
+        write_big_endian_u32(&mut bi2_bytes, 0x08, 0x100);
+        write_big_endian_u32(&mut bi2_bytes, 0x0C, 1);
+        write_big_endian_u32(&mut bi2_bytes, 0x18, 1);
+        bi2_bytes
     }
 
     fn build_sample_main_dol_bytes() -> Vec<u8> {

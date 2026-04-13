@@ -65,7 +65,7 @@ impl GameCubeMachineGekkoBootState {
     pub(crate) fn begin_apploader_entry_from_ipl_handoff(
         &mut self,
         apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
-        handoff_state: GameCubeIplApploaderHandoffState,
+        handoff_state: &GameCubeIplApploaderHandoffState,
         entry_point_address: u32,
     ) {
         self.boot_phase = GameCubeMachineGekkoBootPhase::Entry;
@@ -253,11 +253,12 @@ mod tests {
 
         boot_state.begin_apploader_entry_from_ipl_handoff(
             GameCubeMachineApploaderBootstrapSurface::new(),
-            emulation_gamecube_loader::GameCubeIplApploaderHandoffState::from_disc_region_code_and_boot_header_block(
+            &emulation_gamecube_loader::GameCubeIplApploaderHandoffState::from_disc_region_code_and_blocks(
                 'E',
                 emulation_gamecube_loader::GameCubeIplBootHeaderBlock::new([
                     b'G', b'Z', b'L', b'E', b'0', b'1', 1, 2, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC2, 0x33, 0x9F, 0x3D,
                 ]),
+                emulation_gamecube_loader::GameCubeIplBi2Block::new(build_bi2_bytes()),
             ),
             0x8120_0000,
         );
@@ -272,6 +273,12 @@ mod tests {
         assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8000_3108);
         assert_eq!(boot_state.general_purpose_register(13).unwrap(), 0x814B_4FC0);
         assert_eq!(boot_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
+    }
+
+    fn build_bi2_bytes() -> [u8; 0x2000] {
+        let mut bi2_bytes = [0u8; 0x2000];
+        bi2_bytes[0x04..0x08].copy_from_slice(&0x0180_0000u32.to_be_bytes());
+        bi2_bytes
     }
 
     #[test]

@@ -61,6 +61,10 @@ impl GameCubeMachine {
                 .main_ram_address(),
             ipl_apploader_handoff_state.boot_header_block().bytes(),
         )?;
+        self.main_ram.write_bytes(
+            ipl_apploader_handoff_state.bi2_block().main_ram_address(),
+            ipl_apploader_handoff_state.bi2_block().bytes(),
+        )?;
         for low_memory_word in ipl_apploader_handoff_state.low_memory_words().iter().copied() {
             self.main_ram
                 .write_u32(low_memory_word.main_ram_address(), low_memory_word.word_value())?;

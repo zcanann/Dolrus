@@ -82,6 +82,12 @@ fn begins_the_apploader_entry_handoff_after_ipl_boot() {
         ]
     );
     assert_eq!(
+        machine.read_main_ram_bytes(0x817F_DF80, 0x10).unwrap(),
+        &[
+            0x00, 0x00, 0x00, 0x20, 0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01
+        ]
+    );
+    assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.report_stub_address())
             .unwrap(),
@@ -97,6 +103,8 @@ fn begins_the_apploader_entry_handoff_after_ipl_boot() {
         (0x8000_002C, 0x1000_0006),
         (0x8000_00CC, 1),
         (0x8000_00D0, 0x0100_0000),
+        (0x8000_00F0, 0x0180_0000),
+        (0x8000_00F4, 0x817F_DF80),
         (0x8000_00F8, 0x09A7_EC80),
         (0x8000_00FC, 0x1CF7_C580),
         (0x8000_0300, 0x4C00_0064),
