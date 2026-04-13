@@ -1,14 +1,10 @@
 use common_errors::DolrusError;
 use emulation_common_loader::GcWiiReservedMem1Region;
 
-use crate::WiiBootstrapFileSystemTableLayout;
-
-const WII_BOOTSTRAP_APPLOADER_CALLBACK_TABLE_START_ADDRESS: u32 = 0x8000_4000;
-const WII_BOOTSTRAP_APPLOADER_CALLBACK_TABLE_BYTE_COUNT: u32 = 0x0C;
-const WII_BOOTSTRAP_APPLOADER_REPORT_SURFACE_START_ADDRESS: u32 = 0x8130_0000;
-const WII_BOOTSTRAP_APPLOADER_REPORT_SURFACE_BYTE_COUNT: u32 = 0x10;
+use crate::{WiiBootstrapApploaderSurface, WiiBootstrapFileSystemTableLayout};
 
 pub fn build_wii_bootstrap_mem1_reservations(fst_maximum_size_bytes: Option<u32>) -> Result<Vec<GcWiiReservedMem1Region>, DolrusError> {
+    let apploader_surface = WiiBootstrapApploaderSurface::new();
     let mut reserved_regions = vec![
         GcWiiReservedMem1Region::new("wii low-memory disc id", 0x8000_0000, 6),
         GcWiiReservedMem1Region::new("wii low-memory bootstrap words", 0x8000_0020, 0x20),
@@ -24,13 +20,13 @@ pub fn build_wii_bootstrap_mem1_reservations(fst_maximum_size_bytes: Option<u32>
         GcWiiReservedMem1Region::new("wii low-memory partition handoff words", 0x8000_3194, 8),
         GcWiiReservedMem1Region::new(
             "wii apploader callback table",
-            WII_BOOTSTRAP_APPLOADER_CALLBACK_TABLE_START_ADDRESS,
-            WII_BOOTSTRAP_APPLOADER_CALLBACK_TABLE_BYTE_COUNT,
+            apploader_surface.init_function_pointer_address(),
+            apploader_surface.close_function_pointer_address() - apploader_surface.init_function_pointer_address() + 4,
         ),
         GcWiiReservedMem1Region::new(
             "wii apploader report surface",
-            WII_BOOTSTRAP_APPLOADER_REPORT_SURFACE_START_ADDRESS,
-            WII_BOOTSTRAP_APPLOADER_REPORT_SURFACE_BYTE_COUNT,
+            apploader_surface.report_stub_address(),
+            apploader_surface.transfer_disc_offset_pointer_address() - apploader_surface.report_stub_address() + 4,
         ),
     ];
 

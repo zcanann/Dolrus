@@ -18,6 +18,7 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
     let apploader_bootstrap_image = load_report.apploader_bootstrap_image().unwrap();
     let apploader_bootstrap_surface = machine.apploader_bootstrap_surface();
 
+    assert_eq!(apploader_bootstrap_surface, load_report.bootstrap_apploader_surface());
     assert_eq!(
         machine
             .read_main_ram_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.byte_count())

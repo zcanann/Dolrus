@@ -2,8 +2,6 @@ use common_errors::DolrusError;
 
 use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest};
 
-const WII_MACHINE_APPLOADER_REPORT_STUB_RETURN_INSTRUCTION: u32 = 0x4E80_0020;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct WiiMachineApploaderBootstrapState {
     apploader_phase: WiiMachineApploaderPhase,
@@ -58,10 +56,11 @@ impl WiiMachineApploaderBootstrapState {
         }
 
         let apploader_bootstrap_surface = WiiMachineApploaderBootstrapSurface::new();
-        if report_stub_word_value != WII_MACHINE_APPLOADER_REPORT_STUB_RETURN_INSTRUCTION {
+        if report_stub_word_value != apploader_bootstrap_surface.report_stub_word_value() {
             return Err(DolrusError::new(format!(
-                "wii machine apploader report stub word at 0x{:08X} has 0x{report_stub_word_value:08X} instead of 0x{WII_MACHINE_APPLOADER_REPORT_STUB_RETURN_INSTRUCTION:08X}",
-                apploader_bootstrap_surface.report_stub_address()
+                "wii machine apploader report stub word at 0x{:08X} has 0x{report_stub_word_value:08X} instead of 0x{:08X}",
+                apploader_bootstrap_surface.report_stub_address(),
+                apploader_bootstrap_surface.report_stub_word_value()
             )));
         }
 

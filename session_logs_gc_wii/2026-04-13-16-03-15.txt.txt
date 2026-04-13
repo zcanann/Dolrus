@@ -1,0 +1,40 @@
+Session: 2026-04-13 16:03:15
+Lane: gc_wii
+Capability advanced: Wii bootstrap callback/report surface consistency by centralizing the canonical apploader bootstrap surface in the loader and reusing it for loader reservations, machine seeding, and machine-side typed validation.
+
+Summary:
+- Added shared `WiiBootstrapApploaderSurface` in `emulation-wii-loader` so the canonical Wii apploader callback table addresses, report/transfer surface addresses, and seeded report-stub instruction now come from one console-owned helper instead of a machine-local constant copy.
+- Added `WiiProgramLoadReport::bootstrap_apploader_surface()` so Wii machine bootstrap can consume that typed helper directly from the load report boundary.
+- Rewired `build_wii_bootstrap_mem1_reservations()` to derive the callback-table and report-surface reservations from the shared helper instead of re-encoding raw addresses and byte counts locally.
+- Rewired `WiiMachine::from_program_load_report()` and `seed_apploader_bootstrap_surface()` to use the load-report-derived shared surface when seeding MEM1, and removed the deleted machine-local `wii_machine_apploader_bootstrap_surface.rs` duplicate.
+- Updated `WiiMachineApploaderBootstrapState` to validate the report stub against the shared helper’s canonical value and extended bootstrap coverage to assert the machine surface matches the loader-owned helper surfaced by the load report.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_apploader_surface.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_mem1_reservations.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_load_report.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- Deleted `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_bootstrap_surface.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 49 passed.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 114 passed.
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- This session stayed in the active Wii retained-bootstrap hardening lane from the recent GC/Wii logs, but moved the next seam out of machine-local reconstruction and into a loader-owned typed helper that now drives both reservation math and machine bootstrap seeding.
+
+Most likely next step:
+- Continue Wii bootstrap hardening by centralizing another loader-owned helper around the remaining apploader bootstrap contract, likely whichever part of the callback/report path still requires machine-local phase-specific reconstruction rather than shared typed seed data.

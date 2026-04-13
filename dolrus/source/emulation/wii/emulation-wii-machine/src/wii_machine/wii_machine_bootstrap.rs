@@ -8,8 +8,6 @@ use crate::{
     wii_main_ram::WiiMainRam,
 };
 
-const WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
-
 use super::wii_machine_bootstrap_low_memory::seed_bootstrap_low_memory_state;
 
 impl WiiMachine {
@@ -22,7 +20,7 @@ impl WiiMachine {
         let retained_bootstrap_disc_partition_handoff = WiiMachineBootstrapDiscPartitionHandoff::from_program_load_report(load_report)?;
         let retained_bootstrap_system_configuration = WiiMachineBootstrapSystemConfiguration::from_program_load_report(load_report);
 
-        let apploader_bootstrap_surface = WiiMachineApploaderBootstrapSurface::new();
+        let apploader_bootstrap_surface = load_report.bootstrap_apploader_surface();
         let mut main_ram = WiiMainRam::new();
         seed_bootstrap_low_memory_state(&mut main_ram, load_report, fst_layout)?;
         seed_apploader_bootstrap_surface(&mut main_ram, apploader_bootstrap_surface)?;
@@ -65,7 +63,7 @@ fn seed_apploader_bootstrap_surface(
     }
     main_ram.write_u32(
         apploader_bootstrap_surface.report_stub_address(),
-        WII_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION,
+        apploader_bootstrap_surface.report_stub_word_value(),
     )?;
 
     Ok(())
