@@ -1,0 +1,98 @@
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
+use emulation_powerpc_gekko::GekkoExecutionState;
+use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
+
+use crate::GameCubeMachine;
+
+use super::test_support::build_standard_gamecube_load_report;
+
+#[test]
+fn executes_the_staged_main_dol_entry_stub_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let main_dol_image = load_report.main_dol_image();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.boot_main_dol_from_load_report(&load_report).unwrap();
+
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state.set_link_register(0x8123_4567);
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(18))
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(18, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(main_dol_image.sections()[0].load_address(), main_dol_image.sections()[0].byte_count())
+            .unwrap(),
+        main_dol_image.sections()[0].bytes()
+    );
+    assert_eq!(
+        machine
+            .read_main_ram_u32(main_dol_image.sections()[0].load_address())
+            .unwrap(),
+        0x7D88_02A6
+    );
+    assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
+    assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8170_0002);
+    assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8171_2345);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
+    assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x8000_3204);
+    assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x8171_2345);
+    assert_eq!(execution_state.general_purpose_register(8).unwrap(), 0x8000_3200);
+    assert_eq!(execution_state.general_purpose_register(9).unwrap(), 0x0000_0024);
+    assert_eq!(execution_state.general_purpose_register(10).unwrap(), 0x0000_2424);
+    assert_eq!(execution_state.general_purpose_register(11).unwrap(), 0x8000_3205);
+    assert_eq!(execution_state.link_register(), 0x8123_4567);
+    assert_eq!(
+        machine
+            .read_main_ram_bytes(main_dol_image.sections()[1].load_address(), main_dol_image.sections()[1].byte_count())
+            .unwrap(),
+        &[0x81, 0x71, 0x23, 0x45, 0x24, 0x24]
+    );
+    assert_eq!(machine.read_main_ram_u8(0x8000_3205).unwrap(), 0x24);
+    assert_eq!(machine.read_main_ram_u16(0x8170_0002).unwrap(), 0x2424);
+    assert_eq!(execution_state.program_counter(), 0x8123_4564);
+}
+
+#[test]
+fn does_not_fetch_main_ram_when_the_requested_execution_budget_is_zero() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0x8123_4567,
+        0xFFFF_FFFC,
+    );
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(0))
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(0, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.program_counter(), 0xFFFF_FFFC);
+    assert_eq!(execution_state.link_register(), 0x8123_4567);
+}
+
+#[test]
+fn surfaces_mem1_fetch_failures_with_the_current_program_counter() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8180_0000,
+    );
+
+    let execution_error = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))
+        .unwrap_err();
+
+    assert_eq!(
+        execution_error.message(),
+        "gamecube main RAM byte range 0x81800000..0x81800004 exceeds the MEM1 limit 0x81800000"
+    );
+    assert_eq!(execution_state.program_counter(), 0x8180_0000);
+}

@@ -10,6 +10,7 @@ common-errors.workspace = true
 emulation-gamecube-loader.workspace = true
 emulation-powerpc-core.workspace = true
 emulation-powerpc-gekko.workspace = true
+emulation-powerpc-interpreter.workspace = true
 
 [dev-dependencies]
 common-filesystem.workspace = true

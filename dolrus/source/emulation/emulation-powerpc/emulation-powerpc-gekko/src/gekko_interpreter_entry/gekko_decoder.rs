@@ -1,0 +1,90 @@
+use common_errors::DolrusError;
+
+use crate::GekkoExecutionState;
+
+pub(super) const POWERPC_PRIMARY_OPCODE_ADDI: u32 = 14;
+pub(super) const POWERPC_PRIMARY_OPCODE_ADDIS: u32 = 15;
+pub(super) const POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE: u32 = 18;
+pub(super) const POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER: u32 = 19;
+pub(super) const POWERPC_PRIMARY_OPCODE_ORI: u32 = 24;
+pub(super) const POWERPC_PRIMARY_OPCODE_ORIS: u32 = 25;
+pub(super) const POWERPC_PRIMARY_OPCODE_EXTENDED: u32 = 31;
+pub(super) const POWERPC_PRIMARY_OPCODE_LWZ: u32 = 32;
+pub(super) const POWERPC_PRIMARY_OPCODE_LWZU: u32 = 33;
+pub(super) const POWERPC_PRIMARY_OPCODE_LBZ: u32 = 34;
+pub(super) const POWERPC_PRIMARY_OPCODE_LBZU: u32 = 35;
+pub(super) const POWERPC_PRIMARY_OPCODE_STW: u32 = 36;
+pub(super) const POWERPC_PRIMARY_OPCODE_STWU: u32 = 37;
+pub(super) const POWERPC_PRIMARY_OPCODE_STB: u32 = 38;
+pub(super) const POWERPC_PRIMARY_OPCODE_STBU: u32 = 39;
+pub(super) const POWERPC_PRIMARY_OPCODE_LHZ: u32 = 40;
+pub(super) const POWERPC_PRIMARY_OPCODE_LHZU: u32 = 41;
+pub(super) const POWERPC_PRIMARY_OPCODE_STH: u32 = 44;
+pub(super) const POWERPC_PRIMARY_OPCODE_STHU: u32 = 45;
+pub(super) const POWERPC_BRANCH_CONDITIONAL_TO_LINK_SECONDARY_OPCODE: u32 = 16;
+pub(super) const POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 339;
+pub(super) const POWERPC_OR_SECONDARY_OPCODE: u32 = 444;
+pub(super) const POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 467;
+pub(super) const POWERPC_UNCONDITIONAL_BRANCH_OPTIONS: u32 = 20;
+pub(super) const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
+
+pub(super) fn decode_destination_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 21) & 0x1F) as usize
+}
+
+pub(super) fn decode_target_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 21) & 0x1F) as usize
+}
+
+pub(super) fn decode_source_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 21) & 0x1F) as usize
+}
+
+pub(super) fn decode_base_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 16) & 0x1F) as usize
+}
+
+pub(super) fn decode_special_purpose_register_index(instruction_word: u32) -> u32 {
+    (((instruction_word >> 11) & 0x1F) << 5) | ((instruction_word >> 16) & 0x1F)
+}
+
+pub(super) fn decode_secondary_source_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 11) & 0x1F) as usize
+}
+
+pub(super) fn decode_update_base_register_index(
+    instruction_word: u32,
+    current_instruction_address: u32,
+    full_instruction_word: u32,
+) -> Result<usize, DolrusError> {
+    let base_register_index = decode_base_register_index(instruction_word);
+    if base_register_index == 0 {
+        return Err(DolrusError::new(format!(
+            "gekko interpreter cannot execute update-form load/store opcode 0x{full_instruction_word:08X} at 0x{current_instruction_address:08X} because r0 cannot be used as the update base register"
+        )));
+    }
+
+    Ok(base_register_index)
+}
+
+pub(super) fn decode_signed_immediate(instruction_word: u32) -> i32 {
+    (instruction_word as i16) as i32
+}
+
+pub(super) fn decode_effective_address(
+    execution_state: &GekkoExecutionState,
+    instruction_word: u32,
+) -> Result<u32, DolrusError> {
+    let base_register_index = decode_base_register_index(instruction_word);
+    let base_register_value = if base_register_index == 0 {
+        0
+    } else {
+        execution_state.general_purpose_register(base_register_index)?
+    };
+
+    Ok(base_register_value.wrapping_add_signed(decode_signed_immediate(instruction_word)))
+}
+
+pub(super) fn decode_branch_immediate_offset(instruction_word: u32) -> i32 {
+    ((instruction_word & 0x03FF_FFFC) as i32) << 6 >> 6
+}

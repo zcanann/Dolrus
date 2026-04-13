@@ -1,6 +1,7 @@
 mod gamecube_machine;
 mod gamecube_machine_gekko_boot_phase;
 mod gamecube_machine_gekko_boot_state;
+mod gamecube_machine_gekko_main_ram_execution;
 mod gamecube_main_ram;
 
 #[cfg(test)]
