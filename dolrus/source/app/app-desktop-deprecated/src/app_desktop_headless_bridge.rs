@@ -122,6 +122,8 @@ mod tests {
                 "0=C:/Projects/Dolrus/game_library/gba_bios.bin".to_owned(),
                 "--cartridge-rom-file".to_owned(),
                 "0=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+                "--cartridge-save-file".to_owned(),
+                "0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".to_owned(),
                 "--cartridge-save-output-file".to_owned(),
                 "0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".to_owned(),
             ]
@@ -134,7 +136,7 @@ mod tests {
 
         assert_eq!(
             build_gba_headless_bridge_command_line(&launch_plan),
-            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html --bios-file 0=C:/Projects/Dolrus/game_library/gba_bios.bin --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav\""
+            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html --bios-file 0=C:/Projects/Dolrus/game_library/gba_bios.bin --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --cartridge-save-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav\""
         );
     }
 
@@ -145,6 +147,7 @@ mod tests {
                 console_index: 0,
                 bios_file_path: Some("C:/Projects/Dolrus/game_library/gba bios.bin".into()),
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba".into(),
+                cartridge_save_file_path: Some("C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav".into()),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav".into(),
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
@@ -153,7 +156,7 @@ mod tests {
 
         assert_eq!(
             build_gba_headless_bridge_command_line(&launch_plan),
-            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\" --bios-file \"0=C:/Projects/Dolrus/game_library/gba bios.bin\" --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\""
+            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\" --bios-file \"0=C:/Projects/Dolrus/game_library/gba bios.bin\" --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba\" --cartridge-save-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\""
         );
     }
 
@@ -184,6 +187,7 @@ mod tests {
                 console_index: 0,
                 bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
+                cartridge_save_file_path: Some("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into()),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
@@ -198,6 +202,7 @@ mod tests {
                 console_index: 0,
                 bios_file_path: None,
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
+                cartridge_save_file_path: None,
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
@@ -232,6 +237,7 @@ mod tests {
                 console_index: 0,
                 bios_file_path: None,
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba".into(),
+                cartridge_save_file_path: None,
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav".into(),
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,

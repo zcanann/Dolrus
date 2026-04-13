@@ -87,6 +87,10 @@ impl AppDesktopGbaLaunchPlan {
                 console_launch_plan.console_index,
                 console_launch_plan.cartridge_rom_file_path.display()
             ));
+            if let Some(cartridge_save_file_path) = &console_launch_plan.cartridge_save_file_path {
+                command_arguments.push("--cartridge-save-file".to_owned());
+                command_arguments.push(format!("{}={}", console_launch_plan.console_index, cartridge_save_file_path.display()));
+            }
             command_arguments.push("--cartridge-save-output-file".to_owned());
             command_arguments.push(format!(
                 "{}={}",
@@ -104,6 +108,7 @@ pub struct AppDesktopGbaConsoleLaunchPlan {
     pub(crate) console_index: usize,
     pub(crate) bios_file_path: Option<PathBuf>,
     pub(crate) cartridge_rom_file_path: PathBuf,
+    pub(crate) cartridge_save_file_path: Option<PathBuf>,
     pub(crate) cartridge_save_output_file_path: PathBuf,
 }
 
@@ -118,6 +123,10 @@ impl AppDesktopGbaConsoleLaunchPlan {
 
     pub fn cartridge_rom_file_path(&self) -> &Path {
         &self.cartridge_rom_file_path
+    }
+
+    pub fn cartridge_save_file_path(&self) -> Option<&Path> {
+        self.cartridge_save_file_path.as_deref()
     }
 
     pub fn cartridge_save_output_file_path(&self) -> &Path {
@@ -171,11 +180,15 @@ fn build_gba_open_launch_plan_with_render_output(
                 .ok()
                 .map(PathBuf::from);
             let cartridge_save_output_file_path = derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path)?;
+            let cartridge_save_file_path = cartridge_save_output_file_path
+                .is_file()
+                .then(|| cartridge_save_output_file_path.clone());
 
             Ok(AppDesktopGbaConsoleLaunchPlan {
                 console_index,
                 bios_file_path,
                 cartridge_rom_file_path: cartridge_rom_file_path.clone(),
+                cartridge_save_file_path,
                 cartridge_save_output_file_path,
             })
         })
@@ -253,9 +266,13 @@ mod tests {
         let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
         let first_rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
         let second_rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
+        let first_save_file_path = gba_game_library_directory.join("Golden Sun.sav");
+        let second_save_file_path = gba_game_library_directory.join("Metroid Fusion.sav");
 
         fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
         fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&first_save_file_path, [0x5A; 16]).unwrap();
+        fs::write(&second_save_file_path, [0xA5; 16]).unwrap();
 
         let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[first_rom_file_path.clone(), second_rom_file_path.clone()], None).unwrap();
 
@@ -275,8 +292,16 @@ mod tests {
             launch_plan.console_launch_plans()[0].cartridge_save_output_file_path(),
             gba_game_library_directory.join("Golden Sun.sav").as_path()
         );
+        assert_eq!(
+            launch_plan.console_launch_plans()[0].cartridge_save_file_path(),
+            Some(first_save_file_path.as_path())
+        );
         assert_eq!(launch_plan.console_launch_plans()[1].console_index(), 1);
         assert_eq!(launch_plan.console_launch_plans()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
+        assert_eq!(
+            launch_plan.console_launch_plans()[1].cartridge_save_file_path(),
+            Some(second_save_file_path.as_path())
+        );
         assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewer);
         assert_eq!(
             launch_plan.render_output_file_path(),
@@ -307,6 +332,8 @@ mod tests {
                 ),
                 "--cartridge-rom-file".to_owned(),
                 format!("0={}", first_rom_file_path.display()),
+                "--cartridge-save-file".to_owned(),
+                format!("0={}", first_save_file_path.display()),
                 "--cartridge-save-output-file".to_owned(),
                 format!("0={}", gba_game_library_directory.join("Golden Sun.sav").display()),
                 "--bios-file".to_owned(),
@@ -319,6 +346,8 @@ mod tests {
                 ),
                 "--cartridge-rom-file".to_owned(),
                 format!("1={}", second_rom_file_path.display()),
+                "--cartridge-save-file".to_owned(),
+                format!("1={}", second_save_file_path.display()),
                 "--cartridge-save-output-file".to_owned(),
                 format!("1={}", gba_game_library_directory.join("Metroid Fusion.sav").display()),
             ]
@@ -410,6 +439,7 @@ mod tests {
         let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], None).unwrap();
 
         assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), rom_file_path.as_path());
+        assert_eq!(launch_plan.console_launch_plans()[0].cartridge_save_file_path(), None);
         assert_eq!(
             launch_plan.console_launch_plans()[0].cartridge_save_output_file_path(),
             external_rom_directory.join("Golden Sun.sav").as_path()
@@ -424,8 +454,10 @@ mod tests {
         let nested_working_directory = temporary_repository_root.join("dolrus");
         let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
         let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+        let save_file_path = gba_game_library_directory.join("Golden Sun.sav");
 
         fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&save_file_path, [0x5A; 16]).unwrap();
         fs::remove_file(
             temporary_repository_root
                 .join("game_library")
@@ -436,6 +468,7 @@ mod tests {
         let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], None).unwrap();
 
         assert_eq!(launch_plan.console_launch_plans()[0].bios_file_path(), None);
+        assert_eq!(launch_plan.console_launch_plans()[0].cartridge_save_file_path(), Some(save_file_path.as_path()));
         assert_eq!(
             launch_plan.render_output_file_path(),
             temporary_repository_root
@@ -457,6 +490,8 @@ mod tests {
                     .to_string(),
                 "--cartridge-rom-file".to_owned(),
                 format!("0={}", rom_file_path.display()),
+                "--cartridge-save-file".to_owned(),
+                format!("0={}", save_file_path.display()),
                 "--cartridge-save-output-file".to_owned(),
                 format!("0={}", gba_game_library_directory.join("Golden Sun.sav").display()),
             ]

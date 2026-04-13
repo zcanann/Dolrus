@@ -1,0 +1,40 @@
+Session date: 2026-04-13 13:16:00
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-12-59-23.txt.txt
+- session_logs/2026-04-13-12-53-15.txt.txt
+
+Chosen task:
+- Restore practical desktop GBA save round-tripping by teaching `app-desktop` launch plans to load existing cartridge saves into `app-headless`, not just write saves back out afterward.
+
+Why this task:
+- The two most recent sessions both stayed in narrow loader override parity work, so repeating that seam again would have been lower leverage.
+- README delivery priorities still rank usable browse/open launchability above more metadata polish.
+- Repo state showed the docked desktop launcher already had a real GBA launch path, but its launch plan only emitted `--cartridge-save-output-file`; existing `.sav` files were visible in the browse catalog yet ignored during actual launches.
+- This was an owner-visible launch-path gap that fits current GBA milestones and avoids GC/Wii internals.
+
+Work completed:
+- Added optional `cartridge_save_file_path` support to `AppDesktopGbaConsoleLaunchPlan` in `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs`.
+- Updated desktop launch-plan construction so a derived `.sav` path is passed as save input when the file already exists, while still preserving the existing save-output path behavior.
+- Updated headless command generation so desktop launches emit `--cartridge-save-file` ahead of `--cartridge-save-output-file` when applicable.
+- Updated desktop launch/failure formatting tests to surface `save-input=` in launch summaries and to prove spaced-path command lines include the save-input argument.
+- Updated persistence and main-window tests to reflect the expanded launch-plan shape.
+- Fixed stale `include_bytes!` paths in `app-desktop-deprecated` asset/font includes so the crate could compile again during verification. This was a small existing desktop-path blocker discovered while running the required tests.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`, ran:
+- `cargo fmt --package app-desktop-deprecated`
+- `cargo test -p app-desktop-deprecated`
+- `cargo test --workspace`
+- Result: all passed
+
+Capability advanced:
+- Usable launch path.
+
+Notes:
+- Existing desktop launches now preserve cartridge-backed progress when a `.sav` already exists beside the selected ROM, which makes browse/open behavior materially closer to normal owner use.
+- The asset-path fix stayed within the same desktop seam and was required only to unblock verification; no dependency-boundary changes were introduced.

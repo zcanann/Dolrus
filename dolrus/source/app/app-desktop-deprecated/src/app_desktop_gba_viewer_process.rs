@@ -58,6 +58,7 @@ mod tests {
                 console_index: 0,
                 bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
                 cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
+                cartridge_save_file_path: Some("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into()),
                 cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,

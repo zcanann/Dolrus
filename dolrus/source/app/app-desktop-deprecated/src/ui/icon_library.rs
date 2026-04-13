@@ -1,11 +1,11 @@
 use eframe::egui::{Context, TextureOptions};
 use epaint::{ColorImage, TextureHandle};
 
-static ICON_LOGO: &[u8] = include_bytes!("../../../../../../../../squalr_workspace/squalr/images/app/app_icon_small.png");
-static ICON_CLOSE: &[u8] = include_bytes!("../../../../../../../../squalr_workspace/squalr/images/app/close.png");
-static ICON_MINIMIZE: &[u8] = include_bytes!("../../../../../../../../squalr_workspace/squalr/images/app/minimize.png");
-static ICON_MAXIMIZE: &[u8] = include_bytes!("../../../../../../../../squalr_workspace/squalr/images/app/maximize.png");
-static ICON_CHECK_MARK: &[u8] = include_bytes!("../../../../../../../../squalr_workspace/squalr/images/app/common/check_mark.png");
+static ICON_LOGO: &[u8] = include_bytes!("../../../../../../../squalr_workspace/squalr/images/app/app_icon_small.png");
+static ICON_CLOSE: &[u8] = include_bytes!("../../../../../../../squalr_workspace/squalr/images/app/close.png");
+static ICON_MINIMIZE: &[u8] = include_bytes!("../../../../../../../squalr_workspace/squalr/images/app/minimize.png");
+static ICON_MAXIMIZE: &[u8] = include_bytes!("../../../../../../../squalr_workspace/squalr/images/app/maximize.png");
+static ICON_CHECK_MARK: &[u8] = include_bytes!("../../../../../../../squalr_workspace/squalr/images/app/common/check_mark.png");
 
 #[derive(Clone)]
 pub struct AppDesktopIconLibrary {
