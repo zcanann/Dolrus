@@ -53,7 +53,6 @@ impl BroadwayMemoryAccess for WiiMachine {
 
 impl WiiMachine {
     /// Executes Broadway instructions by fetching big-endian instruction words from Wii MEM1.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn execute_broadway_instructions_from_main_ram(
         &mut self,
         execution_state: &mut BroadwayExecutionState,

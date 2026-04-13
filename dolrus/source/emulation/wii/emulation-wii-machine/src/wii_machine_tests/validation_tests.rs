@@ -194,3 +194,46 @@ fn rejects_reading_a_typed_disc_partition_handoff_after_the_running_game_id_drif
         "wii machine low-memory running game id word at 0x80003180 has 0x524D474A but the disc id prefix at 0x80000000 is 0x524D4745"
     );
 }
+
+#[test]
+fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_mem1_size_words_drift() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_00F0, 0x0170_0000).unwrap();
+
+    let configuration_error = machine.read_bootstrap_system_configuration().unwrap_err();
+
+    assert_eq!(
+        configuration_error.message(),
+        "wii machine low-memory MEM1 size word at 0x80000028 has 0x01800000 but the simulated MEM1 size word at 0x800000F0 has 0x01700000"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_bootstrap_system_configuration_after_the_tv_mode_drifts_outside_the_seeded_range() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8000_00CC, 2).unwrap();
+
+    let configuration_error = machine.read_bootstrap_system_configuration().unwrap_err();
+
+    assert_eq!(
+        configuration_error.message(),
+        "wii machine low-memory TV mode word at 0x800000CC has unsupported value 0x00000002"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_main_dol_handoff_state_before_the_main_dol_boundary_is_active() {
+    let load_report = build_standard_wii_load_report();
+    let machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "wii machine main DOL handoff state requires the boot-dol or main-dol-ready phase but the current phase is entry"
+    );
+}

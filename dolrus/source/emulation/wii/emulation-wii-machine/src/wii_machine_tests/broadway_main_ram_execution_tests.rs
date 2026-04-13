@@ -2,7 +2,7 @@ use emulation_powerpc_broadway::BroadwayExecutionState;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
-use crate::{WiiMachine, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderTransferRequest};
+use crate::{WiiMachine, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderTransferRequest, WiiMachineMainDolHandoffState};
 
 use super::test_support::{
     STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, standard_apploader_function_table, transition_machine_to_main_dol_ready,
@@ -151,7 +151,24 @@ fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_p
     let close_call_result = machine.complete_apploader_close_call().unwrap();
 
     assert_eq!(close_call_result, 0x8000_3100);
-    assert_eq!(machine.broadway_boot_state().program_counter(), 0x8000_3100);
+    assert_eq!(
+        machine.read_main_dol_handoff_state().unwrap(),
+        WiiMachineMainDolHandoffState::from_boot_state_values(
+            crate::WiiMachineApploaderPhase::BootDol,
+            machine.broadway_boot_state().machine_state_register(),
+            machine
+                .broadway_boot_state()
+                .general_purpose_register(1)
+                .unwrap(),
+            machine
+                .broadway_boot_state()
+                .general_purpose_register(3)
+                .unwrap(),
+            machine.broadway_boot_state().link_register(),
+            machine.broadway_boot_state().program_counter(),
+        )
+        .unwrap()
+    );
 }
 
 #[test]

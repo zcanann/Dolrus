@@ -1,0 +1,26 @@
+Session: 2026-04-13 09:43:03
+Lane: gc_wii
+Capability advanced: Stabilization of the current Wii bring-up seam by removing dead-code scaffolding from the apploader/main-RAM execution path, so the staged boot flow relies on real call sites instead of warning suppressions and self-justifying tests.
+
+Summary:
+- Deleted `WiiMachineApploaderMainLoopDisposition::as_str()` and its unit test because the helper was not part of the real machine surface and existed only to satisfy its own test.
+- Removed stale `#[cfg_attr(not(test), allow(dead_code))]` suppressions from Wii boot helpers that are now exercised by the actual `boot_main_dol_from_load_report()` path.
+- Rechecked the Wii machine crate for remaining `dead_code` suppressions after the cleanup; none remain in `emulation-wii-machine`.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_apploader_main_loop_disposition.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This was a controlled-burn cleanup in the currently active Wii boot-state area, not a behavior change. The goal was to remove test-only scaffolding and stale warning suppression that would otherwise keep hiding whether the current bring-up path is actually live.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched because it is outside GC/Wii and not the smallest relevant unblocker here.
+
+Most likely next step:
+- Continue controlled burn in the Wii bring-up area by trimming any remaining test-only or duplicate state-view scaffolding around bootstrap/main-DOL boundaries, especially where typed low-memory views have replaced older ad-hoc assertions.

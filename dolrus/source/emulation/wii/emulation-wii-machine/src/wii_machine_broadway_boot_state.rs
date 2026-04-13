@@ -4,7 +4,7 @@ use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase};
 
-const WII_MACHINE_APPLOADER_STACK_POINTER: u32 = 0x816F_FFF0;
+pub(crate) const WII_MACHINE_APPLOADER_STACK_POINTER: u32 = 0x816F_FFF0;
 const WII_MACHINE_STACK_POINTER_REGISTER_INDEX: usize = 1;
 const WII_MACHINE_RETURN_VALUE_REGISTER_INDEX: usize = 3;
 const WII_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX: usize = 3;

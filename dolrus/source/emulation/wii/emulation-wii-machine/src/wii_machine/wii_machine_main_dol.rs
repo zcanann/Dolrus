@@ -19,7 +19,7 @@ impl WiiMachine {
         let main_dol_image = load_report
             .main_dol_image()
             .ok_or_else(|| DolrusError::new("wii machine requires a typed main DOL image in the load report before the boot-dol payload can be staged"))?;
-        let staged_entry_point_address = self.broadway_boot_state.program_counter();
+        let staged_entry_point_address = self.read_main_dol_handoff_state()?.entry_point_address();
         if staged_entry_point_address != main_dol_image.entry_point_address() {
             return Err(DolrusError::new(format!(
                 "wii machine boot-dol entry point 0x{staged_entry_point_address:08X} does not match the typed main DOL entry point 0x{:08X}",

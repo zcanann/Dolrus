@@ -1,0 +1,30 @@
+Session: 2026-04-13 09:51:14
+Lane: gc_wii
+Capability advanced: Wii bring-up by exposing the fixed bootstrap low-memory system contract as a typed machine view, so bootstrap and main-DOL-ready validation can read real MEM1 state instead of repeating raw address assertions.
+
+Summary:
+- Added `WiiMachineBootstrapSystemConfiguration`, a typed Wii low-memory view that reconstructs the seeded bootstrap system contract from MEM1 and rejects drift in boot magic, MEM1 sizing, clocks, console type, OS init, and related fixed words.
+- Exposed `WiiMachine::read_bootstrap_system_configuration()` and re-exported the new view from `emulation-wii-machine` alongside the existing typed disc-partition and FST handoff readers.
+- Extended Wii tests to assert the typed system configuration both immediately after bootstrap seeding and after the main DOL reaches the ready boundary, plus validation coverage for MEM1-size and TV-mode drift.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session intentionally stayed in the active Wii bootstrap/main-DOL seam rather than moving into unrelated GC/Wii work, because the remaining fixed low-memory boot contract was still only covered by scattered address-level assertions.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Add the next typed Wii boot-state reader around the apploader/main-DOL transition itself, likely covering the remaining Broadway-side staged state that still has to be checked piecemeal across close, boot-dol, and main-dol-ready boundaries.

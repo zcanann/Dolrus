@@ -4,12 +4,16 @@ mod wii_machine_bootstrap;
 mod wii_machine_bootstrap_disc_partition_handoff;
 mod wii_machine_bootstrap_file_system_table;
 mod wii_machine_bootstrap_low_memory;
+mod wii_machine_bootstrap_system_configuration;
 mod wii_machine_main_dol;
+mod wii_machine_main_dol_handoff_state;
 mod wii_machine_main_ram_access;
 mod wii_machine_state_views;
 
 pub use self::wii_machine_bootstrap_disc_partition_handoff::WiiMachineBootstrapDiscPartitionHandoff;
 pub use self::wii_machine_bootstrap_file_system_table::WiiMachineBootstrapFileSystemTableLayout;
+pub use self::wii_machine_bootstrap_system_configuration::WiiMachineBootstrapSystemConfiguration;
+pub use self::wii_machine_main_dol_handoff_state::WiiMachineMainDolHandoffState;
 
 use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
 

@@ -1,0 +1,33 @@
+Session: 2026-04-13 09:58:34
+Lane: gc_wii
+Capability advanced: Wii bring-up by exposing a typed Broadway-side main-DOL handoff view, so the apploader close -> boot-dol -> main-dol-ready boundary can be validated through one machine reader instead of repeated raw register assertions.
+
+Summary:
+- Added `WiiMachineMainDolHandoffState`, a typed boot-state view that accepts only the `boot-dol` and `main-dol-ready` phases and rejects drift in the fixed stack pointer, staged entry-point register, and zeroed link register contract.
+- Exposed `WiiMachine::read_main_dol_handoff_state()` and reused it when reading the ready-to-run main-DOL launch state and when staging the typed main DOL, so the machine now validates the Broadway handoff contract at the real boot seam instead of only in tests.
+- Reworked the Wii close/staging/launch tests to assert the typed handoff view across the boundary and added machine-level validation coverage for requesting the handoff before the close boundary is active.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session intentionally stayed inside the active Wii bootstrap/main-DOL seam from the two preceding lane logs instead of switching to a different GC/Wii area, because the Broadway-side handoff contract was still duplicated across close, boot-dol, and ready-state tests.
+- The lane worktree already contained the uncommitted changes described in `2026-04-13-09-43-03.txt.txt` and `2026-04-13-09-51-14.txt.txt`; they were preserved and committed together with this follow-up rather than discarded.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Extend the typed Wii boot-state surface one step earlier or deeper into the same path, likely by exposing the mutable apploader callback table / transfer staging contract around the entry-init-main loop so the remaining raw Broadway bootstrap assertions can collapse behind typed readers too.

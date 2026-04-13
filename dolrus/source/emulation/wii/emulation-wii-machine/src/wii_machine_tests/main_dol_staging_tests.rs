@@ -1,4 +1,4 @@
-use crate::{WiiMachine, WiiMachineApploaderPhase};
+use crate::{WiiMachine, WiiMachineApploaderPhase, WiiMachineMainDolHandoffState};
 
 use super::test_support::{
     STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_close_return_value,
@@ -16,7 +16,24 @@ fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
     machine.stage_main_dol_from_load_report(&load_report).unwrap();
 
     assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::MainDolReady);
-    assert_eq!(machine.broadway_boot_state().program_counter(), main_dol_image.entry_point_address());
+    assert_eq!(
+        machine.read_main_dol_handoff_state().unwrap(),
+        WiiMachineMainDolHandoffState::from_boot_state_values(
+            WiiMachineApploaderPhase::MainDolReady,
+            machine.broadway_boot_state().machine_state_register(),
+            machine
+                .broadway_boot_state()
+                .general_purpose_register(1)
+                .unwrap(),
+            machine
+                .broadway_boot_state()
+                .general_purpose_register(3)
+                .unwrap(),
+            machine.broadway_boot_state().link_register(),
+            main_dol_image.entry_point_address(),
+        )
+        .unwrap()
+    );
     for section in main_dol_image.sections() {
         assert_eq!(
             machine
@@ -43,8 +60,24 @@ fn boots_from_apploader_entry_to_the_main_dol_ready_boundary() {
         .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
 
-    assert_eq!(machine.broadway_boot_state().apploader_phase(), WiiMachineApploaderPhase::MainDolReady);
-    assert_eq!(machine.broadway_boot_state().program_counter(), main_dol_image.entry_point_address());
+    assert_eq!(
+        machine.read_main_dol_handoff_state().unwrap(),
+        WiiMachineMainDolHandoffState::from_boot_state_values(
+            WiiMachineApploaderPhase::MainDolReady,
+            machine.broadway_boot_state().machine_state_register(),
+            machine
+                .broadway_boot_state()
+                .general_purpose_register(1)
+                .unwrap(),
+            machine
+                .broadway_boot_state()
+                .general_purpose_register(3)
+                .unwrap(),
+            machine.broadway_boot_state().link_register(),
+            main_dol_image.entry_point_address(),
+        )
+        .unwrap()
+    );
 }
 
 #[test]

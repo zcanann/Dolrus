@@ -1,6 +1,6 @@
 use crate::{
     WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase, WiiMachineBootstrapDiscPartitionHandoff,
-    WiiMachineBootstrapFileSystemTableLayout,
+    WiiMachineBootstrapFileSystemTableLayout, WiiMachineBootstrapSystemConfiguration,
 };
 
 use super::test_support::{
@@ -92,6 +92,33 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
     assert_eq!(
         machine.read_bootstrap_disc_partition_handoff().unwrap(),
         WiiMachineBootstrapDiscPartitionHandoff::new(*b"RMGE01", *b"RMGE", 0x8000_0000, 0, 0x0001_4000)
+    );
+    let system_configuration = machine.read_bootstrap_system_configuration().unwrap();
+    assert_eq!(
+        system_configuration,
+        WiiMachineBootstrapSystemConfiguration::from_low_memory_values(
+            0x0D15_EA5E,
+            1,
+            0x0180_0000,
+            0x23,
+            0,
+            1,
+            0x8008_F7B8,
+            0x0180_0000,
+            0x8179_B500,
+            0x0E7B_E2C0,
+            0x2B73_A840,
+            0,
+            0,
+            0xFFFF_FFFF,
+            0,
+            0,
+            0,
+            0x8201,
+            0x80,
+            0x0113,
+        )
+        .unwrap()
     );
     for (main_ram_address, expected_word_value) in [
         (0x8000_0020, 0x0D15_EA5E),

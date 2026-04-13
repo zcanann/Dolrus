@@ -8,7 +8,6 @@ use crate::{WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainLoopDi
 const WII_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT: u64 = 4;
 
 impl WiiMachine {
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn execute_current_apploader_callback_from_main_ram_until_return(
         &mut self,
         maximum_instruction_count: u64,
