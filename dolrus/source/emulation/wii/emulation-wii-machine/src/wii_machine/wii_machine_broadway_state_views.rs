@@ -33,6 +33,7 @@ impl WiiMachine {
             self.broadway_boot_state.machine_state_register(),
             self.broadway_boot_state.general_purpose_register(1)?,
             self.broadway_boot_state.general_purpose_register(3)?,
+            self.broadway_boot_state.call_return_value_is_available(),
             self.broadway_boot_state.link_register(),
             self.broadway_boot_state.program_counter(),
         )
@@ -56,5 +57,16 @@ impl WiiMachine {
         }
 
         Ok(general_purpose_registers)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn recapture_broadway_boot_execution_state_for_test(
+        &mut self,
+        call_return_value_is_available: bool,
+    ) -> Result<(), DolrusError> {
+        let execution_state = self.read_broadway_boot_execution_state()?;
+        self.broadway_boot_state
+            .capture_execution_state(&execution_state, call_return_value_is_available);
+        Ok(())
     }
 }

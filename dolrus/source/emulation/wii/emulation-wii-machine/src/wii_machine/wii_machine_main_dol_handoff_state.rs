@@ -34,6 +34,7 @@ impl WiiMachineMainDolHandoffState {
         machine_state_register: MachineStateRegister,
         stack_pointer_register_value: u32,
         entry_point_register_value: u32,
+        call_return_value_is_available: bool,
         link_register_value: u32,
         program_counter: u32,
     ) -> Result<Self, DolrusError> {
@@ -52,6 +53,11 @@ impl WiiMachineMainDolHandoffState {
             return Err(DolrusError::new(format!(
                 "wii machine broadway main DOL handoff {WII_MACHINE_ENTRY_POINT_REGISTER_NAME} has 0x{entry_point_register_value:08X} but the staged entry point is 0x{program_counter:08X}"
             )));
+        }
+        if call_return_value_is_available {
+            return Err(DolrusError::new(
+                "wii machine broadway main DOL handoff must not expose a completed call return value after the apploader close result has been consumed",
+            ));
         }
         if link_register_value != 0 {
             return Err(DolrusError::new(format!(
@@ -102,6 +108,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
+            false,
             0,
             0x8000_3100,
         )
@@ -133,6 +140,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
+            false,
             0,
             0x8000_3100,
         )
@@ -149,6 +157,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
+            false,
             0,
             0x8000_3100,
         )
@@ -167,6 +176,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFE0,
             0x8000_3100,
+            false,
             0,
             0x8000_3100,
         )
@@ -185,6 +195,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3400,
+            false,
             0,
             0x8000_3100,
         )
@@ -203,6 +214,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
             0x816F_FFF0,
             0x8000_3100,
+            false,
             0x8123_4567,
             0x8000_3100,
         )
@@ -211,6 +223,25 @@ mod tests {
         assert_eq!(
             handoff_error.message(),
             "wii machine broadway main DOL handoff link register has 0x81234567 instead of 0x00000000"
+        );
+    }
+
+    #[test]
+    fn rejects_an_exposed_completed_return_value_after_the_close_result_has_been_consumed() {
+        let handoff_error = WiiMachineMainDolHandoffState::from_boot_state_values(
+            WiiMachineApploaderPhase::BootDol,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            0x816F_FFF0,
+            0x8000_3100,
+            true,
+            0,
+            0x8000_3100,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            handoff_error.message(),
+            "wii machine broadway main DOL handoff must not expose a completed call return value after the apploader close result has been consumed"
         );
     }
 }

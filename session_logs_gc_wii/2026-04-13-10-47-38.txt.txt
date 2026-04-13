@@ -1,0 +1,26 @@
+Session: 2026-04-13 10:47:38
+Lane: gc_wii
+Capability advanced: Wii bring-up by tightening the typed main-DOL handoff/launch seam so the post-apploader boundary now also proves the close callback return-value slot has been fully consumed before Broadway launch state is exposed.
+
+Summary:
+- Extended `WiiMachineMainDolHandoffState::from_boot_state_values(...)` so the typed handoff boundary rejects any boot snapshot that still marks a completed callback return value as available after the apploader close result has already been consumed into the main-DOL handoff.
+- Threaded the Broadway boot state's return-value availability flag through `WiiMachine::read_main_dol_handoff_state()`, which means `read_main_dol_launch_state()` now inherits the stronger typed boundary validation automatically.
+- Added unit coverage for the new handoff invariant and a machine-level validation case that deliberately reintroduces stale return-value availability at `main-dol-ready` and verifies both typed handoff and launch readers reject it.
+- Added a narrow `#[cfg(test)]` Wii-machine helper to recapture the current boot execution snapshot with a forced return-value-availability flag so the new boundary failure can be exercised without widening the production API surface.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session stayed on the active Wii apploader/bootstrap-to-main-DOL typed-state seam from the previous lane logs instead of branching into unrelated GC work, because the main-DOL handoff still was not validating whether the close callback return slot had actually been consumed.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue tightening the Wii main-DOL boundary by checking whether the launch/execution state handoff still has any nearby missing typed invariants once Broadway leaves the boot snapshot and begins running CPU-owned main-DOL state.
