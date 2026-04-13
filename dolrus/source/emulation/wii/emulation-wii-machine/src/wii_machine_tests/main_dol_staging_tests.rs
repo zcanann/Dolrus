@@ -1,6 +1,6 @@
 use crate::{WiiMachine, WiiMachineApploaderPhase};
 
-use super::test_support::{build_standard_wii_load_report, transition_machine_to_boot_dol};
+use super::test_support::{build_standard_wii_load_report, build_wii_load_report_with_apploader_close_return_value, transition_machine_to_boot_dol};
 
 #[test]
 fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
@@ -8,7 +8,7 @@ fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
     let main_dol_image = load_report.main_dol_image().unwrap();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    transition_machine_to_boot_dol(&mut machine, &load_report, 0x8000_3100);
+    transition_machine_to_boot_dol(&mut machine, &load_report);
 
     machine.stage_main_dol_from_load_report(&load_report).unwrap();
 
@@ -32,10 +32,10 @@ fn stages_the_typed_main_dol_into_mem1_after_the_close_callback_returns() {
 
 #[test]
 fn rejects_staging_a_main_dol_when_the_close_callback_entry_point_disagrees_with_the_typed_image() {
-    let load_report = build_standard_wii_load_report();
+    let load_report = build_wii_load_report_with_apploader_close_return_value(0x8000_3400);
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    transition_machine_to_boot_dol(&mut machine, &load_report, 0x8000_3400);
+    transition_machine_to_boot_dol(&mut machine, &load_report);
 
     let stage_error = machine
         .stage_main_dol_from_load_report(&load_report)
@@ -52,7 +52,7 @@ fn rejects_restaging_the_main_dol_after_the_post_apploader_launch_boundary_is_re
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    transition_machine_to_boot_dol(&mut machine, &load_report, 0x8000_3100);
+    transition_machine_to_boot_dol(&mut machine, &load_report);
     machine.stage_main_dol_from_load_report(&load_report).unwrap();
 
     let stage_error = machine

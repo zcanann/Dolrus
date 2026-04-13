@@ -135,7 +135,7 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
     let main_dol_image = load_report.main_dol_image().unwrap();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    transition_machine_to_main_dol_ready(&mut machine, &load_report, 0x8000_3100);
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     execution_state.set_link_register(0x8123_4567);

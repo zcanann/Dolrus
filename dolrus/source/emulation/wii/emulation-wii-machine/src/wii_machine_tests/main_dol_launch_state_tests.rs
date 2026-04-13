@@ -9,7 +9,7 @@ fn exposes_a_typed_broadway_launch_state_after_the_main_dol_has_been_staged() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    transition_machine_to_main_dol_ready(&mut machine, &load_report, 0x8000_3100);
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
 
     let launch_state = machine.read_main_dol_launch_state().unwrap();
 

@@ -9,7 +9,7 @@ fn materializes_a_cpu_owned_broadway_execution_state_after_main_dol_staging() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    transition_machine_to_main_dol_ready(&mut machine, &load_report, 0x8000_3100);
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     execution_state

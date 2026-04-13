@@ -1,0 +1,33 @@
+Session: 2026-04-12 18:02:56
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up by removing the remaining test-only MEM1 close-stub patch seam from the execution-driven Wii apploader path.
+
+Summary:
+- Parameterized the synthetic Wii test load report so the staged apploader close callback now returns a fixture-specified entry address through executed code instead of test support mutating MEM1 after bootstrap.
+- Reworked the Wii machine boot helpers to drive boot-to-main-DOL entirely from staged fixture bytes, keeping matching and mismatching close-entry coverage without the post-stage close patch writes.
+- Updated the affected Wii staging and main-DOL tests to consume the fixture-built load reports and simplified the helper signatures now that the close return value comes from the staged apploader body itself.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_execution_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo again reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside Wii emulation-layer boot test plumbing and closely related shared fixture support, matching `docs/architecture/dependency-rules.md`.
+- The synthetic close callback builder now encodes both high and low 16-bit halves of the return address, so the execution-driven close path no longer assumes `0x8000_xxxx`.
+
+Most likely next step:
+- Move the remaining validation tests that still inject close/main return values through direct execution-state capture onto executed callbacks where practical, so the Wii boot tests rely on fewer manual return-value seams overall.

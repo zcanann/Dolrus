@@ -8,14 +8,22 @@ use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineAppload
 const COMMON_KEY_BYTES: [u8; 16] = [0x42; 16];
 const TITLE_KEY_BYTES: [u8; 16] = [0x24; 16];
 const TITLE_ID: u64 = 0x0001_0000_524D_4745;
+const STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS: u32 = 0x8000_3100;
 pub(super) const STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT: u64 = 0x100;
 
 pub(super) fn build_standard_wii_load_report() -> WiiProgramLoadReport {
+    build_wii_load_report_with_apploader_close_return_value(STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS)
+}
+
+pub(super) fn build_wii_load_report_with_apploader_close_return_value(apploader_close_return_value: u32) -> WiiProgramLoadReport {
     let disc_bytes = build_wii_disc_bytes(
         *b"RMGE01",
         "Mario Galaxy",
         &[(0x50000, 0)],
-        Some(EncryptedPartitionBootMetadataFixture::new(COMMON_KEY_BYTES, TITLE_KEY_BYTES, TITLE_ID, 1)),
+        Some(
+            EncryptedPartitionBootMetadataFixture::new(COMMON_KEY_BYTES, TITLE_KEY_BYTES, TITLE_ID, 1)
+                .with_apploader_close_return_value(apploader_close_return_value),
+        ),
     );
 
     WiiProgramLoader::build_load_report(
@@ -42,7 +50,6 @@ pub(super) const fn standard_apploader_transfer_request() -> WiiMachineApploader
 pub(super) fn transition_machine_to_boot_dol(
     machine: &mut WiiMachine,
     load_report: &WiiProgramLoadReport,
-    close_entry_point: u32,
 ) -> u32 {
     machine
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
@@ -63,12 +70,6 @@ pub(super) fn transition_machine_to_boot_dol(
     machine
         .complete_apploader_main_call_from_load_report(load_report)
         .unwrap();
-
-    machine.write_main_ram_u32(0x8120_00A0, 0x3C60_8000).unwrap();
-    machine
-        .write_main_ram_u32(0x8120_00A4, 0x6063_0000 | (close_entry_point & 0xFFFF))
-        .unwrap();
-    machine.write_main_ram_u32(0x8120_00A8, 0x4E80_0020).unwrap();
     machine
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
@@ -79,9 +80,8 @@ pub(super) fn transition_machine_to_boot_dol(
 pub(super) fn transition_machine_to_main_dol_ready(
     machine: &mut WiiMachine,
     load_report: &WiiProgramLoadReport,
-    close_entry_point: u32,
 ) {
-    transition_machine_to_boot_dol(machine, load_report, close_entry_point);
+    transition_machine_to_boot_dol(machine, load_report);
     machine.stage_main_dol_from_load_report(load_report).unwrap();
 }
 
@@ -190,6 +190,7 @@ struct EncryptedPartitionBootMetadataFixture {
     title_id: u64,
     common_key_index: u8,
     cluster_user_data_iv_bytes: [u8; 16],
+    apploader_close_return_value: u32,
     title_key_bytes: [u8; 16],
 }
 
@@ -210,8 +211,17 @@ impl EncryptedPartitionBootMetadataFixture {
             title_id,
             common_key_index,
             cluster_user_data_iv_bytes,
+            apploader_close_return_value: STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS,
             title_key_bytes,
         }
+    }
+
+    fn with_apploader_close_return_value(
+        mut self,
+        apploader_close_return_value: u32,
+    ) -> Self {
+        self.apploader_close_return_value = apploader_close_return_value;
+        self
     }
 
     const fn encrypted_title_key_bytes(self) -> [u8; 16] {
@@ -241,7 +251,7 @@ impl EncryptedPartitionBootMetadataFixture {
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, 0x8120_0000);
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, 0x1800);
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, 0x80);
-        write_synthetic_apploader_body_bytes(&mut logical_partition_user_data_bytes, 0x2460, 0x1800, 0x80);
+        write_synthetic_apploader_body_bytes(&mut logical_partition_user_data_bytes, 0x2460, 0x1800, 0x80, self.apploader_close_return_value);
         write_main_dol_bytes(&mut logical_partition_user_data_bytes, 0x3000);
 
         let cluster_user_data_byte_count = 0x7C00usize;
@@ -327,6 +337,7 @@ fn write_synthetic_apploader_body_bytes(
     apploader_code_offset: usize,
     apploader_code_size_bytes: usize,
     apploader_trailer_size_bytes: usize,
+    close_return_value: u32,
 ) {
     for apploader_code_byte_index in 0..apploader_code_size_bytes {
         partition_user_data_bytes[apploader_code_offset + apploader_code_byte_index] = (apploader_code_byte_index % u8::MAX as usize) as u8;
@@ -360,8 +371,8 @@ fn write_synthetic_apploader_body_bytes(
         (0x94, 0x4E80_0020),
         (0x98, 0x3860_0000),
         (0x9C, 0x4E80_0020),
-        (0xA0, 0x3C60_8000),
-        (0xA4, 0x6063_3100),
+        (0xA0, 0x3C60_0000 | ((close_return_value >> 16) & 0xFFFF)),
+        (0xA4, 0x6063_0000 | (close_return_value & 0xFFFF)),
         (0xA8, 0x4E80_0020),
     ]
     .into_iter()
