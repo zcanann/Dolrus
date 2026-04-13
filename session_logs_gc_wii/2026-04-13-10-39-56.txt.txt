@@ -1,0 +1,29 @@
+Session: 2026-04-13 10:39:56
+Lane: gc_wii
+Capability advanced: Wii bring-up by tightening the typed apploader callback call-state seam so in-flight callback reads now also prove that no completed return value is being exposed through Broadway boot state.
+
+Summary:
+- Extended `WiiMachineApploaderCallbackState` so active entry/init/main/close callback reads reject any exposed completed return value in `r3`, making the typed callback view encode the full "still in flight" contract instead of only register/PC shape.
+- Wired `WiiMachine::read_apploader_callback_state()` through the Broadway boot-state return-value availability flag and removed the remaining raw `broadway_boot_state().try_call_return_value()` assertion from the apploader bootstrap tests.
+- Added unit and machine-level validation coverage for the new failure path and removed the now-unused test-only raw Broadway boot-state accessor from the Wii machine state-view surface.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This session stayed on the active Wii apploader/bootstrap typed-state seam from the recent lane logs instead of switching to a different GC/Wii area, because one raw pre-return assertion was still bypassing the typed reader contract.
+- The first `cargo test --workspace` invocation returned nonzero even though the edited Wii crate passed on a narrowed rerun; rerunning the full workspace immediately afterward succeeded cleanly.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue collapsing or validating the remaining Wii apploader/bootstrap surfaces around the main-DOL boundary, likely by checking whether `read_main_dol_launch_state()` and the typed handoff view still leave any redundant raw Broadway-launch assertions or missing validation cases nearby.

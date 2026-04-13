@@ -291,6 +291,31 @@ fn rejects_reading_a_typed_apploader_callback_state_after_the_init_callback_word
 }
 
 #[test]
+fn rejects_reading_a_typed_apploader_callback_state_after_the_main_callback_has_already_returned() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_main_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    let callback_error = machine.read_apploader_callback_state().unwrap_err();
+
+    assert_eq!(
+        callback_error.message(),
+        "wii machine apploader main callback state must not expose a completed return value in r3 while the callback is still in flight"
+    );
+}
+
+#[test]
 fn rejects_reading_a_typed_apploader_callback_completion_state_outside_the_callback_phases() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();

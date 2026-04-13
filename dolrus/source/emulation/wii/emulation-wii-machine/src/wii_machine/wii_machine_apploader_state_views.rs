@@ -24,6 +24,7 @@ impl WiiMachine {
             self.broadway_boot_state.general_purpose_register(3)?,
             self.broadway_boot_state.general_purpose_register(4)?,
             self.broadway_boot_state.general_purpose_register(5)?,
+            self.broadway_boot_state.call_return_value_is_available(),
             self.broadway_boot_state.link_register(),
             self.broadway_boot_state.program_counter(),
             self.apploader_bootstrap_surface,

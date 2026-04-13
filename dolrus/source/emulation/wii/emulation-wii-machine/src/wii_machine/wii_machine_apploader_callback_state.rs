@@ -50,6 +50,7 @@ impl WiiMachineApploaderCallbackState {
         first_argument_register_value: u32,
         second_argument_register_value: u32,
         third_argument_register_value: u32,
+        call_return_value_is_available: bool,
         link_register_value: u32,
         program_counter: u32,
         apploader_bootstrap_surface: WiiMachineApploaderBootstrapSurface,
@@ -72,6 +73,12 @@ impl WiiMachineApploaderCallbackState {
         if link_register_value != 0 {
             return Err(DolrusError::new(format!(
                 "wii machine apploader callback state link register has 0x{link_register_value:08X} instead of 0x00000000"
+            )));
+        }
+        if call_return_value_is_available {
+            return Err(DolrusError::new(format!(
+                "wii machine apploader {} callback state must not expose a completed return value in {WII_MACHINE_FIRST_ARGUMENT_REGISTER_NAME} while the callback is still in flight",
+                apploader_phase.as_str()
             )));
         }
 
@@ -257,6 +264,7 @@ mod tests {
             0x8000_4000,
             0x8000_4004,
             0x8000_4008,
+            false,
             0,
             0x8120_0000,
             WiiMachineApploaderBootstrapSurface::new(),
@@ -285,6 +293,7 @@ mod tests {
             0x8130_0004,
             0x8130_0008,
             0x8130_000C,
+            false,
             0,
             0x8120_0098,
             WiiMachineApploaderBootstrapSurface::new(),
@@ -308,6 +317,7 @@ mod tests {
             0,
             0,
             0,
+            false,
             0,
             0x8000_3100,
             WiiMachineApploaderBootstrapSurface::new(),
@@ -330,6 +340,7 @@ mod tests {
             0x8130_0000,
             0x8000_4004,
             0x8000_4008,
+            false,
             0,
             0x8120_0040,
             WiiMachineApploaderBootstrapSurface::new(),
@@ -352,6 +363,7 @@ mod tests {
             0x8130_0004,
             0x8130_0010,
             0x8130_000C,
+            false,
             0,
             0x8120_0098,
             WiiMachineApploaderBootstrapSurface::new(),
@@ -374,6 +386,7 @@ mod tests {
             0,
             0,
             0,
+            false,
             0,
             0x8120_00A4,
             WiiMachineApploaderBootstrapSurface::new(),
@@ -384,6 +397,29 @@ mod tests {
         assert_eq!(
             callback_error.message(),
             "wii machine apploader close callback state program counter has 0x812000A4 but the staged callback entry point is 0x812000A0"
+        );
+    }
+
+    #[test]
+    fn rejects_a_callback_state_with_an_unexpected_completed_return_value() {
+        let callback_error = WiiMachineApploaderCallbackState::from_boot_state_values(
+            WiiMachineApploaderPhase::Main,
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            0x816F_FFF0,
+            0x8130_0004,
+            0x8130_0008,
+            0x8130_000C,
+            true,
+            0,
+            0x8120_0098,
+            WiiMachineApploaderBootstrapSurface::new(),
+            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            callback_error.message(),
+            "wii machine apploader main callback state must not expose a completed return value in r3 while the callback is still in flight"
         );
     }
 }
