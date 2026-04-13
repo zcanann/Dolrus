@@ -1,0 +1,24 @@
+Session: 2026-04-13 12:42:42
+Lane: gc_wii
+Capability advanced: GameCube bring-up and API stabilization by tightening the typed main-DOL launch boundary so GC launch-state reads now validate the retained apploader bootstrap/report seam alongside the existing handoff and payload checks, while also expanding machine-level drift coverage for GC callback and boundary views.
+
+Summary:
+- Added a GC launch-boundary validation helper in `GameCubeMachine` so `read_main_dol_launch_state()` now validates the typed main-DOL handoff, the retained apploader bootstrap surface, and the staged main-DOL payload together before surfacing a launch state.
+- Added machine-level GC validation regressions for report-stub drift propagation into launch-state reads, callback-state reads outside valid phases, init callback execution-state drift, main callback completed-return leakage, callback-completion reads outside valid phases, completed-return-value reappearance at the main-DOL boundary, and entry-point drift at the main-DOL boundary.
+- Kept the new GC regressions aligned with the actual GameCube seam ownership: the apploader function table remains machine-retained after capture, so the meaningful drift checks here target live execution state and live report-stub RAM rather than post-capture RAM rewrites of cached callback words.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+- A first draft of the new GC regressions assumed callback-word RAM rewrites should invalidate cached GC apploader state the same way Wii low-memory drift does. Test failures confirmed that GC intentionally retains the captured apploader function table in machine-owned state, so the final regression set was narrowed to the real retained seams.
+
+Most likely next step:
+- Continue the GC/Wii typed-boundary lane by identifying the next GameCube launch or apploader seam that should propagate through `read_main_dol_launch_state()` or adjacent typed views, especially anywhere Wii already validates a retained machine-owned contract that GC still only checks in narrower unit tests.

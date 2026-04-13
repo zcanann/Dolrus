@@ -17,8 +17,7 @@ impl GameCubeMachine {
                 self.gekko_boot_state.boot_phase().as_str()
             )));
         }
-        let handoff_state = self.read_main_dol_handoff_state()?;
-        self.validate_staged_main_dol_payload()?;
+        let handoff_state = self.validate_main_dol_launch_boundary()?;
 
         let mut general_purpose_registers = [0; 32];
         for register_index in 0..general_purpose_registers.len() {
@@ -35,6 +34,13 @@ impl GameCubeMachine {
 
     pub fn read_main_dol_execution_state(&self) -> Result<GekkoExecutionState, DolrusError> {
         self.read_main_dol_launch_state().map(GekkoExecutionState::from)
+    }
+
+    fn validate_main_dol_launch_boundary(&self) -> Result<GameCubeMachineMainDolHandoffState, DolrusError> {
+        let handoff_state = self.read_main_dol_handoff_state()?;
+        self.read_apploader_bootstrap_state()?;
+        self.validate_staged_main_dol_payload()?;
+        Ok(handoff_state)
     }
 
     pub fn read_main_dol_handoff_state(&self) -> Result<GameCubeMachineMainDolHandoffState, DolrusError> {

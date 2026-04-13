@@ -166,6 +166,37 @@ fn rejects_executing_an_apploader_callback_after_the_main_dol_is_ready() {
 }
 
 #[test]
+fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_report_stub_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine.write_main_ram_u32(0x8130_0000, 0x6000_0000).unwrap();
+
+    let bootstrap_error = machine.read_apploader_bootstrap_state().unwrap_err();
+
+    assert_eq!(
+        bootstrap_error.message(),
+        "gamecube machine apploader report stub word at 0x81300000 has 0x60000000 instead of 0x4E800020"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_launch_state_after_the_report_stub_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u32(0x8130_0000, 0x6000_0000).unwrap();
+
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine apploader report stub word at 0x81300000 has 0x60000000 instead of 0x4E800020"
+    );
+}
+
+#[test]
 fn rejects_reading_typed_main_dol_launch_state_after_a_staged_section_byte_drifts() {
     let load_report = build_standard_gamecube_load_report();
     let main_dol_image = load_report.main_dol_image();
@@ -202,6 +233,82 @@ fn rejects_reading_typed_main_dol_launch_state_after_the_staged_bss_drifts() {
 }
 
 #[test]
+fn rejects_reading_a_typed_apploader_callback_state_outside_the_callback_phases() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+
+    let callback_error = machine.read_apploader_callback_state().unwrap_err();
+
+    assert_eq!(
+        callback_error.message(),
+        "gamecube machine apploader callback state requires the entry, init, main, or close phase but the current phase is main-dol-ready"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_apploader_callback_state_after_the_init_program_counter_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    let mut execution_state = machine.read_gekko_boot_execution_state().unwrap();
+    execution_state.set_program_counter(0x8120_0050);
+    machine.capture_gekko_boot_execution_state_for_test(&execution_state, false);
+
+    let callback_error = machine.read_apploader_callback_state().unwrap_err();
+
+    assert_eq!(
+        callback_error.message(),
+        "gamecube machine apploader init callback state program counter has 0x81200050 but the staged callback entry point is 0x81200040"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_apploader_callback_state_after_the_main_callback_has_already_returned() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_main_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    let callback_error = machine.read_apploader_callback_state().unwrap_err();
+
+    assert_eq!(
+        callback_error.message(),
+        "gamecube machine apploader main callback state must not expose a completed return value in r3 while the callback is still in flight"
+    );
+}
+
+#[test]
+fn rejects_reading_a_typed_apploader_callback_completion_state_outside_the_callback_phases() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+
+    let completion_error = machine.read_apploader_callback_completion_state().unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "gamecube machine apploader callback completion state requires the entry, init, main, or close phase but the current phase is main-dol-ready"
+    );
+}
+
+#[test]
 fn rejects_executing_an_apploader_callback_when_it_does_not_return_before_the_guard_budget() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -215,6 +322,28 @@ fn rejects_executing_an_apploader_callback_when_it_does_not_return_before_the_gu
     assert_eq!(
         execution_error.message(),
         "gamecube machine apploader entry callback did not return to 0x00000000 within 4 executed instruction(s)"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_boundary_state_after_a_completed_return_value_reappears() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    let execution_state = machine.read_main_dol_execution_state().unwrap();
+    machine.capture_gekko_boot_execution_state_for_test(&execution_state, true);
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine gekko main DOL handoff must not expose a completed call return value after the apploader close result has been consumed"
+    );
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine gekko main DOL handoff must not expose a completed call return value after the apploader close result has been consumed"
     );
 }
 
@@ -238,5 +367,31 @@ fn rejects_reading_typed_main_dol_boundary_state_after_the_machine_state_registe
     assert_eq!(
         launch_error.message(),
         "gamecube machine gekko main DOL handoff machine state register has privilege level user with instruction relocation enabled=true and data relocation enabled=true instead of privilege level supervisor with instruction relocation enabled=false and data relocation enabled=false"
+    );
+}
+
+#[test]
+fn rejects_reading_typed_main_dol_boundary_state_after_the_entry_point_drifts() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    execution_state
+        .set_general_purpose_register(3, 0x8000_3400)
+        .unwrap();
+    execution_state.set_program_counter(0x8000_3400);
+    machine.capture_main_dol_execution_state(&execution_state);
+
+    let handoff_error = machine.read_main_dol_handoff_state().unwrap_err();
+    let launch_error = machine.read_main_dol_launch_state().unwrap_err();
+
+    assert_eq!(
+        handoff_error.message(),
+        "gamecube machine gekko main DOL handoff r3 has 0x80003400 instead of the staged entry point 0x80003100"
+    );
+    assert_eq!(
+        launch_error.message(),
+        "gamecube machine gekko main DOL handoff r3 has 0x80003400 instead of the staged entry point 0x80003100"
     );
 }
