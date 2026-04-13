@@ -1,0 +1,33 @@
+Session: 2026-04-12 18:11:57
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up by removing the last Wii machine validation seam that still depended on manually injected apploader return values instead of executed callback behavior.
+
+Summary:
+- Added configurable synthetic apploader entry callback addresses to the Wii test load-report fixture so validation coverage can stage alternate callback tables through executed entry code.
+- Reworked the missing-close-address validation to drive the real entry and main callbacks until the main loop attempts to advance to close, instead of writing the table and return value by hand.
+- Simplified the main-dol-ready validation to reuse the execution-driven transition helper and removed the now-unused `WiiMachine::capture_apploader_call_return_value_from_execution_state` seam.
+- Marked the remaining Broadway boot-state return-value setter as test-only because the machine path no longer needs a manual return capture hook.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `cargo test -p emulation-wii-machine` passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo again reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This session stayed inside Wii emulation-layer boot/test plumbing and closely related fixture support, matching `docs/architecture/dependency-rules.md`.
+- The Wii machine boot flow now relies on executed callbacks for the remaining validation coverage that previously used manual return-value capture.
+
+Most likely next step:
+- Continue removing manual setup seams from Wii boot validation by teaching the synthetic fixture to exercise more edge cases through executed callback code, or move outward into the next GC/Wii bootability seam once the execution-driven Wii apploader path no longer has obvious gaps.

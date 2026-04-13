@@ -16,12 +16,24 @@ pub(super) fn build_standard_wii_load_report() -> WiiProgramLoadReport {
 }
 
 pub(super) fn build_wii_load_report_with_apploader_close_return_value(apploader_close_return_value: u32) -> WiiProgramLoadReport {
+    build_wii_load_report_with_apploader_function_table_and_close_return_value(standard_apploader_function_table(), apploader_close_return_value)
+}
+
+pub(super) fn build_wii_load_report_with_apploader_function_table(apploader_function_table: WiiMachineApploaderEntryFunctionTable) -> WiiProgramLoadReport {
+    build_wii_load_report_with_apploader_function_table_and_close_return_value(apploader_function_table, STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS)
+}
+
+fn build_wii_load_report_with_apploader_function_table_and_close_return_value(
+    apploader_function_table: WiiMachineApploaderEntryFunctionTable,
+    apploader_close_return_value: u32,
+) -> WiiProgramLoadReport {
     let disc_bytes = build_wii_disc_bytes(
         *b"RMGE01",
         "Mario Galaxy",
         &[(0x50000, 0)],
         Some(
             EncryptedPartitionBootMetadataFixture::new(COMMON_KEY_BYTES, TITLE_KEY_BYTES, TITLE_ID, 1)
+                .with_apploader_function_table(apploader_function_table)
                 .with_apploader_close_return_value(apploader_close_return_value),
         ),
     );
@@ -186,6 +198,7 @@ fn write_encrypted_partition_boot_metadata_cluster(
 
 #[derive(Clone, Copy)]
 struct EncryptedPartitionBootMetadataFixture {
+    apploader_function_table: WiiMachineApploaderEntryFunctionTable,
     encrypted_title_key_bytes: [u8; 16],
     title_id: u64,
     common_key_index: u8,
@@ -207,6 +220,7 @@ impl EncryptedPartitionBootMetadataFixture {
         let encrypted_title_key_bytes = encrypt_title_key_bytes(common_key_bytes, title_id, title_key_bytes);
 
         Self {
+            apploader_function_table: standard_apploader_function_table(),
             encrypted_title_key_bytes,
             title_id,
             common_key_index,
@@ -214,6 +228,14 @@ impl EncryptedPartitionBootMetadataFixture {
             apploader_close_return_value: STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS,
             title_key_bytes,
         }
+    }
+
+    fn with_apploader_function_table(
+        mut self,
+        apploader_function_table: WiiMachineApploaderEntryFunctionTable,
+    ) -> Self {
+        self.apploader_function_table = apploader_function_table;
+        self
     }
 
     fn with_apploader_close_return_value(
@@ -251,7 +273,14 @@ impl EncryptedPartitionBootMetadataFixture {
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, 0x8120_0000);
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, 0x1800);
         write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, 0x80);
-        write_synthetic_apploader_body_bytes(&mut logical_partition_user_data_bytes, 0x2460, 0x1800, 0x80, self.apploader_close_return_value);
+        write_synthetic_apploader_body_bytes(
+            &mut logical_partition_user_data_bytes,
+            0x2460,
+            0x1800,
+            0x80,
+            self.apploader_function_table,
+            self.apploader_close_return_value,
+        );
         write_main_dol_bytes(&mut logical_partition_user_data_bytes, 0x3000);
 
         let cluster_user_data_byte_count = 0x7C00usize;
@@ -337,6 +366,7 @@ fn write_synthetic_apploader_body_bytes(
     apploader_code_offset: usize,
     apploader_code_size_bytes: usize,
     apploader_trailer_size_bytes: usize,
+    apploader_function_table: WiiMachineApploaderEntryFunctionTable,
     close_return_value: u32,
 ) {
     for apploader_code_byte_index in 0..apploader_code_size_bytes {
@@ -344,12 +374,12 @@ fn write_synthetic_apploader_body_bytes(
     }
 
     for (instruction_offset, instruction_word) in [
-        (0x00usize, 0x3CE0_8120u32),
-        (0x04, 0x60E7_0040),
-        (0x08, 0x3D00_8120),
-        (0x0C, 0x6108_0060),
-        (0x10, 0x3D20_8120),
-        (0x14, 0x6129_00A0),
+        (0x00usize, 0x3CE0_0000u32 | ((apploader_function_table.init_function_address() >> 16) & 0xFFFF)),
+        (0x04, 0x60E7_0000 | (apploader_function_table.init_function_address() & 0xFFFF)),
+        (0x08, 0x3D00_0000 | ((apploader_function_table.main_function_address() >> 16) & 0xFFFF)),
+        (0x0C, 0x6108_0000 | (apploader_function_table.main_function_address() & 0xFFFF)),
+        (0x10, 0x3D20_0000 | ((apploader_function_table.close_function_address() >> 16) & 0xFFFF)),
+        (0x14, 0x6129_0000 | (apploader_function_table.close_function_address() & 0xFFFF)),
         (0x18, 0x90E3_0000),
         (0x1C, 0x9104_0000),
         (0x20, 0x9125_0000),

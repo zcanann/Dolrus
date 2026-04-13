@@ -100,24 +100,6 @@ impl WiiMachine {
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn capture_apploader_call_return_value_from_execution_state(
-        &mut self,
-        execution_state: &BroadwayExecutionState,
-    ) -> Result<(), DolrusError> {
-        let current_phase = self.broadway_boot_state.apploader_phase();
-        if current_phase != WiiMachineApploaderPhase::Main && current_phase != WiiMachineApploaderPhase::Close {
-            return Err(DolrusError::new(format!(
-                "wii machine can only capture an executed apploader return value during the main or close phase but the current phase is {}",
-                current_phase.as_str()
-            )));
-        }
-
-        self.broadway_boot_state
-            .set_call_return_value(execution_state.general_purpose_register(3)?);
-        Ok(())
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn execute_current_apploader_callback_from_main_ram_until_return(
         &mut self,
         maximum_instruction_count: u64,

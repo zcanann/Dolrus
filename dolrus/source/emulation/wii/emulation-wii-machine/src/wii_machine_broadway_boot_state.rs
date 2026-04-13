@@ -134,6 +134,7 @@ impl WiiMachineBroadwayBootState {
         self.program_counter
     }
 
+    #[cfg(test)]
     pub(crate) fn set_call_return_value(
         &mut self,
         return_value: u32,

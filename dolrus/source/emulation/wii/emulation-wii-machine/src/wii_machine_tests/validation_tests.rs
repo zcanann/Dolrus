@@ -1,6 +1,9 @@
 use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
 
-use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report};
+use super::test_support::{
+    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_function_table,
+    transition_machine_to_main_dol_ready,
+};
 
 #[test]
 fn rejects_completing_an_apploader_main_call_result_outside_the_main_phase() {
@@ -30,35 +33,23 @@ fn rejects_completing_an_apploader_close_call_result_outside_the_close_phase() {
 }
 
 #[test]
-fn rejects_capturing_an_executed_apploader_return_value_outside_the_main_or_close_phase() {
-    let load_report = build_standard_wii_load_report();
-    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-    let execution_state = machine.read_broadway_boot_execution_state().unwrap();
-
-    let capture_error = machine
-        .capture_apploader_call_return_value_from_execution_state(&execution_state)
-        .unwrap_err();
-
-    assert_eq!(
-        capture_error.message(),
-        "wii machine can only capture an executed apploader return value during the main or close phase but the current phase is entry"
-    );
-}
-
-#[test]
 fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_populates_the_close_address() {
-    let load_report = build_standard_wii_load_report();
+    let load_report = build_wii_load_report_with_apploader_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0));
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
     machine
-        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0))
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
     machine.begin_apploader_init_call().unwrap();
     machine.begin_apploader_main_call().unwrap();
-    let mut execution_state = machine.read_broadway_boot_execution_state().unwrap();
-    execution_state.set_general_purpose_register(3, 0).unwrap();
     machine
-        .capture_apploader_call_return_value_from_execution_state(&execution_state)
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
 
     let close_error = machine
@@ -94,31 +85,7 @@ fn rejects_executing_an_apploader_callback_after_the_main_dol_is_ready() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    machine
-        .write_apploader_entry_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0))
-        .unwrap();
-    machine.begin_apploader_init_call().unwrap();
-    machine.begin_apploader_main_call().unwrap();
-    machine
-        .write_apploader_transfer_request(WiiMachineApploaderTransferRequest::new(0x8000_3100, 0, 0))
-        .unwrap();
-    let mut execution_state = machine.read_broadway_boot_execution_state().unwrap();
-    execution_state.set_general_purpose_register(3, 0).unwrap();
-    machine
-        .capture_apploader_call_return_value_from_execution_state(&execution_state)
-        .unwrap();
-    machine
-        .complete_apploader_main_call_from_load_report(&load_report)
-        .unwrap();
-    execution_state = machine.read_broadway_boot_execution_state().unwrap();
-    execution_state
-        .set_general_purpose_register(3, 0x8000_3100)
-        .unwrap();
-    machine
-        .capture_apploader_call_return_value_from_execution_state(&execution_state)
-        .unwrap();
-    machine.complete_apploader_close_call().unwrap();
-    machine.stage_main_dol_from_load_report(&load_report).unwrap();
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
 
     let execution_error = machine
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
