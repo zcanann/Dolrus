@@ -1,0 +1,26 @@
+Session: 2026-04-13 14:33:37
+Lane: gc_wii
+Capability advanced: GC/Wii shared loader hardening by rejecting typed main DOL images that would overwrite retained apploader bootstrap surfaces, so loader reports now fail before machine bootstrap can clobber report/callback state that later typed state views depend on.
+
+Summary:
+- Extended the GameCube loader's retained MEM1 reservations to always include the apploader report/transfer surface at `0x8130_0000..0x8130_0010`, not just IPL-retained boot header, BI2, and low-memory words.
+- Updated the GameCube loader to validate every typed main DOL against that retained apploader surface even on direct optical-disc boot, so malformed images that would overwrite the report stub are rejected during load-report construction.
+- Extended the Wii loader's retained MEM1 reservations to include both the apploader callback table at `0x8000_4000..0x8000_400C` and the apploader report/transfer surface at `0x8130_0000..0x8130_0010`.
+- Added loader regressions for a GameCube main DOL overlapping the retained apploader report surface plus Wii main DOL overlaps against both the apploader callback table and the retained report surface.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-loader -p emulation-wii-loader` from `dolrus/`.
+- The targeted shared-loader, GameCube loader, and Wii loader suites passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` `include_bytes!` asset-path issue in this lane worktree (`source/app/app-desktop-deprecated/src/app.rs`, `src/ui/fonts/font_library.rs`, and `src/ui/icon_library.rs` under missing `squalr_workspace` paths).
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Most likely next step:
+- Continue GC/Wii shared loader hardening by moving another late bootstrap write assumption forward, most likely validating oversized apploader bootstrap images against retained bootstrap surfaces and top-of-MEM1 reservations before machine staging begins.

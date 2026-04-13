@@ -16,6 +16,10 @@ pub struct WiiProgramLoader;
 
 const WII_PROGRAM_LOADER_MEM1_TOP_ADDRESS: u32 = 0x8180_0000;
 const WII_PROGRAM_LOADER_FST_ALIGNMENT_BYTES: u32 = 32;
+const WII_PROGRAM_LOADER_APPLOADER_CALLBACK_TABLE_START_ADDRESS: u32 = 0x8000_4000;
+const WII_PROGRAM_LOADER_APPLOADER_CALLBACK_TABLE_BYTE_COUNT: u32 = 0x0C;
+const WII_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_START_ADDRESS: u32 = 0x8130_0000;
+const WII_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_BYTE_COUNT: u32 = 0x10;
 
 impl WiiProgramLoader {
     /// Validates Wii optical-disc media and captures boot metadata for future machine bring-up.
@@ -158,6 +162,16 @@ fn build_wii_bootstrap_mem1_reservations(fst_maximum_size_bytes: u32) -> Result<
         GcWiiReservedMem1Region::new("wii low-memory OS init block", 0x8000_315C, 4),
         GcWiiReservedMem1Region::new("wii low-memory running game id block", 0x8000_3180, 8),
         GcWiiReservedMem1Region::new("wii low-memory partition handoff words", 0x8000_3194, 8),
+        GcWiiReservedMem1Region::new(
+            "wii apploader callback table",
+            WII_PROGRAM_LOADER_APPLOADER_CALLBACK_TABLE_START_ADDRESS,
+            WII_PROGRAM_LOADER_APPLOADER_CALLBACK_TABLE_BYTE_COUNT,
+        ),
+        GcWiiReservedMem1Region::new(
+            "wii apploader report surface",
+            WII_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_START_ADDRESS,
+            WII_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_BYTE_COUNT,
+        ),
         GcWiiReservedMem1Region::new("wii bootstrap FST reservation", fst_reservation_start_address, fst_reservation_byte_count),
     ])
 }
@@ -546,6 +560,62 @@ mod tests {
         assert_eq!(
             load_error.message(),
             "wii program loader typed main DOL section 0 load range 0x817FF700..0x817FF748 overlaps wii bootstrap FST reservation reservation 0x817FF700..0x81800000"
+        );
+    }
+
+    #[test]
+    fn rejects_main_dol_sections_that_overlap_the_wii_apploader_callback_table() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(
+                EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)
+                    .with_main_dol_text_load_address(0x8000_4000)
+                    .with_main_dol_entry_point_address(0x8000_4000),
+            ),
+        );
+
+        let load_error = WiiProgramLoader::build_load_report(
+            WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+                .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "wii program loader typed main DOL section 0 load range 0x80004000..0x80004048 overlaps wii apploader callback table reservation 0x80004000..0x8000400C"
+        );
+    }
+
+    #[test]
+    fn rejects_main_dol_sections_that_overlap_the_wii_apploader_report_surface() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(
+                EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1)
+                    .with_main_dol_text_load_address(0x8130_0000)
+                    .with_main_dol_entry_point_address(0x8130_0000),
+            ),
+        );
+
+        let load_error = WiiProgramLoader::build_load_report(
+            WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+                .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes)),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "wii program loader typed main DOL section 0 load range 0x81300000..0x81300048 overlaps wii apploader report surface reservation 0x81300000..0x81300010"
         );
     }
 

@@ -14,6 +14,9 @@ use crate::{
 #[derive(Debug, Default)]
 pub struct GameCubeProgramLoader;
 
+const GAMECUBE_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_START_ADDRESS: u32 = 0x8130_0000;
+const GAMECUBE_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_BYTE_COUNT: u32 = 0x10;
+
 impl GameCubeProgramLoader {
     /// Validates GameCube optical-disc media and optional IPL bytes, then captures boot metadata for future machine bring-up.
     pub fn build_load_report(load_request: GameCubeProgramLoadRequest<'_>) -> Result<GameCubeProgramLoadReport, DolrusError> {
@@ -63,10 +66,8 @@ impl GameCubeProgramLoader {
             .as_ref()
             .map(|_| GameCubeIplApploaderHandoffState::from_disc_region_code_and_disc_bytes(disc_identity.region_code(), load_request.disc_bytes()))
             .transpose()?;
-        if let Some(ipl_apploader_handoff_state) = ipl_apploader_handoff_state.as_ref() {
-            let reserved_regions = build_ipl_retained_mem1_reservations(ipl_apploader_handoff_state)?;
-            validate_gc_wii_main_dol_mem1_reservations("gamecube program loader", &main_dol_image, &reserved_regions)?;
-        }
+        let reserved_regions = build_gamecube_main_dol_mem1_reservations(ipl_apploader_handoff_state.as_ref())?;
+        validate_gc_wii_main_dol_mem1_reservations("gamecube program loader", &main_dol_image, &reserved_regions)?;
 
         Ok(GameCubeProgramLoadReport::new(
             boot_path,
@@ -144,7 +145,19 @@ fn read_main_dol_image(
     GcWiiExecutableDolImage::parse(main_dol_source_bytes)
 }
 
-fn build_ipl_retained_mem1_reservations(ipl_apploader_handoff_state: &GameCubeIplApploaderHandoffState) -> Result<Vec<GcWiiReservedMem1Region>, DolrusError> {
+fn build_gamecube_main_dol_mem1_reservations(
+    ipl_apploader_handoff_state: Option<&GameCubeIplApploaderHandoffState>
+) -> Result<Vec<GcWiiReservedMem1Region>, DolrusError> {
+    let mut reserved_regions = vec![GcWiiReservedMem1Region::new(
+        "retained apploader report surface",
+        GAMECUBE_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_START_ADDRESS,
+        GAMECUBE_PROGRAM_LOADER_APPLOADER_REPORT_SURFACE_BYTE_COUNT,
+    )];
+
+    let Some(ipl_apploader_handoff_state) = ipl_apploader_handoff_state else {
+        return Ok(reserved_regions);
+    };
+
     let boot_header_byte_count = u32::try_from(ipl_apploader_handoff_state.boot_header_block().bytes().len()).map_err(|_| {
         DolrusError::new(format!(
             "gamecube program loader could not represent retained IPL boot header size {} as u32",
@@ -157,16 +170,18 @@ fn build_ipl_retained_mem1_reservations(ipl_apploader_handoff_state: &GameCubeIp
             ipl_apploader_handoff_state.bi2_block().bytes().len()
         ))
     })?;
-    let mut reserved_regions = vec![
-        GcWiiReservedMem1Region::new(
-            "retained IPL boot header",
-            ipl_apploader_handoff_state
-                .boot_header_block()
-                .main_ram_address(),
-            boot_header_byte_count,
-        ),
-        GcWiiReservedMem1Region::new("retained IPL BI2", ipl_apploader_handoff_state.bi2_block().main_ram_address(), bi2_byte_count),
-    ];
+    reserved_regions.push(GcWiiReservedMem1Region::new(
+        "retained IPL boot header",
+        ipl_apploader_handoff_state
+            .boot_header_block()
+            .main_ram_address(),
+        boot_header_byte_count,
+    ));
+    reserved_regions.push(GcWiiReservedMem1Region::new(
+        "retained IPL BI2",
+        ipl_apploader_handoff_state.bi2_block().main_ram_address(),
+        bi2_byte_count,
+    ));
     for retained_low_memory_word in ipl_apploader_handoff_state.low_memory_words().iter().copied() {
         reserved_regions.push(GcWiiReservedMem1Region::new(
             format!("retained IPL low-memory word at 0x{:08X}", retained_low_memory_word.main_ram_address()),
@@ -439,6 +454,21 @@ mod tests {
         assert_eq!(
             load_error.message(),
             "gamecube program loader typed main DOL section 0 load range 0x80000000..0x80000048 overlaps retained IPL boot header reservation 0x80000000..0x80000020"
+        );
+    }
+
+    #[test]
+    fn rejects_main_dol_sections_that_overlap_the_retained_apploader_report_surface() {
+        let mut disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
+        write_big_endian_u32(&mut disc_bytes, 0x3048, 0x8130_0000);
+        write_big_endian_u32(&mut disc_bytes, 0x30E0, 0x8130_0000);
+
+        let load_error =
+            GameCubeProgramLoader::build_load_report(GameCubeProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes)).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "gamecube program loader typed main DOL section 0 load range 0x81300000..0x81300048 overlaps retained apploader report surface reservation 0x81300000..0x81300010"
         );
     }
 
