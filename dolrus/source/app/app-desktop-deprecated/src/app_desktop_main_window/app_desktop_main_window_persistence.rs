@@ -297,6 +297,7 @@ mod tests {
                     .join("game_library")
                     .join("gba")
                     .join("Golden Sun.gba"),
+                cartridge_save_file_path: None,
                 cartridge_save_output_file_path: temporary_repository_root
                     .join("game_library")
                     .join("gba")

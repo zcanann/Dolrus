@@ -22,12 +22,17 @@ pub fn format_gba_launch_execution(
             .bios_file_path()
             .map(|bios_file_path| bios_file_path.display().to_string())
             .unwrap_or_else(|| "<none>".to_owned());
+        let formatted_save_file_path = console_launch_plan
+            .cartridge_save_file_path()
+            .map(|cartridge_save_file_path| cartridge_save_file_path.display().to_string())
+            .unwrap_or_else(|| "<none>".to_owned());
         let _ = write!(
             formatted_output,
-            "\nlaunch-console console={} bios={} rom={} save-output={}",
+            "\nlaunch-console console={} bios={} rom={} save-input={} save-output={}",
             console_launch_plan.console_index(),
             formatted_bios_path,
             console_launch_plan.cartridge_rom_file_path().display(),
+            formatted_save_file_path,
             console_launch_plan.cartridge_save_output_file_path().display(),
         );
     }
@@ -143,6 +148,7 @@ mod tests {
                 console_index: 0,
                 bios_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin")),
                 cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                cartridge_save_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav")),
                 cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
@@ -159,6 +165,9 @@ mod tests {
 
         assert!(formatted_output.contains("Dolrus desktop GBA launch completed."));
         assert!(formatted_output.contains("\nrender-output kind=html path=C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+        assert!(formatted_output.contains(
+            "\nlaunch-console console=0 bios=C:/Projects/Dolrus/game_library/gba_bios.bin rom=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba save-input=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav save-output=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"
+        ));
         assert!(formatted_output.contains("\nviewer-open kind=html status=opened"));
         assert!(formatted_output.contains("\nheadless-output\nPublished frames: 1."));
     }
@@ -208,6 +217,7 @@ mod tests {
                     console_index: 0,
                     bios_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin")),
                     cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                    cartridge_save_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav")),
                     cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
                 }],
                 render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
@@ -236,6 +246,7 @@ mod tests {
                     console_index: 0,
                     bios_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba bios.bin")),
                     cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.gba"),
+                    cartridge_save_file_path: Some(PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.sav")),
                     cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/roms/Mario & Luigi.sav"),
                 }],
                 render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
@@ -250,6 +261,7 @@ mod tests {
             "\ncopy-ready-command label=headless-launch command=cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\""
         ));
         assert!(formatted_output.contains("--cartridge-rom-file \"0=C:/Projects/Dolrus/roms/Mario & Luigi.gba\""));
+        assert!(formatted_output.contains("--cartridge-save-file \"0=C:/Projects/Dolrus/roms/Mario & Luigi.sav\""));
     }
 
     #[test]
@@ -259,6 +271,7 @@ mod tests {
                 console_index: 0,
                 bios_file_path: None,
                 cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                cartridge_save_file_path: None,
                 cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
@@ -273,6 +286,8 @@ mod tests {
             },
         );
 
-        assert!(formatted_output.contains("\nlaunch-console console=0 bios=<none> rom=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba save-output=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"));
+        assert!(formatted_output.contains(
+            "\nlaunch-console console=0 bios=<none> rom=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba save-input=<none> save-output=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"
+        ));
     }
 }
