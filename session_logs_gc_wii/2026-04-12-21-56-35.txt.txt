@@ -1,0 +1,24 @@
+Session: 2026-04-12 21:56:35
+Lane: gc_wii
+Capability advanced: Wii bring-up by seeding Dolphin-aligned Broadway low-memory bootstrap state before apploader entry so the typed Wii load report now stages more of the early boot environment real startup code expects.
+
+Summary:
+- Extended `WiiMachine::from_program_load_report` to preload the fixed Wii BS2 low-memory words, halfwords, and bytes alongside the existing apploader callback surface and bootstrap image staging.
+- Seeded MEM1 size, board model, TV mode, arena/thread/bootstrap pointers, bus and CPU clocks, debug console flags, OS init state, boot program version, and game ID pointer using the typed load report region code where needed.
+- Added Wii machine bootstrap coverage that asserts the staged low-memory state is present before the first apploader callback runs, keeping the work scoped to the adjacent Wii BS2/apploader bring-up seam.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This intentionally ports the early Broadway low-memory bootstrap values from Dolphin's Wii BS2 setup into the Rust machine bootstrap without widening into IOS or setting.txt emulation.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue Wii boot-state bring-up by threading typed FST/bootstrap-derived low-memory fields that the apploader or early main DOL may still expect to observe after the current fixed BS2 seed state.

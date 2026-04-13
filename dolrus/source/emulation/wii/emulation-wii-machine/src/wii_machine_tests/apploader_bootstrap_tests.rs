@@ -68,6 +68,32 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
         machine.read_apploader_transfer_request().unwrap(),
         crate::WiiMachineApploaderTransferRequest::new(0, 0, 0)
     );
+    for (main_ram_address, expected_word_value) in [
+        (0x8000_0020, 0x0D15_EA5E),
+        (0x8000_0024, 1),
+        (0x8000_0028, 0x0180_0000),
+        (0x8000_002C, 0x23),
+        (0x8000_0030, 0),
+        (0x8000_0034, 0x817F_EC60),
+        (0x8000_00CC, 1),
+        (0x8000_00E4, 0x8008_F7B8),
+        (0x8000_00F0, 0x0180_0000),
+        (0x8000_00F4, 0x8179_B500),
+        (0x8000_00F8, 0x0E7B_E2C0),
+        (0x8000_00FC, 0x2B73_A840),
+        (0x8000_30C0, 0),
+        (0x8000_30C4, 0),
+        (0x8000_30D8, 0xFFFF_FFFF),
+        (0x8000_30DC, 0),
+        (0x8000_30F0, 0),
+        (0x8000_3184, 0x8000_0000),
+    ] {
+        assert_eq!(machine.read_main_ram_u32(main_ram_address).unwrap(), expected_word_value);
+    }
+    assert_eq!(machine.read_main_ram_u16(0x8000_30E0).unwrap(), 0);
+    assert_eq!(machine.read_main_ram_u16(0x8000_30E6).unwrap(), 0x8201);
+    assert_eq!(machine.read_main_ram_u8(0x8000_315C).unwrap(), 0x80);
+    assert_eq!(machine.read_main_ram_u16(0x8000_315E).unwrap(), 0x0113);
 }
 
 #[test]
