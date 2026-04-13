@@ -50,11 +50,19 @@ impl GameCubeMachine {
 
         seed_apploader_bootstrap_surface(&mut self.main_ram, self.apploader_bootstrap_surface)?;
         let apploader_bootstrap_image = load_report.apploader_bootstrap_image();
+        let ipl_apploader_handoff_state = load_report.ipl_apploader_handoff_state().ok_or_else(|| {
+            DolrusError::new(
+                "gamecube machine requires an IPL apploader handoff state in the load report before IPL boot can begin the apploader entry handoff",
+            )
+        })?;
         self.main_ram
             .write_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.bytes())?;
         self.apploader_entry_function_table = None;
-        self.gekko_boot_state
-            .begin_apploader_entry(self.apploader_bootstrap_surface, apploader_bootstrap_image.entry_point_address());
+        self.gekko_boot_state.begin_apploader_entry_from_ipl_handoff(
+            self.apploader_bootstrap_surface,
+            ipl_apploader_handoff_state,
+            apploader_bootstrap_image.entry_point_address(),
+        );
 
         Ok(())
     }

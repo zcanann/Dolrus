@@ -4,8 +4,9 @@ use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoader};
 use emulation_powerpc_gekko::GekkoModel;
 
 use crate::{
-    GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplBootstrapImage,
-    GameCubeIplImage, GameCubeIplLoadMetadata, GameCubeOpticalDiscImage, GameCubeProgramLoadReport, GameCubeProgramLoadRequest,
+    GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity,
+    GameCubeIplApploaderHandoffState, GameCubeIplBootstrapImage, GameCubeIplImage, GameCubeIplLoadMetadata, GameCubeOpticalDiscImage,
+    GameCubeProgramLoadReport, GameCubeProgramLoadRequest,
 };
 
 #[derive(Debug, Default)]
@@ -46,6 +47,9 @@ impl GameCubeProgramLoader {
             Some(ipl_image) => Some(GameCubeIplBootstrapImage::from_ipl_image(ipl_image)?),
             None => None,
         };
+        let ipl_apploader_handoff_state = ipl_image
+            .as_ref()
+            .map(|_| GameCubeIplApploaderHandoffState::from_disc_region_code(disc_identity.region_code()));
 
         Ok(GameCubeProgramLoadReport::new(
             boot_path,
@@ -58,6 +62,7 @@ impl GameCubeProgramLoader {
             main_dol_image,
             ipl_image,
             ipl_bootstrap_image,
+            ipl_apploader_handoff_state,
             GekkoModel::new(),
         ))
     }
@@ -193,6 +198,7 @@ mod tests {
         assert_eq!(load_report.main_dol_image().sections()[1].bytes(), &[0x20, 0x21, 0x22, 0x23, 0x24, 0x25]);
         assert!(load_report.ipl_image().is_none());
         assert!(load_report.ipl_metadata().is_none());
+        assert!(load_report.ipl_apploader_handoff_state().is_none());
         assert_eq!(load_report.cpu_model().cache_line_bytes, 32);
     }
 
@@ -209,6 +215,7 @@ mod tests {
         let load_report = GameCubeProgramLoader::build_load_report(load_request).unwrap();
         let ipl_image = load_report.ipl_image().unwrap();
         let ipl_bootstrap_image = load_report.ipl_bootstrap_image().unwrap();
+        let ipl_apploader_handoff_state = load_report.ipl_apploader_handoff_state().unwrap();
 
         assert_eq!(load_report.boot_path(), GameCubeBootPath::IplThenOpticalDisc);
         assert_eq!(ipl_image.load_metadata().source_path().as_str(), "firmware/gc-ipl.bin");
@@ -220,6 +227,9 @@ mod tests {
         assert_eq!(ipl_bootstrap_image.entry_point_address(), 0x8130_0000);
         assert_eq!(ipl_bootstrap_image.byte_count(), 0x100);
         assert_eq!(ipl_bootstrap_image.bytes(), expected_ipl_bootstrap_bytes);
+        assert_eq!(ipl_apploader_handoff_state.stack_pointer_register_value(), 0x815E_DCA8);
+        assert_eq!(ipl_apploader_handoff_state.small_data_area2_base_register_value(), 0x814B_5B20);
+        assert_eq!(ipl_apploader_handoff_state.small_data_area_base_register_value(), 0x814B_4FC0);
         assert_eq!(load_report.main_dol_image().entry_point_address(), 0x8000_3100);
     }
 

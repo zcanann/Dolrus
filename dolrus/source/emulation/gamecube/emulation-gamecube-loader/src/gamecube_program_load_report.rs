@@ -2,8 +2,8 @@ use emulation_common_loader::{GcWiiExecutableDolImage, GcWiiOpticalDiscLoadRepor
 use emulation_powerpc_gekko::GekkoModel;
 
 use crate::{
-    GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplBootstrapImage,
-    GameCubeIplImage, GameCubeOpticalDiscImage,
+    GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity,
+    GameCubeIplApploaderHandoffState, GameCubeIplBootstrapImage, GameCubeIplImage, GameCubeOpticalDiscImage,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -18,6 +18,7 @@ pub struct GameCubeProgramLoadReport {
     main_dol_image: GcWiiExecutableDolImage,
     ipl_image: Option<GameCubeIplImage>,
     ipl_bootstrap_image: Option<GameCubeIplBootstrapImage>,
+    ipl_apploader_handoff_state: Option<GameCubeIplApploaderHandoffState>,
     cpu_model: GekkoModel,
 }
 
@@ -33,6 +34,7 @@ impl GameCubeProgramLoadReport {
         main_dol_image: GcWiiExecutableDolImage,
         ipl_image: Option<GameCubeIplImage>,
         ipl_bootstrap_image: Option<GameCubeIplBootstrapImage>,
+        ipl_apploader_handoff_state: Option<GameCubeIplApploaderHandoffState>,
         cpu_model: GekkoModel,
     ) -> Self {
         Self {
@@ -46,6 +48,7 @@ impl GameCubeProgramLoadReport {
             main_dol_image,
             ipl_image,
             ipl_bootstrap_image,
+            ipl_apploader_handoff_state,
             cpu_model,
         }
     }
@@ -88,6 +91,10 @@ impl GameCubeProgramLoadReport {
 
     pub fn ipl_bootstrap_image(&self) -> Option<&GameCubeIplBootstrapImage> {
         self.ipl_bootstrap_image.as_ref()
+    }
+
+    pub const fn ipl_apploader_handoff_state(&self) -> Option<GameCubeIplApploaderHandoffState> {
+        self.ipl_apploader_handoff_state
     }
 
     pub fn ipl_metadata(&self) -> Option<&crate::GameCubeIplLoadMetadata> {

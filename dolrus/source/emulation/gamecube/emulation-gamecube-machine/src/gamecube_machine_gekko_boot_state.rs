@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_gamecube_loader::GameCubeIplApploaderHandoffState;
 use emulation_powerpc_core::MachineStateRegister;
 use emulation_powerpc_gekko::{GekkoExecutionState, GekkoModel};
 
@@ -6,10 +7,12 @@ use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineApploaderEn
 
 const GAMECUBE_MACHINE_APPLOADER_STACK_POINTER: u32 = 0x816F_FFF0;
 const GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX: usize = 1;
+const GAMECUBE_MACHINE_SMALL_DATA_AREA2_BASE_REGISTER_INDEX: usize = 2;
 const GAMECUBE_MACHINE_RETURN_VALUE_REGISTER_INDEX: usize = 3;
 const GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX: usize = 3;
 const GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX: usize = 4;
 const GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX: usize = 5;
+const GAMECUBE_MACHINE_SMALL_DATA_AREA_BASE_REGISTER_INDEX: usize = 13;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GameCubeMachineGekkoBootState {
@@ -56,6 +59,29 @@ impl GameCubeMachineGekkoBootState {
         self.program_counter = entry_point_address;
         self.link_register = 0;
         self.general_purpose_registers[GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX] = GAMECUBE_MACHINE_APPLOADER_STACK_POINTER;
+        self.seed_apploader_entry_argument_registers(apploader_bootstrap_surface);
+    }
+
+    pub(crate) fn begin_apploader_entry_from_ipl_handoff(
+        &mut self,
+        apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
+        handoff_state: GameCubeIplApploaderHandoffState,
+        entry_point_address: u32,
+    ) {
+        self.boot_phase = GameCubeMachineGekkoBootPhase::Entry;
+        self.call_return_value_is_available = false;
+        self.program_counter = entry_point_address;
+        self.link_register = 0;
+        self.general_purpose_registers[GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX] = handoff_state.stack_pointer_register_value();
+        self.general_purpose_registers[GAMECUBE_MACHINE_SMALL_DATA_AREA2_BASE_REGISTER_INDEX] = handoff_state.small_data_area2_base_register_value();
+        self.general_purpose_registers[GAMECUBE_MACHINE_SMALL_DATA_AREA_BASE_REGISTER_INDEX] = handoff_state.small_data_area_base_register_value();
+        self.seed_apploader_entry_argument_registers(apploader_bootstrap_surface);
+    }
+
+    fn seed_apploader_entry_argument_registers(
+        &mut self,
+        apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
+    ) {
         self.general_purpose_registers[GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.init_function_pointer_address();
         self.general_purpose_registers[GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.main_function_pointer_address();
         self.general_purpose_registers[GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.close_function_pointer_address();
@@ -218,6 +244,28 @@ mod tests {
         assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
         assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8000_3104);
         assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8000_3108);
+        assert_eq!(boot_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
+    }
+
+    #[test]
+    fn seeds_gekko_registers_for_the_first_apploader_entry_call_from_ipl_handoff_state() {
+        let mut boot_state = GameCubeMachineGekkoBootState::new(emulation_powerpc_gekko::GekkoModel::new());
+
+        boot_state.begin_apploader_entry_from_ipl_handoff(
+            GameCubeMachineApploaderBootstrapSurface::new(),
+            emulation_gamecube_loader::GameCubeIplApploaderHandoffState::from_disc_region_code('E'),
+            0x8120_0000,
+        );
+
+        assert_eq!(boot_state.boot_phase(), GameCubeMachineGekkoBootPhase::Entry);
+        assert_eq!(boot_state.program_counter(), 0x8120_0000);
+        assert_eq!(boot_state.link_register(), 0);
+        assert_eq!(boot_state.general_purpose_register(1).unwrap(), 0x815E_DCA8);
+        assert_eq!(boot_state.general_purpose_register(2).unwrap(), 0x814B_5B20);
+        assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
+        assert_eq!(boot_state.general_purpose_register(4).unwrap(), 0x8000_3104);
+        assert_eq!(boot_state.general_purpose_register(5).unwrap(), 0x8000_3108);
+        assert_eq!(boot_state.general_purpose_register(13).unwrap(), 0x814B_4FC0);
         assert_eq!(boot_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
     }
 

@@ -60,6 +60,8 @@ fn begins_the_apploader_entry_handoff_after_ipl_boot() {
     );
     assert_eq!(machine.gekko_boot_state().boot_phase(), GameCubeMachineGekkoBootPhase::Entry);
     assert_eq!(machine.gekko_boot_state().program_counter(), apploader_bootstrap_image.entry_point_address());
+    assert_eq!(machine.gekko_boot_state().general_purpose_register(1).unwrap(), 0x815E_DCA8);
+    assert_eq!(machine.gekko_boot_state().general_purpose_register(2).unwrap(), 0x814B_5B20);
     assert_eq!(
         machine.gekko_boot_state().general_purpose_register(3).unwrap(),
         apploader_bootstrap_surface.init_function_pointer_address()
@@ -72,6 +74,7 @@ fn begins_the_apploader_entry_handoff_after_ipl_boot() {
         machine.gekko_boot_state().general_purpose_register(5).unwrap(),
         apploader_bootstrap_surface.close_function_pointer_address()
     );
+    assert_eq!(machine.gekko_boot_state().general_purpose_register(13).unwrap(), 0x814B_4FC0);
     assert_eq!(
         machine
             .read_main_ram_u32(apploader_bootstrap_surface.report_stub_address())
