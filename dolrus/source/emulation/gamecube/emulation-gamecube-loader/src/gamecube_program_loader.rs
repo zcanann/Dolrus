@@ -325,14 +325,16 @@ mod tests {
     #[test]
     fn rejects_main_dol_regions_that_overlap_the_fst_window() {
         let mut disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
+        let main_dol_bytes = build_sample_main_dol_bytes();
         write_big_endian_u32(&mut disc_bytes, 0x420, 0x3F80);
+        disc_bytes[0x3F80..0x3F80 + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
 
         let load_error =
             GameCubeProgramLoader::build_load_report(GameCubeProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes)).unwrap_err();
 
         assert_eq!(
             load_error.message(),
-            "gamecube program loader fst region 0x4000..0x4500 overlaps main dol region 0x3F80..0x4080"
+            "gamecube program loader fst region 0x4000..0x4500 overlaps main dol region 0x3F80..0x40CE"
         );
     }
 
@@ -347,6 +349,20 @@ mod tests {
         assert_eq!(
             load_error.message(),
             "gamecube apploader bootstrap image entry point 0x81201880 falls outside staged apploader image 0x81200000..0x81201880"
+        );
+    }
+
+    #[test]
+    fn rejects_main_dol_entry_points_outside_loaded_sections() {
+        let mut disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
+        write_big_endian_u32(&mut disc_bytes, 0x30E0, 0x8000_3148);
+
+        let load_error =
+            GameCubeProgramLoader::build_load_report(GameCubeProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes)).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "gc/wii executable DOL image entry point 0x80003148 falls outside loaded section ranges 0x80003100..0x80003148, 0x80003200..0x80003206"
         );
     }
 

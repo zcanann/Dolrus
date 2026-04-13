@@ -110,12 +110,14 @@ impl GcWiiExecutableDolImage {
         let bss_start_address = read_big_endian_u32(source_bytes, 0xD8)?;
         let bss_byte_count = read_big_endian_u32(source_bytes, 0xDC)?;
         register_load_region(&mut load_regions, String::from("bss"), bss_start_address, bss_byte_count)?;
+        let entry_point_address = read_big_endian_u32(source_bytes, 0xE0)?;
+        validate_entry_point_address(&sections, entry_point_address)?;
 
         Ok(Self {
             sections,
             bss_start_address,
             bss_byte_count,
-            entry_point_address: read_big_endian_u32(source_bytes, 0xE0)?,
+            entry_point_address,
             byte_count: required_byte_count,
         })
     }
@@ -244,6 +246,38 @@ fn register_load_region(
     Ok(())
 }
 
+fn validate_entry_point_address(
+    sections: &[GcWiiExecutableDolSection],
+    entry_point_address: u32,
+) -> Result<(), DolrusError> {
+    let entry_point_address = u64::from(entry_point_address);
+    if sections.iter().any(|section| {
+        let section_start_address = u64::from(section.load_address());
+        let section_exclusive_end_address = section_start_address + section.byte_count() as u64;
+        entry_point_address >= section_start_address && entry_point_address < section_exclusive_end_address
+    }) {
+        return Ok(());
+    }
+
+    let loaded_section_ranges = if sections.is_empty() {
+        String::from("none")
+    } else {
+        sections
+            .iter()
+            .map(|section| {
+                let section_start_address = u64::from(section.load_address());
+                let section_exclusive_end_address = section_start_address + section.byte_count() as u64;
+                format!("0x{section_start_address:08X}..0x{section_exclusive_end_address:08X}")
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+
+    Err(DolrusError::new(format!(
+        "gc/wii executable DOL image entry point 0x{entry_point_address:08X} falls outside loaded section ranges {loaded_section_ranges}"
+    )))
+}
+
 fn read_big_endian_u32(
     source_bytes: &[u8],
     offset: usize,
@@ -344,6 +378,29 @@ mod tests {
         assert_eq!(
             parse_error.message(),
             "gc/wii executable DOL image bss load range 0x80003118..0x80003148 overlaps section 0 load range 0x80003100..0x80003128"
+        );
+    }
+
+    #[test]
+    fn accepts_entry_points_inside_a_loaded_data_section() {
+        let mut dol_bytes = build_sample_dol_bytes();
+        write_big_endian_u32(&mut dol_bytes, 0xE0, 0x8000_3202);
+
+        let dol_image = GcWiiExecutableDolImage::parse(&dol_bytes).unwrap();
+
+        assert_eq!(dol_image.entry_point_address(), 0x8000_3202);
+    }
+
+    #[test]
+    fn rejects_entry_points_outside_loaded_sections() {
+        let mut dol_bytes = build_sample_dol_bytes();
+        write_big_endian_u32(&mut dol_bytes, 0xE0, 0x8000_3128);
+
+        let parse_error = GcWiiExecutableDolImage::parse(&dol_bytes).unwrap_err();
+
+        assert_eq!(
+            parse_error.message(),
+            "gc/wii executable DOL image entry point 0x80003128 falls outside loaded section ranges 0x80003100..0x80003128, 0x80003200..0x80003206"
         );
     }
 

@@ -1,0 +1,27 @@
+Session: 2026-04-13 14:10:15
+Lane: gc_wii
+Capability advanced: GC/Wii shared loader hardening by rejecting main DOL images whose recorded entry point does not land inside any staged section before GameCube or Wii machine bootstrap consumes the typed image.
+
+Summary:
+- Hardened `GcWiiExecutableDolImage::parse` in `emulation-common-loader` so GC/Wii DOL parsing now rejects entry points that fall outside every loaded section, while still allowing entry points inside staged data sections when bytes really exist there.
+- Added focused shared-parser regression coverage for both accepted and rejected entry-point placements.
+- Added GameCube and Wii top-level loader regressions so malformed discs/partitions with off-section main DOL entry points now fail during load-report construction instead of leaking an invalid machine-facing entry PC into later staging.
+- Updated the existing GameCube FST-overlap regression fixture to move a valid sample DOL image along with the boot metadata offset so the overlap test continues exercising the intended malformed layout under the stricter parser.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_executable_dol_image.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-loader -p emulation-wii-loader` from `dolrus/`.
+- The targeted shared-loader, GameCube loader, and Wii loader suites passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` `include_bytes!` asset path issue in this lane worktree (`source/app/app-desktop-deprecated/src/app.rs`, `src/ui/fonts/font_library.rs`, and `src/ui/icon_library.rs` under missing `squalr_workspace` paths).
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Most likely next step:
+- Continue the GC/Wii shared-loader lane by hardening another malformed typed-image boundary that still reaches machine staging, likely around a GC/Wii main-DOL/BSS/bootstrap metadata assumption that is still only validated after the machine begins consuming it.
