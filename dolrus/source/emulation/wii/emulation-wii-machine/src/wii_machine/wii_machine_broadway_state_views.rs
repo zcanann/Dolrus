@@ -35,6 +35,7 @@ impl WiiMachine {
         self.read_bootstrap_file_system_table_layout()?;
         self.read_bootstrap_disc_partition_handoff()?;
         self.read_bootstrap_system_configuration()?;
+        self.validate_staged_main_dol_payload()?;
         Ok(())
     }
 

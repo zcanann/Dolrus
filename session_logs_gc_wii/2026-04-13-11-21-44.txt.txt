@@ -1,0 +1,23 @@
+Session: 2026-04-13 11:21:44
+Lane: gc_wii
+Capability advanced: Wii bring-up stabilization by burning down redundant typed main-DOL boundary assertions, so ongoing launch-seam tightening work carries less no-signal test churn while preserving the real launch-state protections.
+
+Summary:
+- Removed duplicate `read_main_dol_execution_state()` error assertions from the Wii validation suite where the execution-state path was only reasserting the exact same launch-state failure message through a thin `map(BroadwayExecutionState::from)` wrapper.
+- Renamed the affected validation tests to target launch-state validation explicitly, which better matches the actual independent behavior under test.
+- Kept the positive Wii execution-state coverage intact so the lane still proves the CPU-owned Broadway execution snapshot is materialized independently from the machine-owned ready boundary.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This controlled-burn session stayed in the active Wii typed launch-boundary area from the recent lane logs instead of branching into unrelated cleanup. The deleted assertions were adding maintenance cost every time the launch seam changed, without protecting behavior separate from `read_main_dol_launch_state()`.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Continue controlled burn in the same GC/Wii area by checking whether any remaining GameCube or Wii execution-state tests are still only restating launch-state wrapper behavior instead of protecting an independent seam.

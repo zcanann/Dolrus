@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 common-errors.workspace = true
+emulation-common-loader.workspace = true
 emulation-powerpc-broadway.workspace = true
 emulation-powerpc-core.workspace = true
 emulation-powerpc-interpreter.workspace = true

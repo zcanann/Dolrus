@@ -30,6 +30,7 @@ impl WiiMachine {
         Ok(Self {
             apploader_bootstrap_surface,
             broadway_boot_state,
+            main_dol_image: load_report.main_dol_image().cloned(),
             main_ram,
         })
     }

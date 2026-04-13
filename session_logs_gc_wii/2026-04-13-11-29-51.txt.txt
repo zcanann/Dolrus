@@ -1,0 +1,30 @@
+Session: 2026-04-13 11:29:51
+Lane: gc_wii
+Capability advanced: Wii bring-up by tightening the retained `main-dol-ready` launch seam so typed Broadway launch state is only exposed while the staged MEM1 main-DOL payload still matches the retained typed image, not merely while the bootstrap words and register handoff still look valid.
+
+Summary:
+- Retained the typed main DOL image inside `WiiMachine` so post-apploader boundary validation can prove payload integrity from machine-owned state instead of relying on an external load report at read time.
+- Added staged main-DOL payload validation that rechecks every retained section byte in MEM1 and confirms the staged BSS region is still zero-filled before `read_main_dol_launch_state()` materializes a typed Broadway launch state.
+- Added Wii machine regressions proving the launch seam now rejects both staged section-byte drift and staged BSS drift after the machine reaches `main-dol-ready`.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/wii/emulation-wii-machine/Cargo.toml`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- This stayed inside the active Wii typed main-DOL launch-boundary area from the recent GC/Wii lane logs instead of shifting into unrelated milestones. The new validation closes the exact gap left by the earlier bootstrap-word checks: a corrupted staged payload could previously survive behind a still-valid Broadway register snapshot.
+- The worktree already contained the prior lane cleanup to `validation_tests.rs` plus the uncommitted handoff log `session_logs_gc_wii/2026-04-13-11-21-44.txt.txt`. I kept that same-area work and will commit it together with this session rather than discard it.
+- Workspace verification still reports the pre-existing unrelated `dead_code` warning in `emulation-gba-machine` for `format_arm7tdmi_callback_helper_return_register_value_sources`; this lane left it untouched.
+
+Most likely next step:
+- Mirror this retained main-DOL payload-boundary idea into the GameCube machine or continue tightening the Wii post-apploader seam by deciding whether `read_main_dol_execution_state()` should eventually grow independent protections beyond the current launch-state wrapper.

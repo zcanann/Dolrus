@@ -15,6 +15,8 @@ mod wii_machine_main_dol;
 mod wii_machine_main_dol_handoff_state;
 mod wii_machine_main_ram_access;
 
+use emulation_common_loader::GcWiiExecutableDolImage;
+
 pub use self::wii_machine_apploader_bootstrap_state::WiiMachineApploaderBootstrapState;
 pub use self::wii_machine_apploader_callback_completion_state::WiiMachineApploaderCallbackCompletionState;
 pub use self::wii_machine_apploader_callback_state::WiiMachineApploaderCallbackState;
@@ -29,5 +31,6 @@ use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wi
 pub struct WiiMachine {
     apploader_bootstrap_surface: WiiMachineApploaderBootstrapSurface,
     broadway_boot_state: WiiMachineBroadwayBootState,
+    main_dol_image: Option<GcWiiExecutableDolImage>,
     main_ram: WiiMainRam,
 }
