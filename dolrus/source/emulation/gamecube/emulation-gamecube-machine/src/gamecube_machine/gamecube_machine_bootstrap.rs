@@ -35,11 +35,6 @@ impl GameCubeMachine {
     pub(crate) const fn apploader_bootstrap_surface(&self) -> GameCubeMachineApploaderBootstrapSurface {
         self.apploader_bootstrap_surface
     }
-
-    #[cfg(test)]
-    pub(crate) const fn gekko_boot_state(&self) -> &GameCubeMachineGekkoBootState {
-        &self.gekko_boot_state
-    }
 }
 
 fn seed_apploader_bootstrap_surface(

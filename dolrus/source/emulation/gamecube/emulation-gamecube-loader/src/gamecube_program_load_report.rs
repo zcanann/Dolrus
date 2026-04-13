@@ -3,12 +3,14 @@ use emulation_powerpc_gekko::GekkoModel;
 
 use crate::{
     GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplLoadMetadata,
+    GameCubeOpticalDiscImage,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameCubeProgramLoadReport {
     boot_path: GameCubeBootPath,
     disc_load_report: GcWiiOpticalDiscLoadReport,
+    optical_disc_image: GameCubeOpticalDiscImage,
     disc_identity: GameCubeDiscIdentity,
     disc_boot_metadata: GameCubeDiscBootMetadata,
     apploader_image: GameCubeApploaderImage,
@@ -22,6 +24,7 @@ impl GameCubeProgramLoadReport {
     pub fn new(
         boot_path: GameCubeBootPath,
         disc_load_report: GcWiiOpticalDiscLoadReport,
+        optical_disc_image: GameCubeOpticalDiscImage,
         disc_identity: GameCubeDiscIdentity,
         disc_boot_metadata: GameCubeDiscBootMetadata,
         apploader_image: GameCubeApploaderImage,
@@ -33,6 +36,7 @@ impl GameCubeProgramLoadReport {
         Self {
             boot_path,
             disc_load_report,
+            optical_disc_image,
             disc_identity,
             disc_boot_metadata,
             apploader_image,
@@ -49,6 +53,10 @@ impl GameCubeProgramLoadReport {
 
     pub const fn disc_load_report(&self) -> &GcWiiOpticalDiscLoadReport {
         &self.disc_load_report
+    }
+
+    pub const fn optical_disc_image(&self) -> &GameCubeOpticalDiscImage {
+        &self.optical_disc_image
     }
 
     pub const fn disc_identity(&self) -> &GameCubeDiscIdentity {

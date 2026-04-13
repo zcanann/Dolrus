@@ -2,14 +2,16 @@ use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 use crate::GameCubeMachine;
 
-use super::test_support::build_standard_gamecube_load_report;
+use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_gamecube_load_report};
 
 #[test]
 fn materializes_a_cpu_owned_gekko_execution_state_after_main_dol_staging() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
-    machine.boot_main_dol_from_load_report(&load_report).unwrap();
+    machine
+        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     execution_state.set_machine_state_register(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true));
@@ -37,7 +39,7 @@ fn boots_to_a_cpu_owned_gekko_execution_state_in_one_call() {
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
     let execution_state = machine
-        .boot_main_dol_execution_state_from_load_report(&load_report)
+        .boot_main_dol_execution_state_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
 
     assert_eq!(

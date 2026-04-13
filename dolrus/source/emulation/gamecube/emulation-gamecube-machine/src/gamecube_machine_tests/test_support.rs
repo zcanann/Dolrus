@@ -2,22 +2,95 @@ use common_filesystem::VirtualPath;
 use emulation_common_disc::{DISC_HEADER_REQUIRED_BYTE_COUNT, DiscFormat};
 use emulation_gamecube_loader::{GameCubeProgramLoadReport, GameCubeProgramLoadRequest, GameCubeProgramLoader};
 
+use crate::{GameCubeMachine, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineApploaderTransferRequest};
+
+const STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS: u32 = 0x8000_3100;
+pub(super) const STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT: u64 = 0x100;
+
 pub(super) fn build_standard_gamecube_load_report() -> GameCubeProgramLoadReport {
-    build_gamecube_load_report(None)
+    build_gamecube_load_report_with_apploader_close_return_value(STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS)
+}
+
+pub(super) fn build_gamecube_load_report_with_apploader_close_return_value(apploader_close_return_value: u32) -> GameCubeProgramLoadReport {
+    build_gamecube_load_report_with_apploader_function_table_and_close_return_value(standard_apploader_function_table(), apploader_close_return_value)
+}
+
+#[allow(dead_code)]
+pub(super) fn build_gamecube_load_report_with_apploader_function_table(
+    apploader_function_table: GameCubeMachineApploaderEntryFunctionTable
+) -> GameCubeProgramLoadReport {
+    build_gamecube_load_report_with_apploader_function_table_and_close_return_value(apploader_function_table, STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS)
 }
 
 pub(super) fn build_gamecube_load_report_with_ipl() -> GameCubeProgramLoadReport {
-    build_gamecube_load_report(Some([0xFE; 0x100]))
+    build_gamecube_load_report(
+        Some([0xFE; 0x100]),
+        standard_apploader_function_table(),
+        STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS,
+    )
 }
 
-fn build_gamecube_load_report(ipl_bytes: Option<[u8; 0x100]>) -> GameCubeProgramLoadReport {
+fn build_gamecube_load_report_with_apploader_function_table_and_close_return_value(
+    apploader_function_table: GameCubeMachineApploaderEntryFunctionTable,
+    apploader_close_return_value: u32,
+) -> GameCubeProgramLoadReport {
+    build_gamecube_load_report(None, apploader_function_table, apploader_close_return_value)
+}
+
+fn build_gamecube_load_report(
+    ipl_bytes: Option<[u8; 0x100]>,
+    apploader_function_table: GameCubeMachineApploaderEntryFunctionTable,
+    apploader_close_return_value: u32,
+) -> GameCubeProgramLoadReport {
     let disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
+    let disc_bytes = write_gamecube_boot_metadata(disc_bytes, apploader_function_table, apploader_close_return_value);
     let mut load_request = GameCubeProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes);
     if let Some(ipl_bytes) = ipl_bytes.as_ref() {
         load_request = load_request.with_ipl_bytes(VirtualPath::new("firmware/gc-ipl.bin"), ipl_bytes);
     }
 
     GameCubeProgramLoader::build_load_report(load_request).unwrap()
+}
+
+pub(super) const fn standard_apploader_function_table() -> GameCubeMachineApploaderEntryFunctionTable {
+    GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0)
+}
+
+pub(super) const fn standard_apploader_transfer_request() -> GameCubeMachineApploaderTransferRequest {
+    GameCubeMachineApploaderTransferRequest::new(0x8000_3100, 0x240, 0x0C00)
+}
+
+pub(super) fn transition_machine_to_boot_dol(
+    machine: &mut GameCubeMachine,
+    load_report: &GameCubeProgramLoadReport,
+) -> u32 {
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_main_call().unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(load_report)
+        .unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(load_report)
+        .unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+
+    machine.complete_apploader_close_call().unwrap()
 }
 
 fn build_disc_header_bytes(
@@ -42,11 +115,14 @@ fn build_disc_header_bytes(
 
     let game_title_bytes = game_title_text.as_bytes();
     disc_bytes[0x20..0x20 + game_title_bytes.len()].copy_from_slice(game_title_bytes);
-    write_gamecube_boot_metadata(&mut disc_bytes);
     disc_bytes
 }
 
-fn write_gamecube_boot_metadata(disc_bytes: &mut Vec<u8>) {
+fn write_gamecube_boot_metadata(
+    mut disc_bytes: Vec<u8>,
+    apploader_function_table: GameCubeMachineApploaderEntryFunctionTable,
+    apploader_close_return_value: u32,
+) -> Vec<u8> {
     let main_dol_bytes = build_sample_main_dol_bytes();
     let apploader_total_byte_count = 0x18A0usize;
     let required_disc_byte_count = (0x2440 + apploader_total_byte_count)
@@ -56,18 +132,27 @@ fn write_gamecube_boot_metadata(disc_bytes: &mut Vec<u8>) {
         disc_bytes.resize(required_disc_byte_count, 0);
     }
 
-    write_big_endian_u32(disc_bytes, 0x420, 0x3000);
-    write_big_endian_u32(disc_bytes, 0x424, 0x4000);
-    write_big_endian_u32(disc_bytes, 0x428, 0x500);
-    write_big_endian_u32(disc_bytes, 0x42C, 0x900);
+    write_big_endian_u32(disc_bytes.as_mut_slice(), 0x420, 0x3000);
+    write_big_endian_u32(disc_bytes.as_mut_slice(), 0x424, 0x4000);
+    write_big_endian_u32(disc_bytes.as_mut_slice(), 0x428, 0x500);
+    write_big_endian_u32(disc_bytes.as_mut_slice(), 0x42C, 0x900);
     disc_bytes[0x2440..0x2450].copy_from_slice(&[
         b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
     ]);
-    write_big_endian_u32(disc_bytes, 0x2450, 0x8120_0000);
-    write_big_endian_u32(disc_bytes, 0x2454, 0x1800);
-    write_big_endian_u32(disc_bytes, 0x2458, 0x80);
-    write_synthetic_apploader_body_bytes(disc_bytes, 0x2460, 0x1800, 0x80);
+    write_big_endian_u32(disc_bytes.as_mut_slice(), 0x2450, 0x8120_0000);
+    write_big_endian_u32(disc_bytes.as_mut_slice(), 0x2454, 0x1800);
+    write_big_endian_u32(disc_bytes.as_mut_slice(), 0x2458, 0x80);
+    write_synthetic_apploader_body_bytes(
+        disc_bytes.as_mut_slice(),
+        0x2460,
+        0x1800,
+        0x80,
+        apploader_function_table,
+        apploader_close_return_value,
+    );
     disc_bytes[0x3000..0x3000 + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
+
+    disc_bytes
 }
 
 fn build_sample_main_dol_bytes() -> Vec<u8> {
@@ -130,18 +215,20 @@ fn write_synthetic_apploader_body_bytes(
     apploader_code_offset: usize,
     apploader_code_size_bytes: usize,
     apploader_trailer_size_bytes: usize,
+    apploader_function_table: GameCubeMachineApploaderEntryFunctionTable,
+    close_return_value: u32,
 ) {
     for apploader_code_byte_index in 0..apploader_code_size_bytes {
         disc_bytes[apploader_code_offset + apploader_code_byte_index] = (apploader_code_byte_index % u8::MAX as usize) as u8;
     }
 
     for (instruction_offset, instruction_word) in [
-        (0x00usize, 0x3CE0_8120u32),
-        (0x04, 0x60E7_0040),
-        (0x08, 0x3D00_8120),
-        (0x0C, 0x6108_0060),
-        (0x10, 0x3D20_8120),
-        (0x14, 0x6129_00A0),
+        (0x00usize, 0x3CE0_0000u32 | ((apploader_function_table.init_function_address() >> 16) & 0xFFFF)),
+        (0x04, 0x60E7_0000 | (apploader_function_table.init_function_address() & 0xFFFF)),
+        (0x08, 0x3D00_0000 | ((apploader_function_table.main_function_address() >> 16) & 0xFFFF)),
+        (0x0C, 0x6108_0000 | (apploader_function_table.main_function_address() & 0xFFFF)),
+        (0x10, 0x3D20_0000 | ((apploader_function_table.close_function_address() >> 16) & 0xFFFF)),
+        (0x14, 0x6129_0000 | (apploader_function_table.close_function_address() & 0xFFFF)),
         (0x18, 0x90E3_0000),
         (0x1C, 0x9104_0000),
         (0x20, 0x9125_0000),
@@ -163,8 +250,8 @@ fn write_synthetic_apploader_body_bytes(
         (0x94, 0x4E80_0020),
         (0x98, 0x3860_0000),
         (0x9C, 0x4E80_0020),
-        (0xA0, 0x3C60_8000),
-        (0xA4, 0x6063_3100),
+        (0xA0, 0x3C60_0000 | ((close_return_value >> 16) & 0xFFFF)),
+        (0xA4, 0x6063_0000 | (close_return_value & 0xFFFF)),
         (0xA8, 0x4E80_0020),
     ]
     .into_iter()

@@ -2,6 +2,9 @@
 pub(crate) enum GameCubeMachineGekkoBootPhase {
     NotStarted,
     Entry,
+    Init,
+    Main,
+    Close,
     BootDol,
     MainDolReady,
 }
@@ -11,6 +14,9 @@ impl GameCubeMachineGekkoBootPhase {
         match self {
             Self::NotStarted => "not-started",
             Self::Entry => "entry",
+            Self::Init => "init",
+            Self::Main => "main",
+            Self::Close => "close",
             Self::BootDol => "boot-dol",
             Self::MainDolReady => "main-dol-ready",
         }

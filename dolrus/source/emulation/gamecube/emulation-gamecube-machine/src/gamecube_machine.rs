@@ -1,3 +1,4 @@
+mod gamecube_machine_apploader;
 mod gamecube_machine_boot_flow;
 mod gamecube_machine_bootstrap;
 mod gamecube_machine_main_dol;

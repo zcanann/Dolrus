@@ -5,7 +5,7 @@ use emulation_powerpc_gekko::GekkoModel;
 
 use crate::{
     GameCubeApploaderBootstrapImage, GameCubeApploaderImage, GameCubeBootPath, GameCubeDiscBootMetadata, GameCubeDiscIdentity, GameCubeIplLoadMetadata,
-    GameCubeProgramLoadReport, GameCubeProgramLoadRequest,
+    GameCubeOpticalDiscImage, GameCubeProgramLoadReport, GameCubeProgramLoadRequest,
 };
 
 #[derive(Debug, Default)]
@@ -43,6 +43,7 @@ impl GameCubeProgramLoader {
         Ok(GameCubeProgramLoadReport::new(
             boot_path,
             disc_load_report,
+            GameCubeOpticalDiscImage::new(load_request.disc_bytes().to_vec()),
             disc_identity,
             disc_boot_metadata,
             apploader_image,
@@ -133,6 +134,8 @@ mod tests {
         assert_eq!(load_report.boot_path(), GameCubeBootPath::OpticalDisc);
         assert_eq!(load_report.disc_load_report().boot_image().source_path.as_str(), "games/zelda.gcm");
         assert_eq!(load_report.disc_load_report().disc_layout().format, DiscFormat::GameCubeOpticalDisc);
+        assert_eq!(load_report.optical_disc_image().byte_count(), disc_bytes.len());
+        assert_eq!(load_report.optical_disc_image().read_bytes(0x3000, 4).unwrap(), &[0, 0, 0x01, 0]);
         assert_eq!(
             load_report.disc_load_report().disc_layout().digest,
             Some(DigestDescriptor::new(DigestAlgorithm::Sha1, vec![0xAB, 0xCD]))

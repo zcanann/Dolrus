@@ -1,0 +1,53 @@
+Session: 2026-04-12 19:49:31
+Lane: gc_wii
+Capability advanced: GC bring-up by replacing the temporary apploader-entry shortcut with a typed GameCube apploader callback loop through init/main/close, so optical-disc boot can now populate callbacks, service transfer requests from the disc image, and reach the main-DOL-ready boundary through the real bootstrap surfaces instead of jumping straight from entry to staged DOL metadata.
+
+Summary:
+- Added `GameCubeOpticalDiscImage` to `emulation-gamecube-loader` and extended `GameCubeProgramLoadReport` so GameCube machine code can satisfy apploader transfer requests from a typed optical-disc image captured in the load report.
+- Added GameCube-side typed apploader surfaces in `emulation-gamecube-machine`: `GameCubeMachineApploaderEntryFunctionTable`, `GameCubeMachineApploaderTransferRequest`, and `GameCubeMachineApploaderMainLoopDisposition`.
+- Expanded the GameCube Gekko boot state and boot phases to cover `entry`, `init`, `main`, `close`, `boot-dol`, and `main-dol-ready`, including typed callback return-value capture for the main and close phases.
+- Implemented `gamecube_machine_apploader.rs` so the GameCube machine can execute the current staged apploader callback from MEM1, begin init/main calls from the populated callback table, satisfy main-loop transfer requests from the typed disc image, advance to close, and then seed the `boot-dol` phase from the close return value.
+- Updated the GameCube boot flow so `boot_main_dol_from_load_report` now runs the full apploader callback sequence before staging the typed main DOL, and aligned direct DOL staging with the Wii shape by requiring the `boot-dol` phase.
+- Added and updated GameCube tests covering the apploader bootstrap surfaces, callback-table handoff, transfer-request surfaces, close-to-boot-dol transition, and the real one-call boot path to `main-dol-ready`.
+- Fixed lane-worktree-relative asset include paths in `app-desktop-deprecated` so `cargo test --workspace` can run successfully from this `.agent_worktrees/gc_wii` checkout.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_optical_disc_image.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_load_report.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_boot_flow.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_entry_function_table.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_main_loop_disposition.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_transfer_request.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_phase.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_execution_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_launch_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_staging_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed.
+
+Notes:
+- The loader-side disc image capture stays inside the GameCube loader crate and gives the machine a typed source for apploader transfer servicing without introducing GameCube dependencies on Wii-specific partition-image code.
+- The small `app-desktop-deprecated` include-path edits were not part of the GC feature itself; they were the smallest real unblocker required to make workspace verification succeed from this lane worktree.
+
+Most likely next step:
+- Execute and validate the staged GC apploader callbacks individually the way Wii already does, so the machine can expose finer-grained GC apploader diagnostics and reference-validation seams instead of only the end-to-end boot helper.

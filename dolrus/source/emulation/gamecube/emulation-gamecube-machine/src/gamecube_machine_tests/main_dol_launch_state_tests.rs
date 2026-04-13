@@ -2,14 +2,16 @@ use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
 use crate::GameCubeMachine;
 
-use super::test_support::build_standard_gamecube_load_report;
+use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_gamecube_load_report};
 
 #[test]
 fn exposes_a_typed_gekko_launch_state_after_the_main_dol_has_been_staged() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
-    machine.boot_main_dol_from_load_report(&load_report).unwrap();
+    machine
+        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
 
     let launch_state = machine.read_main_dol_launch_state().unwrap();
 
@@ -25,7 +27,7 @@ fn boots_to_a_typed_gekko_launch_state_in_one_call() {
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
     let launch_state = machine
-        .boot_main_dol_launch_state_from_load_report(&load_report)
+        .boot_main_dol_launch_state_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
 
     assert_eq!(launch_state.program_counter(), 0x8000_3100);

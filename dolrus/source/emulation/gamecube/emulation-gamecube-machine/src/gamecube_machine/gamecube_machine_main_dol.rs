@@ -9,14 +9,10 @@ impl GameCubeMachine {
         &mut self,
         load_report: &GameCubeProgramLoadReport,
     ) -> Result<(), DolrusError> {
-        let current_phase = self.gekko_boot_state.boot_phase();
-        if current_phase == GameCubeMachineGekkoBootPhase::Entry {
-            self.gekko_boot_state
-                .begin_direct_main_dol(load_report.main_dol_image().entry_point_address());
-        } else if current_phase != GameCubeMachineGekkoBootPhase::BootDol {
+        if self.gekko_boot_state.boot_phase() != GameCubeMachineGekkoBootPhase::BootDol {
             return Err(DolrusError::new(format!(
-                "gamecube machine can only stage the main DOL during the entry or boot-dol phases but the current phase is {}",
-                current_phase.as_str()
+                "gamecube machine can only stage the main DOL during the boot-dol phase but the current phase is {}",
+                self.gekko_boot_state.boot_phase().as_str()
             )));
         }
 

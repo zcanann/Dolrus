@@ -4,7 +4,7 @@ use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason
 
 use crate::GameCubeMachine;
 
-use super::test_support::build_standard_gamecube_load_report;
+use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_gamecube_load_report};
 
 #[test]
 fn executes_the_staged_main_dol_entry_stub_through_the_gamecube_machine_fetch_surface() {
@@ -12,7 +12,9 @@ fn executes_the_staged_main_dol_entry_stub_through_the_gamecube_machine_fetch_su
     let main_dol_image = load_report.main_dol_image();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
 
-    machine.boot_main_dol_from_load_report(&load_report).unwrap();
+    machine
+        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     execution_state.set_link_register(0x8123_4567);
