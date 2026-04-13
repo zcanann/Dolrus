@@ -1,0 +1,25 @@
+Session: 2026-04-13 13:42:14
+Lane: gc_wii
+Capability advanced: GC/Wii shared bootability hardening by rejecting malformed DOL load layouts in shared loader plumbing before either machine stages overlapping or overflowed main-DOL ranges into MEM1.
+
+Summary:
+- Tightened `GcWiiExecutableDolImage::parse` so GC/Wii shared DOL parsing now validates each non-empty section and the BSS load region for 32-bit address-space overflow before the image is accepted.
+- Added overlap detection across parsed text sections, data sections, and the BSS region so malformed DOLs fail early in shared loader code instead of reaching GameCube or Wii machine staging.
+- Added focused parser tests for section-range overflow, section-section overlap, and section-BSS overlap to keep the new guardrails covered in the shared GC/Wii path.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_executable_dol_image.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-loader -p emulation-wii-loader -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- The targeted shared-loader and GC/Wii loader/machine test suites passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` asset include-path issue in this lane worktree (`source/app/app-desktop-deprecated/src/app.rs`, `src/ui/fonts/font_library.rs`, and `src/ui/icon_library.rs` under missing `squalr_workspace` paths).
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- I intentionally kept this session in GC/Wii-adjacent shared loader plumbing instead of returning to a third consecutive internal-visibility cleanup pass in the machine crates.
+
+Most likely next step:
+- Add another small shared GC/Wii loader hardening pass around apploader or disc/FST layout validation, or move back into GC/Wii machine boot-state behavior if a concrete malformed-load path still reaches staging after loader validation.

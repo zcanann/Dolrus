@@ -62,6 +62,7 @@ impl GcWiiExecutableDolImage {
         }
 
         let mut sections = Vec::new();
+        let mut load_regions = Vec::new();
         let mut required_byte_count = GC_WII_EXECUTABLE_DOL_HEADER_BYTE_COUNT;
 
         for text_section_index in 0..GC_WII_EXECUTABLE_DOL_TEXT_SECTION_COUNT {
@@ -76,6 +77,7 @@ impl GcWiiExecutableDolImage {
                 load_address,
                 section_byte_count,
             )? {
+                register_load_region(&mut load_regions, format!("section {text_section_index}"), load_address, section_byte_count)?;
                 required_byte_count = required_byte_count.max(section_end_offset);
                 sections.push(section);
             }
@@ -93,15 +95,25 @@ impl GcWiiExecutableDolImage {
                 load_address,
                 section_byte_count,
             )? {
+                register_load_region(
+                    &mut load_regions,
+                    format!("section {}", GC_WII_EXECUTABLE_DOL_TEXT_SECTION_COUNT + data_section_index),
+                    load_address,
+                    section_byte_count,
+                )?;
                 required_byte_count = required_byte_count.max(section_end_offset);
                 sections.push(section);
             }
         }
 
+        let bss_start_address = read_big_endian_u32(source_bytes, 0xD8)?;
+        let bss_byte_count = read_big_endian_u32(source_bytes, 0xDC)?;
+        register_load_region(&mut load_regions, String::from("bss"), bss_start_address, bss_byte_count)?;
+
         Ok(Self {
             sections,
-            bss_start_address: read_big_endian_u32(source_bytes, 0xD8)?,
-            bss_byte_count: read_big_endian_u32(source_bytes, 0xDC)?,
+            bss_start_address,
+            bss_byte_count,
             entry_point_address: read_big_endian_u32(source_bytes, 0xE0)?,
             byte_count: required_byte_count,
         })
@@ -166,6 +178,71 @@ fn parse_section(
     )))
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct GcWiiExecutableDolLoadRegion {
+    label: String,
+    start_address: u32,
+    exclusive_end_address: u64,
+}
+
+impl GcWiiExecutableDolLoadRegion {
+    fn new(
+        label: String,
+        start_address: u32,
+        byte_count: u32,
+    ) -> Result<Self, DolrusError> {
+        let exclusive_end_address = u64::from(start_address) + u64::from(byte_count);
+        if exclusive_end_address > (u64::from(u32::MAX) + 1) {
+            return Err(DolrusError::new(format!(
+                "gc/wii executable DOL image {label} load range starting at 0x{start_address:08X} with {byte_count} bytes overflowed the 32-bit address space"
+            )));
+        }
+
+        Ok(Self {
+            label,
+            start_address,
+            exclusive_end_address,
+        })
+    }
+
+    fn overlaps(
+        &self,
+        other: &Self,
+    ) -> bool {
+        u64::from(self.start_address) < other.exclusive_end_address && u64::from(other.start_address) < self.exclusive_end_address
+    }
+}
+
+fn register_load_region(
+    load_regions: &mut Vec<GcWiiExecutableDolLoadRegion>,
+    label: String,
+    start_address: u32,
+    byte_count: u32,
+) -> Result<(), DolrusError> {
+    if byte_count == 0 {
+        return Ok(());
+    }
+
+    let load_region = GcWiiExecutableDolLoadRegion::new(label, start_address, byte_count)?;
+    if let Some(overlapping_region) = load_regions
+        .iter()
+        .find(|existing_region| existing_region.overlaps(&load_region))
+    {
+        return Err(DolrusError::new(format!(
+            "gc/wii executable DOL image {} load range 0x{:08X}..0x{:08X} overlaps {} load range 0x{:08X}..0x{:08X}",
+            load_region.label,
+            u64::from(load_region.start_address),
+            load_region.exclusive_end_address,
+            overlapping_region.label,
+            u64::from(overlapping_region.start_address),
+            overlapping_region.exclusive_end_address,
+        )));
+    }
+
+    load_regions.push(load_region);
+    Ok(())
+}
+
 fn read_big_endian_u32(
     source_bytes: &[u8],
     offset: usize,
@@ -227,6 +304,45 @@ mod tests {
         assert_eq!(
             parse_error.message(),
             "gc/wii executable DOL image section 0 byte range 256..296 exceeds source length 272"
+        );
+    }
+
+    #[test]
+    fn rejects_section_load_ranges_that_overflow_the_u32_address_space() {
+        let mut dol_bytes = build_sample_dol_bytes();
+        write_big_endian_u32(&mut dol_bytes, 0x48, 0xFFFF_FFF0);
+
+        let parse_error = GcWiiExecutableDolImage::parse(&dol_bytes).unwrap_err();
+
+        assert_eq!(
+            parse_error.message(),
+            "gc/wii executable DOL image section 0 load range starting at 0xFFFFFFF0 with 40 bytes overflowed the 32-bit address space"
+        );
+    }
+
+    #[test]
+    fn rejects_overlapping_loaded_sections() {
+        let mut dol_bytes = build_sample_dol_bytes();
+        write_big_endian_u32(&mut dol_bytes, 0x64, 0x8000_3110);
+
+        let parse_error = GcWiiExecutableDolImage::parse(&dol_bytes).unwrap_err();
+
+        assert_eq!(
+            parse_error.message(),
+            "gc/wii executable DOL image section 7 load range 0x80003110..0x80003116 overlaps section 0 load range 0x80003100..0x80003128"
+        );
+    }
+
+    #[test]
+    fn rejects_bss_ranges_that_overlap_loaded_sections() {
+        let mut dol_bytes = build_sample_dol_bytes();
+        write_big_endian_u32(&mut dol_bytes, 0xD8, 0x8000_3118);
+
+        let parse_error = GcWiiExecutableDolImage::parse(&dol_bytes).unwrap_err();
+
+        assert_eq!(
+            parse_error.message(),
+            "gc/wii executable DOL image bss load range 0x80003118..0x80003148 overlaps section 0 load range 0x80003100..0x80003128"
         );
     }
 
