@@ -16,7 +16,8 @@ use emulation_gba_ppu::{GbaPpuColor, GbaPpuScanlineOutput};
 use super::super::GbaMachine;
 use super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use super::machine_test_support::{
-    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, GBA_PPU_SCANLINE_CYCLE_COUNT, configure_mode_3_identity_background, read_io_halfword,
+    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, GBA_PPU_SCANLINE_CYCLE_COUNT, configure_mode_3_identity_background,
+    initialize_arm7tdmi_instruction_execution, read_halfword, read_io_halfword, write_word,
 };
 
 #[test]
@@ -439,6 +440,31 @@ fn machine_step_outcome_counts_multiple_completed_frame_handoffs_within_one_step
     assert_eq!(step_outcome.completed_frame_handoff_count(), 2);
     assert_eq!(step_outcome.latest_completed_frame_index(), Some(FrameIndex(1)));
     assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(1));
+}
+
+#[test]
+fn cpu_polling_vcount_observes_ppu_progress_within_one_machine_step() {
+    const PROGRAM_START_ADDRESS: u32 = 0x0200_0000;
+    const SENTINEL_ADDRESS: u32 = 0x0200_0040;
+    const PROGRAM_STEP_CYCLE_COUNT: u32 = GBA_PPU_SCANLINE_CYCLE_COUNT * 160;
+
+    let mut machine = GbaMachine::new().unwrap();
+
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x00, 0xE59F_0018);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x04, 0xE5D0_1000);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x08, 0xE351_009F);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x0C, 0x1AFF_FFFC);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x10, 0xE3A0_205A);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x14, 0xE59F_3008);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x18, 0xE5C3_2000);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x1C, 0xEAFF_FFFE);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x20, GBA_IO_START_ADDRESS + 0x0006);
+    write_word(&mut machine, PROGRAM_START_ADDRESS + 0x24, SENTINEL_ADDRESS);
+    initialize_arm7tdmi_instruction_execution(&mut machine, PROGRAM_START_ADDRESS);
+
+    machine.step(PROGRAM_STEP_CYCLE_COUNT).unwrap();
+
+    assert_eq!(read_halfword(&machine, SENTINEL_ADDRESS), 0x005A);
 }
 
 #[test]
