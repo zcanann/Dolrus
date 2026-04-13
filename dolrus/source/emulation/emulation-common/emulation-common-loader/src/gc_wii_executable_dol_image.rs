@@ -1,5 +1,7 @@
 use common_errors::DolrusError;
 
+use crate::validate_gc_wii_mem1_range;
+
 const GC_WII_EXECUTABLE_DOL_HEADER_BYTE_COUNT: usize = 0x100;
 const GC_WII_EXECUTABLE_DOL_TEXT_SECTION_COUNT: usize = 7;
 const GC_WII_EXECUTABLE_DOL_DATA_SECTION_COUNT: usize = 11;
@@ -227,6 +229,12 @@ fn register_load_region(
     }
 
     let load_region = GcWiiExecutableDolLoadRegion::new(label, start_address, byte_count)?;
+    validate_gc_wii_mem1_range(
+        "gc/wii executable DOL image",
+        &load_region.label,
+        load_region.start_address,
+        load_region.exclusive_end_address,
+    )?;
     if let Some(overlapping_region) = load_regions
         .iter()
         .find(|existing_region| existing_region.overlaps(&load_region))
@@ -352,6 +360,32 @@ mod tests {
         assert_eq!(
             parse_error.message(),
             "gc/wii executable DOL image section 0 load range starting at 0xFFFFFFF0 with 40 bytes overflowed the 32-bit address space"
+        );
+    }
+
+    #[test]
+    fn rejects_section_load_ranges_that_start_before_mem1() {
+        let mut dol_bytes = build_sample_dol_bytes();
+        write_big_endian_u32(&mut dol_bytes, 0x48, 0x7FFF_FFFC);
+
+        let parse_error = GcWiiExecutableDolImage::parse(&dol_bytes).unwrap_err();
+
+        assert_eq!(
+            parse_error.message(),
+            "gc/wii executable DOL image section 0 load range 0x7FFFFFFC..0x80000024 falls outside MEM1 0x80000000..0x81800000"
+        );
+    }
+
+    #[test]
+    fn rejects_bss_ranges_that_extend_past_mem1() {
+        let mut dol_bytes = build_sample_dol_bytes();
+        write_big_endian_u32(&mut dol_bytes, 0xD8, 0x817F_FFF0);
+
+        let parse_error = GcWiiExecutableDolImage::parse(&dol_bytes).unwrap_err();
+
+        assert_eq!(
+            parse_error.message(),
+            "gc/wii executable DOL image bss load range 0x817FFFF0..0x81800020 falls outside MEM1 0x80000000..0x81800000"
         );
     }
 

@@ -366,6 +366,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rejects_main_dol_bss_ranges_that_extend_past_mem1() {
+        let mut disc_bytes = build_disc_header_bytes(DiscFormat::GameCubeOpticalDisc, *b"GZLE01", "The Wind Waker");
+        write_big_endian_u32(&mut disc_bytes, 0x30D8, 0x817F_FFF0);
+
+        let load_error =
+            GameCubeProgramLoader::build_load_report(GameCubeProgramLoadRequest::new(VirtualPath::new("games/zelda.gcm"), &disc_bytes)).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "gc/wii executable DOL image bss load range 0x817FFFF0..0x81800010 falls outside MEM1 0x80000000..0x81800000"
+        );
+    }
+
     fn build_disc_header_bytes(
         format: DiscFormat,
         disc_id_bytes: [u8; 6],

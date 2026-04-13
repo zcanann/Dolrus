@@ -1,0 +1,29 @@
+Session: 2026-04-13 14:17:19
+Lane: gc_wii
+Capability advanced: GC/Wii shared loader hardening by rejecting main DOL section and BSS ranges that fall outside the current MEM1 staging window before GameCube or Wii machine bootstrap tries to write them.
+
+Summary:
+- Added a shared `validate_gc_wii_mem1_range` helper in `emulation-common-loader` and wired it into `GcWiiExecutableDolImage::parse`, so typed GC/Wii DOL images now fail during parsing when any staged section or BSS range lands outside `0x8000_0000..0x8180_0000`.
+- Added focused shared-parser regression coverage for a section starting below MEM1 and a BSS window extending past the MEM1 ceiling.
+- Added GameCube and Wii top-level loader regressions so malformed discs/partitions with out-of-MEM1 main DOL BSS ranges now fail during load-report construction instead of leaking a machine-facing image that would only error during MEM1 staging.
+- Extended the Wii encrypted-partition fixture so loader regressions can vary main DOL BSS placement without disturbing the existing entry-point and offset scenarios.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_mem1_range.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_executable_dol_image.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-loader -p emulation-wii-loader` from `dolrus/`.
+- The targeted shared-loader, GameCube loader, and Wii loader suites passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` `include_bytes!` asset-path issue in this lane worktree (`source/app/app-desktop-deprecated/src/app.rs`, `src/ui/fonts/font_library.rs`, and `src/ui/icon_library.rs` under missing `squalr_workspace` paths).
+
+Notes:
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Most likely next step:
+- Continue the GC/Wii shared-loader lane by rejecting another machine-staging assumption earlier, most likely a typed main DOL range that collides with loader-seeded low-memory or FST reservation state instead of waiting for machine bootstrap validation to discover it.

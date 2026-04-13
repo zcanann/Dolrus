@@ -376,7 +376,7 @@ mod tests {
             data_partition_image
                 .read_bytes(0x3000, main_dol_image.byte_count() as u64)
                 .unwrap(),
-            &build_sample_main_dol_bytes(0x8000_3100)[..]
+            &build_sample_main_dol_bytes(0x8000_3100, 0x8000_3300)[..]
         );
         assert_eq!(
             data_partition_image
@@ -513,6 +513,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rejects_main_dol_bss_ranges_that_extend_past_mem1() {
+        let common_key_bytes = [0x42; 16];
+        let title_key_bytes = [0x24; 16];
+        let title_id = 0x0001_0000_524D_4745;
+        let disc_bytes = build_wii_disc_bytes(
+            *b"RMGE01",
+            "Mario Galaxy",
+            &[(0x50000, 0)],
+            Some(EncryptedPartitionBootMetadataFixture::new(common_key_bytes, title_key_bytes, title_id, 1).with_main_dol_bss_start_address(0x817F_FFF0)),
+        );
+        let load_request = WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())
+            .with_partition_decryption_keys(WiiPartitionDecryptionKeys::new().with_common_key(1, common_key_bytes));
+
+        let load_error = WiiProgramLoader::build_load_report(load_request).unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "gc/wii executable DOL image bss load range 0x817FFFF0..0x81800010 falls outside MEM1 0x80000000..0x81800000"
+        );
+    }
+
     fn build_disc_header_bytes(
         format: DiscFormat,
         disc_id_bytes: [u8; 6],
@@ -622,6 +644,7 @@ mod tests {
         title_key_bytes: [u8; 16],
         main_dol_offset_bytes: u32,
         main_dol_entry_point_address: u32,
+        main_dol_bss_start_address: u32,
         apploader_entry_point_address: u32,
     }
 
@@ -645,6 +668,7 @@ mod tests {
                 title_key_bytes,
                 main_dol_offset_bytes: 0x3000,
                 main_dol_entry_point_address: 0x8000_3100,
+                main_dol_bss_start_address: 0x8000_3300,
                 apploader_entry_point_address: 0x8120_0000,
             }
         }
@@ -672,6 +696,16 @@ mod tests {
         ) -> Self {
             Self {
                 main_dol_entry_point_address,
+                ..self
+            }
+        }
+
+        fn with_main_dol_bss_start_address(
+            self,
+            main_dol_bss_start_address: u32,
+        ) -> Self {
+            Self {
+                main_dol_bss_start_address,
                 ..self
             }
         }
@@ -709,6 +743,7 @@ mod tests {
                 &mut logical_partition_user_data_bytes,
                 self.main_dol_offset_bytes as usize,
                 self.main_dol_entry_point_address,
+                self.main_dol_bss_start_address,
             );
 
             let cluster_user_data_byte_count = 0x7C00usize;
@@ -777,8 +812,9 @@ mod tests {
         partition_user_data_bytes: &mut [u8],
         main_dol_offset: usize,
         main_dol_entry_point_address: u32,
+        main_dol_bss_start_address: u32,
     ) {
-        let main_dol_bytes = build_sample_main_dol_bytes(main_dol_entry_point_address);
+        let main_dol_bytes = build_sample_main_dol_bytes(main_dol_entry_point_address, main_dol_bss_start_address);
         partition_user_data_bytes[main_dol_offset..main_dol_offset + main_dol_bytes.len()].copy_from_slice(&main_dol_bytes);
     }
 
@@ -843,7 +879,10 @@ mod tests {
         }
     }
 
-    fn build_sample_main_dol_bytes(entry_point_address: u32) -> Vec<u8> {
+    fn build_sample_main_dol_bytes(
+        entry_point_address: u32,
+        bss_start_address: u32,
+    ) -> Vec<u8> {
         let mut dol_bytes = vec![0; 0x14E];
         write_big_endian_u32(&mut dol_bytes, 0x00, 0x100);
         write_big_endian_u32(&mut dol_bytes, 0x1C, 0x148);
@@ -851,7 +890,7 @@ mod tests {
         write_big_endian_u32(&mut dol_bytes, 0x64, 0x8000_3200);
         write_big_endian_u32(&mut dol_bytes, 0x90, 0x48);
         write_big_endian_u32(&mut dol_bytes, 0xAC, 6);
-        write_big_endian_u32(&mut dol_bytes, 0xD8, 0x8000_3300);
+        write_big_endian_u32(&mut dol_bytes, 0xD8, bss_start_address);
         write_big_endian_u32(&mut dol_bytes, 0xDC, 0x20);
         write_big_endian_u32(&mut dol_bytes, 0xE0, entry_point_address);
         dol_bytes[0x100..0x148].copy_from_slice(&build_sample_text_section_bytes());
