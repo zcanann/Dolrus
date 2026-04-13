@@ -1,0 +1,103 @@
+use common_errors::DolrusError;
+use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
+
+use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
+
+use super::broadway_branch_instructions::{execute_branch_conditional_to_register, execute_branch_immediate};
+use super::broadway_decoder::{
+    POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
+    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU,
+    POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB,
+    POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
+};
+use super::broadway_immediate_instructions::{execute_add_immediate, execute_add_immediate_shifted, execute_or_immediate, execute_or_immediate_shifted};
+use super::broadway_logical_instructions::execute_logical_or;
+use super::broadway_memory_instructions::{
+    execute_load_byte_and_zero, execute_load_byte_and_zero_with_update, execute_load_halfword_and_zero, execute_load_halfword_and_zero_with_update,
+    execute_load_word_and_zero, execute_load_word_and_zero_with_update, execute_store_byte, execute_store_byte_with_update, execute_store_halfword,
+    execute_store_halfword_with_update, execute_store_word, execute_store_word_with_update,
+};
+use super::broadway_special_purpose_register_instructions::{execute_move_from_special_purpose_register, execute_move_to_special_purpose_register};
+
+pub fn execute_broadway_instructions<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    step_budget: InterpreterStepBudget,
+    memory_access: &mut MemoryAccess,
+) -> Result<PowerPcInterpreterRunOutcome, DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let mut executed_instruction_count = 0;
+    while executed_instruction_count < step_budget.instruction_count() {
+        let current_instruction_address = execution_state.program_counter();
+        let instruction_word = memory_access.read_u32(current_instruction_address)?;
+        execute_broadway_instruction_word(execution_state, current_instruction_address, instruction_word, memory_access)?;
+        executed_instruction_count += 1;
+    }
+
+    Ok(PowerPcInterpreterRunOutcome::new(
+        executed_instruction_count,
+        InterpreterStopReason::BudgetExhausted,
+    ))
+}
+
+fn execute_broadway_instruction_word<MemoryAccess>(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+    memory_access: &mut MemoryAccess,
+) -> Result<(), DolrusError>
+where
+    MemoryAccess: BroadwayMemoryAccess,
+{
+    let primary_opcode = instruction_word >> 26;
+    match primary_opcode {
+        POWERPC_PRIMARY_OPCODE_ADDI => execute_add_immediate(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_ADDIS => execute_add_immediate_shifted(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE => execute_branch_immediate(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER => {
+            execute_branch_conditional_to_register(execution_state, current_instruction_address, instruction_word)
+        }
+        POWERPC_PRIMARY_OPCODE_ORI => execute_or_immediate(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_ORIS => execute_or_immediate_shifted(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_EXTENDED => execute_extended_opcode(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_LWZ => execute_load_word_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LWZU => execute_load_word_and_zero_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LBZ => execute_load_byte_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LBZU => execute_load_byte_and_zero_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STB => execute_store_byte(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STBU => execute_store_byte_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LHZ => execute_load_halfword_and_zero(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_LHZU => {
+            execute_load_halfword_and_zero_with_update(execution_state, current_instruction_address, instruction_word, memory_access)
+        }
+        POWERPC_PRIMARY_OPCODE_STH => execute_store_halfword(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STHU => execute_store_halfword_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STW => execute_store_word(execution_state, current_instruction_address, instruction_word, memory_access),
+        POWERPC_PRIMARY_OPCODE_STWU => execute_store_word_with_update(execution_state, current_instruction_address, instruction_word, memory_access),
+        _ => Err(DolrusError::new(format!(
+            "broadway interpreter does not yet implement opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        ))),
+    }
+}
+
+fn execute_extended_opcode(
+    execution_state: &mut BroadwayExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let secondary_opcode = (instruction_word >> 1) & 0x3FF;
+    match secondary_opcode {
+        POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE => {
+            execute_move_from_special_purpose_register(execution_state, current_instruction_address, instruction_word)
+        }
+        POWERPC_OR_SECONDARY_OPCODE => execute_logical_or(execution_state, current_instruction_address, instruction_word),
+        POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE => {
+            execute_move_to_special_purpose_register(execution_state, current_instruction_address, instruction_word)
+        }
+        _ => Err(DolrusError::new(format!(
+            "broadway interpreter does not yet implement extended opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        ))),
+    }
+}

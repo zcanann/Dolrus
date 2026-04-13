@@ -344,7 +344,7 @@ fn sample_main_dol_text_section_bytes() -> [u8; 0x48] {
     write_instruction_word(&mut text_section_bytes, 0x20, 0x9486_0004);
     write_instruction_word(&mut text_section_bytes, 0x24, 0x3906_FFFC);
     write_instruction_word(&mut text_section_bytes, 0x28, 0x84E8_0004);
-    write_instruction_word(&mut text_section_bytes, 0x2C, 0x3966_0000);
+    write_instruction_word(&mut text_section_bytes, 0x2C, 0x7CCB_3378);
     write_instruction_word(&mut text_section_bytes, 0x30, 0x8D2B_0004);
     write_instruction_word(&mut text_section_bytes, 0x34, 0x9D2B_0001);
     write_instruction_word(&mut text_section_bytes, 0x38, 0xA546_0004);

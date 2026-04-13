@@ -1,0 +1,39 @@
+Session: 2026-04-12 17:05:45
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared Broadway interpreter maintainability.
+
+Summary:
+- Split the monolithic `emulation-powerpc-broadway` interpreter entry module into named Broadway submodules for decode helpers, dispatch, immediate arithmetic/logical instructions, branch instructions, special-purpose register moves, memory instructions, and interpreter tests.
+- Kept the public `execute_broadway_instructions` entry point stable so the Wii loader and Wii machine GC/Wii-adjacent boot-path tests continue to exercise the same shared Broadway plumbing.
+- Moved the embedded Broadway interpreter test harness into its own module alongside the extracted implementation files, which makes the opcode families and decode seams easier to extend without growing another multi-responsibility file.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_branch_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_immediate_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_memory_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_special_purpose_register_instructions.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The focused Broadway, Wii loader, and Wii machine suites passed.
+- `cargo test --workspace` is still blocked by the pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo still reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This cleanup stayed inside shared emulation-layer Broadway plumbing plus its existing Wii consumers, which matches `docs/architecture/dependency-rules.md`.
+- The module root file now contains only declarations and re-exports, so this touched area no longer concentrates implementation, decode helpers, and tests into one file.
+- I left the unrelated `app-desktop-deprecated` workspace blocker untouched because it remains outside the chosen GC/Wii cleanup unit.
+
+Most likely next step:
+- Extract the next broad shared PowerPC interpreter responsibility that is still growing quickly, or add the next minimal Broadway boot-path instruction seam surfaced by real GC/Wii boot stubs now that the interpreter structure is easier to extend.

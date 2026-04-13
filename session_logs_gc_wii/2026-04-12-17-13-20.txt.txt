@@ -1,0 +1,37 @@
+Session: 2026-04-12 17:13:20
+Lane: gc_wii
+Capability advanced: GC/Wii bring-up and closely related shared Broadway logical-register boot-path plumbing.
+
+Summary:
+- Added Broadway extended-opcode logical `or` support for the non-record form, which covers the common `mr` register-copy pattern used in early GC/Wii boot code.
+- Rejected record-form `or.` explicitly until condition-register modeling exists, so the interpreter does not silently ignore CR side effects.
+- Updated the synthetic Wii main-DOL entry stub in both the Wii loader and Wii machine test support to use `or r11, r6, r6` instead of the previous `addi r11, r6, 0`, so the shared loader-to-machine boot path now exercises the new logical-register seam through MEM1 execution.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_logical_instructions.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The focused Broadway, Wii loader, and Wii machine suites passed.
+- `cargo test --workspace` is still blocked by the same pre-existing lane-worktree `app-desktop-deprecated` asset include paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+  Cargo still reports those `include_bytes!` paths need one additional `..` segment for this worktree layout.
+
+Notes:
+- This work stayed inside shared emulation-layer Broadway plumbing plus the existing Wii loader/machine boot fixtures, which matches `docs/architecture/dependency-rules.md`.
+- The new logical seam is intentionally narrow: enough to support register-copy boot idioms without pretending condition-register behavior exists yet.
+
+Most likely next step:
+- Use the cleaned-up Broadway instruction seams to add the next small GC/Wii boot-path opcode or wire a real apploader callback stub through MEM1 execution instead of manually seeding later phases.
