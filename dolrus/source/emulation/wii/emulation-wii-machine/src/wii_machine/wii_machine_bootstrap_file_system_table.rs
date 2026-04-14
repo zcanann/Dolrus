@@ -44,38 +44,6 @@ pub(super) fn read_bootstrap_file_system_table_layout_from_low_memory_word_value
     Ok(Some(shared_layout))
 }
 
-pub(super) fn validate_bootstrap_file_system_table_layout_matches_retained_state(
-    layout: Option<WiiBootstrapFileSystemTableLayout>,
-    retained_layout: Option<WiiBootstrapFileSystemTableLayout>,
-) -> Result<Option<WiiBootstrapFileSystemTableLayout>, DolrusError> {
-    match (layout, retained_layout) {
-        (None, None) => Ok(None),
-        (None, Some(retained_layout)) => Err(DolrusError::new(format!(
-            "wii machine low-memory FST handoff unexpectedly omitted the retained typed layout that starts at 0x{:08X} with maximum size 0x{:08X}",
-            retained_layout.destination_address(),
-            retained_layout.maximum_size_bytes(),
-        ))),
-        (Some(layout), None) => Err(DolrusError::new(format!(
-            "wii machine low-memory FST handoff unexpectedly advertises start 0x{:08X} and maximum size 0x{:08X} even though no retained typed layout exists",
-            layout.destination_address(),
-            layout.maximum_size_bytes(),
-        ))),
-        (Some(layout), Some(retained_layout)) => {
-            if layout != retained_layout {
-                return Err(DolrusError::new(format!(
-                    "wii machine low-memory FST handoff words at 0x{WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS:08X}/0x{WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS:08X} describe start 0x{:08X} and maximum size 0x{:08X} but the retained typed layout expects start 0x{:08X} and maximum size 0x{:08X}",
-                    layout.destination_address(),
-                    layout.maximum_size_bytes(),
-                    retained_layout.destination_address(),
-                    retained_layout.maximum_size_bytes(),
-                )));
-            }
-
-            Ok(Some(layout))
-        }
-    }
-}
-
 pub(super) fn stage_bootstrap_file_system_table_image(
     main_ram: &mut WiiMainRam,
     load_report: &WiiProgramLoadReport,
@@ -96,7 +64,7 @@ pub(super) fn stage_bootstrap_file_system_table_image(
 mod tests {
     use emulation_wii_loader::WiiBootstrapFileSystemTableLayout;
 
-    use super::{read_bootstrap_file_system_table_layout_from_low_memory_word_values, validate_bootstrap_file_system_table_layout_matches_retained_state};
+    use super::read_bootstrap_file_system_table_layout_from_low_memory_word_values;
 
     #[test]
     fn reconstructs_a_typed_layout_from_matching_low_memory_words() {
@@ -132,20 +100,6 @@ mod tests {
         assert_eq!(
             layout_error.message(),
             "wii machine low-memory FST start word at 0x80000038 has 0x817FF6E0 but the canonical start for maximum size 0x00000900 is 0x817FF700"
-        );
-    }
-
-    #[test]
-    fn rejects_canonical_low_memory_fst_handoff_words_that_drift_from_the_retained_layout() {
-        let layout_error = validate_bootstrap_file_system_table_layout_matches_retained_state(
-            Some(WiiBootstrapFileSystemTableLayout::new(0x817F_F6E0, 0x920, 0x920)),
-            Some(WiiBootstrapFileSystemTableLayout::new(0x817F_F700, 0x900, 0x900)),
-        )
-        .unwrap_err();
-
-        assert_eq!(
-            layout_error.message(),
-            "wii machine low-memory FST handoff words at 0x80000038/0x8000003C describe start 0x817FF6E0 and maximum size 0x00000920 but the retained typed layout expects start 0x817FF700 and maximum size 0x00000900"
         );
     }
 }

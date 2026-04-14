@@ -1,0 +1,34 @@
+Session: 2026-04-13 18:33:08
+Lane: gc_wii
+Capability advanced: GameCube IPL/bootstrap shared plumbing by moving retained IPL bootstrap drift validation onto loader-owned typed surfaces.
+
+Summary:
+- Added loader-owned retained-state validation on `GameCubeIplBootHeaderBlock`, `GameCubeIplBi2Block`, and `GameCubeIplLowMemoryWord` so the canonical typed IPL bootstrap surfaces now own their own drift checks.
+- Added loader-owned constructors for rebuilding typed IPL boot-header and BI2 surfaces from staged RAM bytes, keeping the machine crate focused on reading memory and delegating typed validation instead of owning the comparison logic.
+- Simplified `emulation-gamecube-machine` retained IPL bootstrap validation so it reconstructs staged typed values from MEM1 and low-memory words, then hands comparison back to the loader-owned surfaces.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_bi2_block.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_boot_header_block.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_low_memory_word.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_ipl_bootstrap_validation.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-loader` from `dolrus/`.
+- `emulation-gamecube-loader` tests passed: 51 passed.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 117 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this was another ownership cleanup inside the existing GameCube IPL/apploader bootstrap seam.
+- This session intentionally stopped after one coherent unit: consolidating retained GameCube IPL bootstrap drift validation onto loader-owned typed surfaces without changing IPL staging or apploader execution flow.
+
+Most likely next step:
+- Continue the same GC/Wii ownership cleanup by moving another GameCube or Wii bootstrap seam that is still machine-owned but phase-independent onto a loader-owned typed surface, with the remaining low-memory/bootstrap state view seams as the most obvious candidates.

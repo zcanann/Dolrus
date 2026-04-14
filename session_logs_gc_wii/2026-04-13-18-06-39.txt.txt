@@ -1,0 +1,39 @@
+Session: 2026-04-13 18:06:39
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by moving retained low-memory validation for loader-owned typed bootstrap surfaces out of the machine crate.
+
+Summary:
+- Added loader-owned retained-state validation on `WiiBootstrapDiscPartitionHandoff`, `WiiBootstrapFileSystemTableLayout`, and `WiiBootstrapSystemConfiguration` so the canonical typed surfaces now own their own drift checks.
+- Simplified `emulation-wii-machine` low-memory state views so the machine only reconstructs typed values from MEM1/low-memory words and delegates retained-state comparison back to the loader-owned surfaces.
+- Removed the now-redundant machine-local retained-state validators and moved their unit coverage to the loader crate while keeping the machine tests focused on low-memory reconstruction and machine-facing behavior.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_file_system_table_layout.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 58 passed.
+- `emulation-wii-machine` tests passed: 107 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this was another ownership cleanup inside the existing Wii bootstrap seam.
+- This session intentionally stopped after one coherent unit: consolidating retained low-memory drift validation onto the loader-owned Wii typed bootstrap surfaces without changing bootstrap staging or apploader execution flow.
+
+Most likely next step:
+- Continue the same GC/Wii ownership cleanup by moving another phase-independent retained/bootstrap validation seam onto a loader-owned typed surface, with the GameCube retained IPL bootstrap validation path as the most obvious parallel candidate.

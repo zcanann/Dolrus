@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 
 const WII_BOOTSTRAP_DISC_ID_BYTE_COUNT: usize = 6;
 const WII_BOOTSTRAP_RUNNING_GAME_ID_BYTE_COUNT: usize = 4;
+const WII_BOOTSTRAP_DISC_ID_ADDRESS: u32 = 0x8000_0000;
 const WII_BOOTSTRAP_GAME_ID_POINTER_ADDRESS: u32 = 0x8000_0000;
 const WII_BOOTSTRAP_DATA_PARTITION_TYPE_WORD_VALUE: u32 = 0;
 
@@ -67,10 +68,41 @@ impl WiiBootstrapDiscPartitionHandoff {
         self.partition_word_offset
     }
 
+    pub fn validate_matches_retained_state(
+        self,
+        retained_handoff: Self,
+    ) -> Result<Self, DolrusError> {
+        if self.disc_id_bytes() != retained_handoff.disc_id_bytes() {
+            return Err(DolrusError::new(format!(
+                "wii machine low-memory disc id at 0x{WII_BOOTSTRAP_DISC_ID_ADDRESS:08X} has 0x{} but the retained typed handoff expects 0x{}",
+                format_hex_bytes(&self.disc_id_bytes()),
+                format_hex_bytes(&retained_handoff.disc_id_bytes()),
+            )));
+        }
+        if self.partition_word_offset() != retained_handoff.partition_word_offset() {
+            return Err(DolrusError::new(format!(
+                "wii machine low-memory partition offset word has 0x{:08X} but the retained typed handoff expects 0x{:08X}",
+                self.partition_word_offset(),
+                retained_handoff.partition_word_offset(),
+            )));
+        }
+
+        Ok(self)
+    }
+
     #[cfg(test)]
     pub const fn partition_offset_bytes(self) -> u64 {
         (self.partition_word_offset as u64) << 2
     }
+}
+
+fn format_hex_bytes(bytes: &[u8]) -> String {
+    let mut formatted_bytes = String::with_capacity(bytes.len() * 2);
+    for byte_value in bytes {
+        formatted_bytes.push_str(&format!("{byte_value:02X}"));
+    }
+
+    formatted_bytes
 }
 
 #[cfg(test)]
@@ -96,6 +128,21 @@ mod tests {
         assert_eq!(
             handoff_error.message(),
             "wii bootstrap disc partition handoff requires a 4-byte aligned partition offset but received 0x0000000000050002"
+        );
+    }
+
+    #[test]
+    fn rejects_retained_partition_offset_drift() {
+        let handoff_error = WiiBootstrapDiscPartitionHandoff::from_disc_id_bytes_and_partition_word_offset(*b"RMGE01", 0x0001_5000)
+            .validate_matches_retained_state(WiiBootstrapDiscPartitionHandoff::from_disc_id_bytes_and_partition_word_offset(
+                *b"RMGE01",
+                0x0001_4000,
+            ))
+            .unwrap_err();
+
+        assert_eq!(
+            handoff_error.message(),
+            "wii machine low-memory partition offset word has 0x00015000 but the retained typed handoff expects 0x00014000"
         );
     }
 }

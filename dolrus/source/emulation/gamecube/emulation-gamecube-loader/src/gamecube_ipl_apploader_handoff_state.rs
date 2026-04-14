@@ -94,6 +94,25 @@ impl GameCubeIplApploaderHandoffState {
     pub const fn low_memory_words(&self) -> &[GameCubeIplLowMemoryWord; GAMECUBE_IPL_LOW_MEMORY_WORD_COUNT] {
         &self.low_memory_words
     }
+
+    pub fn validate_staged_memory_matches_retained_state(
+        &self,
+        staged_boot_header_bytes: &[u8],
+        staged_bi2_bytes: &[u8],
+        staged_low_memory_words: [GameCubeIplLowMemoryWord; GAMECUBE_IPL_LOW_MEMORY_WORD_COUNT],
+    ) -> Result<(), DolrusError> {
+        GameCubeIplBootHeaderBlock::from_staged_bytes(staged_boot_header_bytes)?.validate_matches_retained_state(self.boot_header_block())?;
+        GameCubeIplBi2Block::from_staged_bytes(staged_bi2_bytes)?.validate_matches_retained_state(self.bi2_block.clone())?;
+
+        for (staged_low_memory_word, retained_low_memory_word) in staged_low_memory_words
+            .into_iter()
+            .zip(self.low_memory_words.iter().copied())
+        {
+            staged_low_memory_word.validate_matches_retained_state(retained_low_memory_word)?;
+        }
+
+        Ok(())
+    }
 }
 
 fn build_low_memory_words(
@@ -180,6 +199,59 @@ mod tests {
 
         assert_eq!(handoff_state.boot_header_block().bytes(), &build_boot_header_bytes());
         assert_eq!(handoff_state.bi2_block().bytes(), &build_bi2_bytes());
+    }
+
+    #[test]
+    fn validates_matching_staged_memory_views_against_the_retained_handoff_state() {
+        let handoff_state = GameCubeIplApploaderHandoffState::from_disc_region_code_and_blocks(
+            'E',
+            GameCubeIplBootHeaderBlock::new(build_boot_header_bytes()),
+            GameCubeIplBi2Block::new(build_bi2_bytes()),
+        );
+
+        handoff_state
+            .validate_staged_memory_matches_retained_state(&build_boot_header_bytes(), &build_bi2_bytes(), *handoff_state.low_memory_words())
+            .unwrap();
+    }
+
+    #[test]
+    fn rejects_boot_header_drift_in_staged_memory_views() {
+        let handoff_state = GameCubeIplApploaderHandoffState::from_disc_region_code_and_blocks(
+            'E',
+            GameCubeIplBootHeaderBlock::new(build_boot_header_bytes()),
+            GameCubeIplBi2Block::new(build_bi2_bytes()),
+        );
+        let mut drifted_boot_header_bytes = build_boot_header_bytes();
+        drifted_boot_header_bytes[0] = b'R';
+
+        let validation_error = handoff_state
+            .validate_staged_memory_matches_retained_state(&drifted_boot_header_bytes, &build_bi2_bytes(), *handoff_state.low_memory_words())
+            .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "gamecube machine retained IPL boot header byte at 0x80000000 has 0x52 but the retained typed handoff expects 0x47"
+        );
+    }
+
+    #[test]
+    fn rejects_low_memory_word_drift_in_staged_memory_views() {
+        let handoff_state = GameCubeIplApploaderHandoffState::from_disc_region_code_and_blocks(
+            'E',
+            GameCubeIplBootHeaderBlock::new(build_boot_header_bytes()),
+            GameCubeIplBi2Block::new(build_bi2_bytes()),
+        );
+        let mut drifted_low_memory_words = *handoff_state.low_memory_words();
+        drifted_low_memory_words[6] = crate::GameCubeIplLowMemoryWord::new(0x8000_00F4, 0x817F_DF00);
+
+        let validation_error = handoff_state
+            .validate_staged_memory_matches_retained_state(&build_boot_header_bytes(), &build_bi2_bytes(), drifted_low_memory_words)
+            .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "gamecube machine retained IPL BI2 location word at 0x800000F4 has 0x817FDF00 instead of 0x817FDF80"
+        );
     }
 
     fn build_boot_header_bytes() -> [u8; 0x20] {

@@ -1,9 +1,7 @@
 use emulation_powerpc_core::PowerPcPrivilegeLevel;
+use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapSystemConfiguration};
 
-use crate::{
-    WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration, WiiMachine, WiiMachineApploaderPhase,
-    WiiMachineMainDolHandoffState,
-};
+use crate::{WiiBootstrapFileSystemTableLayout, WiiMachine, WiiMachineApploaderPhase, WiiMachineMainDolHandoffState};
 
 use super::test_support::{STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, transition_machine_to_main_dol_ready};
 
