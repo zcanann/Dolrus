@@ -1,0 +1,32 @@
+Session: 2026-04-13 19:20:55
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by moving low-memory FST layout reconstruction onto the loader-owned typed surface.
+
+Summary:
+- Added `WiiBootstrapFileSystemTableLayout::from_low_memory_word_values` in `emulation-wii-loader` so the typed Wii bootstrap FST layout now owns validation of the arena-high, FST start, and FST maximum-size low-memory words.
+- Simplified `emulation-wii-machine` low-memory state reading so the machine crate only reads staged low-memory values, then delegates typed FST layout reconstruction back to the loader-owned surface.
+- Removed the redundant machine-local FST low-memory reconstruction helper and moved its coverage into the loader crate alongside the retained-layout validation tests.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_file_system_table_layout.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_file_system_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 66 passed.
+- `emulation-wii-machine` tests passed: 100 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this continues the existing Wii bootstrap ownership-cleanup direction by moving another typed low-memory reconstruction seam out of the machine crate without changing MEM1 staging behavior or apploader execution flow.
+- This session intentionally stopped after one coherent unit: consolidating Wii FST low-memory reconstruction onto the loader-owned typed surface.
+
+Most likely next step:
+- Continue the same Wii bootstrap ownership cleanup by moving the remaining low-memory system-configuration reconstruction seam onto the loader-owned typed surface.

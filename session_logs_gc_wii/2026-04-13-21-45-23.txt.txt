@@ -1,0 +1,30 @@
+Session: 2026-04-13 21:45:23
+Lane: gc_wii
+Capability advanced: GameCube bootstrap shared plumbing by retaining the typed apploader callback table across stable boundaries while still surfacing the live in-flight transfer request during the active main callback.
+
+Summary:
+- Updated `GameCubeMachine::read_apploader_bootstrap_state` to rebuild retained GameCube apploader state from the live report-stub word plus the retained callback table, while reading the transfer request directly from MEM1 during the active `Main` callback phase.
+- Added a GameCube regression test that drives the machine into the retained main-loop state, mutates the transfer request surface, and verifies that the typed bootstrap-state view reflects the live transfer request without re-reading drift-prone callback-table words from RAM.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 118 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This keeps the lane on GC/Wii-shared apploader bring-up instead of drifting into unrelated frontend or GBA work.
+- The GameCube state-view behavior now matches the newer Wii shape more closely: retained callback metadata after stable boundaries, but live transfer-request visibility while the main callback is still in flight.
+- No ADR was needed; this is a crate-local state-view change inside the existing GameCube machine/loader boundary.
+
+Most likely next step:
+- Apply the same retained-callback/live-transfer-request review to any remaining GC/Wii apploader-facing state surfaces, or move to the next GC/Wii runtime bring-up task once the shared bootstrap seam feels settled.

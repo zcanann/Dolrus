@@ -1,0 +1,34 @@
+Session: 2026-04-13 20:12:23
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by collapsing remaining machine test-support seeding and assertions onto typed apploader bootstrap snapshots.
+
+Summary:
+- Added typed Wii machine test-support helpers for common apploader bootstrap snapshots and a single `seed_apploader_bootstrap_state` path that writes both callback-table and transfer-request surfaces from one loader-owned snapshot.
+- Updated the affected Wii bootstrap, Broadway execution, and validation tests to seed or assert through `WiiApploaderBootstrapState` instead of separately threading callback-table and transfer-request values when the tests were really describing one retained bootstrap surface state.
+- Removed the now-unused `WiiMachineApploaderEntryFunctionTable` test-only re-export from `emulation-wii-machine`; test support now uses the loader type directly only where the synthetic disc fixture still needs raw callback addresses.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 71 passed.
+- `emulation-wii-machine` tests passed: 97 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- The synthetic Wii load-report fixture still models the earlier staged callback-table state directly because the transfer-request surface is only populated later by the synthetic main callback at runtime; this session only collapsed the remaining test-support seams that were already representing retained bootstrap surface state.
+- No ADR was needed; this stayed within the current Wii bootstrap ownership-cleanup direction and removed more machine-test duplication without changing runtime Wii behavior.
+
+Most likely next step:
+- Continue the same cleanup in Wii synthetic fixture support by deciding whether the remaining callback-table-only fixture input should be lifted into a more explicit typed staged-apploader descriptor, or leave it as-is if keeping that earlier pre-transfer phase separate stays clearer than forcing it into `WiiApploaderBootstrapState`.

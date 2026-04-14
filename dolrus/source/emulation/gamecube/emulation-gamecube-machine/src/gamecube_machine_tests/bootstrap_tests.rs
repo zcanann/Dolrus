@@ -94,7 +94,10 @@ fn begins_the_apploader_entry_handoff_after_ipl_boot() {
         0x4E80_0020
     );
     assert_eq!(
-        machine.read_apploader_transfer_request().unwrap(),
+        machine
+            .read_apploader_bootstrap_state()
+            .unwrap()
+            .transfer_request(),
         crate::GameCubeMachineApploaderTransferRequest::new(0, 0, 0)
     );
     for (main_ram_address, expected_word_value) in [

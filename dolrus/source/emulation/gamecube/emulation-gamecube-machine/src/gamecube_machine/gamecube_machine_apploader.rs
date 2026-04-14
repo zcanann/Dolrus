@@ -4,10 +4,7 @@ use emulation_gamecube_loader::{GameCubeProgramLoadReport, build_gamecube_bootst
 use emulation_powerpc_interpreter::InterpreterStepBudget;
 
 use super::GameCubeMachine;
-use crate::{
-    GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineApploaderTransferRequest,
-    GameCubeMachineGekkoBootPhase,
-};
+use crate::{GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineApploaderTransferRequest, GameCubeMachineGekkoBootPhase};
 
 const GAMECUBE_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT: u64 = 4;
 
@@ -40,7 +37,7 @@ impl GameCubeMachine {
 
             if execution_state.program_counter() == expected_return_address {
                 if matches!(current_phase, GameCubeMachineGekkoBootPhase::Entry | GameCubeMachineGekkoBootPhase::Init) {
-                    self.capture_apploader_entry_function_table_from_main_ram()?;
+                    self.capture_apploader_bootstrap_state_from_main_ram()?;
                 }
                 self.gekko_boot_state.capture_execution_state(
                     &execution_state,
@@ -64,15 +61,15 @@ impl GameCubeMachine {
             )));
         }
 
-        let function_table = self.read_apploader_entry_function_table()?;
-        if function_table.init_function_address() == 0 {
+        let bootstrap_state = self.read_apploader_bootstrap_state()?;
+        if bootstrap_state.init_function_address() == 0 {
             return Err(DolrusError::new(
                 "gamecube machine cannot begin the apploader init call before the entry callback populates the init function address",
             ));
         }
 
         self.gekko_boot_state
-            .begin_apploader_init(self.apploader_bootstrap_surface, function_table);
+            .begin_apploader_init(self.apploader_bootstrap_surface, bootstrap_state.entry_function_table());
         Ok(())
     }
 
@@ -85,40 +82,16 @@ impl GameCubeMachine {
             )));
         }
 
-        let function_table = self.read_apploader_entry_function_table()?;
-        if function_table.main_function_address() == 0 {
+        let bootstrap_state = self.read_apploader_bootstrap_state()?;
+        if bootstrap_state.main_function_address() == 0 {
             return Err(DolrusError::new(
                 "gamecube machine cannot begin the apploader main call before the entry callback populates the main function address",
             ));
         }
 
         self.gekko_boot_state
-            .begin_apploader_main(self.apploader_bootstrap_surface, function_table);
+            .begin_apploader_main(self.apploader_bootstrap_surface, bootstrap_state.entry_function_table());
         Ok(())
-    }
-
-    pub(crate) fn read_apploader_entry_function_table(&self) -> Result<GameCubeMachineApploaderEntryFunctionTable, DolrusError> {
-        match self.apploader_entry_function_table {
-            Some(function_table) => Ok(function_table),
-            None => self.read_apploader_entry_function_table_from_main_ram(),
-        }
-    }
-
-    pub(crate) fn read_apploader_transfer_request(&self) -> Result<GameCubeMachineApploaderTransferRequest, DolrusError> {
-        Ok(GameCubeMachineApploaderTransferRequest::new(
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_target_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_length_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_disc_offset_pointer_address(),
-            )?,
-        ))
     }
 
     pub(crate) fn complete_apploader_main_call_from_load_report(
@@ -134,15 +107,19 @@ impl GameCubeMachine {
 
         let should_continue_loading = self.gekko_boot_state.try_call_return_value()? != 0;
         if !should_continue_loading {
-            let close_function_address = self.read_apploader_close_function_address(
-                "gamecube machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address",
-            )?;
+            let bootstrap_state = self.read_apploader_bootstrap_state()?;
+            let close_function_address = bootstrap_state.close_function_address();
+            if close_function_address == 0 {
+                return Err(DolrusError::new(
+                    "gamecube machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address",
+                ));
+            }
             self.gekko_boot_state
                 .begin_apploader_close(close_function_address);
             return Ok(GameCubeMachineApploaderMainLoopDisposition::AdvanceToClose);
         }
 
-        self.capture_apploader_entry_function_table_from_main_ram()?;
+        self.capture_apploader_bootstrap_state_from_main_ram()?;
         self.satisfy_apploader_transfer_request_from_load_report(load_report)?;
         self.begin_apploader_main_call()?;
 
@@ -168,7 +145,7 @@ impl GameCubeMachine {
         &mut self,
         load_report: &GameCubeProgramLoadReport,
     ) -> Result<(), DolrusError> {
-        let transfer_request = self.read_apploader_transfer_request()?;
+        let transfer_request = self.read_apploader_bootstrap_state()?.transfer_request();
         if transfer_request.byte_count() == 0 {
             return Ok(());
         }
@@ -186,34 +163,9 @@ impl GameCubeMachine {
         Ok(())
     }
 
-    fn read_apploader_close_function_address(
-        &self,
-        missing_close_function_message: &str,
-    ) -> Result<u32, DolrusError> {
-        let function_table = self.read_apploader_entry_function_table()?;
-        if function_table.close_function_address() == 0 {
-            return Err(DolrusError::new(missing_close_function_message));
-        }
-
-        Ok(function_table.close_function_address())
-    }
-
-    fn capture_apploader_entry_function_table_from_main_ram(&mut self) -> Result<(), DolrusError> {
-        self.apploader_entry_function_table = Some(self.read_apploader_entry_function_table_from_main_ram()?);
+    pub(crate) fn capture_apploader_bootstrap_state_from_main_ram(&mut self) -> Result<(), DolrusError> {
+        self.apploader_bootstrap_state = Some(self.read_apploader_bootstrap_state_from_main_ram()?);
         Ok(())
-    }
-
-    fn read_apploader_entry_function_table_from_main_ram(&self) -> Result<GameCubeMachineApploaderEntryFunctionTable, DolrusError> {
-        Ok(GameCubeMachineApploaderEntryFunctionTable::new(
-            self.main_ram
-                .read_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
-            self.main_ram
-                .read_u32(self.apploader_bootstrap_surface.main_function_pointer_address())?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .close_function_pointer_address(),
-            )?,
-        ))
     }
 }
 

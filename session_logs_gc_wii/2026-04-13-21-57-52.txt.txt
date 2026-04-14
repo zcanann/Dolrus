@@ -1,0 +1,36 @@
+Session: 2026-04-13 21:57:52
+Lane: gc_wii
+Capability advanced: GameCube bootstrap shared plumbing by aligning the loader-side apploader typed surface helpers with the Wii pattern and locking in retained bootstrap-state behavior after the close callback word drifts past the stable boundary.
+
+Summary:
+- Added `from_surface_word_values` helper constructors plus direct round-trip tests for the GameCube apploader entry function table and transfer request so the GameCube loader now uses the same typed staged-surface seam shape as the recent Wii bootstrap work.
+- Refactored `gamecube_apploader_bootstrap_state` to reconstruct from those typed helpers instead of re-splitting raw words inline, while preserving direct report-stub validation at the bootstrap surface boundary.
+- Added GameCube loader coverage for the later-phase required close callback word.
+- Added a GameCube machine regression that drives the machine to `main-dol-ready`, zeroes the live close callback word, and verifies that the retained typed apploader bootstrap state still survives that post-boundary drift.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_entry_function_table.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_transfer_request.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-loader` from `dolrus/`.
+- `emulation-gamecube-loader` tests passed: 57 passed.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 119 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This stayed inside GC/Wii bootstrap shared plumbing and closed a remaining GameCube asymmetry after the recent retained-bootstrap retention work.
+- No ADR was needed; this is a crate-local helper/state-view consistency update plus regression coverage inside the existing GameCube loader/machine boundary.
+
+Most likely next step:
+- Apply the same “retained typed state after stable boundaries” review to any remaining GameCube or Wii bootstrap-facing views that still lack symmetric regression coverage, or move to the next GC/Wii boot/runtime behavior seam once this apploader bootstrap thread is fully exhausted.

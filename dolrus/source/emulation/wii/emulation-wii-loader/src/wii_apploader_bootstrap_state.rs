@@ -55,6 +55,22 @@ impl WiiApploaderBootstrapState {
         ))
     }
 
+    pub fn from_surface_word_values(
+        report_stub_word_value: u32,
+        init_function_address: u32,
+        main_function_address: u32,
+        close_function_address: u32,
+        transfer_target_address: u32,
+        transfer_byte_count: u32,
+        transfer_disc_offset_word_units: u32,
+    ) -> Result<Self, DolrusError> {
+        Self::from_bootstrap_surface_values(
+            report_stub_word_value,
+            WiiApploaderEntryFunctionTable::from_surface_word_values(init_function_address, main_function_address, close_function_address),
+            WiiApploaderTransferRequest::from_surface_word_values(transfer_target_address, transfer_byte_count, transfer_disc_offset_word_units),
+        )
+    }
+
     pub fn validate_required_callback_functions(
         self,
         phase_label: &str,
@@ -100,6 +116,10 @@ impl WiiApploaderBootstrapState {
         self.close_function_address
     }
 
+    pub const fn entry_function_table(self) -> WiiApploaderEntryFunctionTable {
+        WiiApploaderEntryFunctionTable::new(self.init_function_address, self.main_function_address, self.close_function_address)
+    }
+
     pub const fn transfer_target_address(self) -> u32 {
         self.transfer_target_address
     }
@@ -110,6 +130,10 @@ impl WiiApploaderBootstrapState {
 
     pub const fn transfer_disc_offset_word_units(self) -> u32 {
         self.transfer_disc_offset_word_units
+    }
+
+    pub const fn transfer_request(self) -> WiiApploaderTransferRequest {
+        WiiApploaderTransferRequest::new(self.transfer_target_address, self.transfer_byte_count, self.transfer_disc_offset_word_units)
     }
 
     pub const fn transfer_disc_offset_bytes(self) -> u64 {
@@ -136,32 +160,30 @@ fn validate_populated_callback_word(
 #[cfg(test)]
 mod tests {
     use super::WiiApploaderBootstrapState;
-    use crate::{WiiApploaderEntryFunctionTable, WiiApploaderTransferRequest};
 
     #[test]
     fn reconstructs_a_typed_apploader_bootstrap_state_from_surface_values() {
-        let bootstrap_state = WiiApploaderBootstrapState::from_bootstrap_surface_values(
-            0x4E80_0020,
-            WiiApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0),
-            WiiApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00),
-        )
-        .unwrap();
+        let bootstrap_state =
+            WiiApploaderBootstrapState::from_surface_word_values(0x4E80_0020, 0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00).unwrap();
 
         assert_eq!(
             bootstrap_state,
             WiiApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
         );
         assert_eq!(bootstrap_state.transfer_disc_offset_bytes(), 0x3000);
+        assert_eq!(
+            bootstrap_state.entry_function_table(),
+            crate::WiiApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0)
+        );
+        assert_eq!(
+            bootstrap_state.transfer_request(),
+            crate::WiiApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00)
+        );
     }
 
     #[test]
     fn rejects_report_stub_drift() {
-        let bootstrap_error = WiiApploaderBootstrapState::from_bootstrap_surface_values(
-            0x6000_0000,
-            WiiApploaderEntryFunctionTable::new(0, 0, 0),
-            WiiApploaderTransferRequest::new(0, 0, 0),
-        )
-        .unwrap_err();
+        let bootstrap_error = WiiApploaderBootstrapState::from_surface_word_values(0x6000_0000, 0, 0, 0, 0, 0, 0).unwrap_err();
 
         assert_eq!(
             bootstrap_error.message(),

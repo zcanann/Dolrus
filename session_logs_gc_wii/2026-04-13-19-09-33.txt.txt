@@ -1,0 +1,33 @@
+Session: 2026-04-13 19:09:33
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by moving low-memory disc partition handoff reconstruction onto the loader-owned typed surface.
+
+Summary:
+- Added `WiiBootstrapDiscPartitionHandoff::from_low_memory_values` in `emulation-wii-loader` so the typed Wii bootstrap handoff surface now owns validation of the low-memory game-id pointer, running-game-id prefix, and partition-type words.
+- Simplified `emulation-wii-machine` low-memory state reading so the machine crate only reads staged low-memory values, then delegates typed reconstruction back to the loader-owned handoff surface.
+- Removed the now-redundant machine-local disc partition handoff reconstruction helper and added loader unit coverage for matching low-memory views plus representative pointer, running-game-id, and partition-type drift failures.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_disc_partition_handoff.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- Deleted `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_disc_partition_handoff.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 62 passed.
+- `emulation-wii-machine` tests passed: 104 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this continues the existing GC/Wii ownership-cleanup direction by moving another Wii bootstrap typed reconstruction seam out of the machine crate without changing staging behavior or apploader execution flow.
+- This session intentionally stopped after one coherent unit: consolidating the Wii disc partition low-memory handoff reconstruction onto the loader-owned typed surface.
+
+Most likely next step:
+- Continue the same Wii bootstrap ownership cleanup by moving another low-memory typed reconstruction seam, with the file-system-table layout or system-configuration reconstruction paths as the clearest follow-on candidates.

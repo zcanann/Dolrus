@@ -40,7 +40,10 @@ fn stages_the_apploader_bootstrap_image_and_seeds_gekko_entry_state() {
         apploader_bootstrap_surface.close_function_pointer_address()
     );
     assert_eq!(
-        machine.read_apploader_entry_function_table().unwrap(),
+        machine
+            .read_apploader_bootstrap_state()
+            .unwrap()
+            .entry_function_table(),
         GameCubeMachineApploaderEntryFunctionTable::new(0, 0, 0)
     );
     assert_eq!(
@@ -54,7 +57,10 @@ fn stages_the_apploader_bootstrap_image_and_seeds_gekko_entry_state() {
         0x4E80_0020
     );
     assert_eq!(
-        machine.read_apploader_transfer_request().unwrap(),
+        machine
+            .read_apploader_bootstrap_state()
+            .unwrap()
+            .transfer_request(),
         crate::GameCubeMachineApploaderTransferRequest::new(0, 0, 0)
     );
 }
@@ -125,10 +131,12 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
     seed_apploader_entry_function_table(&mut machine, function_table);
     seed_apploader_transfer_request(&mut machine, transfer_request);
 
-    assert_eq!(machine.read_apploader_entry_function_table().unwrap(), function_table);
-    assert_eq!(machine.read_apploader_transfer_request().unwrap(), transfer_request);
+    let apploader_bootstrap_state = machine.read_apploader_bootstrap_state().unwrap();
+
+    assert_eq!(apploader_bootstrap_state.entry_function_table(), function_table);
+    assert_eq!(apploader_bootstrap_state.transfer_request(), transfer_request);
     assert_eq!(
-        machine.read_apploader_bootstrap_state().unwrap(),
+        apploader_bootstrap_state,
         GameCubeMachineApploaderBootstrapState::new(
             function_table.init_function_address(),
             function_table.main_function_address(),

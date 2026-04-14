@@ -31,7 +31,7 @@ impl GameCubeMachine {
 
         Ok(Self {
             apploader_bootstrap_surface,
-            apploader_entry_function_table: None,
+            apploader_bootstrap_state: None,
             expected_machine_state_register: load_report.cpu_model().default_machine_state_register,
             expected_stack_pointer_register_value: GAMECUBE_MACHINE_DIRECT_DISC_STACK_POINTER,
             expected_small_data_area2_base_register_value: GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA2_BASE,
@@ -78,7 +78,7 @@ impl GameCubeMachine {
         }
         self.main_ram
             .write_bytes(apploader_bootstrap_image.load_address(), apploader_bootstrap_image.bytes())?;
-        self.apploader_entry_function_table = None;
+        self.apploader_bootstrap_state = None;
         self.expected_stack_pointer_register_value = ipl_apploader_handoff_state.stack_pointer_register_value();
         self.expected_small_data_area2_base_register_value = ipl_apploader_handoff_state.small_data_area2_base_register_value();
         self.expected_small_data_area_base_register_value = ipl_apploader_handoff_state.small_data_area_base_register_value();

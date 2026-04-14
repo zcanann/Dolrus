@@ -1,0 +1,34 @@
+Session: 2026-04-13 19:33:11
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by moving low-memory system-configuration reconstruction onto the loader-owned typed surface.
+
+Summary:
+- Added `WiiBootstrapSystemConfiguration::from_low_memory_values` in `emulation-wii-loader` so the typed Wii bootstrap system-configuration surface now owns low-memory validation and typed reconstruction for the retained bootstrap words, halfwords, and byte.
+- Simplified `emulation-wii-machine` low-memory state reading so the machine crate only reads staged low-memory values, then delegates typed system-configuration reconstruction back to the loader-owned surface before retained-state validation.
+- Removed the redundant machine-local bootstrap system-configuration reconstruction module and cleaned up the now-unused machine-side low-memory value constants that became dead after the ownership move.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_bootstrap_system_configuration.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_low_memory_state_views.rs`
+- Deleted `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap_system_configuration.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 69 passed.
+- `emulation-wii-machine` tests passed: 97 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this continues the existing Wii bootstrap ownership-cleanup direction by moving the remaining low-memory typed system-configuration reconstruction seam out of the machine crate without changing low-memory seeding or apploader execution flow.
+- This session intentionally stopped after one coherent unit: consolidating Wii bootstrap system-configuration low-memory reconstruction onto the loader-owned typed surface.
+
+Most likely next step:
+- Continue Wii bootstrap ownership cleanup by checking whether any remaining typed bootstrap reconstruction or retained-state validation paths in `emulation-wii-machine` can be collapsed onto loader-owned surfaces without changing the current boot flow.

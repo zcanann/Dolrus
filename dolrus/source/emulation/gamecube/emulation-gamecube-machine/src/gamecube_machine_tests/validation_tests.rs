@@ -1,10 +1,10 @@
 use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
-use crate::{GameCubeMachine, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineApploaderTransferRequest};
+use crate::{GameCubeMachine, GameCubeMachineApploaderBootstrapState, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineApploaderTransferRequest};
 
 use super::test_support::{
     STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_gamecube_load_report_with_apploader_function_table, build_gamecube_load_report_with_ipl,
-    build_standard_gamecube_load_report, seed_apploader_transfer_request, transition_machine_to_main_dol_ready,
+    build_standard_gamecube_load_report, seed_apploader_transfer_request, standard_main_loop_apploader_bootstrap_state, transition_machine_to_main_dol_ready,
 };
 
 #[test]
@@ -177,6 +177,47 @@ fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_report_stub_drift
     assert_eq!(
         bootstrap_error.message(),
         "gamecube machine apploader report stub word at 0x81300000 has 0x60000000 instead of 0x4E800020"
+    );
+}
+
+#[test]
+fn reads_the_live_apploader_transfer_request_during_the_active_main_callback_after_retaining_the_callback_table() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_main_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+    seed_apploader_transfer_request(&mut machine, GameCubeMachineApploaderTransferRequest::new(0x8000_3200, 0x20, 0x0C10));
+
+    assert_eq!(
+        machine.read_apploader_bootstrap_state().unwrap(),
+        GameCubeMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3200, 0x20, 0x0C10)
+    );
+}
+
+#[test]
+fn retains_the_typed_apploader_bootstrap_state_after_the_close_callback_word_drifts_before_main_dol_ready() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+    machine.write_main_ram_u32(0x8000_3108, 0).unwrap();
+
+    assert_eq!(
+        machine.read_apploader_bootstrap_state().unwrap(),
+        standard_main_loop_apploader_bootstrap_state()
     );
 }
 

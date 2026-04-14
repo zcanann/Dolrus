@@ -40,7 +40,13 @@ fn executes_the_staged_apploader_entry_stub_and_populates_the_callback_table() {
         .unwrap();
 
     assert!(executed_instruction_count > 0);
-    assert_eq!(machine.read_apploader_entry_function_table().unwrap(), standard_apploader_function_table());
+    assert_eq!(
+        machine
+            .read_apploader_bootstrap_state()
+            .unwrap()
+            .entry_function_table(),
+        standard_apploader_function_table()
+    );
     assert_eq!(machine.gekko_boot_state().program_counter(), 0);
 
     machine.begin_apploader_init_call().unwrap();
@@ -85,7 +91,10 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
         .unwrap();
 
     assert!(executed_instruction_count > 0);
-    let transfer_request = machine.read_apploader_transfer_request().unwrap();
+    let transfer_request = machine
+        .read_apploader_bootstrap_state()
+        .unwrap()
+        .transfer_request();
     assert_eq!(transfer_request, GameCubeMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00));
 
     let loop_disposition = machine
@@ -94,7 +103,10 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
 
     assert_eq!(loop_disposition, GameCubeMachineApploaderMainLoopDisposition::Continue);
     assert_eq!(
-        machine.read_apploader_entry_function_table().unwrap(),
+        machine
+            .read_apploader_bootstrap_state()
+            .unwrap()
+            .entry_function_table(),
         crate::GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0)
     );
     assert_eq!(machine.gekko_boot_state().program_counter(), 0x8120_0098);

@@ -1562,10 +1562,8 @@ dependencies = [
 name = "emulation-wii-machine"
 version = "0.1.0"
 dependencies = [
- "aes",
  "common-errors",
  "common-filesystem",
- "emulation-common-disc",
  "emulation-common-loader",
  "emulation-powerpc-broadway",
  "emulation-powerpc-core",

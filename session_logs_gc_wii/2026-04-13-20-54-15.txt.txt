@@ -1,0 +1,31 @@
+Session: 2026-04-13 20:54:15
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by moving encrypted-partition reader tests onto the loader-owned synthetic disc seam.
+
+Summary:
+- Extended `wii_synthetic_disc_fixture` so loader tests can vary logical partition size, declared partition size, FST size, and FST maximum size without rebuilding private encrypted-cluster helpers.
+- Added a fixture-owned logical partition payload builder so reader tests can compare decrypted partition bytes against the same synthetic source used to build disc images.
+- Rewrote `wii_encrypted_partition_data_reader` tests to build synthetic Wii discs through the shared fixture seam and parse partition metadata from those discs instead of carrying a second private stack for title-key encryption, cluster packing, and synthetic apploader body writing.
+- Removed the now-redundant reader-test-only encryption and synthetic apploader helper functions from `wii_encrypted_partition_data_reader.rs`.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_synthetic_disc_fixture.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 71 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This stayed inside the active Wii bootstrap shared-fixture cleanup thread and removed a second copy of encrypted partition construction logic from the loader crate without widening non-test responsibilities.
+- No ADR was needed; this is a loader-local test-fixture ownership cleanup within the existing crate boundary.
+
+Most likely next step:
+- Reuse the same loader-owned fixture seam in any remaining Wii loader tests that still assemble partition metadata or encrypted disc content by hand, or switch to the next concrete GC/Wii runtime/bootstrap behavior task if the duplication cleanup thread is now low leverage.

@@ -1,14 +1,25 @@
 use common_errors::DolrusError;
 
+const WII_BOOTSTRAP_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS: u32 = 0x8000_0020;
+const WII_BOOTSTRAP_BOOT_FLAGS_WORD_ADDRESS: u32 = 0x8000_0024;
 const WII_BOOTSTRAP_MEM1_SIZE_WORD_ADDRESS: u32 = 0x8000_0028;
 const WII_BOOTSTRAP_BOARD_MODEL_WORD_ADDRESS: u32 = 0x8000_002C;
+const WII_BOOTSTRAP_ARENA_LOW_WORD_ADDRESS: u32 = 0x8000_0030;
 const WII_BOOTSTRAP_TV_MODE_WORD_ADDRESS: u32 = 0x8000_00CC;
 const WII_BOOTSTRAP_THREAD_INIT_WORD_ADDRESS: u32 = 0x8000_00E4;
+const WII_BOOTSTRAP_SIMULATED_MEM1_SIZE_WORD_ADDRESS: u32 = 0x8000_00F0;
 const WII_BOOTSTRAP_BOOT_PROGRAM_START_WORD_ADDRESS: u32 = 0x8000_00F4;
 const WII_BOOTSTRAP_BUS_CLOCK_WORD_ADDRESS: u32 = 0x8000_00F8;
 const WII_BOOTSTRAP_CPU_CLOCK_WORD_ADDRESS: u32 = 0x8000_00FC;
+const WII_BOOTSTRAP_EXI_WORD_0_ADDRESS: u32 = 0x8000_30C0;
+const WII_BOOTSTRAP_EXI_WORD_1_ADDRESS: u32 = 0x8000_30C4;
+const WII_BOOTSTRAP_UNKNOWN_BOOT_WORD_ADDRESS: u32 = 0x8000_30D8;
 const WII_BOOTSTRAP_CONSOLE_TYPE_HALFWORD_ADDRESS: u32 = 0x8000_30E6;
+const WII_BOOTSTRAP_APPLOADER_STATE_WORD_ADDRESS: u32 = 0x8000_30F0;
+const WII_BOOTSTRAP_OS_INIT_BYTE_ADDRESS: u32 = 0x8000_315C;
 const WII_BOOTSTRAP_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS: u32 = 0x8000_315E;
+const WII_BOOTSTRAP_TIME_WORD_ADDRESS: u32 = 0x8000_30DC;
+const WII_BOOTSTRAP_PAD_INIT_HALFWORD_ADDRESS: u32 = 0x8000_30E0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WiiBootstrapSystemConfiguration {
@@ -101,6 +112,96 @@ impl WiiBootstrapSystemConfiguration {
             0x80,
             0x0113,
         )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_low_memory_values(
+        booted_from_bootrom_magic_word_value: u32,
+        boot_flags_word_value: u32,
+        mem1_size_word_value: u32,
+        board_model_word_value: u32,
+        arena_low_word_value: u32,
+        tv_mode_word_value: u32,
+        thread_init_word_value: u32,
+        simulated_mem1_size_word_value: u32,
+        boot_program_start_word_value: u32,
+        bus_clock_word_value: u32,
+        cpu_clock_word_value: u32,
+        exi_word_0_value: u32,
+        exi_word_1_value: u32,
+        unknown_boot_word_value: u32,
+        time_word_value: u32,
+        apploader_state_word_value: u32,
+        pad_init_halfword_value: u16,
+        console_type_halfword_value: u16,
+        os_init_byte_value: u8,
+        boot_program_version_halfword_value: u16,
+    ) -> Result<Self, DolrusError> {
+        validate_u32_word_equals(
+            WII_BOOTSTRAP_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS,
+            booted_from_bootrom_magic_word_value,
+            0x0D15_EA5E,
+            "booted-from-bootrom magic",
+        )?;
+        validate_u32_word_equals(WII_BOOTSTRAP_BOOT_FLAGS_WORD_ADDRESS, boot_flags_word_value, 1, "boot flags")?;
+        if mem1_size_word_value != simulated_mem1_size_word_value {
+            return Err(DolrusError::new(format!(
+                "wii machine low-memory MEM1 size word at 0x{WII_BOOTSTRAP_MEM1_SIZE_WORD_ADDRESS:08X} has 0x{mem1_size_word_value:08X} but the simulated MEM1 size word at 0x{WII_BOOTSTRAP_SIMULATED_MEM1_SIZE_WORD_ADDRESS:08X} has 0x{simulated_mem1_size_word_value:08X}"
+            )));
+        }
+        validate_u32_word_equals(WII_BOOTSTRAP_MEM1_SIZE_WORD_ADDRESS, mem1_size_word_value, 0x0180_0000, "MEM1 size")?;
+        validate_u32_word_equals(WII_BOOTSTRAP_BOARD_MODEL_WORD_ADDRESS, board_model_word_value, 0x23, "board model")?;
+        validate_u32_word_equals(WII_BOOTSTRAP_ARENA_LOW_WORD_ADDRESS, arena_low_word_value, 0, "arena low")?;
+        if tv_mode_word_value > 1 {
+            return Err(DolrusError::new(format!(
+                "wii machine low-memory TV mode word at 0x{WII_BOOTSTRAP_TV_MODE_WORD_ADDRESS:08X} has unsupported value 0x{tv_mode_word_value:08X}"
+            )));
+        }
+        validate_u32_word_equals(WII_BOOTSTRAP_THREAD_INIT_WORD_ADDRESS, thread_init_word_value, 0x8008_F7B8, "thread init")?;
+        validate_u32_word_equals(
+            WII_BOOTSTRAP_BOOT_PROGRAM_START_WORD_ADDRESS,
+            boot_program_start_word_value,
+            0x8179_B500,
+            "boot program start",
+        )?;
+        validate_u32_word_equals(WII_BOOTSTRAP_BUS_CLOCK_WORD_ADDRESS, bus_clock_word_value, 0x0E7B_E2C0, "bus clock")?;
+        validate_u32_word_equals(WII_BOOTSTRAP_CPU_CLOCK_WORD_ADDRESS, cpu_clock_word_value, 0x2B73_A840, "cpu clock")?;
+        validate_u32_word_equals(WII_BOOTSTRAP_EXI_WORD_0_ADDRESS, exi_word_0_value, 0, "EXI word 0")?;
+        validate_u32_word_equals(WII_BOOTSTRAP_EXI_WORD_1_ADDRESS, exi_word_1_value, 0, "EXI word 1")?;
+        validate_u32_word_equals(WII_BOOTSTRAP_UNKNOWN_BOOT_WORD_ADDRESS, unknown_boot_word_value, u32::MAX, "unknown boot word")?;
+        validate_u32_word_equals(WII_BOOTSTRAP_TIME_WORD_ADDRESS, time_word_value, 0, "time word")?;
+        validate_u32_word_equals(WII_BOOTSTRAP_APPLOADER_STATE_WORD_ADDRESS, apploader_state_word_value, 0, "apploader state")?;
+        validate_u16_halfword_equals(WII_BOOTSTRAP_PAD_INIT_HALFWORD_ADDRESS, pad_init_halfword_value, 0, "pad init")?;
+        validate_u16_halfword_equals(WII_BOOTSTRAP_CONSOLE_TYPE_HALFWORD_ADDRESS, console_type_halfword_value, 0x8201, "console type")?;
+        validate_u8_byte_equals(WII_BOOTSTRAP_OS_INIT_BYTE_ADDRESS, os_init_byte_value, 0x80, "OS init")?;
+        validate_u16_halfword_equals(
+            WII_BOOTSTRAP_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS,
+            boot_program_version_halfword_value,
+            0x0113,
+            "boot program version",
+        )?;
+
+        Ok(Self::new(
+            booted_from_bootrom_magic_word_value,
+            boot_flags_word_value,
+            mem1_size_word_value,
+            board_model_word_value,
+            arena_low_word_value,
+            tv_mode_word_value,
+            thread_init_word_value,
+            boot_program_start_word_value,
+            bus_clock_word_value,
+            cpu_clock_word_value,
+            exi_word_0_value,
+            exi_word_1_value,
+            unknown_boot_word_value,
+            time_word_value,
+            apploader_state_word_value,
+            pad_init_halfword_value,
+            console_type_halfword_value,
+            os_init_byte_value,
+            boot_program_version_halfword_value,
+        ))
     }
 
     pub const fn booted_from_bootrom_magic_word_value(self) -> u32 {
@@ -251,6 +352,51 @@ impl WiiBootstrapSystemConfiguration {
     }
 }
 
+fn validate_u32_word_equals(
+    address: u32,
+    actual_value: u32,
+    expected_value: u32,
+    label: &str,
+) -> Result<(), DolrusError> {
+    if actual_value != expected_value {
+        return Err(DolrusError::new(format!(
+            "wii machine low-memory {label} word at 0x{address:08X} has 0x{actual_value:08X} instead of 0x{expected_value:08X}"
+        )));
+    }
+
+    Ok(())
+}
+
+fn validate_u16_halfword_equals(
+    address: u32,
+    actual_value: u16,
+    expected_value: u16,
+    label: &str,
+) -> Result<(), DolrusError> {
+    if actual_value != expected_value {
+        return Err(DolrusError::new(format!(
+            "wii machine low-memory {label} halfword at 0x{address:08X} has 0x{actual_value:04X} instead of 0x{expected_value:04X}"
+        )));
+    }
+
+    Ok(())
+}
+
+fn validate_u8_byte_equals(
+    address: u32,
+    actual_value: u8,
+    expected_value: u8,
+    label: &str,
+) -> Result<(), DolrusError> {
+    if actual_value != expected_value {
+        return Err(DolrusError::new(format!(
+            "wii machine low-memory {label} byte at 0x{address:08X} has 0x{actual_value:02X} instead of 0x{expected_value:02X}"
+        )));
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::WiiBootstrapSystemConfiguration;
@@ -336,6 +482,122 @@ mod tests {
         assert_eq!(
             configuration_error.message(),
             "wii machine low-memory TV mode word at 0x800000CC has 0x00000000 but the retained typed configuration expects 0x00000001"
+        );
+    }
+
+    #[test]
+    fn reconstructs_a_typed_bootstrap_system_configuration_from_seeded_low_memory_values() {
+        let configuration = WiiBootstrapSystemConfiguration::from_low_memory_values(
+            0x0D15_EA5E,
+            1,
+            0x0180_0000,
+            0x23,
+            0,
+            1,
+            0x8008_F7B8,
+            0x0180_0000,
+            0x8179_B500,
+            0x0E7B_E2C0,
+            0x2B73_A840,
+            0,
+            0,
+            0xFFFF_FFFF,
+            0,
+            0,
+            0,
+            0x8201,
+            0x80,
+            0x0113,
+        )
+        .unwrap();
+
+        assert_eq!(
+            configuration,
+            WiiBootstrapSystemConfiguration::new(
+                0x0D15_EA5E,
+                1,
+                0x0180_0000,
+                0x23,
+                0,
+                1,
+                0x8008_F7B8,
+                0x8179_B500,
+                0x0E7B_E2C0,
+                0x2B73_A840,
+                0,
+                0,
+                0xFFFF_FFFF,
+                0,
+                0,
+                0,
+                0x8201,
+                0x80,
+                0x0113,
+            )
+        );
+    }
+
+    #[test]
+    fn rejects_mem1_size_words_that_drift_out_of_sync() {
+        let configuration_error = WiiBootstrapSystemConfiguration::from_low_memory_values(
+            0x0D15_EA5E,
+            1,
+            0x0180_0000,
+            0x23,
+            0,
+            1,
+            0x8008_F7B8,
+            0x0170_0000,
+            0x8179_B500,
+            0x0E7B_E2C0,
+            0x2B73_A840,
+            0,
+            0,
+            0xFFFF_FFFF,
+            0,
+            0,
+            0,
+            0x8201,
+            0x80,
+            0x0113,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            configuration_error.message(),
+            "wii machine low-memory MEM1 size word at 0x80000028 has 0x01800000 but the simulated MEM1 size word at 0x800000F0 has 0x01700000"
+        );
+    }
+
+    #[test]
+    fn rejects_tv_mode_words_outside_the_supported_bootstrap_range() {
+        let configuration_error = WiiBootstrapSystemConfiguration::from_low_memory_values(
+            0x0D15_EA5E,
+            1,
+            0x0180_0000,
+            0x23,
+            0,
+            2,
+            0x8008_F7B8,
+            0x0180_0000,
+            0x8179_B500,
+            0x0E7B_E2C0,
+            0x2B73_A840,
+            0,
+            0,
+            0xFFFF_FFFF,
+            0,
+            0,
+            0,
+            0x8201,
+            0x80,
+            0x0113,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            configuration_error.message(),
+            "wii machine low-memory TV mode word at 0x800000CC has unsupported value 0x00000002"
         );
     }
 }

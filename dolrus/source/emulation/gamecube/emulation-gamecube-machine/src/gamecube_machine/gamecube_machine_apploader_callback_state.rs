@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{
-    GameCubeMachineApploaderBootstrapSurface, GameCubeMachineApploaderCallbackKind, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineGekkoBootPhase,
+    GameCubeMachineApploaderBootstrapState, GameCubeMachineApploaderBootstrapSurface, GameCubeMachineApploaderCallbackKind, GameCubeMachineGekkoBootPhase,
 };
 
 const GAMECUBE_MACHINE_LINK_REGISTER_NAME: &str = "link register";
@@ -60,10 +60,11 @@ impl GameCubeMachineApploaderCallbackState {
         call_return_value_is_available: bool,
         link_register_value: u32,
         program_counter: u32,
-        apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
-        function_table: GameCubeMachineApploaderEntryFunctionTable,
+        apploader_bootstrap_state: GameCubeMachineApploaderBootstrapState,
     ) -> Result<Self, DolrusError> {
         let callback_kind = callback_kind_from_boot_phase(boot_phase)?;
+        let apploader_bootstrap_surface = GameCubeMachineApploaderBootstrapSurface::new();
+        let function_table = apploader_bootstrap_state.entry_function_table();
 
         if link_register_value != 0 {
             return Err(DolrusError::new(format!(
@@ -269,10 +270,7 @@ mod tests {
     use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
     use super::GameCubeMachineApploaderCallbackState;
-    use crate::{
-        GameCubeMachineApploaderBootstrapSurface, GameCubeMachineApploaderCallbackKind, GameCubeMachineApploaderEntryFunctionTable,
-        GameCubeMachineGekkoBootPhase,
-    };
+    use crate::{GameCubeMachineApploaderBootstrapState, GameCubeMachineApploaderCallbackKind, GameCubeMachineGekkoBootPhase};
 
     #[test]
     fn reconstructs_a_typed_entry_callback_state() {
@@ -288,8 +286,7 @@ mod tests {
             false,
             0,
             0x8120_0000,
-            GameCubeMachineApploaderBootstrapSurface::new(),
-            GameCubeMachineApploaderEntryFunctionTable::new(0, 0, 0),
+            GameCubeMachineApploaderBootstrapState::new(0, 0, 0, 0, 0, 0),
         )
         .unwrap();
 
@@ -317,8 +314,7 @@ mod tests {
             false,
             0,
             0x8120_0060,
-            GameCubeMachineApploaderBootstrapSurface::new(),
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            GameCubeMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap();
 
@@ -343,8 +339,7 @@ mod tests {
             false,
             0,
             0x8000_3100,
-            GameCubeMachineApploaderBootstrapSurface::new(),
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            GameCubeMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 
@@ -368,8 +363,7 @@ mod tests {
             false,
             0,
             0x8120_0060,
-            GameCubeMachineApploaderBootstrapSurface::new(),
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            GameCubeMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 
@@ -393,8 +387,7 @@ mod tests {
             false,
             0,
             0x8120_00A4,
-            GameCubeMachineApploaderBootstrapSurface::new(),
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            GameCubeMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 
@@ -418,8 +411,7 @@ mod tests {
             true,
             0,
             0x8120_0060,
-            GameCubeMachineApploaderBootstrapSurface::new(),
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            GameCubeMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 

@@ -1,9 +1,9 @@
-use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
+use crate::{WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderTransferRequest};
 use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 use super::test_support::{
-    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_function_table,
-    seed_apploader_transfer_request, transition_machine_to_main_dol_ready,
+    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_bootstrap_state,
+    seed_apploader_transfer_request, standard_main_loop_apploader_bootstrap_state, transition_machine_to_main_dol_ready,
 };
 
 #[test]
@@ -70,7 +70,7 @@ fn booting_the_main_dol_executes_the_init_callback_guard() {
 
 #[test]
 fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_populates_the_close_address() {
-    let load_report = build_wii_load_report_with_apploader_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0));
+    let load_report = build_wii_load_report_with_apploader_bootstrap_state(WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0, 0, 0, 0));
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
     machine
@@ -320,6 +320,33 @@ fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_report_stub_drift
 }
 
 #[test]
+fn reads_the_live_apploader_transfer_request_during_the_active_main_callback_after_retaining_the_callback_table() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_init_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine.begin_apploader_main_call().unwrap();
+    machine
+        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
+        .unwrap();
+    machine
+        .complete_apploader_main_call_from_load_report(&load_report)
+        .unwrap();
+    seed_apploader_transfer_request(&mut machine, WiiMachineApploaderTransferRequest::new(0x8000_3200, 0x20, 0x0C10));
+
+    assert_eq!(
+        machine.read_apploader_bootstrap_state().unwrap(),
+        WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3200, 0x20, 0x0C10)
+    );
+}
+
+#[test]
 fn rejects_reading_typed_main_dol_launch_state_after_the_report_stub_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -378,18 +405,16 @@ fn rejects_reading_typed_main_dol_launch_state_after_the_staged_bss_drifts() {
 }
 
 #[test]
-fn rejects_reading_a_typed_apploader_bootstrap_state_after_the_close_callback_word_drifts_before_main_dol_ready() {
+fn retains_the_typed_apploader_bootstrap_state_after_the_close_callback_word_drifts_before_main_dol_ready() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
     transition_machine_to_main_dol_ready(&mut machine, &load_report);
     machine.write_main_ram_u32(0x8000_4008, 0).unwrap();
 
-    let bootstrap_error = machine.read_apploader_bootstrap_state().unwrap_err();
-
     assert_eq!(
-        bootstrap_error.message(),
-        "wii machine apploader close function word at 0x80004008 is still zero even though the current phase is main-dol-ready"
+        machine.read_apploader_bootstrap_state().unwrap(),
+        standard_main_loop_apploader_bootstrap_state()
     );
 }
 
@@ -409,7 +434,7 @@ fn rejects_reading_a_typed_apploader_callback_state_outside_the_callback_phases(
 }
 
 #[test]
-fn rejects_reading_a_typed_apploader_callback_state_after_the_init_callback_word_drifts() {
+fn rejects_reading_a_typed_apploader_callback_state_after_the_init_callback_entry_point_drifts() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
@@ -417,13 +442,15 @@ fn rejects_reading_a_typed_apploader_callback_state_after_the_init_callback_word
         .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
         .unwrap();
     machine.begin_apploader_init_call().unwrap();
-    machine.write_main_ram_u32(0x8000_4000, 0x8120_0050).unwrap();
+    machine
+        .recapture_broadway_boot_execution_state_with_entry_point_for_test(0x8120_0050, false)
+        .unwrap();
 
     let callback_error = machine.read_apploader_callback_state().unwrap_err();
 
     assert_eq!(
         callback_error.message(),
-        "wii machine apploader init callback state program counter has 0x81200040 but the staged callback entry point is 0x81200050"
+        "wii machine apploader init callback state program counter has 0x81200050 but the staged callback entry point is 0x81200040"
     );
 }
 

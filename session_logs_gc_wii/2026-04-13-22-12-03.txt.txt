@@ -1,0 +1,28 @@
+Session: 2026-04-13 22:12:03
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by locking in the retained apploader callback-table seam while the active main-loop transfer request still comes from live MEM1 state.
+
+Summary:
+- Added a Wii machine regression proving `read_apploader_bootstrap_state()` preserves the retained typed callback table after the first main-loop iteration while still rebuilding the transfer request from the live MEM1 bootstrap surface during the active main callback.
+- Kept the work inside `emulation-wii-machine` validation coverage so the retained-bootstrap behavior now matches the already-covered GameCube seam without drifting into unrelated app or GBA areas.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 98 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this is a crate-local regression that hardens an existing retained-bootstrap contract on the Wii path.
+- The new test mirrors the GameCube-side retained/live split already enforced in `emulation-gamecube-machine`.
+
+Most likely next step:
+- Continue the retained-state symmetry review across the remaining GC/Wii main-DOL boundary and bootstrap views, prioritizing any Wii-only seams that still rely on indirect coverage rather than explicit regression tests.

@@ -1,0 +1,37 @@
+Session: 2026-04-13 21:15:38
+Lane: gc_wii
+Capability advanced: GameCube bootstrap shared plumbing by replacing the machine-local apploader function-table cache with a loader-owned typed bootstrap snapshot that survives later boot phases.
+
+Summary:
+- Extended `gamecube_apploader_bootstrap_state` with direct surface-word reconstruction plus helpers to round-trip the entry function table and transfer request without re-splitting the typed state everywhere.
+- Replaced the `GameCubeMachine` apploader function-table shadow field with an optional retained `GameCubeMachineApploaderBootstrapState`, resetting it when a new bootstrap flow begins.
+- Updated GameCube apploader execution/state-view plumbing to capture the typed bootstrap snapshot at the stable entry/init and main-loop continuation boundaries, while still validating the live report-stub word from MEM1 so later drift is surfaced.
+- Adjusted the GameCube typed callback-state reconstruction to consume the retained bootstrap snapshot instead of a separate surface-plus-function-table pairing.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-loader` from `dolrus/`.
+- `emulation-gamecube-loader` tests passed: 54 passed.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 117 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This kept the lane on GC/Wii bootstrap plumbing and moved GameCube closer to the newer Wii pattern without re-reading unstable callback words from RAM after later phases have already consumed them.
+- No ADR was needed; this is a crate-local retained-bootstrap ownership change inside the existing GameCube machine/loader boundary.
+
+Most likely next step:
+- Apply the same typed-bootstrap retention pattern to any remaining GC state surfaces that still reconstruct later-phase callback metadata from unstable live words, or switch back to the Wii side if that offers the next higher-leverage bootstrap/runtime step.

@@ -4,7 +4,7 @@ use emulation_powerpc_interpreter::InterpreterStepBudget;
 use emulation_wii_loader::{WiiProgramLoadReport, build_wii_bootstrap_mem1_reservations};
 
 use super::WiiMachine;
-use crate::{WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest};
+use crate::{WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase, WiiMachineApploaderTransferRequest};
 
 const WII_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT: u64 = 4;
 
@@ -33,6 +33,9 @@ impl WiiMachine {
             executed_instruction_count += 1;
 
             if execution_state.program_counter() == expected_return_address {
+                if matches!(current_phase, WiiMachineApploaderPhase::Entry | WiiMachineApploaderPhase::Init) {
+                    self.capture_apploader_bootstrap_state_from_main_ram()?;
+                }
                 self.broadway_boot_state.capture_execution_state(
                     &execution_state,
                     matches!(current_phase, WiiMachineApploaderPhase::Main | WiiMachineApploaderPhase::Close),
@@ -55,15 +58,15 @@ impl WiiMachine {
             )));
         }
 
-        let function_table = self.read_apploader_entry_function_table()?;
-        if function_table.init_function_address() == 0 {
+        let bootstrap_state = self.read_apploader_bootstrap_state()?;
+        if bootstrap_state.init_function_address() == 0 {
             return Err(DolrusError::new(
                 "wii machine cannot begin the apploader init call before the entry callback populates the init function address",
             ));
         }
 
         self.broadway_boot_state
-            .begin_apploader_init(self.apploader_bootstrap_surface, function_table);
+            .begin_apploader_init(self.apploader_bootstrap_surface, bootstrap_state);
         Ok(())
     }
 
@@ -76,46 +79,16 @@ impl WiiMachine {
             )));
         }
 
-        let function_table = self.read_apploader_entry_function_table()?;
-        if function_table.main_function_address() == 0 {
+        let bootstrap_state = self.read_apploader_bootstrap_state()?;
+        if bootstrap_state.main_function_address() == 0 {
             return Err(DolrusError::new(
                 "wii machine cannot begin the apploader main call before the entry callback populates the main function address",
             ));
         }
 
         self.broadway_boot_state
-            .begin_apploader_main(self.apploader_bootstrap_surface, function_table);
+            .begin_apploader_main(self.apploader_bootstrap_surface, bootstrap_state);
         Ok(())
-    }
-
-    pub(crate) fn read_apploader_entry_function_table(&self) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {
-        Ok(WiiMachineApploaderEntryFunctionTable::new(
-            self.main_ram
-                .read_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
-            self.main_ram
-                .read_u32(self.apploader_bootstrap_surface.main_function_pointer_address())?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .close_function_pointer_address(),
-            )?,
-        ))
-    }
-
-    pub(crate) fn read_apploader_transfer_request(&self) -> Result<WiiMachineApploaderTransferRequest, DolrusError> {
-        Ok(WiiMachineApploaderTransferRequest::new(
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_target_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_length_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_disc_offset_pointer_address(),
-            )?,
-        ))
     }
 
     pub(crate) fn complete_apploader_main_call_from_load_report(
@@ -131,14 +104,17 @@ impl WiiMachine {
 
         let should_continue_loading = self.broadway_boot_state.try_call_return_value()? != 0;
         if !should_continue_loading {
-            let close_function_address = self.read_apploader_close_function_address(
-                "wii machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address",
-            )?;
-            self.broadway_boot_state
-                .begin_apploader_close(close_function_address);
+            let bootstrap_state = self.read_apploader_bootstrap_state()?;
+            if bootstrap_state.close_function_address() == 0 {
+                return Err(DolrusError::new(
+                    "wii machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address",
+                ));
+            }
+            self.broadway_boot_state.begin_apploader_close(bootstrap_state);
             return Ok(WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
         }
 
+        self.capture_apploader_bootstrap_state_from_main_ram()?;
         self.satisfy_apploader_transfer_request_from_load_report(load_report)?;
         self.begin_apploader_main_call()?;
 
@@ -167,7 +143,7 @@ impl WiiMachine {
         let partition_data_image = load_report.data_partition_image().ok_or_else(|| {
             DolrusError::new("wii machine requires a decrypted data partition image in the load report before apploader transfer requests can be serviced")
         })?;
-        let transfer_request = self.read_apploader_transfer_request()?;
+        let transfer_request = self.read_apploader_bootstrap_state()?.transfer_request();
         if transfer_request.byte_count() == 0 {
             return Ok(());
         }
@@ -183,16 +159,9 @@ impl WiiMachine {
         Ok(())
     }
 
-    fn read_apploader_close_function_address(
-        &self,
-        missing_close_function_message: &str,
-    ) -> Result<u32, DolrusError> {
-        let function_table = self.read_apploader_entry_function_table()?;
-        if function_table.close_function_address() == 0 {
-            return Err(DolrusError::new(missing_close_function_message));
-        }
-
-        Ok(function_table.close_function_address())
+    pub(crate) fn capture_apploader_bootstrap_state_from_main_ram(&mut self) -> Result<(), DolrusError> {
+        self.apploader_bootstrap_state = Some(self.read_apploader_bootstrap_state_from_main_ram()?);
+        Ok(())
     }
 }
 

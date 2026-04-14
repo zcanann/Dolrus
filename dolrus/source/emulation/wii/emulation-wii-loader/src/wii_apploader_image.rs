@@ -30,27 +30,20 @@ impl WiiApploaderImage {
 #[cfg(test)]
 mod tests {
     use super::WiiApploaderImage;
-    use crate::WiiApploaderLoadMetadata;
+    use crate::wii_synthetic_disc_fixture::{build_standard_apploader_disc_image_bytes, build_standard_apploader_load_metadata};
 
     #[test]
     fn reports_loaded_apploader_byte_count() {
-        let image = WiiApploaderImage::new(
-            WiiApploaderLoadMetadata::new(
-                0x2440,
-                0x72440,
-                [
-                    b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
-                ],
-                0x8120_0000,
-                0x1800,
-                0x80,
-                0x18A0,
-            ),
-            vec![0xAA; 0x18A0],
-        );
+        let image = WiiApploaderImage::new(build_standard_apploader_load_metadata(), build_standard_apploader_disc_image_bytes());
 
         assert_eq!(image.byte_count(), 0x18A0);
-        assert_eq!(image.bytes()[0], 0xAA);
+        assert_eq!(
+            &image.bytes()[..0x20],
+            &[
+                b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0, 0x81, 0x20, 0x00, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00,
+                0x80, 0, 0, 0, 0,
+            ]
+        );
         assert_eq!(image.load_metadata().entry_point_address(), 0x8120_0000);
     }
 }

@@ -1,0 +1,32 @@
+Session: 2026-04-13 20:59:47
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by moving the remaining loader-side staged apploader image tests onto the loader-owned synthetic fixture seam.
+
+Summary:
+- Added fixture-owned standard staged apploader constants plus helpers to build canonical Wii apploader load metadata and disc-image bytes from `wii_synthetic_disc_fixture`.
+- Rewrote `wii_apploader_bootstrap_image` tests to consume the shared staged apploader fixture bytes instead of carrying a private manual body/trailer/instruction builder.
+- Updated `wii_apploader_image` tests to validate against the same shared canonical staged apploader bytes used by the loader and machine bootstrap fixtures.
+- Removed the now-redundant private staged apploader byte-construction helper from `wii_apploader_bootstrap_image.rs`.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_synthetic_disc_fixture.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 71 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This kept the lane inside the active Wii bootstrap fixture ownership-cleanup thread and removed the last loader-local staged apploader byte builder I found in the Wii loader crate.
+- No ADR was needed; this is loader-local test-fixture consolidation within the existing crate boundary.
+
+Most likely next step:
+- Either move any remaining Wii loader tests that still duplicate canonical apploader metadata constants onto the shared fixture seam, or switch to the next concrete Wii bootstrap/runtime behavior task now that the staged apploader test-fixture cleanup thread is nearly exhausted.

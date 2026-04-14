@@ -1,0 +1,32 @@
+Session: 2026-04-13 22:04:34
+Lane: gc_wii
+Capability advanced: GameCube bootstrap shared plumbing by removing stale raw apploader surface readers so the machine tests now validate the retained typed bootstrap-state seam directly, matching the newer Wii shape.
+
+Summary:
+- Removed the GameCube machine's test-only `read_apploader_entry_function_table` and `read_apploader_transfer_request` helpers from `gamecube_machine_apploader.rs`.
+- Retargeted the affected GameCube bootstrap and main-RAM execution tests to assert through `read_apploader_bootstrap_state()` and its typed `entry_function_table()` / `transfer_request()` views instead of the narrower duplicate raw readers.
+- Kept the cleanup inside GC bootstrap state plumbing and test coverage rather than drifting into unrelated app or GBA work.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/bootstrap_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 119 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This was a controlled-burn removal of duplicate test surface area that had already been superseded by the typed retained bootstrap-state seam.
+- No ADR was needed; this is a crate-local cleanup that reduces a GameCube-only asymmetry relative to the Wii machine path.
+
+Most likely next step:
+- Continue burning down GC/Wii bootstrap-facing duplicate state surfaces or stale tests where the retained typed bootstrap and handoff seams already provide the better boundary.

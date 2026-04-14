@@ -1,0 +1,36 @@
+Session: 2026-04-13 20:45:34
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by moving synthetic disc/apploader fixtures into the loader crate so loader and machine tests share one fixture seam.
+
+Summary:
+- Added a loader-owned `wii_synthetic_disc_fixture` module that builds synthetic Wii disc headers, encrypted partition boot metadata, staged apploader bodies, sample FST data, and sample main-DOL payloads for bootstrap-oriented tests.
+- Updated `emulation-wii-loader` tests to consume that shared fixture module instead of carrying a second private copy of the same synthetic disc and apploader construction logic inside `wii_program_loader.rs`.
+- Updated `emulation-wii-machine` test load-report fixtures to consume the loader-owned synthetic disc seam, including the typed staged apploader descriptor used to vary callback-table state and close return values.
+- Removed the now-redundant machine-local synthetic disc fixture implementation and dropped the unused machine test-only `aes` and `emulation-common-disc` dev-dependencies.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_synthetic_disc_fixture.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/Cargo.toml`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support/wii_load_report_fixtures.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 71 passed.
+- `emulation-wii-machine` tests passed: 97 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This stayed inside the active Wii bootstrap ownership-cleanup thread, but moved it from machine-local file shuffling into a real shared seam that both loader and machine tests now depend on.
+- No ADR was needed; this is a local test-fixture ownership move within the existing loader/machine dependency direction.
+
+Most likely next step:
+- Reuse the new loader-owned Wii synthetic fixture seam in the remaining loader-side encrypted-partition tests that still carry their own apploader-body construction helpers, or switch to the next concrete GC/Wii runtime behavior task if that duplication no longer blocks useful bring-up work.

@@ -1,0 +1,28 @@
+Session: 2026-04-13 22:32:22
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by adding explicit main-DOL launch-boundary regressions so the Broadway launch reader now has direct coverage for the same post-close seam failures already enforced on the handoff side.
+
+Summary:
+- Added Wii launch-state regressions for drifted Broadway r1, r3, program counter, link register, machine state register, and leaked completed-return state after the main DOL reaches the ready boundary.
+- Kept the work inside `emulation-wii-machine` boundary validation coverage instead of drifting into unrelated app or GBA areas.
+- Tightened the GC/Wii symmetry pass by making the Wii launch-side seam explicit rather than relying only on indirect shared-validator coverage.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_launch_state_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 113 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this is crate-local Wii regression coverage for an existing shared launch/handoff seam.
+
+Most likely next step:
+- Continue the GC/Wii boundary symmetry pass by covering any remaining Wii launch-side retained-bootstrap seams that GameCube already exercises explicitly, or switch to the next smallest GC/Wii bootability unblocker if the symmetry gaps are exhausted.
