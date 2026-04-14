@@ -1,8 +1,4 @@
 mod wii_machine_apploader;
-#[cfg(test)]
-mod wii_machine_apploader_callback_completion_state;
-#[cfg(test)]
-mod wii_machine_apploader_callback_state;
 mod wii_machine_apploader_state_views;
 mod wii_machine_boot_flow;
 mod wii_machine_bootstrap;
@@ -19,10 +15,6 @@ mod wii_machine_main_ram_access;
 use emulation_common_loader::GcWiiExecutableDolImage;
 use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration};
 
-#[cfg(test)]
-pub(crate) use self::wii_machine_apploader_callback_completion_state::WiiMachineApploaderCallbackCompletionState;
-#[cfg(test)]
-pub(crate) use self::wii_machine_apploader_callback_state::WiiMachineApploaderCallbackState;
 pub(crate) use self::wii_machine_main_dol_handoff_state::WiiMachineMainDolHandoffState;
 
 use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};

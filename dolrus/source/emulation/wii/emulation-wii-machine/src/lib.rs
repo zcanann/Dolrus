@@ -14,11 +14,11 @@ pub(crate) use emulation_wii_loader::{
     WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration,
 };
 pub use wii_machine::WiiMachine;
-#[cfg(test)]
-pub(crate) use wii_machine::WiiMachineApploaderCallbackCompletionState;
-#[cfg(test)]
-pub(crate) use wii_machine::WiiMachineApploaderCallbackState;
 pub(crate) use wii_machine::WiiMachineMainDolHandoffState;
 pub(crate) use wii_machine_apploader_main_loop_disposition::WiiMachineApploaderMainLoopDisposition;
 pub(crate) use wii_machine_apploader_phase::WiiMachineApploaderPhase;
 pub(crate) use wii_machine_broadway_boot_state::WiiMachineBroadwayBootState;
+#[cfg(test)]
+pub(crate) use wii_machine_tests::WiiMachineApploaderCallbackCompletionState;
+#[cfg(test)]
+pub(crate) use wii_machine_tests::WiiMachineApploaderCallbackState;

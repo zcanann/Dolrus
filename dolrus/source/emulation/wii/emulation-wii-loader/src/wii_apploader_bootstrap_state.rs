@@ -55,6 +55,39 @@ impl WiiApploaderBootstrapState {
         ))
     }
 
+    pub fn validate_required_callback_functions(
+        self,
+        phase_label: &str,
+        init_function_is_required: bool,
+        main_function_is_required: bool,
+        close_function_is_required: bool,
+    ) -> Result<Self, DolrusError> {
+        let apploader_bootstrap_surface = WiiBootstrapApploaderSurface::new();
+        validate_populated_callback_word(
+            phase_label,
+            apploader_bootstrap_surface.init_function_pointer_address(),
+            self.init_function_address(),
+            "init",
+            init_function_is_required,
+        )?;
+        validate_populated_callback_word(
+            phase_label,
+            apploader_bootstrap_surface.main_function_pointer_address(),
+            self.main_function_address(),
+            "main",
+            main_function_is_required,
+        )?;
+        validate_populated_callback_word(
+            phase_label,
+            apploader_bootstrap_surface.close_function_pointer_address(),
+            self.close_function_address(),
+            "close",
+            close_function_is_required,
+        )?;
+
+        Ok(self)
+    }
+
     pub const fn init_function_address(self) -> u32 {
         self.init_function_address
     }
@@ -82,6 +115,22 @@ impl WiiApploaderBootstrapState {
     pub const fn transfer_disc_offset_bytes(self) -> u64 {
         (self.transfer_disc_offset_word_units as u64) << 2
     }
+}
+
+fn validate_populated_callback_word(
+    phase_label: &str,
+    callback_word_address: u32,
+    callback_function_address: u32,
+    callback_label: &str,
+    callback_is_required: bool,
+) -> Result<(), DolrusError> {
+    if callback_is_required && callback_function_address == 0 {
+        return Err(DolrusError::new(format!(
+            "wii machine apploader {callback_label} function word at 0x{callback_word_address:08X} is still zero even though the current phase is {phase_label}"
+        )));
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -117,6 +166,30 @@ mod tests {
         assert_eq!(
             bootstrap_error.message(),
             "wii machine apploader report stub word at 0x81300000 has 0x60000000 instead of 0x4E800020"
+        );
+    }
+
+    #[test]
+    fn validates_required_callback_population_for_a_later_phase() {
+        let bootstrap_state = WiiApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
+            .validate_required_callback_functions("main-dol-ready", true, true, true)
+            .unwrap();
+
+        assert_eq!(
+            bootstrap_state,
+            WiiApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
+        );
+    }
+
+    #[test]
+    fn rejects_a_required_close_callback_when_it_is_still_zero() {
+        let bootstrap_error = WiiApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0, 0x8000_3100, 0x30, 0x0C00)
+            .validate_required_callback_functions("main-dol-ready", true, true, true)
+            .unwrap_err();
+
+        assert_eq!(
+            bootstrap_error.message(),
+            "wii machine apploader close function word at 0x80004008 is still zero even though the current phase is main-dol-ready"
         );
     }
 }

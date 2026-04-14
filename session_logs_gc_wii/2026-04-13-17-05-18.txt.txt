@@ -1,0 +1,31 @@
+Session: 2026-04-13 17:05:18
+Lane: gc_wii
+Capability advanced: Wii apploader bootstrap shared plumbing by moving phase-independent required-callback validation into the loader-owned typed bootstrap-state surface while keeping phase gating in the Wii machine.
+
+Summary:
+- Added `WiiApploaderBootstrapState::validate_required_callback_functions(...)` in `emulation-wii-loader` so canonical callback-table address validation now lives with the loader-owned typed bootstrap state instead of the machine readback helper.
+- Simplified `emulation-wii-machine` apploader bootstrap-state readback so it only enforces which machine phases are allowed and which callbacks must already be populated for that phase, then delegates the actual fixed-surface validation to the loader-owned state object.
+- Added loader-crate unit coverage for the new required-callback validation path, including the main-dol-ready missing-close-callback failure that the machine tests already rely on.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 55 passed.
+- `emulation-wii-machine` tests passed: 110 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this was another ownership cleanup inside the existing Wii loader-to-machine apploader bootstrap boundary.
+- This session intentionally stopped after one coherent unit: moving fixed callback-surface validation out of the Wii machine without changing callback execution flow or boot sequencing.
+
+Most likely next step:
+- Continue the Wii apploader ownership cleanup by moving another phase-independent canonical bootstrap readback/helper into `emulation-wii-loader`, or apply the same loader-owned typed-surface pattern to the equivalent retained GameCube apploader bootstrap seam if that becomes the smaller unblocker.
