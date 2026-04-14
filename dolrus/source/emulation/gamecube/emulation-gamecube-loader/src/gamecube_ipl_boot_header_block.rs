@@ -13,6 +13,20 @@ impl GameCubeIplBootHeaderBlock {
         Self { bytes }
     }
 
+    pub fn from_staged_bytes(bytes: &[u8]) -> Result<Self, DolrusError> {
+        if bytes.len() != GAMECUBE_IPL_BOOT_HEADER_BYTE_COUNT {
+            return Err(DolrusError::new(format!(
+                "gamecube ipl boot header block requires exactly {GAMECUBE_IPL_BOOT_HEADER_BYTE_COUNT} staged bytes but the machine provided {}",
+                bytes.len()
+            )));
+        }
+
+        let mut staged_bytes = [0u8; GAMECUBE_IPL_BOOT_HEADER_BYTE_COUNT];
+        staged_bytes.copy_from_slice(bytes);
+
+        Ok(Self::new(staged_bytes))
+    }
+
     pub fn from_disc_bytes(disc_bytes: &[u8]) -> Result<Self, DolrusError> {
         if disc_bytes.len() < GAMECUBE_IPL_BOOT_HEADER_BYTE_COUNT {
             return Err(DolrusError::new(format!(
@@ -33,6 +47,31 @@ impl GameCubeIplBootHeaderBlock {
 
     pub const fn bytes(&self) -> &[u8; GAMECUBE_IPL_BOOT_HEADER_BYTE_COUNT] {
         &self.bytes
+    }
+
+    pub fn validate_matches_retained_state(
+        self,
+        retained_block: Self,
+    ) -> Result<Self, DolrusError> {
+        if let Some((byte_offset, actual_byte, expected_byte)) = self
+            .bytes()
+            .iter()
+            .zip(retained_block.bytes().iter())
+            .enumerate()
+            .find_map(|(byte_offset, (&actual_byte, &expected_byte))| (actual_byte != expected_byte).then_some((byte_offset, actual_byte, expected_byte)))
+        {
+            let byte_offset = u32::try_from(byte_offset)
+                .map_err(|_| DolrusError::new(format!("gamecube machine IPL boot header byte offset {byte_offset} does not fit in u32")))?;
+            let byte_address = self
+                .main_ram_address()
+                .checked_add(byte_offset)
+                .ok_or_else(|| DolrusError::new("gamecube machine IPL boot header byte address overflowed from 0x80000000"))?;
+            return Err(DolrusError::new(format!(
+                "gamecube machine retained IPL boot header byte at 0x{byte_address:08X} has 0x{actual_byte:02X} but the retained typed handoff expects 0x{expected_byte:02X}"
+            )));
+        }
+
+        Ok(self)
     }
 }
 
@@ -60,6 +99,32 @@ mod tests {
         assert_eq!(
             build_error.message(),
             "gamecube ipl boot header block requires at least 32 disc bytes but the disc image only provided 31"
+        );
+    }
+
+    #[test]
+    fn rejects_staged_byte_slices_with_the_wrong_length() {
+        let build_error = GameCubeIplBootHeaderBlock::from_staged_bytes(&[0u8; GAMECUBE_IPL_BOOT_HEADER_BYTE_COUNT - 1]).unwrap_err();
+
+        assert_eq!(
+            build_error.message(),
+            "gamecube ipl boot header block requires exactly 32 staged bytes but the machine provided 31"
+        );
+    }
+
+    #[test]
+    fn rejects_retained_boot_header_drift() {
+        let validation_error = GameCubeIplBootHeaderBlock::new([
+            b'R', b'Z', b'L', b'E', b'0', b'1', 1, 2, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC2, 0x33, 0x9F, 0x3D,
+        ])
+        .validate_matches_retained_state(GameCubeIplBootHeaderBlock::new([
+            b'G', b'Z', b'L', b'E', b'0', b'1', 1, 2, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC2, 0x33, 0x9F, 0x3D,
+        ]))
+        .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "gamecube machine retained IPL boot header byte at 0x80000000 has 0x52 but the retained typed handoff expects 0x47"
         );
     }
 }
