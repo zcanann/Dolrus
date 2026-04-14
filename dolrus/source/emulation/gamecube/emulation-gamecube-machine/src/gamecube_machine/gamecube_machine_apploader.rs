@@ -4,8 +4,6 @@ use emulation_gamecube_loader::{GameCubeProgramLoadReport, build_gamecube_bootst
 use emulation_powerpc_interpreter::InterpreterStepBudget;
 
 use super::GameCubeMachine;
-#[cfg(test)]
-use crate::GameCubeMachineApploaderEntryFunctionTable;
 use crate::{GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineApploaderTransferRequest, GameCubeMachineGekkoBootPhase};
 
 const GAMECUBE_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT: u64 = 4;
@@ -94,29 +92,6 @@ impl GameCubeMachine {
         self.gekko_boot_state
             .begin_apploader_main(self.apploader_bootstrap_surface, bootstrap_state.entry_function_table());
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn read_apploader_entry_function_table(&self) -> Result<GameCubeMachineApploaderEntryFunctionTable, DolrusError> {
-        Ok(self.read_apploader_bootstrap_state()?.entry_function_table())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn read_apploader_transfer_request(&self) -> Result<GameCubeMachineApploaderTransferRequest, DolrusError> {
-        Ok(GameCubeMachineApploaderTransferRequest::new(
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_target_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_length_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_disc_offset_pointer_address(),
-            )?,
-        ))
     }
 
     pub(crate) fn complete_apploader_main_call_from_load_report(
