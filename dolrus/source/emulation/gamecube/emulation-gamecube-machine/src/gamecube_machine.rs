@@ -22,13 +22,14 @@ pub(crate) use self::gamecube_machine_apploader_callback_completion_state::GameC
 pub(crate) use self::gamecube_machine_apploader_callback_state::GameCubeMachineApploaderCallbackState;
 pub(crate) use self::gamecube_machine_main_dol_handoff_state::GameCubeMachineMainDolHandoffState;
 
-use crate::GameCubeMachineApploaderEntryFunctionTable;
-use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
+use crate::{
+    GameCubeMachineApploaderBootstrapState, GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam,
+};
 
 #[derive(Debug)]
 pub struct GameCubeMachine {
     apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
-    apploader_entry_function_table: Option<GameCubeMachineApploaderEntryFunctionTable>,
+    apploader_bootstrap_state: Option<GameCubeMachineApploaderBootstrapState>,
     expected_machine_state_register: MachineStateRegister,
     expected_stack_pointer_register_value: u32,
     expected_small_data_area2_base_register_value: u32,
