@@ -14,9 +14,7 @@ emulation-powerpc-interpreter.workspace = true
 emulation-wii-loader.workspace = true
 
 [dev-dependencies]
-aes = "0.8"
 common-filesystem.workspace = true
-emulation-common-disc.workspace = true
 
 [lib]
 path = "src/lib.rs"

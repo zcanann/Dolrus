@@ -1,0 +1,30 @@
+Session: 2026-04-13 20:16:27
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by replacing the last raw synthetic apploader callback-table fixture seam with an explicit typed staged-program descriptor.
+
+Summary:
+- Added a local `SyntheticApploaderProgramDescriptor` in Wii machine test support so the synthetic encrypted partition fixture now derives its staged apploader entry callback surface from a typed `WiiApploaderBootstrapState` instead of threading a bare `WiiApploaderEntryFunctionTable`.
+- Kept the synthetic fixture phase distinction explicit by normalizing the descriptor to the entry-populated bootstrap surface state and retaining the close return value separately within the descriptor, rather than pretending the later transfer-request words already exist in this earlier synthetic stage.
+- Updated the synthetic boot-metadata fixture to consume that typed descriptor when writing the staged apploader body bytes, removing the remaining callback-table-only fixture setter from this lane's Wii bootstrap test plumbing.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 71 passed.
+- `emulation-wii-machine` tests passed: 97 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This stayed within the existing Wii apploader bootstrap ownership-cleanup direction from the prior two GC/Wii lane sessions and kept the write scope limited to test support.
+- No ADR was needed; this was a local typed-fixture cleanup that makes the earlier synthetic apploader phase clearer without changing runtime Wii behavior.
+
+Most likely next step:
+- Continue trimming Wii bootstrap test-support duplication by seeing whether the remaining synthetic apploader descriptor and boot-metadata fixture can be moved closer to loader-side reusable test helpers, or switch to the next smallest GC/Wii runtime behavior task if this ownership-cleanup thread no longer unlocks another concrete simplification.

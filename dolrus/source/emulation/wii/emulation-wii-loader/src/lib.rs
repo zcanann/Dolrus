@@ -20,6 +20,7 @@ mod wii_partition_ticket;
 mod wii_program_load_report;
 mod wii_program_load_request;
 mod wii_program_loader;
+pub mod wii_synthetic_disc_fixture;
 
 pub use wii_apploader_bootstrap_image::WiiApploaderBootstrapImage;
 pub use wii_apploader_bootstrap_state::WiiApploaderBootstrapState;
