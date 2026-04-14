@@ -36,15 +36,23 @@ impl GameCubeApploaderBootstrapState {
         function_table: GameCubeApploaderEntryFunctionTable,
         transfer_request: GameCubeApploaderTransferRequest,
     ) -> Result<Self, DolrusError> {
-        Self::from_surface_word_values(
-            report_stub_word_value,
+        let apploader_bootstrap_surface = GameCubeBootstrapApploaderSurface::new();
+        if report_stub_word_value != apploader_bootstrap_surface.report_stub_word_value() {
+            return Err(DolrusError::new(format!(
+                "gamecube machine apploader report stub word at 0x{:08X} has 0x{report_stub_word_value:08X} instead of 0x{:08X}",
+                apploader_bootstrap_surface.report_stub_address(),
+                apploader_bootstrap_surface.report_stub_word_value()
+            )));
+        }
+
+        Ok(Self::new(
             function_table.init_function_address(),
             function_table.main_function_address(),
             function_table.close_function_address(),
             transfer_request.target_address(),
             transfer_request.byte_count(),
             transfer_request.disc_offset_word_units(),
-        )
+        ))
     }
 
     pub fn from_surface_word_values(
@@ -56,23 +64,11 @@ impl GameCubeApploaderBootstrapState {
         transfer_byte_count: u32,
         transfer_disc_offset_word_units: u32,
     ) -> Result<Self, DolrusError> {
-        let apploader_bootstrap_surface = GameCubeBootstrapApploaderSurface::new();
-        if report_stub_word_value != apploader_bootstrap_surface.report_stub_word_value() {
-            return Err(DolrusError::new(format!(
-                "gamecube machine apploader report stub word at 0x{:08X} has 0x{report_stub_word_value:08X} instead of 0x{:08X}",
-                apploader_bootstrap_surface.report_stub_address(),
-                apploader_bootstrap_surface.report_stub_word_value()
-            )));
-        }
-
-        Ok(Self::new(
-            init_function_address,
-            main_function_address,
-            close_function_address,
-            transfer_target_address,
-            transfer_byte_count,
-            transfer_disc_offset_word_units,
-        ))
+        Self::from_bootstrap_surface_values(
+            report_stub_word_value,
+            GameCubeApploaderEntryFunctionTable::from_surface_word_values(init_function_address, main_function_address, close_function_address),
+            GameCubeApploaderTransferRequest::from_surface_word_values(transfer_target_address, transfer_byte_count, transfer_disc_offset_word_units),
+        )
     }
 
     pub fn validate_required_callback_functions(
@@ -217,6 +213,18 @@ mod tests {
         assert_eq!(
             bootstrap_error.message(),
             "gamecube machine apploader main function word at 0x80003104 is still zero even though the current phase is main"
+        );
+    }
+
+    #[test]
+    fn rejects_a_required_close_callback_when_it_is_still_zero() {
+        let bootstrap_error = GameCubeApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0, 0x8000_3100, 0x30, 0x0C00)
+            .validate_required_callback_functions("main-dol-ready", true, true, true)
+            .unwrap_err();
+
+        assert_eq!(
+            bootstrap_error.message(),
+            "gamecube machine apploader close function word at 0x80003108 is still zero even though the current phase is main-dol-ready"
         );
     }
 }

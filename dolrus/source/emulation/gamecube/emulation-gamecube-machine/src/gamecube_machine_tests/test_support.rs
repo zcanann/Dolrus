@@ -63,6 +63,10 @@ pub(super) const fn standard_apploader_transfer_request() -> GameCubeMachineAppl
     GameCubeMachineApploaderTransferRequest::new(0x8000_3100, 0x240, 0x0C00)
 }
 
+pub(super) const fn standard_main_loop_apploader_bootstrap_state() -> crate::GameCubeMachineApploaderBootstrapState {
+    crate::GameCubeMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
+}
+
 pub(super) fn seed_apploader_entry_function_table(
     machine: &mut GameCubeMachine,
     function_table: GameCubeMachineApploaderEntryFunctionTable,
