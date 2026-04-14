@@ -1,0 +1,31 @@
+Session: 2026-04-13 18:45:28
+Lane: gc_wii
+Capability advanced: GameCube IPL/bootstrap shared plumbing by moving retained IPL handoff aggregate validation onto the loader-owned typed handoff surface.
+
+Summary:
+- Added a loader-owned aggregate validator on `GameCubeIplApploaderHandoffState` so the typed retained handoff surface now owns the orchestration of boot-header, BI2, and low-memory drift checks instead of leaving that comparison loop in the machine crate.
+- Simplified `emulation-gamecube-machine` retained IPL bootstrap validation so the machine only reads staged MEM1 and low-memory values, then delegates the typed comparison back to the loader-owned handoff surface.
+- Added loader unit coverage for matching staged views plus representative boot-header and low-memory drift failures to protect the new ownership seam directly in the loader crate.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_ipl_apploader_handoff_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_ipl_bootstrap_validation.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-loader -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-loader` tests passed: 54 passed.
+- `emulation-gamecube-machine` tests passed: 117 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this keeps the existing GameCube IPL/bootstrap ownership direction and only moves the remaining aggregate retained-state comparison onto the loader-owned typed surface.
+- This session intentionally stopped after one coherent unit: consolidating retained IPL handoff aggregate validation without changing bootstrap staging, apploader execution flow, or non-GameCube areas.
+
+Most likely next step:
+- Continue the same GC/Wii ownership cleanup by moving another aggregate typed bootstrap or apploader seam out of the machine crates, with the analogous Wii apploader/bootstrap aggregate validation path as the clearest follow-on candidate.
