@@ -2,7 +2,6 @@ use common_errors::DolrusError;
 use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration};
 
 use super::WiiMachine;
-use super::wii_machine_bootstrap_file_system_table::read_bootstrap_file_system_table_layout_from_low_memory_word_values;
 use super::wii_machine_bootstrap_low_memory::{
     WII_MACHINE_APPLOADER_STATE_WORD_ADDRESS, WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, WII_MACHINE_ARENA_LOW_WORD_ADDRESS, WII_MACHINE_BOARD_MODEL_WORD_ADDRESS,
     WII_MACHINE_BOOT_FLAGS_WORD_ADDRESS, WII_MACHINE_BOOT_PROGRAM_START_WORD_ADDRESS, WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS,
@@ -46,7 +45,7 @@ impl WiiMachine {
         let file_system_table_start_word_value = self.read_main_ram_u32(WII_MACHINE_FILE_SYSTEM_TABLE_START_WORD_ADDRESS)?;
         let file_system_table_maximum_size_word_value = self.read_main_ram_u32(WII_MACHINE_FILE_SYSTEM_TABLE_MAXIMUM_SIZE_WORD_ADDRESS)?;
 
-        read_bootstrap_file_system_table_layout_from_low_memory_word_values(
+        WiiBootstrapFileSystemTableLayout::from_low_memory_word_values(
             arena_high_word_value,
             file_system_table_start_word_value,
             file_system_table_maximum_size_word_value,
