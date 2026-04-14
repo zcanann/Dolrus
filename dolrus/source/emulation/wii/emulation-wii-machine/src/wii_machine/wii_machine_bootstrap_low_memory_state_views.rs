@@ -2,7 +2,6 @@ use common_errors::DolrusError;
 use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration};
 
 use super::WiiMachine;
-use super::wii_machine_bootstrap_disc_partition_handoff::read_bootstrap_disc_partition_handoff_from_low_memory_values;
 use super::wii_machine_bootstrap_file_system_table::read_bootstrap_file_system_table_layout_from_low_memory_word_values;
 use super::wii_machine_bootstrap_low_memory::{
     WII_MACHINE_APPLOADER_STATE_WORD_ADDRESS, WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, WII_MACHINE_ARENA_LOW_WORD_ADDRESS, WII_MACHINE_BOARD_MODEL_WORD_ADDRESS,
@@ -32,7 +31,7 @@ impl WiiMachine {
         let partition_type_word_value = self.read_main_ram_u32(WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS)?;
         let partition_word_offset = self.read_main_ram_u32(WII_MACHINE_PARTITION_OFFSET_WORD_ADDRESS)?;
 
-        read_bootstrap_disc_partition_handoff_from_low_memory_values(
+        WiiBootstrapDiscPartitionHandoff::from_low_memory_values(
             disc_id_bytes,
             running_game_id_bytes,
             game_id_pointer_address,

@@ -2,7 +2,6 @@ mod wii_machine_apploader;
 mod wii_machine_apploader_state_views;
 mod wii_machine_boot_flow;
 mod wii_machine_bootstrap;
-mod wii_machine_bootstrap_disc_partition_handoff;
 mod wii_machine_bootstrap_file_system_table;
 mod wii_machine_bootstrap_low_memory;
 mod wii_machine_bootstrap_low_memory_state_views;
