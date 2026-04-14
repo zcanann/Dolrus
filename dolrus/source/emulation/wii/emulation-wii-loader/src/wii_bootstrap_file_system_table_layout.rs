@@ -47,6 +47,38 @@ impl WiiBootstrapFileSystemTableLayout {
     pub const fn reserved_byte_count(self) -> u32 {
         self.reserved_byte_count
     }
+
+    pub fn validate_optional_matches_retained_state(
+        layout: Option<Self>,
+        retained_layout: Option<Self>,
+    ) -> Result<Option<Self>, DolrusError> {
+        match (layout, retained_layout) {
+            (None, None) => Ok(None),
+            (None, Some(retained_layout)) => Err(DolrusError::new(format!(
+                "wii machine low-memory FST handoff unexpectedly omitted the retained typed layout that starts at 0x{:08X} with maximum size 0x{:08X}",
+                retained_layout.destination_address(),
+                retained_layout.maximum_size_bytes(),
+            ))),
+            (Some(layout), None) => Err(DolrusError::new(format!(
+                "wii machine low-memory FST handoff unexpectedly advertises start 0x{:08X} and maximum size 0x{:08X} even though no retained typed layout exists",
+                layout.destination_address(),
+                layout.maximum_size_bytes(),
+            ))),
+            (Some(layout), Some(retained_layout)) => {
+                if layout != retained_layout {
+                    return Err(DolrusError::new(format!(
+                        "wii machine low-memory FST handoff words at 0x80000038/0x8000003C describe start 0x{:08X} and maximum size 0x{:08X} but the retained typed layout expects start 0x{:08X} and maximum size 0x{:08X}",
+                        layout.destination_address(),
+                        layout.maximum_size_bytes(),
+                        retained_layout.destination_address(),
+                        retained_layout.maximum_size_bytes(),
+                    )));
+                }
+
+                Ok(Some(layout))
+            }
+        }
+    }
 }
 
 fn align_up_u32(
@@ -84,5 +116,19 @@ mod tests {
         let layout = WiiBootstrapFileSystemTableLayout::from_maximum_size_bytes(0x901).unwrap();
 
         assert_eq!(layout, WiiBootstrapFileSystemTableLayout::new(0x817F_F6E0, 0x901, 0x920));
+    }
+
+    #[test]
+    fn rejects_retained_layout_drift() {
+        let layout_error = WiiBootstrapFileSystemTableLayout::validate_optional_matches_retained_state(
+            Some(WiiBootstrapFileSystemTableLayout::new(0x817F_F6E0, 0x920, 0x920)),
+            Some(WiiBootstrapFileSystemTableLayout::new(0x817F_F700, 0x900, 0x900)),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            layout_error.message(),
+            "wii machine low-memory FST handoff words at 0x80000038/0x8000003C describe start 0x817FF6E0 and maximum size 0x00000920 but the retained typed layout expects start 0x817FF700 and maximum size 0x00000900"
+        );
     }
 }

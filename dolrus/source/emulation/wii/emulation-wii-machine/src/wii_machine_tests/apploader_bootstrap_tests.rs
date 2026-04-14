@@ -1,7 +1,6 @@
-use crate::{
-    WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration, WiiMachine, WiiMachineApploaderBootstrapState,
-    WiiMachineApploaderCallbackState, WiiMachineApploaderPhase,
-};
+use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapSystemConfiguration};
+
+use crate::{WiiBootstrapFileSystemTableLayout, WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderCallbackState, WiiMachineApploaderPhase};
 
 use super::test_support::{
     build_standard_wii_load_report, build_undecrypted_wii_load_report, seed_apploader_entry_function_table, seed_apploader_transfer_request,

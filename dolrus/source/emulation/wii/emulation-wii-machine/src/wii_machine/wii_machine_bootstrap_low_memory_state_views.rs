@@ -1,12 +1,9 @@
 use common_errors::DolrusError;
+use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration};
 
 use super::WiiMachine;
-use super::wii_machine_bootstrap_disc_partition_handoff::{
-    read_bootstrap_disc_partition_handoff_from_low_memory_values, validate_bootstrap_disc_partition_handoff_matches_retained_state,
-};
-use super::wii_machine_bootstrap_file_system_table::{
-    read_bootstrap_file_system_table_layout_from_low_memory_word_values, validate_bootstrap_file_system_table_layout_matches_retained_state,
-};
+use super::wii_machine_bootstrap_disc_partition_handoff::read_bootstrap_disc_partition_handoff_from_low_memory_values;
+use super::wii_machine_bootstrap_file_system_table::read_bootstrap_file_system_table_layout_from_low_memory_word_values;
 use super::wii_machine_bootstrap_low_memory::{
     WII_MACHINE_APPLOADER_STATE_WORD_ADDRESS, WII_MACHINE_ARENA_HIGH_WORD_ADDRESS, WII_MACHINE_ARENA_LOW_WORD_ADDRESS, WII_MACHINE_BOARD_MODEL_WORD_ADDRESS,
     WII_MACHINE_BOOT_FLAGS_WORD_ADDRESS, WII_MACHINE_BOOT_PROGRAM_START_WORD_ADDRESS, WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS,
@@ -17,10 +14,7 @@ use super::wii_machine_bootstrap_low_memory::{
     WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS, WII_MACHINE_RUNNING_GAME_ID_WORD_ADDRESS, WII_MACHINE_SIMULATED_MEM1_SIZE_WORD_ADDRESS,
     WII_MACHINE_THREAD_INIT_WORD_ADDRESS, WII_MACHINE_TIME_WORD_ADDRESS, WII_MACHINE_TV_MODE_WORD_ADDRESS, WII_MACHINE_UNKNOWN_BOOT_WORD_ADDRESS,
 };
-use super::wii_machine_bootstrap_system_configuration::{
-    read_bootstrap_system_configuration_from_low_memory_values, validate_bootstrap_system_configuration_matches_retained_state,
-};
-use crate::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration};
+use super::wii_machine_bootstrap_system_configuration::read_bootstrap_system_configuration_from_low_memory_values;
 
 impl WiiMachine {
     pub(crate) fn read_bootstrap_disc_partition_handoff(&self) -> Result<WiiBootstrapDiscPartitionHandoff, DolrusError> {
@@ -45,7 +39,7 @@ impl WiiMachine {
             partition_type_word_value,
             partition_word_offset,
         )
-        .and_then(|handoff| validate_bootstrap_disc_partition_handoff_matches_retained_state(handoff, self.retained_bootstrap_disc_partition_handoff))
+        .and_then(|handoff| handoff.validate_matches_retained_state(self.retained_bootstrap_disc_partition_handoff))
     }
 
     pub(crate) fn read_bootstrap_file_system_table_layout(&self) -> Result<Option<WiiBootstrapFileSystemTableLayout>, DolrusError> {
@@ -58,7 +52,9 @@ impl WiiMachine {
             file_system_table_start_word_value,
             file_system_table_maximum_size_word_value,
         )
-        .and_then(|layout| validate_bootstrap_file_system_table_layout_matches_retained_state(layout, self.retained_bootstrap_file_system_table_layout))
+        .and_then(|layout| {
+            WiiBootstrapFileSystemTableLayout::validate_optional_matches_retained_state(layout, self.retained_bootstrap_file_system_table_layout)
+        })
     }
 
     pub(crate) fn read_bootstrap_system_configuration(&self) -> Result<WiiBootstrapSystemConfiguration, DolrusError> {
@@ -84,6 +80,6 @@ impl WiiMachine {
             self.read_main_ram_u8(WII_MACHINE_OS_INIT_BYTE_ADDRESS)?,
             self.read_main_ram_u16(WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS)?,
         )
-        .and_then(|configuration| validate_bootstrap_system_configuration_matches_retained_state(configuration, self.retained_bootstrap_system_configuration))
+        .and_then(|configuration| configuration.validate_matches_retained_state(self.retained_bootstrap_system_configuration))
     }
 }

@@ -149,77 +149,6 @@ pub(super) fn read_bootstrap_system_configuration_from_low_memory_values(
     ))
 }
 
-pub(super) fn validate_bootstrap_system_configuration_matches_retained_state(
-    configuration: WiiBootstrapSystemConfiguration,
-    retained_configuration: WiiBootstrapSystemConfiguration,
-) -> Result<WiiBootstrapSystemConfiguration, DolrusError> {
-    if configuration.mem1_size_bytes() != retained_configuration.mem1_size_bytes() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory MEM1 size word at 0x{WII_MACHINE_MEM1_SIZE_WORD_ADDRESS:08X} has 0x{:08X} but the retained typed configuration expects 0x{:08X}",
-            configuration.mem1_size_bytes(),
-            retained_configuration.mem1_size_bytes(),
-        )));
-    }
-    if configuration.board_model_word_value() != retained_configuration.board_model_word_value() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory board model word at 0x{WII_MACHINE_BOARD_MODEL_WORD_ADDRESS:08X} has 0x{:08X} but the retained typed configuration expects 0x{:08X}",
-            configuration.board_model_word_value(),
-            retained_configuration.board_model_word_value(),
-        )));
-    }
-    if configuration.tv_mode_word_value() != retained_configuration.tv_mode_word_value() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory TV mode word at 0x{WII_MACHINE_TV_MODE_WORD_ADDRESS:08X} has 0x{:08X} but the retained typed configuration expects 0x{:08X}",
-            configuration.tv_mode_word_value(),
-            retained_configuration.tv_mode_word_value(),
-        )));
-    }
-    if configuration.thread_init_word_value() != retained_configuration.thread_init_word_value() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory thread init word at 0x{WII_MACHINE_THREAD_INIT_WORD_ADDRESS:08X} has 0x{:08X} but the retained typed configuration expects 0x{:08X}",
-            configuration.thread_init_word_value(),
-            retained_configuration.thread_init_word_value(),
-        )));
-    }
-    if configuration.boot_program_start_word_value() != retained_configuration.boot_program_start_word_value() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory boot program start word at 0x{WII_MACHINE_BOOT_PROGRAM_START_WORD_ADDRESS:08X} has 0x{:08X} but the retained typed configuration expects 0x{:08X}",
-            configuration.boot_program_start_word_value(),
-            retained_configuration.boot_program_start_word_value(),
-        )));
-    }
-    if configuration.bus_clock_word_value() != retained_configuration.bus_clock_word_value() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory bus clock word at 0x{WII_MACHINE_BUS_CLOCK_WORD_ADDRESS:08X} has 0x{:08X} but the retained typed configuration expects 0x{:08X}",
-            configuration.bus_clock_word_value(),
-            retained_configuration.bus_clock_word_value(),
-        )));
-    }
-    if configuration.cpu_clock_word_value() != retained_configuration.cpu_clock_word_value() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory cpu clock word at 0x{WII_MACHINE_CPU_CLOCK_WORD_ADDRESS:08X} has 0x{:08X} but the retained typed configuration expects 0x{:08X}",
-            configuration.cpu_clock_word_value(),
-            retained_configuration.cpu_clock_word_value(),
-        )));
-    }
-    if configuration.console_type_halfword_value() != retained_configuration.console_type_halfword_value() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory console type halfword at 0x{WII_MACHINE_CONSOLE_TYPE_HALFWORD_ADDRESS:08X} has 0x{:04X} but the retained typed configuration expects 0x{:04X}",
-            configuration.console_type_halfword_value(),
-            retained_configuration.console_type_halfword_value(),
-        )));
-    }
-    if configuration.boot_program_version_halfword_value() != retained_configuration.boot_program_version_halfword_value() {
-        return Err(DolrusError::new(format!(
-            "wii machine low-memory boot program version halfword at 0x{WII_MACHINE_BOOT_PROGRAM_VERSION_HALFWORD_ADDRESS:08X} has 0x{:04X} but the retained typed configuration expects 0x{:04X}",
-            configuration.boot_program_version_halfword_value(),
-            retained_configuration.boot_program_version_halfword_value(),
-        )));
-    }
-
-    Ok(configuration)
-}
-
 fn validate_u32_word_equals(
     address: u32,
     actual_value: u32,
@@ -269,7 +198,7 @@ fn validate_u8_byte_equals(
 mod tests {
     use emulation_wii_loader::WiiBootstrapSystemConfiguration;
 
-    use super::{read_bootstrap_system_configuration_from_low_memory_values, validate_bootstrap_system_configuration_matches_retained_state};
+    use super::read_bootstrap_system_configuration_from_low_memory_values;
 
     #[test]
     fn reconstructs_a_typed_bootstrap_system_configuration_from_seeded_low_memory_values() {
@@ -384,60 +313,6 @@ mod tests {
         assert_eq!(
             configuration_error.message(),
             "wii machine low-memory TV mode word at 0x800000CC has unsupported value 0x00000002"
-        );
-    }
-
-    #[test]
-    fn rejects_retained_tv_mode_drift() {
-        let configuration_error = validate_bootstrap_system_configuration_matches_retained_state(
-            WiiBootstrapSystemConfiguration::new(
-                0x0D15_EA5E,
-                1,
-                0x0180_0000,
-                0x23,
-                0,
-                0,
-                0x8008_F7B8,
-                0x8179_B500,
-                0x0E7B_E2C0,
-                0x2B73_A840,
-                0,
-                0,
-                0xFFFF_FFFF,
-                0,
-                0,
-                0,
-                0x8201,
-                0x80,
-                0x0113,
-            ),
-            WiiBootstrapSystemConfiguration::new(
-                0x0D15_EA5E,
-                1,
-                0x0180_0000,
-                0x23,
-                0,
-                1,
-                0x8008_F7B8,
-                0x8179_B500,
-                0x0E7B_E2C0,
-                0x2B73_A840,
-                0,
-                0,
-                0xFFFF_FFFF,
-                0,
-                0,
-                0,
-                0x8201,
-                0x80,
-                0x0113,
-            ),
-        )
-        .unwrap_err();
-
-        assert_eq!(
-            configuration_error.message(),
-            "wii machine low-memory TV mode word at 0x800000CC has 0x00000000 but the retained typed configuration expects 0x00000001"
         );
     }
 }
