@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{
-    WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase,
+    WiiMachineApploaderBootstrapState, WiiMachineApploaderBootstrapSurface, WiiMachineApploaderPhase,
     wii_machine_broadway_boot_state::WII_MACHINE_APPLOADER_STACK_POINTER,
 };
 
@@ -53,8 +53,7 @@ impl WiiMachineApploaderCallbackState {
         call_return_value_is_available: bool,
         link_register_value: u32,
         program_counter: u32,
-        apploader_bootstrap_surface: WiiMachineApploaderBootstrapSurface,
-        function_table: WiiMachineApploaderEntryFunctionTable,
+        apploader_bootstrap_state: WiiMachineApploaderBootstrapState,
     ) -> Result<Self, DolrusError> {
         if !matches!(
             apploader_phase,
@@ -82,6 +81,8 @@ impl WiiMachineApploaderCallbackState {
             )));
         }
 
+        let apploader_bootstrap_surface = WiiMachineApploaderBootstrapSurface::new();
+        let function_table = apploader_bootstrap_state.entry_function_table();
         match apploader_phase {
             WiiMachineApploaderPhase::Entry => {
                 if program_counter == 0 {
@@ -253,7 +254,7 @@ mod tests {
     use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
     use super::WiiMachineApploaderCallbackState;
-    use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase};
+    use crate::{WiiMachineApploaderBootstrapState, WiiMachineApploaderPhase};
 
     #[test]
     fn reconstructs_a_typed_entry_callback_state() {
@@ -267,8 +268,7 @@ mod tests {
             false,
             0,
             0x8120_0000,
-            WiiMachineApploaderBootstrapSurface::new(),
-            WiiMachineApploaderEntryFunctionTable::new(0, 0, 0),
+            WiiMachineApploaderBootstrapState::new(0, 0, 0, 0, 0, 0),
         )
         .unwrap();
 
@@ -296,8 +296,7 @@ mod tests {
             false,
             0,
             0x8120_0098,
-            WiiMachineApploaderBootstrapSurface::new(),
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap();
 
@@ -320,8 +319,7 @@ mod tests {
             false,
             0,
             0x8000_3100,
-            WiiMachineApploaderBootstrapSurface::new(),
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 
@@ -343,8 +341,7 @@ mod tests {
             false,
             0,
             0x8120_0040,
-            WiiMachineApploaderBootstrapSurface::new(),
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 
@@ -366,8 +363,7 @@ mod tests {
             false,
             0,
             0x8120_0098,
-            WiiMachineApploaderBootstrapSurface::new(),
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 
@@ -389,8 +385,7 @@ mod tests {
             false,
             0,
             0x8120_00A4,
-            WiiMachineApploaderBootstrapSurface::new(),
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 
@@ -412,8 +407,7 @@ mod tests {
             true,
             0,
             0x8120_0098,
-            WiiMachineApploaderBootstrapSurface::new(),
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
         )
         .unwrap_err();
 

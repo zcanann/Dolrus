@@ -116,6 +116,10 @@ impl WiiApploaderBootstrapState {
         self.close_function_address
     }
 
+    pub const fn entry_function_table(self) -> WiiApploaderEntryFunctionTable {
+        WiiApploaderEntryFunctionTable::new(self.init_function_address, self.main_function_address, self.close_function_address)
+    }
+
     pub const fn transfer_target_address(self) -> u32 {
         self.transfer_target_address
     }
@@ -126,6 +130,10 @@ impl WiiApploaderBootstrapState {
 
     pub const fn transfer_disc_offset_word_units(self) -> u32 {
         self.transfer_disc_offset_word_units
+    }
+
+    pub const fn transfer_request(self) -> WiiApploaderTransferRequest {
+        WiiApploaderTransferRequest::new(self.transfer_target_address, self.transfer_byte_count, self.transfer_disc_offset_word_units)
     }
 
     pub const fn transfer_disc_offset_bytes(self) -> u64 {
@@ -163,6 +171,14 @@ mod tests {
             WiiApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
         );
         assert_eq!(bootstrap_state.transfer_disc_offset_bytes(), 0x3000);
+        assert_eq!(
+            bootstrap_state.entry_function_table(),
+            crate::WiiApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0098, 0x8120_00A0)
+        );
+        assert_eq!(
+            bootstrap_state.transfer_request(),
+            crate::WiiApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00)
+        );
     }
 
     #[test]

@@ -41,7 +41,13 @@ fn executes_the_staged_apploader_entry_stub_and_populates_the_callback_table() {
         .unwrap();
 
     assert!(executed_instruction_count > 0);
-    assert_eq!(machine.read_apploader_entry_function_table().unwrap(), standard_apploader_function_table());
+    assert_eq!(
+        machine
+            .read_apploader_bootstrap_state()
+            .unwrap()
+            .entry_function_table(),
+        standard_apploader_function_table()
+    );
     assert_eq!(
         machine.read_apploader_callback_completion_state().unwrap(),
         WiiMachineApploaderCallbackCompletionState::new(
@@ -125,7 +131,10 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
 
     assert!(executed_instruction_count > 0);
     assert_eq!(
-        machine.read_apploader_transfer_request().unwrap(),
+        machine
+            .read_apploader_bootstrap_state()
+            .unwrap()
+            .transfer_request(),
         WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x30, 0x0C00)
     );
 

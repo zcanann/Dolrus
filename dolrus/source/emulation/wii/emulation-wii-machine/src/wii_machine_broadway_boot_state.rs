@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayModel};
 use emulation_powerpc_core::MachineStateRegister;
 
-use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase};
+use crate::{WiiMachineApploaderBootstrapState, WiiMachineApploaderBootstrapSurface, WiiMachineApploaderPhase};
 
 pub(crate) const WII_MACHINE_APPLOADER_STACK_POINTER: u32 = 0x816F_FFF0;
 const WII_MACHINE_STACK_POINTER_REGISTER_INDEX: usize = 1;
@@ -55,11 +55,11 @@ impl WiiMachineBroadwayBootState {
     pub(crate) fn begin_apploader_init(
         &mut self,
         apploader_bootstrap_surface: WiiMachineApploaderBootstrapSurface,
-        function_table: WiiMachineApploaderEntryFunctionTable,
+        bootstrap_state: WiiMachineApploaderBootstrapState,
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Init;
         self.call_return_value_is_available = false;
-        self.program_counter = function_table.init_function_address();
+        self.program_counter = bootstrap_state.init_function_address();
         self.link_register = 0;
         self.general_purpose_registers[WII_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.report_stub_address();
     }
@@ -67,11 +67,11 @@ impl WiiMachineBroadwayBootState {
     pub(crate) fn begin_apploader_main(
         &mut self,
         apploader_bootstrap_surface: WiiMachineApploaderBootstrapSurface,
-        function_table: WiiMachineApploaderEntryFunctionTable,
+        bootstrap_state: WiiMachineApploaderBootstrapState,
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Main;
         self.call_return_value_is_available = false;
-        self.program_counter = function_table.main_function_address();
+        self.program_counter = bootstrap_state.main_function_address();
         self.link_register = 0;
         self.general_purpose_registers[WII_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.transfer_target_pointer_address();
         self.general_purpose_registers[WII_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.transfer_length_pointer_address();
@@ -80,11 +80,11 @@ impl WiiMachineBroadwayBootState {
 
     pub(crate) fn begin_apploader_close(
         &mut self,
-        close_function_address: u32,
+        bootstrap_state: WiiMachineApploaderBootstrapState,
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Close;
         self.call_return_value_is_available = false;
-        self.program_counter = close_function_address;
+        self.program_counter = bootstrap_state.close_function_address();
         self.link_register = 0;
     }
 
@@ -188,7 +188,7 @@ mod tests {
     use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
     use super::WiiMachineBroadwayBootState;
-    use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderPhase};
+    use crate::{WiiMachineApploaderBootstrapState, WiiMachineApploaderBootstrapSurface, WiiMachineApploaderPhase};
 
     #[test]
     fn seeds_broadway_registers_for_the_first_apploader_entry_call() {
@@ -214,7 +214,7 @@ mod tests {
         boot_state.begin_apploader_entry(bootstrap_surface, 0x8120_0000);
         boot_state.begin_apploader_init(
             bootstrap_surface,
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         );
 
         assert_eq!(boot_state.apploader_phase(), WiiMachineApploaderPhase::Init);
@@ -234,7 +234,7 @@ mod tests {
         boot_state.begin_apploader_entry(bootstrap_surface, 0x8120_0000);
         boot_state.begin_apploader_main(
             bootstrap_surface,
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         );
 
         assert_eq!(boot_state.apploader_phase(), WiiMachineApploaderPhase::Main);
@@ -254,10 +254,10 @@ mod tests {
         boot_state.begin_apploader_entry(bootstrap_surface, 0x8120_0000);
         boot_state.begin_apploader_main(
             bootstrap_surface,
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         );
         boot_state.set_call_return_value(0);
-        boot_state.begin_apploader_close(0x8120_00A0);
+        boot_state.begin_apploader_close(WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0));
 
         assert_eq!(boot_state.apploader_phase(), WiiMachineApploaderPhase::Close);
         assert_eq!(boot_state.program_counter(), 0x8120_00A0);
@@ -345,7 +345,7 @@ mod tests {
         let mut boot_state = WiiMachineBroadwayBootState::new(emulation_powerpc_broadway::BroadwayModel::new());
         boot_state.begin_apploader_main(
             WiiMachineApploaderBootstrapSurface::new(),
-            WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
+            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0),
         );
 
         let read_error = boot_state.try_call_return_value().unwrap_err();

@@ -1,0 +1,34 @@
+Session: 2026-04-13 19:58:43
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by collapsing remaining machine-side callback and boot-transition consumers onto the loader-owned bootstrap snapshot.
+
+Summary:
+- Updated `emulation-wii-machine` apploader init/main/close transitions to pass a validated `WiiApploaderBootstrapState` through Broadway boot retargeting instead of peeling out separate callback addresses or function-table views first.
+- Refactored the test-only typed apploader callback-state reconstruction path to consume the loader-owned bootstrap snapshot directly and derive the canonical callback-table view from that snapshot when validating the current callback phase.
+- Tightened `emulation-wii-machine` re-exports so the apploader entry-function-table alias is test-only now that production machine plumbing no longer needs it directly.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/wii_machine_apploader_callback_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 71 passed.
+- `emulation-wii-machine` tests passed: 97 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This lane already contained the immediately previous uncommitted Wii bootstrap snapshot cleanup (`wii_apploader_bootstrap_state.rs`, `broadway_main_ram_execution_tests.rs`, and `session_logs_gc_wii/2026-04-13-19-53-46.txt.txt`). I kept that lane state intact and continued the same direction rather than splitting into a different GC/Wii task.
+- No ADR was needed; this stayed within the existing Wii bootstrap ownership cleanup and removed more machine-local typed reconstruction without changing the bootstrap phases or execution flow.
+
+Most likely next step:
+- Collapse the remaining Wii test-support or synthetic-load-report helpers that still treat the apploader callback table as a separately threaded concept instead of building or asserting through the loader-owned bootstrap snapshot directly.

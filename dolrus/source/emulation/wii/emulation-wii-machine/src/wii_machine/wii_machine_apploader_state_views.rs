@@ -21,6 +21,7 @@ impl WiiMachine {
 
     #[cfg(test)]
     pub(crate) fn read_apploader_callback_state(&self) -> Result<WiiMachineApploaderCallbackState, DolrusError> {
+        let bootstrap_state = self.read_apploader_bootstrap_state()?;
         WiiMachineApploaderCallbackState::from_boot_state_values(
             self.broadway_boot_state.apploader_phase(),
             self.broadway_boot_state.machine_state_register(),
@@ -31,8 +32,7 @@ impl WiiMachine {
             self.broadway_boot_state.call_return_value_is_available(),
             self.broadway_boot_state.link_register(),
             self.broadway_boot_state.program_counter(),
-            self.apploader_bootstrap_surface,
-            self.read_apploader_entry_function_table()?,
+            bootstrap_state,
         )
     }
 
