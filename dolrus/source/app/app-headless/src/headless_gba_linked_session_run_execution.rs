@@ -20,6 +20,7 @@ use crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedS
 use crate::headless_gba_linked_session_run_outcome::{HeadlessGbaLinkedSessionRunOutcome, HeadlessGbaLinkedSessionRunTermination};
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode};
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session(configuration: HeadlessGbaLinkedSessionRunConfiguration) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     run_gba_linked_session_with_execution_diagnostics_enabled(configuration, true)
 }
@@ -32,6 +33,7 @@ pub(crate) fn run_gba_linked_session_with_execution_diagnostics_enabled(
     run_gba_linked_session_with_driver_and_execution_diagnostics_enabled(configuration, linked_session_driver, execution_diagnostics_enabled)
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_with_driver(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     linked_session_driver: HeadlessGbaLinkedSessionDriver,
@@ -107,6 +109,7 @@ pub(crate) fn run_gba_linked_session_with_owner_configuration(
     )
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_with_owner_configuration_and_program_updates(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     program_update_script: HeadlessGbaLinkedSessionProgramUpdateScript,
@@ -156,6 +159,7 @@ pub(crate) fn run_gba_linked_session_with_owner_configuration_and_program_update
     )
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_program_load_requests(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
@@ -205,6 +209,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configurat
     )
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configuration_and_program_updates(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,

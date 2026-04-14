@@ -2,7 +2,7 @@ use crate::{
     app_context::AppContext, models::toolbar::toolbar_data::ToolbarData, ui::widgets::controls::toolbar_menu::toolbar_header_item_view::ToolbarHeaderItemView,
 };
 use eframe::egui::{Align, Layout, Response, Sense, Ui, UiBuilder, Widget};
-use epaint::{vec2, CornerRadius, Rect};
+use epaint::{CornerRadius, Rect, vec2};
 use std::sync::Arc;
 
 pub struct ToolbarView<'lifetime> {

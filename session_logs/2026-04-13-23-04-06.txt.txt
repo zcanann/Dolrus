@@ -1,0 +1,60 @@
+Session: 2026-04-13 23:04:06
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-41-37.txt.txt`
+- `session_logs/2026-04-13-22-37-56.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the large inline `emulation-gba-memory` memory-map test block out of `gba_memory_map.rs` into dedicated test modules and shared test support, keeping the production memory-map file focused on runtime behavior.
+
+Why this task:
+- Recent sessions were concentrated in desktop launch-preview work, but those exact files already had in-progress edits in the live worktree, so widening there would risk overlap.
+- `emulation-gba-memory` is still a foundational GBA bring-up seam, and `gba_memory_map.rs` had grown into a mixed production-plus-test monolith.
+- This was a bounded cleanup unit that improved module responsibility boundaries in an active GBA core crate without touching GC/Wii internals.
+
+Work completed:
+- Removed the large inline `#[cfg(test)] mod tests` block from `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs` for BIOS, WRAM, VRAM, OAM, cartridge, JoyBus, and detached DMA memory-view routing coverage.
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_test_support.rs` for shared cartridge ROM builders, open-bus helpers, and EEPROM DMA helper routines.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs` to wire the new test modules explicitly.
+
+Key cleanup outcome:
+- `gba_memory_map.rs` now ends at production address helpers instead of carrying nearly a thousand lines of inline tests and test-only helper code.
+- The GBA memory crate keeps the same test coverage, but the responsibilities are now split between:
+  - runtime implementation in `gba_memory_map.rs`
+  - behavior tests in `gba_memory_map_device_routing_tests.rs`
+  - reusable test scaffolding in `gba_memory_map_test_support.rs`
+
+Capability advanced:
+- GBA bootability and workspace health.
+- More specifically, this reduces structural friction in a foundational GBA memory/MMIO crate that future bring-up work depends on, while keeping the canonical verification path green.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-memory`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-memory`
+  - Result: passed.
+- From `dolrus/`: `cmd /c "cargo test --workspace > workspace-test-cmd.log 2>&1"`
+  - Result: passed.
+
+Notes:
+- I first tried `cargo test --workspace` directly under PowerShell, but this environment wrapped Cargo warnings as `NativeCommandError` records and also hit output-pipe noise while streaming the full suite; I reran the canonical workspace command through `cmd` to capture the real Cargo exit code cleanly.
+- The worktree already contained unrelated in-progress changes that I did not touch:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`
+  - an untracked sibling directory under that owner-ROM startup test path
+- There were also pre-existing untracked session logs from earlier runs, which I left untouched.
+- I stopped after this one coherent cleanup unit and did not widen into the unrelated desktop or owner-ROM startup edits.
+
+Likely next step:
+- Continue the CODE CLEANUP track in the active GBA path by splitting another overgrown GBA bring-up module with mixed responsibilities, or by tightening crate-private exposure in the GBA machine/memory test support seams once the concurrent owner-ROM work settles.

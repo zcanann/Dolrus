@@ -14,6 +14,7 @@ pub use crate::headless_gba_linked_session_applied_joybus_mode_update::{
 pub use crate::headless_gba_linked_session_applied_joybus_packet_update::{
     HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
 };
+#[cfg(test)]
 pub use crate::headless_gba_linked_session_applied_program_update::HeadlessGbaLinkedSessionAppliedProgramUpdate;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 #[cfg(test)]
@@ -28,16 +29,15 @@ use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgr
 #[cfg(test)]
 pub use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateScript;
-pub(crate) use crate::headless_gba_linked_session_run_execution::{
-    run_gba_linked_session, run_gba_linked_session_program_load_requests, run_gba_linked_session_program_load_requests_with_execution_diagnostics_enabled,
-    run_gba_linked_session_with_execution_diagnostics_enabled,
-};
 #[cfg(test)]
 pub(crate) use crate::headless_gba_linked_session_run_execution::{
-    run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
-    run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_owner_configuration,
+    run_gba_linked_session, run_gba_linked_session_program_load_requests, run_gba_linked_session_program_load_requests_with_owner_configuration,
+    run_gba_linked_session_with_driver, run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_owner_configuration,
     run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates, run_gba_linked_session_with_driver_and_scripts,
     run_gba_linked_session_with_owner_configuration,
+};
+pub(crate) use crate::headless_gba_linked_session_run_execution::{
+    run_gba_linked_session_program_load_requests_with_execution_diagnostics_enabled, run_gba_linked_session_with_execution_diagnostics_enabled,
 };
 use crate::headless_gba_linked_session_run_execution::{
     run_gba_linked_session_program_load_requests_with_owner_configuration_and_program_updates_and_execution_diagnostics_enabled,
@@ -198,6 +198,7 @@ where
     runner_thread.join().map_err(join_panic_to_dolrus_error)?
 }
 
+#[cfg(test)]
 pub fn run_gba_linked_session_on_emulation_thread(
     configuration: HeadlessGbaLinkedSessionRunConfiguration
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
@@ -311,6 +312,7 @@ pub(crate) fn run_gba_linked_session_on_emulation_thread_with_owner_configuratio
     })
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
@@ -355,6 +357,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_w
     )
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,

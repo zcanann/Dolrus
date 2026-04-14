@@ -7,7 +7,11 @@ mod gba_video_ram;
 mod gba_vram_access_policy;
 
 #[cfg(test)]
+mod gba_memory_map_device_routing_tests;
+#[cfg(test)]
 mod gba_memory_map_mmio_tests;
+#[cfg(test)]
+mod gba_memory_map_test_support;
 #[cfg(test)]
 mod gba_memory_map_unmapped_low_memory_tests;
 

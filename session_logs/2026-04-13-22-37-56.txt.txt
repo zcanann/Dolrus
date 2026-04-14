@@ -1,0 +1,58 @@
+Session: 2026-04-13 22:37:56
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-28-39.txt.txt`
+- `session_logs/2026-04-13-22-26-26.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Restore workspace verification by fixing the `app-desktop-deprecated` preview tests that were brittle when `cargo test` used an out-of-tree `CARGO_TARGET_DIR`.
+
+Why this task:
+- The most recent GBA startup-path handoff had already advanced the owner-ROM unit, but reported that `cargo test --workspace` was failing in `app-desktop-deprecated`.
+- README priority order still puts workspace health first, and this failure directly affected the owner-facing browse/open launch path verification surface.
+- The failure was desktop/GBA-only and avoided GC/Wii internals.
+
+Work completed:
+- Updated the desktop main-window preview fallback expectations for the two `without_a_repo_root` tests in:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- The tests now assert the real fallback behavior when the repo root cannot be discovered:
+  - render output falls back to `working_directory/captures/app-desktop-gba-session.bmp`
+  - the generated headless preview omits `--bios-file` instead of assuming repo BIOS discovery still works
+- Removed the brittle helper that tried to infer the repo root from `std::env::current_exe()` and panicked when the test binary lived outside the repo tree.
+
+Key findings encoded by this unit:
+- The reported workspace break was a test expectation problem, not a regression in the preview builder itself.
+- `build_selected_repo_command_preview(...)` and `build_selected_direct_rom_file_command_preview(...)` already degrade correctly when repo-root discovery fails:
+  - headless preview remains available
+  - BIOS media is skipped
+  - bitmap output targets the isolated working directory capture path
+- The old tests only passed when the test executable happened to live under the repo, which is not guaranteed once `CARGO_TARGET_DIR` is moved elsewhere.
+
+Capability advanced:
+- Workspace health and usable launch-path verification.
+- More specifically, this keeps the desktop GBA command-preview coverage valid under isolated target directories, so the canonical workspace test pass is no longer blocked by that brittle fallback assumption.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p app-desktop-deprecated`
+  - Result: passed.
+- From `dolrus/` with isolated target dir `C:\Users\zacha\AppData\Local\Temp\dolrus-verify-outside-target-preview-tests`:
+  - `cargo test --manifest-path source/app/app-desktop-deprecated/Cargo.toml without_a_repo_root -- --nocapture`
+  - Result: passed.
+- From `dolrus/` with isolated target dir `C:\Users\zacha\AppData\Local\Temp\dolrus-verify-workspace-app-desktop-preview`:
+  - `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I used isolated `CARGO_TARGET_DIR` values on purpose to verify the exact out-of-tree target-dir case that had broken the prior session.
+- The shared worktree still contained pre-existing in-progress changes in `app_desktop_gba_launch_plan.rs` and `app_desktop_main_window_command_preview.rs`; I kept this unit bounded to the workspace blocker and did not widen into those production changes.
+- I stopped after this one coherent unit and did not commit or push.
+
+Likely next step:
+- Return to the active GBA bring-up track from the recent owner-ROM startup logs now that `cargo test --workspace` is green again, or finish the in-progress `app-desktop-deprecated` preview/launch-plan changes if they are the next highest-leverage browse/open improvement.

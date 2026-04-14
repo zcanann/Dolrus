@@ -4,7 +4,7 @@ use crate::ui::widgets::docking::docked_window_footer_view::DockedWindowFooterVi
 use crate::ui::widgets::docking::docked_window_title_bar_view::DockedWindowTitleBarView;
 use crate::{app_context::AppContext, ui::widgets::docking::dockable_window::DockableWindow};
 use eframe::egui::{Align, CursorIcon, Layout, Response, Sense, Ui, UiBuilder, Widget};
-use epaint::{vec2, Rect};
+use epaint::{Rect, vec2};
 use std::rc::Rc;
 use std::sync::Arc;
 

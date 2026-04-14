@@ -1,5 +1,5 @@
 use crate::{app_context::AppContext, ui::widgets::controls::state_layer::StateLayer};
-use eframe::egui::{pos2, vec2, Align2, Rect, Response, Sense, Ui, Widget};
+use eframe::egui::{Align2, Rect, Response, Sense, Ui, Widget, pos2, vec2};
 use epaint::{Color32, CornerRadius, StrokeKind};
 use std::sync::Arc;
 

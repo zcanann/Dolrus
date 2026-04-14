@@ -1,0 +1,44 @@
+Session: 2026-04-13 23:09:46
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-53-59.txt.txt`
+- `session_logs/2026-04-13-22-41-37.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Clean up stale test-only `app-headless` linked-session wrappers and re-exports so owner-facing `cargo run -p app-headless` flows stop printing Rust dead-code and unused-import warnings ahead of the real CLI output.
+
+Why this task:
+- Current README priorities still favor owner-visible launchability and visible-output bring-up over deeper internal polish.
+- Recent sessions already moved desktop command-preview and GBA startup-path seams forward, and the next small owner-facing improvement was to make the existing headless launch path read cleanly when used directly.
+- This stayed in the active GBA owner-facing path without widening into GC/Wii internals or overlapping the live desktop work already in progress elsewhere in the tree.
+
+Work completed:
+- Marked test-only wrapper entry points in `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs` with `#[cfg(test)]`.
+- Narrowed `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs` imports/re-exports so test-only helpers are only compiled for tests, while keeping the production execution-diagnostics-enabled path unchanged.
+- Restored the `HeadlessGbaLinkedSessionAppliedProgramUpdate` re-export under `#[cfg(test)]` because existing tests still import it through the runner module.
+
+Capability advanced:
+- Owner-facing GBA CLI launchability and readability.
+- Normal `cargo run -q -p app-headless -- --help` and related entry points now surface the intended CLI output without internal warning noise obscuring the real result.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+- From `dolrus/`: `cargo run -q -p app-headless -- --help`
+  - Result: passed, and the CLI help output rendered without the earlier warning block.
+
+Notes:
+- An earlier attempt to run `cargo test` and `cargo run` concurrently caused a transient Windows file lock on `target\debug\app-headless.exe`; rerunning the checks sequentially resolved it cleanly.
+- The worktree contained substantial unrelated in-progress changes before and during this session, including desktop, TAS studio, GBA memory, and GBA machine test files. I left those edits untouched and kept this unit scoped to the two `app-headless` files above plus this session log.
+
+Likely next step:
+- Return to the current GBA milestone by pushing further on owner-visible startup/visible-output behavior, likely in the owner-ROM startup path or desktop launch-preview path once the concurrent edits in those areas settle.

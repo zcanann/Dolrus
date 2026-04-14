@@ -4,7 +4,7 @@ use crate::{
     ui::widgets::{controls::button::Button, docking::dock_root_view_data::DockRootViewData},
 };
 use eframe::egui::{Align, Align2, CursorIcon, Layout, Response, Sense, Ui, UiBuilder, Widget};
-use epaint::{pos2, vec2, Color32, CornerRadius, Pos2, Rect};
+use epaint::{Color32, CornerRadius, Pos2, Rect, pos2, vec2};
 use std::{rc::Rc, sync::Arc};
 
 #[derive(Clone)]
@@ -227,7 +227,7 @@ fn build_tab_drop_preview_rect(
 mod tests {
     use super::{build_tab_drop_preview_rect, resolve_tab_drop_target};
     use crate::models::docking::hierarchy::types::dock_tab_insertion_direction::DockTabInsertionDirection;
-    use epaint::{pos2, Rect};
+    use epaint::{Rect, pos2};
 
     #[test]
     fn left_half_of_tab_resolves_to_before_target() {

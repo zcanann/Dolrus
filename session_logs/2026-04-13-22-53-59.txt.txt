@@ -1,0 +1,54 @@
+Session: 2026-04-13 22:53:59
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-37-56.txt.txt`
+- `session_logs/2026-04-13-22-31-58.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the monolithic owner-ROM second-iteration reentry integration test module into focused submodules inside `emulation-gba-machine`.
+
+Why this task:
+- The cleanup runbook says to start from recent touched areas, and the most recent GBA startup-path work was concentrated in `owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`.
+- That file had grown to six unrelated tests across three distinct second-iteration boundaries, making the active startup-path suite harder to extend without adding more churn to one large module.
+- This stays inside the current GBA bootability milestone, improves folder responsibility boundaries, and avoids the GC/Wii internals that may be in flight elsewhere.
+
+Work completed:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests.rs` with a module root that only declares focused submodules.
+- Added:
+  - `.../owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`
+  - `.../owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`
+  - `.../owner_rom_startup_path_second_iteration_reentry_integration_tests/callback_return_reentry_integration_tests.rs`
+- Grouped the tests by the actual startup-path seam they cover:
+  - shared-loop reentry surface comparison,
+  - shared-prepare reentry comparisons,
+  - callback-return reentry comparisons.
+
+Key findings:
+- The old file was a structural hotspot rather than a logic hotspot; the cleanup was a pure test-organization change.
+- The split keeps the current owner-ROM startup-path coverage intact while making the next second-iteration additions easier to place near the matching boundary.
+- The resulting module root now follows the repo rule more closely by acting as a thin declaration file instead of a large behavior container.
+
+Capability advanced:
+- GBA bootability and startup-path maintainability.
+- More specifically, this reduces friction in the active owner-ROM startup-path regression area so later bring-up work can extend the right seam without further growing a single 45 KB test file.
+
+Verification:
+- From `dolrus/`: `rustfmt` on the four touched test files
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I left the pre-existing unrelated edits in `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs` and `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs` untouched.
+- No crate or layer moves were needed, so the dependency rules stayed unchanged.
+- I stopped after this one coherent cleanup unit and did not commit or push.
+
+Likely next step:
+- Continue cleanup in the same active startup-path area by splitting one of the remaining large owner-ROM integration modules only if it is the clearest hotspot, otherwise return to the next highest-leverage GBA bring-up behavior change or regression addition.

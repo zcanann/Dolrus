@@ -8,7 +8,7 @@ use crate::models::docking::hierarchy::types::dock_splitter_drag_direction::Dock
 use crate::models::docking::hierarchy::types::dock_tab_insertion_direction::DockTabInsertionDirection;
 #[cfg(not(test))]
 use crate::models::docking::settings::dockable_window_settings::DockableWindowSettings;
-use epaint::{pos2, vec2, Pos2, Rect};
+use epaint::{Pos2, Rect, pos2, vec2};
 
 /// Handles a `DockLayout`, which contains a root `DockNode` and manages its layout.
 pub struct DockingManager {

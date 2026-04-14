@@ -1,8 +1,8 @@
 use crate::app_context::AppContext;
 use crate::ui::draw::icon_draw::IconDraw;
 use crate::ui::widgets::controls::button::Button;
-use eframe::egui::{pos2, Align, CursorIcon, Id, Layout, Rect, Response, RichText, Sense, Ui, UiBuilder, Widget};
-use epaint::{vec2, Color32, CornerRadius};
+use eframe::egui::{Align, CursorIcon, Id, Layout, Rect, Response, RichText, Sense, Ui, UiBuilder, Widget, pos2};
+use epaint::{Color32, CornerRadius, vec2};
 use std::{rc::Rc, sync::Arc};
 
 #[derive(Clone)]

@@ -8,8 +8,9 @@ use crate::app_desktop_gba_cli_command::{
     build_direct_gba_cartridge_inspect_command_line, build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line,
     build_repo_gba_cartridge_inspect_command_line, build_repo_gba_multi_open_command_line,
 };
+use crate::app_desktop_gba_launch_plan::build_gba_open_bitmap_launch_plan_with_search_root;
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_bitmap_launch_plan};
+use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppDesktopMainWindowCommandLine {
@@ -50,7 +51,7 @@ pub(crate) fn build_selected_repo_command_preview(
         command_line: build_repo_gba_multi_open_command_line(&selected_repo_rom_queries),
     }];
     let selected_repo_rom_paths = selected_repo_rom_file_paths.to_vec();
-    let preview_message = match build_gba_open_bitmap_launch_plan(working_directory, &selected_repo_rom_paths, None) {
+    let preview_message = match build_gba_open_bitmap_launch_plan_with_search_root(working_directory, &selected_repo_rom_paths, None, None) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Game Library Selection", &launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
@@ -100,7 +101,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
         label: "desktop-picked-files",
         command_line: build_direct_gba_multi_open_command_line(selected_direct_rom_file_paths),
     }];
-    let preview_message = match build_gba_open_bitmap_launch_plan(working_directory, selected_direct_rom_file_paths, None) {
+    let preview_message = match build_gba_open_bitmap_launch_plan_with_search_root(working_directory, selected_direct_rom_file_paths, None, None) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Picked Files", &launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {

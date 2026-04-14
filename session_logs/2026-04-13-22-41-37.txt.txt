@@ -1,0 +1,60 @@
+Session: 2026-04-13 22:41:37
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-31-58.txt.txt`
+- `session_logs/2026-04-13-22-28-39.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Restore repo-independent desktop command-preview launch-plan behavior so the preview remains usable from outside a repo-root-shaped working directory without silently pulling BIOS/output paths from the executable location.
+
+Why this task:
+- The current milestone still prioritizes a practical browse/open launch path and green workspace verification over more narrow emulator-only regressions.
+- Recent session logs showed workspace verification pressure around `app-desktop-deprecated`, and current repo tests were failing in the main-window command-preview seam.
+- This was the smallest high-leverage fix that directly improved owner-visible launch-preview behavior while also restoring `cargo test --workspace` health.
+- It stayed clear of GC/Wii internals and kept the session bounded to one coherent desktop-preview unit.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs`.
+- Added a crate-internal `build_gba_open_bitmap_launch_plan_with_search_root(...)` seam so command-preview code can build launch plans without executable-based repo discovery.
+- Switched preview generation to call that no-fallback seam with `None` for the additional search root.
+- Kept normal launch-plan entry points unchanged for the rest of the app, including the existing executable-directory fallback behavior used by non-preview paths.
+
+Key findings:
+- The broken behavior was not in ROM-path handling itself; it was in preview launch-plan construction inheriting the executable-directory repo fallback.
+- When the working directory was outside a repo-shaped tree, preview generation was still resolving:
+  - bitmap output to the executable-discovered repo `captures/` directory, and
+  - BIOS media from the executable-discovered repo `game_library/gba_bios.bin`.
+- The updated preview path now behaves as intended in that scenario:
+  - bitmap output stays under `<working_directory>/captures/app-desktop-gba-session.bmp`,
+  - headless preview commands remain available,
+  - BIOS media is omitted instead of being silently injected from the executable repo,
+  - explicit ROM and save paths continue to work.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the desktop main-window command preview now remains practical and predictable even when launched from outside a repo-root-shaped working directory, which improves real browse/open command-preview usability and keeps workspace verification green.
+
+Verification:
+- From `dolrus/`: `cargo test -p app-desktop-deprecated build_selected_repo_command_preview_keeps_skip_bios_headless_preview_available_without_a_repo_root -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p app-desktop-deprecated build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_preview_available_without_a_repo_root -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The working tree at the start of this unit was effectively clean for this seam; only the two app-desktop-deprecated files above were modified by this session.
+- There was already an untracked `session_logs/2026-04-13-22-37-56.txt.txt` in the worktree before I wrote this log, so I left it untouched.
+- I did not commit or push. The user explicitly asked to stop after one coherent unit of work, and I kept the session bounded to this fix plus verification and handoff logging.
+- No ADR was needed.
+
+Likely next step:
+- Continue the launch-path track by tightening the remaining `app-desktop` / `app-desktop-deprecated` preview and launch seams so the docked desktop path stays predictable when invoked from non-repo working directories, without regressing the normal in-repo launch flow.

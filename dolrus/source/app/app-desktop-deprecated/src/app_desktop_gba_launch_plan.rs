@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 
-use app_gba_game_library::resolve_game_library_gba_bios_file_path;
 use common_errors::DolrusError;
 use serde::{Deserialize, Serialize};
 
@@ -144,6 +143,7 @@ pub fn build_gba_open_launch_plan(
         selected_cartridge_rom_file_paths,
         AppDesktopGbaRenderOutputKind::HtmlViewer,
         html_viewer_output_file_path,
+        current_executable_directory().as_deref(),
     )
 }
 
@@ -152,11 +152,26 @@ pub fn build_gba_open_bitmap_launch_plan(
     selected_cartridge_rom_file_paths: &[PathBuf],
     bitmap_output_file_path: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+    build_gba_open_bitmap_launch_plan_with_search_root(
+        working_directory,
+        selected_cartridge_rom_file_paths,
+        bitmap_output_file_path,
+        current_executable_directory().as_deref(),
+    )
+}
+
+pub(crate) fn build_gba_open_bitmap_launch_plan_with_search_root(
+    working_directory: &Path,
+    selected_cartridge_rom_file_paths: &[PathBuf],
+    bitmap_output_file_path: Option<&Path>,
+    additional_search_root: Option<&Path>,
+) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     build_gba_open_launch_plan_with_render_output(
         working_directory,
         selected_cartridge_rom_file_paths,
         AppDesktopGbaRenderOutputKind::BitmapCapture,
         bitmap_output_file_path,
+        additional_search_root,
     )
 }
 
@@ -165,6 +180,7 @@ fn build_gba_open_launch_plan_with_render_output(
     selected_cartridge_rom_file_paths: &[PathBuf],
     render_output_kind: AppDesktopGbaRenderOutputKind,
     render_output_file_path: Option<&Path>,
+    additional_search_root: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     if selected_cartridge_rom_file_paths.is_empty() {
         return Err(DolrusError::new(
@@ -176,9 +192,7 @@ fn build_gba_open_launch_plan_with_render_output(
         .iter()
         .enumerate()
         .map(|(console_index, cartridge_rom_file_path)| {
-            let bios_file_path = resolve_game_library_gba_bios_file_path(working_directory, console_index, "--open-gba-rom-file")
-                .ok()
-                .map(PathBuf::from);
+            let bios_file_path = resolve_optional_repo_gba_bios_file_path(working_directory, additional_search_root);
             let cartridge_save_output_file_path = derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path)?;
             let cartridge_save_file_path = cartridge_save_output_file_path
                 .is_file()
@@ -196,7 +210,7 @@ fn build_gba_open_launch_plan_with_render_output(
 
     let render_output_file_path = render_output_file_path
         .map(PathBuf::from)
-        .unwrap_or_else(|| default_render_output_file_path(working_directory, render_output_kind));
+        .unwrap_or_else(|| default_render_output_file_path_with_search_root(working_directory, render_output_kind, additional_search_root));
 
     Ok(AppDesktopGbaLaunchPlan {
         console_launch_plans,
@@ -225,11 +239,14 @@ fn derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path: &Path
     Ok(cartridge_rom_parent_directory.join(format!("{cartridge_rom_file_stem}.sav")))
 }
 
-fn default_render_output_file_path(
+fn resolve_optional_repo_gba_bios_file_path(
     working_directory: &Path,
-    render_output_kind: AppDesktopGbaRenderOutputKind,
-) -> PathBuf {
-    default_render_output_file_path_with_search_root(working_directory, render_output_kind, current_executable_directory().as_deref())
+    additional_search_root: Option<&Path>,
+) -> Option<PathBuf> {
+    let repository_root = discover_repository_root(working_directory, additional_search_root)?;
+    let bios_file_path = repository_root.join("game_library").join("gba_bios.bin");
+
+    bios_file_path.is_file().then_some(bios_file_path)
 }
 
 fn default_render_output_file_path_with_search_root(
