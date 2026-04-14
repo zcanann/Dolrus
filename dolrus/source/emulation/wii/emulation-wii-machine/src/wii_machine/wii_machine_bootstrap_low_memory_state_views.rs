@@ -12,7 +12,6 @@ use super::wii_machine_bootstrap_low_memory::{
     WII_MACHINE_PARTITION_TYPE_WORD_ADDRESS, WII_MACHINE_RUNNING_GAME_ID_WORD_ADDRESS, WII_MACHINE_SIMULATED_MEM1_SIZE_WORD_ADDRESS,
     WII_MACHINE_THREAD_INIT_WORD_ADDRESS, WII_MACHINE_TIME_WORD_ADDRESS, WII_MACHINE_TV_MODE_WORD_ADDRESS, WII_MACHINE_UNKNOWN_BOOT_WORD_ADDRESS,
 };
-use super::wii_machine_bootstrap_system_configuration::read_bootstrap_system_configuration_from_low_memory_values;
 
 impl WiiMachine {
     pub(crate) fn read_bootstrap_disc_partition_handoff(&self) -> Result<WiiBootstrapDiscPartitionHandoff, DolrusError> {
@@ -56,7 +55,7 @@ impl WiiMachine {
     }
 
     pub(crate) fn read_bootstrap_system_configuration(&self) -> Result<WiiBootstrapSystemConfiguration, DolrusError> {
-        read_bootstrap_system_configuration_from_low_memory_values(
+        WiiBootstrapSystemConfiguration::from_low_memory_values(
             self.read_main_ram_u32(WII_MACHINE_BOOTED_FROM_BOOTROM_MAGIC_WORD_ADDRESS)?,
             self.read_main_ram_u32(WII_MACHINE_BOOT_FLAGS_WORD_ADDRESS)?,
             self.read_main_ram_u32(WII_MACHINE_MEM1_SIZE_WORD_ADDRESS)?,
