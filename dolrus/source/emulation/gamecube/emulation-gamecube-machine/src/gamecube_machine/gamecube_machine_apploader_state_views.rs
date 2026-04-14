@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 
 use super::GameCubeMachine;
-use crate::GameCubeMachineApploaderBootstrapState;
+use crate::{GameCubeMachineApploaderBootstrapState, GameCubeMachineApploaderTransferRequest};
 #[cfg(test)]
 use crate::{GameCubeMachineApploaderCallbackCompletionState, GameCubeMachineApploaderCallbackState};
 
@@ -58,15 +58,15 @@ impl GameCubeMachine {
         }
 
         let bootstrap_state = match self.apploader_bootstrap_state {
-            Some(bootstrap_state) => GameCubeMachineApploaderBootstrapState::from_surface_word_values(
+            Some(bootstrap_state) => GameCubeMachineApploaderBootstrapState::from_bootstrap_surface_values(
                 self.main_ram
                     .read_u32(self.apploader_bootstrap_surface.report_stub_address())?,
-                bootstrap_state.init_function_address(),
-                bootstrap_state.main_function_address(),
-                bootstrap_state.close_function_address(),
-                bootstrap_state.transfer_target_address(),
-                bootstrap_state.transfer_byte_count(),
-                bootstrap_state.transfer_disc_offset_word_units(),
+                bootstrap_state.entry_function_table(),
+                if boot_phase == crate::GameCubeMachineGekkoBootPhase::Main {
+                    self.read_apploader_transfer_request_from_main_ram()?
+                } else {
+                    bootstrap_state.transfer_request()
+                },
             )?,
             None => self.read_apploader_bootstrap_state_from_main_ram()?,
         };
@@ -121,5 +121,22 @@ impl GameCubeMachine {
                     .transfer_disc_offset_pointer_address(),
             )?,
         )
+    }
+
+    fn read_apploader_transfer_request_from_main_ram(&self) -> Result<GameCubeMachineApploaderTransferRequest, DolrusError> {
+        Ok(GameCubeMachineApploaderTransferRequest::new(
+            self.main_ram.read_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_target_pointer_address(),
+            )?,
+            self.main_ram.read_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_length_pointer_address(),
+            )?,
+            self.main_ram.read_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_disc_offset_pointer_address(),
+            )?,
+        ))
     }
 }
