@@ -85,6 +85,15 @@ impl WiiMachine {
     }
 
     #[cfg(test)]
+    pub(crate) fn capture_main_dol_execution_state(
+        &mut self,
+        execution_state: &BroadwayExecutionState,
+    ) {
+        self.broadway_boot_state
+            .capture_execution_state(execution_state, false);
+    }
+
+    #[cfg(test)]
     pub(crate) fn recapture_broadway_boot_execution_state_with_machine_state_register_for_test(
         &mut self,
         machine_state_register: MachineStateRegister,

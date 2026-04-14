@@ -1,0 +1,30 @@
+Session: 2026-04-13 22:24:16
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by adding explicit main-DOL handoff boundary regressions so the BootDol and MainDolReady seam is covered directly, matching the clearer GameCube-side boundary coverage.
+
+Summary:
+- Added a dedicated `main_dol_handoff_state_tests` module to `emulation-wii-machine` covering the typed Broadway handoff state before and after payload staging plus key boundary drift failures for r1, r3, program counter, link register, machine state register, and leaked close-return state.
+- Added a small test-only Broadway execution-state recapture helper so the new Wii handoff regressions can mutate captured Main DOL execution state directly instead of relying on narrower one-off helpers.
+- Kept the work inside `emulation-wii-machine` GC/Wii bootstrap boundary coverage rather than drifting into unrelated app or GBA areas.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_handoff_state_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 107 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this is crate-local Wii boundary hardening that makes the main-DOL handoff seam more explicit and symmetrical with the existing GameCube boundary tests.
+
+Most likely next step:
+- Continue the GC/Wii boundary symmetry pass around the remaining Main DOL launch-side regressions, prioritizing explicit Wii coverage where the seam is still only exercised indirectly.
