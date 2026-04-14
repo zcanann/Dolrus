@@ -1,0 +1,38 @@
+Session: 2026-04-13 22:43:48
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing cleanup by splitting mixed-responsibility state-view modules into narrower CPU-boot-state and main-DOL boundary files without changing machine behavior.
+
+Summary:
+- Split the GameCube `gamecube_machine_state_views.rs` implementation into `gamecube_machine_gekko_boot_execution_state_views.rs` and `gamecube_machine_main_dol_state_views.rs` so Gekko boot snapshots and Main DOL boundary readers no longer share one grab-bag file.
+- Split the Wii `wii_machine_broadway_state_views.rs` implementation into `wii_machine_broadway_boot_execution_state_views.rs` and `wii_machine_main_dol_state_views.rs` for the same reason, keeping the recent bootstrap boundary work in narrower files.
+- Updated the parent `gamecube_machine.rs` and `wii_machine.rs` module declarations to point at the new structure and removed the old mixed files.
+- Fixed one internal visibility seam exposed by the split by making the shared Broadway register snapshot helper visible to the sibling Main DOL state-view module.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_gekko_boot_execution_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_state_views.rs` (removed)
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_boot_execution_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_state_views.rs` (removed)
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 119 passed.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 113 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this was an internal module-boundary cleanup inside existing GameCube and Wii emulation crates.
+
+Most likely next step:
+- Continue the GC/Wii cleanup pass by splitting or tightening any remaining mixed-responsibility bootstrap files in these two machine crates, with `validation_tests.rs` and other boundary-heavy modules as likely next candidates if no higher-leverage GC/Wii bring-up task surfaces first.

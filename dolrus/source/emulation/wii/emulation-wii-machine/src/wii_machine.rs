@@ -5,9 +5,10 @@ mod wii_machine_bootstrap;
 mod wii_machine_bootstrap_file_system_table;
 mod wii_machine_bootstrap_low_memory;
 mod wii_machine_bootstrap_low_memory_state_views;
-mod wii_machine_broadway_state_views;
+mod wii_machine_broadway_boot_execution_state_views;
 mod wii_machine_main_dol;
 mod wii_machine_main_dol_handoff_state;
+mod wii_machine_main_dol_state_views;
 mod wii_machine_main_ram_access;
 
 use emulation_common_loader::GcWiiExecutableDolImage;

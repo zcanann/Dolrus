@@ -1,12 +1,15 @@
 mod apploader_bootstrap_tests;
 mod apploader_callback_completion_state_tests;
 mod apploader_callback_state_tests;
+mod apploader_state_validation_tests;
 mod apploader_transfer_validation_tests;
+mod boot_flow_validation_tests;
 mod bootstrap_tests;
 mod gekko_main_ram_execution_tests;
+mod ipl_boundary_validation_tests;
+mod main_dol_boundary_validation_tests;
 mod main_dol_execution_state_tests;
 mod main_dol_handoff_state_tests;
 mod main_dol_launch_state_tests;
 mod main_dol_staging_tests;
 mod test_support;
-mod validation_tests;

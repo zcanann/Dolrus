@@ -1,0 +1,42 @@
+Session: 2026-04-13 23:08:01
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing cleanup by splitting oversized machine validation grab bags into named boundary-focused test modules so future bootstrap regressions land in narrower files instead of mixed-responsibility validation buckets.
+
+Summary:
+- Split the GameCube `validation_tests.rs` grab bag into `boot_flow_validation_tests.rs`, `apploader_state_validation_tests.rs`, `main_dol_boundary_validation_tests.rs`, and `ipl_boundary_validation_tests.rs`.
+- Split the Wii `validation_tests.rs` grab bag into `boot_flow_validation_tests.rs`, `bootstrap_low_memory_validation_tests.rs`, `apploader_state_validation_tests.rs`, and `main_dol_boundary_validation_tests.rs`.
+- Updated the GameCube and Wii test root module declarations to use the new focused files and removed the old mixed-responsibility validation modules.
+- Kept the work inside the GC/Wii machine crates and preserved existing test behavior; the only code change during verification was fixing one copied Wii assertion string in the new low-memory validation module.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/boot_flow_validation_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_state_validation_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_boundary_validation_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/ipl_boundary_validation_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/validation_tests.rs` (removed)
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/boot_flow_validation_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/bootstrap_low_memory_validation_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_state_validation_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_boundary_validation_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs` (removed)
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 119 passed.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 113 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this was a test-module boundary cleanup inside existing GameCube and Wii emulation crates.
+
+Most likely next step:
+- Continue the GC/Wii bootstrap cleanup by splitting or tightening any remaining mixed-responsibility machine test files that are still accumulating multiple boundary types, or switch to the next GC/Wii bootstrap seam once a concrete owner-visible bring-up task is higher leverage than more test-structure cleanup.
