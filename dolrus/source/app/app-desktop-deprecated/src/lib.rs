@@ -1,4 +1,3 @@
-mod app;
 mod app_context;
 mod app_desktop_command;
 mod app_desktop_command_line;
@@ -12,14 +11,13 @@ mod app_desktop_gba_launch_runner;
 mod app_desktop_gba_rom_file_path;
 mod app_desktop_gba_viewer_process;
 mod app_desktop_headless_bridge;
-pub mod app_desktop_main_window_state;
+mod app_desktop_main_window_state;
 mod app_desktop_output_formatter;
 mod app_desktop_repository_root;
 mod models;
 mod ui;
-pub mod views;
+mod views;
 
-pub use app::show_app_desktop_main_window_in_native_window;
 pub use app_desktop_command::{AppDesktopCommand, AppDesktopGbaOpenTarget, format_app_desktop_help_text};
 pub use app_desktop_gba_bitmap_capture::{AppDesktopGbaBitmapCapture, load_gba_bitmap_capture_from_file};
 pub use app_desktop_gba_bitmap_viewer::show_gba_bitmap_capture_in_native_viewer;

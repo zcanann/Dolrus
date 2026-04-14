@@ -1,3 +1,5 @@
+#[path = "headless_app_command_gba_cartridge_inspection_parsing.rs"]
+mod headless_app_command_gba_cartridge_inspection_parsing;
 #[path = "headless_app_command_gba_linked_parsing.rs"]
 mod headless_app_command_gba_linked_parsing;
 #[path = "headless_app_command_help.rs"]
@@ -8,9 +10,11 @@ mod headless_app_command_parsing;
 use common_errors::DolrusError;
 use std::path::Path;
 
+use self::headless_app_command_gba_cartridge_inspection_parsing::parse_gba_cartridge_inspect_arguments;
 use self::headless_app_command_gba_linked_parsing::{
     parse_gba_linked_run_arguments, parse_gba_linked_step_batch_arguments, parse_gba_linked_wait_joybus_host_work_arguments,
 };
+use crate::headless_gba_cartridge_inspection::HeadlessGbaCartridgeInspectionRequest;
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
@@ -42,6 +46,9 @@ impl HeadlessAppOutputDetail {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum HeadlessAppCommand {
     HelpRequested,
+    InspectGbaCartridge {
+        inspection_request: HeadlessGbaCartridgeInspectionRequest,
+    },
     RunGbaLinkedSession {
         configuration: HeadlessGbaLinkedSessionRunConfiguration,
         output_detail: HeadlessAppOutputDetail,
@@ -68,6 +75,7 @@ pub(crate) enum HeadlessAppCommand {
         joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
         joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
         html_viewer_output_file_path: String,
+        open_html_viewer_after_render: bool,
     },
     RenderGbaLinkedSessionBitmap {
         configuration: HeadlessGbaLinkedSessionRunConfiguration,
@@ -104,6 +112,7 @@ impl HeadlessAppCommand {
 
         match first_argument.as_str() {
             "-h" | "--help" | "help" => Ok(Self::HelpRequested),
+            "gba-cartridge-inspect" => parse_gba_cartridge_inspect_arguments(&arguments[1..], working_directory),
             "gba-linked-run" => parse_gba_linked_run_arguments(&arguments[1..], working_directory),
             "gba-linked-step-batch" => parse_gba_linked_step_batch_arguments(&arguments[1..], working_directory),
             "gba-linked-wait-joybus-host-work" => parse_gba_linked_wait_joybus_host_work_arguments(&arguments[1..], working_directory),
@@ -174,6 +183,7 @@ fn build_gba_linked_session_html_command(
     joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
     html_viewer_output_file_path: String,
+    open_html_viewer_after_render: bool,
 ) -> HeadlessAppCommand {
     HeadlessAppCommand::RenderGbaLinkedSessionHtml {
         configuration,
@@ -188,6 +198,7 @@ fn build_gba_linked_session_html_command(
         joybus_host_transfer_script,
         joybus_packet_script,
         html_viewer_output_file_path,
+        open_html_viewer_after_render,
     }
 }
 

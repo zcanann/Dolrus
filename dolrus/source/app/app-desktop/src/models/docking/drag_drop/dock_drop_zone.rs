@@ -1,5 +1,5 @@
 use crate::models::docking::hierarchy::types::dock_reparent_direction::DockReparentDirection;
-use epaint::{Pos2, Rect, pos2, vec2};
+use epaint::{pos2, vec2, Pos2, Rect};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DockDropTarget {
@@ -136,7 +136,7 @@ impl DockDropZone {
 mod tests {
     use super::{DockDragOverlay, DockDropTarget};
     use crate::models::docking::hierarchy::types::dock_reparent_direction::DockReparentDirection;
-    use epaint::{Rect, pos2};
+    use epaint::{pos2, Rect};
 
     #[test]
     fn hovered_drop_target_matches_hovered_button() {
@@ -161,12 +161,10 @@ mod tests {
                 direction: DockReparentDirection::Tab,
             })
         );
-        assert!(
-            hovered_overlay
-                .drop_zones
-                .iter()
-                .any(|dock_drop_zone| dock_drop_zone.is_hovered && dock_drop_zone.drop_target.direction == DockReparentDirection::Tab)
-        );
+        assert!(hovered_overlay
+            .drop_zones
+            .iter()
+            .any(|dock_drop_zone| dock_drop_zone.is_hovered && dock_drop_zone.drop_target.direction == DockReparentDirection::Tab));
     }
 
     #[test]
@@ -198,11 +196,9 @@ mod tests {
                 direction != DockReparentDirection::Tab
             });
 
-        assert!(
-            dock_drag_overlay
-                .drop_zones
-                .iter()
-                .all(|dock_drop_zone| dock_drop_zone.drop_target.direction != DockReparentDirection::Tab)
-        );
+        assert!(dock_drag_overlay
+            .drop_zones
+            .iter()
+            .all(|dock_drop_zone| dock_drop_zone.drop_target.direction != DockReparentDirection::Tab));
     }
 }

@@ -1,0 +1,37 @@
+Session: 2026-04-13 19:00:20
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-18-41-08.txt.txt
+- session_logs/2026-04-13-18-33-02.txt.txt
+
+Chosen task:
+- Tighten the new no-BIOS GBA Timer1 IRQ regression so it models the owner-ROM-style "poll a flag until an IRQ handler flips it" seam without self-retriggering unrealistically during handler unwind.
+
+Why this task:
+- Recent logs and owner-ROM diagnostics still point at the active GBA no-BIOS startup seam rather than GC/Wii work.
+- The current regression already proved the no-BIOS user IRQ handler could run and set the callback flag, but it used `Timer1` with `reload=0xFFFE` at prescaler `/1`, which re-overflowed every 2 machine cycles.
+- That made the test fail for harness reasons instead of validating the owner-relevant behavior we actually care about.
+
+Implementation:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`.
+- Kept the same synthetic setup:
+  - Thumb mainline polling a flag byte at `0x030038EC`
+  - no-BIOS ARM IRQ user handler writing the flag, acknowledging `IF`, and returning via `BX LR`
+- Changed the timer cadence from `reload=0xFFFE` with control `0x00C0` to `reload=0xFFFF` with control `0x00C1` so Timer1 still stays periodic but only ticks on prescaler `/64`.
+- Expanded the step budget from 128 to 512 iterations so the slower but realistic timer cadence still reaches the IRQ and returns to Thumb mainline inside the regression.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine timer1_irq_without_a_loaded_bios_can_flip_a_user_flag_and_release_mainline_polling -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- GBA no-BIOS IRQ regression coverage now locks in a realistic timer-driven callback release path instead of a pathological self-retrigger loop.
+
+Notes:
+- The failing behavior I traced in the previous harness was not a confirmed emulation bug. The timer really was re-requesting quickly enough to starve mainline because the synthetic setup overflowed every 2 machine cycles.
+- This session did not change GC/Wii internals.
+- The workspace is heavily dirty with unrelated concurrent work on `master`, so I stopped after the coherent test/unit-of-work and did not attempt a commit/push from the mixed shared state.

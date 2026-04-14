@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use app_gba_game_library::list_game_library_gba_rom_entries;
+use app_gba_game_library::{GbaGameLibraryRomInspection, list_game_library_gba_rom_entries};
 use common_errors::DolrusError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,6 +20,8 @@ pub struct AppDesktopGbaBrowseEntry {
     pub(crate) cartridge_rom_file_path: PathBuf,
     pub(crate) cartridge_save_file_path: PathBuf,
     pub(crate) cartridge_save_file_exists: bool,
+    pub(crate) inspection: Option<GbaGameLibraryRomInspection>,
+    pub(crate) inspection_error_message: Option<String>,
 }
 
 impl AppDesktopGbaBrowseEntry {
@@ -38,6 +40,100 @@ impl AppDesktopGbaBrowseEntry {
     pub const fn cartridge_save_file_exists(&self) -> bool {
         self.cartridge_save_file_exists
     }
+
+    pub fn inspection(&self) -> Option<&GbaGameLibraryRomInspection> {
+        self.inspection.as_ref()
+    }
+
+    pub fn inspection_error_message(&self) -> Option<&str> {
+        self.inspection_error_message.as_deref()
+    }
+
+    pub fn browse_subtitle(&self) -> String {
+        match self.inspection() {
+            Some(inspection) => format!(
+                "Header {} | code {} | maker {}",
+                inspection.header_title(),
+                inspection.game_code(),
+                inspection.maker_code()
+            ),
+            None => self
+                .cartridge_rom_file_path()
+                .parent()
+                .unwrap_or_else(|| Path::new(""))
+                .display()
+                .to_string(),
+        }
+    }
+
+    pub fn browse_status(&self) -> String {
+        let save_file_status = if self.cartridge_save_file_exists() { "Save present" } else { "Save missing" };
+
+        match self.inspection() {
+            Some(inspection) => format!(
+                "{} | {}",
+                inspection
+                    .provisioned_save_type()
+                    .or(inspection.detected_save_type())
+                    .unwrap_or("No save"),
+                save_file_status
+            ),
+            None => format!("Inspect failed | {save_file_status}"),
+        }
+    }
+
+    pub fn browse_hover_details(&self) -> String {
+        let mut lines = vec![
+            format!("ROM: {}", self.cartridge_rom_file_path().display()),
+            format!(
+                "Save: {} ({})",
+                self.cartridge_save_file_path().display(),
+                if self.cartridge_save_file_exists() { "present" } else { "missing" }
+            ),
+        ];
+
+        if let Some(inspection) = self.inspection() {
+            lines.push(format!("Header title: {}", inspection.header_title()));
+            lines.push(format!("Game code: {}", inspection.game_code()));
+            lines.push(format!("Maker code: {}", inspection.maker_code()));
+            lines.push(format!(
+                "Header checksum: {}",
+                if inspection.header_checksum_valid() { "valid" } else { "invalid" }
+            ));
+            lines.push(format!(
+                "ROM size: pristine={} visible={}",
+                inspection.pristine_rom_byte_count(),
+                inspection.visible_rom_byte_count()
+            ));
+            lines.push(format!(
+                "Save type: detected={} provisioned={}",
+                inspection.detected_save_type().unwrap_or("none"),
+                inspection.provisioned_save_type().unwrap_or("none")
+            ));
+            lines.push(format!(
+                "Hardware: rtc-detected={} rtc-provisioned={} e-reader={} light={} gyro={} rumble={} tilt={}",
+                format_toggle(inspection.detected_rtc_backed_gpio()),
+                format_toggle(inspection.provisioned_rtc_backed_gpio()),
+                format_toggle(inspection.provisioned_e_reader()),
+                format_toggle(inspection.provisioned_light_sensor()),
+                format_toggle(inspection.provisioned_gyro_sensor()),
+                format_toggle(inspection.provisioned_rumble()),
+                format_toggle(inspection.provisioned_tilt_sensor()),
+            ));
+            lines.push(format!(
+                "Required hardware: {}",
+                format_string_list_or_none(inspection.required_hardware_features())
+            ));
+            lines.push(format!(
+                "Unhandled required hardware: {}",
+                format_string_list_or_none(inspection.unhandled_required_hardware_features())
+            ));
+        } else if let Some(inspection_error_message) = self.inspection_error_message() {
+            lines.push(format!("Inspection: failed: {inspection_error_message}"));
+        }
+
+        lines.join("\n")
+    }
 }
 
 pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<AppDesktopGbaBrowseCatalog, DolrusError> {
@@ -48,6 +144,8 @@ pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<
             cartridge_rom_file_path: rom_entry.cartridge_rom_file_path,
             cartridge_save_file_path: rom_entry.cartridge_save_file_path,
             cartridge_save_file_exists: rom_entry.cartridge_save_file_exists,
+            inspection: rom_entry.inspection,
+            inspection_error_message: rom_entry.inspection_error_message,
         })
         .collect();
 
@@ -71,8 +169,8 @@ mod tests {
         let second_rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
         let second_save_file_path = gba_game_library_directory.join("Metroid Fusion.sav");
 
-        fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
-        fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&first_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+        fs::write(&second_rom_file_path, build_test_gba_rom_bytes_with_save_signature(b"FLASH1M_V")).unwrap();
         fs::write(&second_save_file_path, [0x5A; 16]).unwrap();
 
         let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
@@ -85,10 +183,48 @@ mod tests {
             gba_game_library_directory.join("Golden Sun.sav").as_path()
         );
         assert!(!browse_catalog.rom_entries()[0].cartridge_save_file_exists());
+        assert_eq!(
+            browse_catalog.rom_entries()[0]
+                .inspection()
+                .unwrap()
+                .header_title(),
+            "TEST GAME"
+        );
+        assert_eq!(browse_catalog.rom_entries()[0].browse_subtitle(), "Header TEST GAME | code ABCE | maker 01");
+        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "No save | Save missing");
+        assert!(
+            browse_catalog.rom_entries()[0]
+                .browse_hover_details()
+                .contains("Header checksum: valid")
+        );
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_file_name(), "Metroid Fusion.gba");
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_save_file_path(), second_save_file_path.as_path());
         assert!(browse_catalog.rom_entries()[1].cartridge_save_file_exists());
+        assert_eq!(browse_catalog.rom_entries()[1].browse_status(), "Flash1M | Save present");
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn load_gba_game_library_browse_catalog_keeps_entries_when_inspection_fails() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-catalog-inspection-failure");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Broken.gba");
+
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+
+        assert_eq!(browse_catalog.rom_entries().len(), 1);
+        assert!(browse_catalog.rom_entries()[0].inspection().is_none());
+        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "Inspect failed | Save missing");
+        assert!(
+            browse_catalog.rom_entries()[0]
+                .browse_hover_details()
+                .contains("Inspection: failed:")
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
@@ -114,4 +250,41 @@ mod tests {
 
         temporary_repository_root
     }
+
+    fn build_test_gba_rom_bytes() -> Vec<u8> {
+        build_test_gba_rom_bytes_with_save_signature(b"")
+    }
+
+    fn build_test_gba_rom_bytes_with_save_signature(save_signature: &[u8]) -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; 0x0002_0000];
+
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00BC] = 3;
+        rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+        if !save_signature.is_empty() {
+            rom_bytes[0x0100..0x0100 + save_signature.len()].copy_from_slice(save_signature);
+        }
+
+        rom_bytes
+    }
+
+    fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
+        let header_sum = rom_bytes[0x00A0..=0x00BC]
+            .iter()
+            .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
+
+        0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+    }
+}
+
+fn format_toggle(enabled: bool) -> &'static str {
+    if enabled { "yes" } else { "no" }
+}
+
+fn format_string_list_or_none(values: &[String]) -> String {
+    if values.is_empty() { "none".to_owned() } else { values.join(", ") }
 }

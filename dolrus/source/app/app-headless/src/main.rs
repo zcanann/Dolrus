@@ -1,4 +1,5 @@
 mod headless_app_command;
+mod headless_gba_cartridge_inspection;
 mod headless_gba_linked_session_applied_input_update;
 mod headless_gba_linked_session_applied_joybus_host_transfer_update;
 mod headless_gba_linked_session_applied_joybus_mode_update;
@@ -46,9 +47,12 @@ mod headless_gba_test_media;
 
 use common_errors::DolrusError;
 use common_logging::initialize_logging;
+use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
 use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
+use crate::headless_gba_cartridge_inspection::inspect_gba_cartridge_and_format_output;
 use crate::headless_gba_linked_session_bitmap_capture::write_gba_linked_session_frame_grid_bitmap;
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
@@ -102,11 +106,23 @@ fn run_headless_app_with_arguments_and_working_directory(
     arguments: &[String],
     working_directory: &std::path::Path,
 ) -> Result<Option<String>, DolrusError> {
+    run_headless_app_with_arguments_and_working_directory_and_html_viewer_opener(arguments, working_directory, open_html_viewer_file_path_in_default_browser)
+}
+
+fn run_headless_app_with_arguments_and_working_directory_and_html_viewer_opener<HtmlViewerOpener>(
+    arguments: &[String],
+    working_directory: &Path,
+    html_viewer_opener: HtmlViewerOpener,
+) -> Result<Option<String>, DolrusError>
+where
+    HtmlViewerOpener: Fn(&Path, &Path) -> Result<PathBuf, DolrusError> + Copy,
+{
     match HeadlessAppCommand::parse_with_working_directory(arguments, working_directory)? {
         HeadlessAppCommand::HelpRequested => {
             let _stdout_was_written = write_stdout_text(&format!("{}\n", HeadlessAppCommand::help_text()))?;
             Ok(None)
         }
+        HeadlessAppCommand::InspectGbaCartridge { inspection_request } => Ok(Some(inspect_gba_cartridge_and_format_output(&inspection_request)?)),
         HeadlessAppCommand::RunGbaLinkedSession {
             configuration,
             output_detail,
@@ -131,7 +147,10 @@ fn run_headless_app_with_arguments_and_working_directory(
             &joybus_mode_script,
             &joybus_host_transfer_script,
             &joybus_packet_script,
+            working_directory,
+            html_viewer_opener,
             None,
+            false,
             None,
         ),
         HeadlessAppCommand::RenderGbaLinkedSessionHtml {
@@ -147,6 +166,7 @@ fn run_headless_app_with_arguments_and_working_directory(
             joybus_host_transfer_script,
             joybus_packet_script,
             html_viewer_output_file_path,
+            open_html_viewer_after_render,
         } => run_gba_linked_session_command(
             configuration,
             output_detail,
@@ -159,7 +179,10 @@ fn run_headless_app_with_arguments_and_working_directory(
             &joybus_mode_script,
             &joybus_host_transfer_script,
             &joybus_packet_script,
+            working_directory,
+            html_viewer_opener,
             Some(html_viewer_output_file_path.as_str()),
+            open_html_viewer_after_render,
             None,
         ),
         HeadlessAppCommand::RenderGbaLinkedSessionBitmap {
@@ -187,7 +210,10 @@ fn run_headless_app_with_arguments_and_working_directory(
             &joybus_mode_script,
             &joybus_host_transfer_script,
             &joybus_packet_script,
+            working_directory,
+            html_viewer_opener,
             None,
+            false,
             Some(bitmap_output_file_path.as_str()),
         ),
     }
@@ -216,7 +242,7 @@ fn write_text_to_output(
     }
 }
 
-fn run_gba_linked_session_command(
+fn run_gba_linked_session_command<HtmlViewerOpener>(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     output_detail: HeadlessAppOutputDetail,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
@@ -228,9 +254,15 @@ fn run_gba_linked_session_command(
     joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
     joybus_host_transfer_script: &HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
+    working_directory: &Path,
+    html_viewer_opener: HtmlViewerOpener,
     html_viewer_output_file_path: Option<&str>,
+    open_html_viewer_after_render: bool,
     bitmap_output_file_path: Option<&str>,
-) -> Result<Option<String>, DolrusError> {
+) -> Result<Option<String>, DolrusError>
+where
+    HtmlViewerOpener: Fn(&Path, &Path) -> Result<PathBuf, DolrusError> + Copy,
+{
     let run_mode = configuration.run_mode();
     let execution_diagnostics_enabled = output_detail.includes_detail_lines();
     let program_update_script = program_update_files.load_program_update_script(configuration.machine_count())?;
@@ -305,8 +337,19 @@ fn run_gba_linked_session_command(
 
     let mut writeback_reports = cartridge_save_writeback_script.write_reports_from_run_outcome(&run_outcome)?;
     writeback_reports.extend(cartridge_save_writeback_files.write_reports_from_run_outcome(&run_outcome)?);
+    if open_html_viewer_after_render && html_viewer_output_file_path.is_none() {
+        return Err(DolrusError::new(
+            "app-headless expected --render-html-file PATH when --open-html-viewer was configured",
+        ));
+    }
+
+    let mut opened_html_viewer_file_path = None;
     if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
-        write_gba_linked_session_html_viewer(std::path::Path::new(html_viewer_output_file_path), &run_outcome)?;
+        let html_viewer_output_path = Path::new(html_viewer_output_file_path);
+        write_gba_linked_session_html_viewer(html_viewer_output_path, &run_outcome)?;
+        if open_html_viewer_after_render {
+            opened_html_viewer_file_path = Some(html_viewer_opener(working_directory, html_viewer_output_path)?);
+        }
     }
     if let Some(bitmap_output_file_path) = bitmap_output_file_path {
         write_gba_linked_session_frame_grid_bitmap(std::path::Path::new(bitmap_output_file_path), &run_outcome)?;
@@ -317,6 +360,10 @@ fn run_gba_linked_session_command(
     if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
         formatted_output.push('\n');
         formatted_output.push_str(&format!("html-viewer-output path={html_viewer_output_file_path}"));
+    }
+    if let Some(opened_html_viewer_file_path) = opened_html_viewer_file_path {
+        formatted_output.push('\n');
+        formatted_output.push_str(&format!("html-viewer-opened path={}", opened_html_viewer_file_path.display()));
     }
     if let Some(bitmap_output_file_path) = bitmap_output_file_path {
         formatted_output.push('\n');
@@ -331,11 +378,15 @@ mod tests {
     use std::fs;
     use std::io::{self, Write};
     use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Mutex};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 
-    use super::{run_headless_app_with_arguments, run_headless_app_with_arguments_and_working_directory, write_text_to_output};
+    use super::{
+        run_headless_app_with_arguments, run_headless_app_with_arguments_and_working_directory,
+        run_headless_app_with_arguments_and_working_directory_and_html_viewer_opener, write_text_to_output,
+    };
     use crate::headless_gba_test_media::{
         build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
         build_gyro_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_pending_joybus_host_transfer_sequence_multiboot_payload,
@@ -394,6 +445,55 @@ mod tests {
         let write_error = write_text_to_output(FailingWriter, "summary line\n", "stdout").unwrap_err();
 
         assert_eq!(format!("{write_error}"), "app-headless failed writing stdout: disk full");
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_can_inspect_gba_cartridge_media_without_booting_a_machine() {
+        std::thread::Builder::new()
+            .name("app-headless-main-gba-cartridge-inspection-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("gba-cartridge-inspection");
+                let cartridge_rom_file_path = temporary_directory.join("ereader.gba");
+                let cartridge_save_file_path = temporary_directory.join("ereader.sav");
+                let first_scan_card_file_path = temporary_directory.join("card-0.raw");
+                let second_scan_card_file_path = temporary_directory.join("card-1.raw");
+
+                fs::write(&cartridge_rom_file_path, build_e_reader_test_cartridge_rom(0x0008_0000)).unwrap();
+                fs::write(&cartridge_save_file_path, vec![0xA5; 0x0002_0000]).unwrap();
+                fs::write(&first_scan_card_file_path, [0x11, 0x22, 0x33, 0x44]).unwrap();
+                fs::write(&second_scan_card_file_path, [0x55, 0x66, 0x77, 0x88]).unwrap();
+
+                let formatted_output = run_headless_app_with_arguments(&[
+                    "gba-cartridge-inspect".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    cartridge_rom_file_path.display().to_string(),
+                    "--cartridge-save-file".to_owned(),
+                    cartridge_save_file_path.display().to_string(),
+                    "--e-reader-scan-card-file".to_owned(),
+                    first_scan_card_file_path.display().to_string(),
+                    "--e-reader-scan-card-file".to_owned(),
+                    second_scan_card_file_path.display().to_string(),
+                ])
+                .unwrap()
+                .unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless GBA cartridge inspection completed."));
+                assert!(formatted_output.contains(&format!("cartridge-rom path={}", cartridge_rom_file_path.display())));
+                assert!(formatted_output.contains(&format!("cartridge-save path={} loaded-bytes=131072", cartridge_save_file_path.display())));
+                assert!(formatted_output.contains("e-reader-scan-cards queued=2"));
+                assert!(formatted_output.contains("header title=EREADER DEMO code=PSAE maker=01 software-version=3"));
+                assert!(formatted_output.contains("checksum-valid=yes"));
+                assert!(formatted_output.contains("rom-size pristine-bytes=524288 visible-bytes=524288"));
+                assert!(formatted_output.contains("save detected=none provisioned=Flash1M"));
+                assert!(formatted_output.contains("hardware detected-rtc=no provisioned-rtc=no e-reader=yes"));
+                assert!(formatted_output.contains("required-hardware features=EReader unhandled=none"));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]
@@ -497,6 +597,153 @@ mod tests {
                 assert_eq!(&bitmap_bytes[..2], b"BM");
                 assert_eq!(read_bmp_dimension(&bitmap_bytes, 18), 240);
                 assert_eq!(read_bmp_dimension(&bitmap_bytes, 22), 160);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_writes_an_html_viewer_artifact_for_a_visible_frame_run() {
+        std::thread::Builder::new()
+            .name("app-headless-main-html-viewer-visible-frame-artifact-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("html-viewer-visible-frame-artifact");
+                let multiboot_ewram_file_path = temporary_directory.join("mode-3-visible.mb");
+                let html_output_file_path = temporary_directory
+                    .join("captures")
+                    .join("linked-visible-session.html");
+
+                fs::write(&multiboot_ewram_file_path, build_mode_3_visible_frame_multiboot_payload()).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--visible-frame-publications".to_owned(),
+                    "1".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", multiboot_ewram_file_path.display()),
+                    "--render-html-file".to_owned(),
+                    html_output_file_path.display().to_string(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let html_document = fs::read_to_string(&html_output_file_path).unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Completion target reached: yes."));
+                assert!(formatted_output.contains("Published frames: 1."));
+                assert!(formatted_output.contains(&format!("\nhtml-viewer-output path={}", html_output_file_path.display())));
+                assert!(html_document.contains("Dolrus GBA Session Viewer"));
+                assert!(html_document.contains("data-console-count=\"1\""));
+                assert!(html_document.contains("console-canvas-0"));
+                assert!(html_document.contains("Frame 0"));
+                assert!(html_document.contains("Uint8ClampedArray(["));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_can_open_the_rendered_html_viewer_after_a_visible_frame_run() {
+        std::thread::Builder::new()
+            .name("app-headless-main-html-viewer-open-visible-frame-artifact-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("html-viewer-open-visible-frame-artifact");
+                let multiboot_ewram_file_path = temporary_directory.join("mode-3-visible.mb");
+                let html_output_file_path = temporary_directory
+                    .join("captures")
+                    .join("linked-visible-session.html");
+                let opened_html_viewer_paths = Arc::new(Mutex::new(Vec::new()));
+                let opened_html_viewer_paths_for_launcher = Arc::clone(&opened_html_viewer_paths);
+
+                fs::write(&multiboot_ewram_file_path, build_mode_3_visible_frame_multiboot_payload()).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--visible-frame-publications".to_owned(),
+                    "1".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", multiboot_ewram_file_path.display()),
+                    "--render-html-file".to_owned(),
+                    html_output_file_path.display().to_string(),
+                    "--open-html-viewer".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments_and_working_directory_and_html_viewer_opener(
+                    &arguments,
+                    &temporary_directory,
+                    |launcher_working_directory, rendered_html_viewer_file_path| {
+                        assert_eq!(launcher_working_directory, temporary_directory.as_path());
+                        assert_eq!(rendered_html_viewer_file_path, html_output_file_path.as_path());
+                        opened_html_viewer_paths_for_launcher
+                            .lock()
+                            .unwrap()
+                            .push(rendered_html_viewer_file_path.to_path_buf());
+                        Ok(rendered_html_viewer_file_path.to_path_buf())
+                    },
+                )
+                .unwrap()
+                .unwrap();
+                let opened_html_viewer_paths = opened_html_viewer_paths.lock().unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains(&format!("\nhtml-viewer-output path={}", html_output_file_path.display())));
+                assert!(formatted_output.contains(&format!("\nhtml-viewer-opened path={}", html_output_file_path.display())));
+                assert_eq!(opened_html_viewer_paths.as_slice(), &[html_output_file_path.clone()]);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_writes_a_bitmap_artifact_for_a_visible_frame_run() {
+        std::thread::Builder::new()
+            .name("app-headless-main-bitmap-visible-frame-artifact-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("bitmap-visible-frame-artifact");
+                let multiboot_ewram_file_path = temporary_directory.join("mode-3-visible.mb");
+                let bitmap_output_file_path = temporary_directory
+                    .join("captures")
+                    .join("linked-visible-session.bmp");
+
+                fs::write(&multiboot_ewram_file_path, build_mode_3_visible_frame_multiboot_payload()).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--visible-frame-publications".to_owned(),
+                    "1".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", multiboot_ewram_file_path.display()),
+                    "--render-bitmap-file".to_owned(),
+                    bitmap_output_file_path.display().to_string(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let bitmap_bytes = fs::read(&bitmap_output_file_path).unwrap();
+                let bitmap_width = read_bmp_dimension(&bitmap_bytes, 18) as usize;
+                let bitmap_height = read_bmp_dimension(&bitmap_bytes, 22) as usize;
+                let pixel_data_offset = u32::from_le_bytes(bitmap_bytes[10..14].try_into().unwrap()) as usize;
+                let pixel_data = &bitmap_bytes[pixel_data_offset..];
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Completion target reached: yes."));
+                assert!(formatted_output.contains("Published frames: 1."));
+                assert!(formatted_output.contains(&format!("\nbitmap-output path={}", bitmap_output_file_path.display())));
+                assert_eq!(&bitmap_bytes[..2], b"BM");
+                assert_eq!(bitmap_width, 240);
+                assert_eq!(bitmap_height, 160);
+                assert_ne!(read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 0, 0), [0x00, 0xFF, 0x00, 0xFF]);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })
@@ -1618,6 +1865,38 @@ mod tests {
         start_index: usize,
     ) -> i32 {
         i32::from_le_bytes(bitmap_bytes[start_index..start_index + 4].try_into().unwrap())
+    }
+
+    fn read_bgra_pixel(
+        pixel_data: &[u8],
+        bitmap_width: usize,
+        bitmap_height: usize,
+        x: usize,
+        y: usize,
+    ) -> [u8; 4] {
+        let bmp_row = bitmap_height.saturating_sub(y + 1);
+        let pixel_index = (bmp_row * bitmap_width + x) * 4;
+
+        pixel_data[pixel_index..pixel_index + 4].try_into().unwrap()
+    }
+
+    fn build_mode_3_visible_frame_multiboot_payload() -> Vec<u8> {
+        [
+            0xE59F0014u32,
+            0xE59F1014u32,
+            0xE1C010B0u32,
+            0xE59F0010u32,
+            0xE59F1010u32,
+            0xE1C010B0u32,
+            0xEAFFFFFEu32,
+            0x04000000u32,
+            0x00000403u32,
+            0x05000000u32,
+            0x000003E0u32,
+        ]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect()
     }
 
     fn format_joybus_packet_hex(command: GbaGameBoyPlayerJoybusCommand) -> String {

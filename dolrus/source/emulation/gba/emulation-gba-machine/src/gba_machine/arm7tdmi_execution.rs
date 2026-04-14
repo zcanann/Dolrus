@@ -5,6 +5,7 @@ use emulation_arm_core::{
     ArmRegisterFile,
 };
 use emulation_arm_interpreter::ArmExceptionKind;
+use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
 use super::arm7tdmi_timing::{
@@ -17,6 +18,8 @@ use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstruction
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
+const GBA_HLE_IRQ_DISPATCH_INSTRUCTION_ADDRESS: u32 = 0x0000_0190;
+const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
 const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
@@ -29,6 +32,11 @@ impl GbaMachine {
     ) -> Result<(), DolrusError> {
         if !is_bios_address(instruction_address) {
             return Ok(());
+        }
+        if !self.memory_map.bios_loaded()? {
+            if let Some(hle_irq_prefetch_word) = hle_irq_prefetch_word_for_control_transfer(instruction_address) {
+                return self.memory_map.latch_bios_prefetch_word(hle_irq_prefetch_word);
+            }
         }
 
         let target_execution_mode = self
@@ -353,4 +361,12 @@ const fn thumb_opcode_is_block_data_transfer(opcode_bits: u16) -> bool {
 
 const fn is_bios_address(address: u32) -> bool {
     address <= GBA_BIOS_END_ADDRESS
+}
+
+const fn hle_irq_prefetch_word_for_control_transfer(instruction_address: u32) -> Option<u32> {
+    match instruction_address {
+        GBA_HLE_IRQ_DISPATCH_INSTRUCTION_ADDRESS => Some(GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD),
+        GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS => Some(GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD),
+        _ => None,
+    }
 }

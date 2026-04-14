@@ -1,0 +1,48 @@
+Session date: 2026-04-13 18:00:02
+Lane: default
+
+Context:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the recent session logs `2026-04-13-17-14-25.txt.txt` and `2026-04-13-17-09-53.txt.txt`.
+- Avoided GC/Wii internals and stayed on the current GBA milestone.
+- The worktree was already dirty in unrelated app-headless/app-desktop-deprecated/GBA files, so I limited edits to one coherent GBA no-BIOS IRQ compatibility unit.
+
+Chosen task:
+- Fix the no-BIOS IRQ external BIOS-window prefetch pattern so HLE IRQ dispatch/return mirrors the official GBA BIOS instead of leaking the synthetic HLE trampoline layout.
+
+Why this task:
+- A real owner ROM (`007 - Everything or Nothing`) was previously observed loading `0xE5910000` from BIOS address `0x00000014` during the no-BIOS IRQ path, then branching to that opcode as if it were a function pointer.
+- That value matches the HLE trampoline’s own instruction stream, which strongly suggested the no-BIOS BIOS-window prefetch state was exposing HLE implementation details instead of the official BIOS-visible pattern.
+- GBATEK documents that outside-BIOS reads during IRQ handling reflect the prefetched official BIOS opcodes at `0x013C` during the user IRQ handler and `0x0144` after the BIOS epilogue resumes. I also verified those words directly from the local `game_library/gba_bios.bin`.
+
+Changes made:
+- Added exported firmware constants for the official no-BIOS HLE IRQ BIOS-window words:
+  - `0xE25EF004` during the user IRQ handler
+  - `0xE55EC002` after the BIOS IRQ epilogue returns toward mainline
+- Updated `arm7tdmi_execution.rs` so no-BIOS control transfers from the HLE IRQ dispatch instruction (`0x0190`) and HLE IRQ return instruction (`0x0198`) latch those official BIOS-window words instead of dynamically latching opcodes from the synthetic HLE handler target path.
+- Added firmware coverage asserting those prefetched words are exposed through CPU-visible BIOS reads.
+- Replaced the old IRQ-return integration expectation that depended on the return target instruction stream with two machine integration tests:
+  - one for the official BIOS-window word visible during the user IRQ handler
+  - one for the official BIOS-window word visible after the IRQ epilogue returns
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware.rs`
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/lib.rs`
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`
+
+Verification:
+- `cargo test -p emulation-gba-firmware hle_irq_prefetch_words_expose_the_official_irq_bios_window_patterns -- --nocapture`
+- `cargo test -p emulation-gba-machine no_bios_irq_ -- --nocapture`
+- `cargo test --workspace`
+
+Results:
+- All targeted tests passed.
+- Full workspace tests passed from `dolrus/`.
+
+Not completed in this unit:
+- I attempted a real `app-headless` smoke run for the `007` no-BIOS path, but the process did not complete inside the command timeout, so I did not record an end-to-end owner-ROM confirmation in this session.
+- I killed the timed-out `app-headless` processes afterward.
+
+Suggested next step:
+- Re-run the `007` no-BIOS owner-ROM diagnostic path with a tighter or instrumented headless harness and confirm whether the branch-to-`0xE5910000` failure is gone or whether a second no-BIOS IRQ compatibility issue remains behind this BIOS-window fix.

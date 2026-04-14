@@ -6,6 +6,7 @@ use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 use emulation_session_types::SessionId;
 
 use super::{HeadlessAppCommand, HeadlessAppOutputDetail};
+use crate::headless_gba_cartridge_inspection::HeadlessGbaCartridgeInspectionRequest;
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
     HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
@@ -44,6 +45,93 @@ fn parse_without_arguments_uses_the_default_gba_linked_run_configuration() {
             joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
         }
+    );
+}
+
+#[test]
+fn parse_gba_cartridge_inspect_command_accepts_direct_media_paths() {
+    let arguments = vec![
+        "gba-cartridge-inspect".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "C:\\roms\\game.gba".to_owned(),
+        "--cartridge-save-file".to_owned(),
+        "C:\\roms\\game.sav".to_owned(),
+        "--e-reader-scan-card-file".to_owned(),
+        "C:\\roms\\card-0.raw".to_owned(),
+        "--e-reader-scan-card-file".to_owned(),
+        "C:\\roms\\card-1.raw".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::InspectGbaCartridge {
+            inspection_request: HeadlessGbaCartridgeInspectionRequest::new("C:\\roms\\game.gba".to_owned())
+                .with_cartridge_save_file_path("C:\\roms\\game.sav".to_owned())
+                .with_e_reader_scan_card_file_path("C:\\roms\\card-0.raw".to_owned())
+                .with_e_reader_scan_card_file_path("C:\\roms\\card-1.raw".to_owned()),
+        }
+    );
+}
+
+#[test]
+fn parse_gba_cartridge_inspect_command_can_resolve_repo_game_library_media() {
+    let temporary_repository_root = create_temporary_repository_layout("cartridge-inspect-game-library");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let cartridge_rom_file_path = gba_game_library_directory.join("Pokemon Emerald.gba");
+    let cartridge_save_file_path = gba_game_library_directory.join("Pokemon Emerald.sav");
+
+    fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&cartridge_save_file_path, [0x5A; 32]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-cartridge-inspect".to_owned(),
+            "--game-library-gba-rom".to_owned(),
+            "emerald".to_owned(),
+            "--game-library-gba-save".to_owned(),
+        ],
+        &nested_working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::InspectGbaCartridge {
+            inspection_request: HeadlessGbaCartridgeInspectionRequest::new(cartridge_rom_file_path.display().to_string())
+                .with_cartridge_save_file_path(cartridge_save_file_path.display().to_string()),
+        }
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn parse_gba_cartridge_inspect_command_rejects_missing_cartridge_rom_media() {
+    let error = HeadlessAppCommand::parse(&["gba-cartridge-inspect".to_owned()]).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected exactly one of --cartridge-rom-file or --game-library-gba-rom for gba-cartridge-inspect"
+    );
+}
+
+#[test]
+fn parse_gba_cartridge_inspect_command_rejects_conflicting_rom_source_flags() {
+    let error = HeadlessAppCommand::parse(&[
+        "gba-cartridge-inspect".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "C:\\roms\\game.gba".to_owned(),
+        "--game-library-gba-rom".to_owned(),
+        "game".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected at most one of --cartridge-rom-file or --game-library-gba-rom while configuring cartridge ROM media for gba-cartridge-inspect"
     );
 }
 
@@ -344,6 +432,7 @@ fn parse_gba_linked_run_command_can_request_an_html_viewer_export() {
             joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             html_viewer_output_file_path: "C:\\captures\\linked-session.html".to_owned(),
+            open_html_viewer_after_render: false,
         }
     );
 }
@@ -373,6 +462,40 @@ fn parse_gba_linked_wait_command_can_request_an_html_viewer_export() {
             joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             html_viewer_output_file_path: "C:\\captures\\wait-viewer.html".to_owned(),
+            open_html_viewer_after_render: false,
+        }
+    );
+}
+
+#[test]
+fn parse_gba_linked_run_command_can_request_opening_the_rendered_html_viewer() {
+    let arguments = vec![
+        "gba-linked-run".to_owned(),
+        "--gba-count".to_owned(),
+        "2".to_owned(),
+        "--render-html-file".to_owned(),
+        "C:\\captures\\linked-session.html".to_owned(),
+        "--open-html-viewer".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RenderGbaLinkedSessionHtml {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_machine_count(2),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            html_viewer_output_file_path: "C:\\captures\\linked-session.html".to_owned(),
+            open_html_viewer_after_render: true,
         }
     );
 }
@@ -422,6 +545,16 @@ fn parse_rejects_requesting_html_and_bitmap_exports_in_the_same_run() {
     assert_eq!(
         error.message(),
         "app-headless expected at most one of --render-html-file or --render-bitmap-file for the same run"
+    );
+}
+
+#[test]
+fn parse_rejects_requesting_html_viewer_open_without_an_html_export() {
+    let error = HeadlessAppCommand::parse(&["gba-linked-run".to_owned(), "--open-html-viewer".to_owned()]).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected --render-html-file PATH when --open-html-viewer was configured"
     );
 }
 

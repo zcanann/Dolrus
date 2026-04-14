@@ -1,0 +1,78 @@
+Session: 2026-04-13 19:25:03
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-15-01.txt.txt`
+- `session_logs/2026-04-13-19-03-33.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the GBA owner-ROM startup-path regressions around the shared-prepare reentry seam, while staying entirely inside `emulation-gba-machine` and avoiding GC/Wii internals.
+
+Why this task:
+- The README priority is still end-to-end GBA bootability and visible output, and recent sessions had already localized the active owner-ROM divergence to the shared callback return / shared prepare reentry area.
+- The current highest-leverage next step was to compare the full startup-entry path against cleaner staged paths at the shared-prepare body so future work can tell whether the remaining divergence is control-flow-only or a deeper machine-surface mismatch.
+- The path test file also still contained a leftover diagnostic `panic!` probe in the same seam, so converting that into a stable regression was the smallest unblocker for keeping the owner-ROM suite green.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_shared_prepare_reentry_has_not_yet_converged_on_a_clean_second_iteration_prepare_surface`.
+  - This new regression compares:
+    - the real full startup-entry path after it reaches `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS`, then reenters the shared prepare body,
+    - against a clean staged machine that completes one normal shared-loop iteration, reenters `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS`, and then reaches the same shared-prepare body.
+  - The test records that at `0x08019A6C` both paths are in the shared prepare body with the callback surface cleared, but they still differ materially:
+    - full startup-entry path keeps `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`,
+    - staged clean second iteration has `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 1`,
+    - full startup-entry path register surface remains callback-shaped:
+      - `r0 = 0x00000096`
+      - `r2 = 0x00000000`
+      - `r3 = 0x08018B75`
+      - `r12 = 0x00000000`
+      - `sp = 0x03007FC8`
+    - staged clean second iteration reaches the same body with a different prepare-entry surface:
+      - `r0 = 0x08017E29`
+      - `r2 = 0x030007CC`
+      - `r3 = 0x00000000`
+      - `r12 = 0x030007CC`
+      - `sp = 0x03007FE8`
+      - `lr` matches on both paths at `0x08017E21`
+- Replaced the pre-existing diagnostic `panic!` in `owner_rom_startup_entry_reentered_shared_prepare_body_has_not_yet_converged_on_a_deliberately_staged_shared_prepare_entry_surface` with stable assertions.
+  - That regression now records that the full startup-entry path and a deliberately staged shared-prepare invocation reach the same prepare body with matching working registers:
+    - `r0 = 0x02004C90`
+    - `r1 = 0x00000001`
+    - `r2 = 0x081DD7C0`
+    - `r3 = 0x0801B035`
+    - `lr = 0x08017E21`
+  - But they still differ in stack/callback surface:
+    - full startup-entry path has cleared callback slots and `sp = 0x03007FC8`,
+    - deliberately staged prepare path still carries:
+      - callback pointer `OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1`
+      - callback stack pointer `0x02003F00`
+      - `sp = 0x03007FE8`
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path clarity.
+- The repo now distinguishes two separate seams at the shared-prepare body:
+  - full startup-entry vs deliberately staged shared-prepare invocation: working registers match, stack/callback surface differs.
+  - full startup-entry vs clean staged second iteration: callback surface is clear in both, but loop-counter and prepare-body register surface still diverge.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The workspace remains broadly dirty in unrelated areas outside this unit; I did not try to fold those into this handoff.
+- I stopped after this one coherent GBA machine regression unit once the owner-ROM startup path suite and full workspace verification were green.
+
+Likely next step:
+- Compare the full startup-entry path against a clean staged second-iteration machine one instruction earlier than `0x08019A6C`, ideally on the transition from `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS` into the prepare helper prologue, to determine whether the callback-shaped prepare-body surface is already present at shared-loop reentry or is introduced by the first instructions inside the prepare helper itself.

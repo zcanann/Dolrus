@@ -1,0 +1,41 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-17-09-53.txt.txt`
+- `session_logs/2026-04-13-17-04-09.txt.txt`
+
+Chosen task:
+- Add a loader-side GBA cartridge metadata inspection seam that browse/open surfaces can call without forcing a full machine boot path.
+
+Why this task:
+- The current milestone still prioritizes a practical browse/open and visible-output path.
+- The obvious next owner-visible follow-up was richer repo game-library metadata in the desktop shells, but the active `app-desktop-deprecated` launch/state/test surfaces were already dirty in this worktree.
+- Instead of stalling or colliding with those in-flight UI edits, I took the next smallest enabling task under that path: expose cartridge inspection through `emulation-gba-loader` so future browse/catalog work can query real cartridge metadata cleanly.
+- This stayed on the GBA-first path and avoided GC/Wii internals.
+
+Work completed:
+- Added `GbaProgramLoader::inspect_cartridge_media(load_request)` to inspect cartridge ROM/save/e-reader media and return `GbaCartridgeLoadMetadata` without calling the machine boot entry path.
+- Factored shared cartridge-side validation and media loading out of `load_machine()` into focused helpers so the new inspection entry point and the existing full load path stay behavior-aligned.
+- Added focused loader tests covering:
+  - override-provisioned cartridge metadata inspection,
+  - loaded save bytes plus queued e-reader scan-card counts during inspection,
+  - missing-cartridge rejection for the inspection path.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p emulation-gba-loader`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- Usable launch path, via a lower-level browse/open enabler. Cartridge metadata can now be queried through the loader without committing to a full boot path, which lowers the integration cost for richer repo game-library surfaces and other owner-visible media inspection features.
+
+Files I directly changed in this session:
+- `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+- `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+- `session_logs/2026-04-13-17-18-44.txt.txt`
+
+Dirty-worktree notes:
+- The worktree already contained unrelated in-flight edits in `app-desktop-deprecated`, `app-headless`, and `emulation-gba-machine`, plus untracked captures and prior session logs.
+- `master` is also currently both ahead of and behind `origin/master`, so I did not try to bundle, reconcile, or push unrelated workspace changes as part of this unit.

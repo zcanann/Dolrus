@@ -1,0 +1,54 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-17-34-55.txt.txt`
+- `session_logs/2026-04-13-17-18-44.txt.txt`
+
+Chosen task:
+- Enrich the repo GBA browse catalog with loader-inspected cartridge metadata and surface it in the desktop game-library browse details.
+
+Why this task:
+- The previous two sessions spent their units on the new headless inspection seam and related reporting. Repeating more headless-only polish would have violated the anti-stall guidance.
+- `app-desktop` already has a real browse/open path, but its browse catalog still only exposed filename/save-path presence. The new loader-side inspection seam was not yet helping the owner-facing desktop browse flow.
+- This stayed on the current browse/open milestone, reused GBA-first work, and avoided GC/Wii internals.
+
+Work completed:
+- Added best-effort cartridge inspection to `app-gba-game-library` ROM listing:
+  - each repo GBA entry now carries parsed header metadata, detected/provisioned save type, hardware flags, required hardware, ROM byte counts, and an optional inspection error message.
+  - malformed `.gba` files no longer fail the whole repo catalog load; they remain browseable with an inspection failure note instead.
+- Threaded that metadata into `app-desktop-deprecated` browse entries.
+- Added owner-facing browse formatting on desktop catalog entries:
+  - concise row subtitle from header title/code/maker,
+  - concise status text combining save type and save-file presence,
+  - rich hover details with ROM/save paths, checksum validity, ROM size, save detection/provisioning, and hardware requirements.
+- Updated the native desktop game-library and staged-selection surfaces to use the new browse entry formatting instead of the previous path-only details.
+- Added coverage for:
+  - successful repo catalog inspection metadata,
+  - graceful handling of broken ROM files during browse catalog load,
+  - the new desktop browse entry formatting paths.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-gba-game-library`
+- From `dolrus/`: `cargo test -p app-desktop-deprecated`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- Usable launch path and browse/open inspection. The desktop browse surface now exposes real cartridge metadata before launch, which makes the repo game library more practical for triage and selection instead of forcing the owner to infer everything from filenames and save-file presence.
+
+Files I directly changed in this session:
+- `dolrus/source/app/app-gba-game-library/Cargo.toml`
+- `dolrus/source/app/app-gba-game-library/src/gba_game_library_media.rs`
+- `dolrus/source/app/app-gba-game-library/src/lib.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_browse_catalog.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `session_logs/2026-04-13-17-50-36.txt.txt`
+
+Dirty-worktree notes:
+- The worktree already contained unrelated in-flight edits before this session in `app-headless`, `emulation-gba-loader`, `emulation-gba-machine`, and parts of `app-desktop-deprecated`, plus untracked captures and prior session logs.
+- `cargo fmt --all` ran across the workspace as required for Rust verification, so any pre-existing dirty Rust files may also have picked up formatting-only changes outside this session’s chosen unit.
+- I did not commit or push because the worktree still contains unrelated concurrent changes and the user asked to stop after one coherent unit of work.

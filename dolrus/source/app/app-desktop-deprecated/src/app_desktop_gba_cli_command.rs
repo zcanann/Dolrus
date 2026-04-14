@@ -31,6 +31,39 @@ pub fn build_direct_gba_multi_open_command_line(rom_file_paths: &[PathBuf]) -> S
     build_app_desktop_cargo_command_line(&command_arguments)
 }
 
+pub fn build_repo_gba_cartridge_inspect_command_line(
+    rom_query: &str,
+    include_save_file: bool,
+) -> String {
+    let mut command_arguments = vec![
+        "gba-cartridge-inspect".to_owned(),
+        "--game-library-gba-rom".to_owned(),
+        rom_query.to_owned(),
+    ];
+    if include_save_file {
+        command_arguments.push("--game-library-gba-save".to_owned());
+    }
+
+    build_app_headless_cargo_command_line(&command_arguments)
+}
+
+pub fn build_direct_gba_cartridge_inspect_command_line(
+    rom_file_path: &std::path::Path,
+    save_file_path: Option<&std::path::Path>,
+) -> String {
+    let mut command_arguments = vec![
+        "gba-cartridge-inspect".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        rom_file_path.display().to_string(),
+    ];
+    if let Some(save_file_path) = save_file_path {
+        command_arguments.push("--cartridge-save-file".to_owned());
+        command_arguments.push(save_file_path.display().to_string());
+    }
+
+    build_app_headless_cargo_command_line(&command_arguments)
+}
+
 pub(crate) fn build_gba_launch_plan_retry_command_line(launch_plan: &AppDesktopGbaLaunchPlan) -> String {
     let mut command_arguments = Vec::with_capacity(launch_plan.console_launch_plans().len() * 2 + 2);
     for console_launch_plan in launch_plan.console_launch_plans() {
@@ -64,13 +97,22 @@ where
     )
 }
 
+fn build_app_headless_cargo_command_line(arguments: &[String]) -> String {
+    build_command_line_from_tokens(
+        ["cargo", "run", "-q", "-p", "app-headless", "--"]
+            .into_iter()
+            .chain(arguments.iter().map(String::as_str)),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
     use super::{
-        build_app_desktop_cargo_command_line, build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line,
-        build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line,
+        build_app_desktop_cargo_command_line, build_direct_gba_cartridge_inspect_command_line, build_direct_gba_multi_open_command_line,
+        build_gba_launch_plan_retry_command_line, build_repo_gba_cartridge_inspect_command_line, build_repo_gba_multi_open_command_line,
+        build_repo_gba_open_command_line,
     };
     use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
@@ -117,6 +159,29 @@ mod tests {
                 first_rom_file_path.display(),
                 second_rom_file_path.display()
             )
+        );
+    }
+
+    #[test]
+    fn build_repo_gba_cartridge_inspect_command_line_can_include_the_repo_save_flag() {
+        let command_line = build_repo_gba_cartridge_inspect_command_line("Golden Sun.gba", true);
+
+        assert_eq!(
+            command_line,
+            "cargo run -q -p app-headless -- gba-cartridge-inspect --game-library-gba-rom \"Golden Sun.gba\" --game-library-gba-save"
+        );
+    }
+
+    #[test]
+    fn build_direct_gba_cartridge_inspect_command_line_quotes_shell_sensitive_media_paths() {
+        let command_line = build_direct_gba_cartridge_inspect_command_line(
+            std::path::Path::new("C:/Projects/Dolrus/roms/Mario & Luigi.gba"),
+            Some(std::path::Path::new("C:/Projects/Dolrus/roms/Mario & Luigi.sav")),
+        );
+
+        assert_eq!(
+            command_line,
+            "cargo run -q -p app-headless -- gba-cartridge-inspect --cartridge-rom-file \"C:/Projects/Dolrus/roms/Mario & Luigi.gba\" --cartridge-save-file \"C:/Projects/Dolrus/roms/Mario & Luigi.sav\""
         );
     }
 

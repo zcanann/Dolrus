@@ -1,4 +1,7 @@
-use crate::app_desktop_gba_cli_command::{build_app_desktop_cargo_command_line, build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line};
+use crate::app_desktop_gba_cli_command::{
+    build_app_desktop_cargo_command_line, build_direct_gba_cartridge_inspect_command_line, build_repo_gba_cartridge_inspect_command_line,
+    build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line,
+};
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
 use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaViewerOpenStatus};
 use std::fmt::Write as _;
@@ -82,6 +85,17 @@ pub fn format_gba_failure_report(failure_surface_spec: &AppDesktopGbaFailureSurf
             "\ncopy-ready-command label=headless-launch command={}",
             build_gba_headless_bridge_command_line(attempted_launch_plan)
         );
+        if let Some(inspect_command_line) = build_single_console_launch_plan_inspect_command_line(attempted_launch_plan) {
+            let _ = write!(formatted_output, "\ncopy-ready-command label=headless-inspect command={inspect_command_line}");
+        }
+    } else if let Some(attempted_rom_file_path) = failure_surface_spec.attempted_rom_file_paths().first()
+        && failure_surface_spec.attempted_rom_file_paths().len() == 1
+    {
+        let _ = write!(
+            formatted_output,
+            "\ncopy-ready-command label=headless-inspect command={}",
+            build_direct_gba_cartridge_inspect_command_line(attempted_rom_file_path, None)
+        );
     }
 
     if let Some(browse_catalog) = failure_surface_spec.browse_catalog() {
@@ -114,6 +128,11 @@ fn format_repo_launch_commands(browse_catalog: &AppDesktopGbaBrowseCatalog) -> S
         "\ncopy-ready-command label=exact-repo-launch command={}",
         build_repo_gba_open_command_line(first_browse_entry.cartridge_rom_file_name())
     );
+    let _ = write!(
+        formatted_output,
+        "\ncopy-ready-command label=exact-repo-inspect command={}",
+        build_repo_gba_cartridge_inspect_command_line(first_browse_entry.cartridge_rom_file_name(), first_browse_entry.cartridge_save_file_exists())
+    );
 
     if browse_catalog.rom_entries().len() >= 2 {
         let exact_rom_queries = browse_catalog
@@ -130,6 +149,17 @@ fn format_repo_launch_commands(browse_catalog: &AppDesktopGbaBrowseCatalog) -> S
     }
 
     formatted_output
+}
+
+fn build_single_console_launch_plan_inspect_command_line(launch_plan: &AppDesktopGbaLaunchPlan) -> Option<String> {
+    let [console_launch_plan] = launch_plan.console_launch_plans() else {
+        return None;
+    };
+
+    Some(build_direct_gba_cartridge_inspect_command_line(
+        console_launch_plan.cartridge_rom_file_path(),
+        console_launch_plan.cartridge_save_file_path(),
+    ))
 }
 
 #[cfg(test)]
@@ -186,6 +216,8 @@ mod tests {
                     cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
                     cartridge_save_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
                     cartridge_save_file_exists: false,
+                    inspection: None,
+                    inspection_error_message: None,
                 }],
             }),
         );
@@ -195,10 +227,17 @@ mod tests {
         assert!(formatted_output.contains("Dolrus desktop GBA failure."));
         assert!(formatted_output.contains("\nFailure phase: launch setup."));
         assert!(formatted_output.contains("\ncopy-ready-command label=desktop-retry command=cargo run -q -p app-desktop -- --open-gba-rom-file missing.gba"));
+        assert!(formatted_output.contains("\ncopy-ready-command label=headless-inspect command="));
+        assert!(formatted_output.contains("gba-cartridge-inspect"));
+        assert!(formatted_output.contains("C:/Projects/Dolrus/missing.gba"));
         assert!(formatted_output.contains("\ncopy-ready-command label=desktop-browse command=cargo run -q -p app-desktop --"));
         assert!(
             formatted_output
                 .contains("\ncopy-ready-command label=exact-repo-launch command=cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\"")
+        );
+        assert!(
+            formatted_output
+                .contains("\ncopy-ready-command label=exact-repo-inspect command=cargo run -q -p app-headless -- gba-cartridge-inspect --game-library-gba-rom \"Golden Sun.gba\"")
         );
         assert!(formatted_output.contains("\nattempted-rom path=C:/Projects/Dolrus/missing.gba"));
     }
@@ -229,6 +268,10 @@ mod tests {
         let formatted_output = format_gba_failure_report(&failure_surface_spec);
 
         assert!(formatted_output.contains("\ncopy-ready-command label=headless-launch command=cargo run -q -p app-headless -- gba-linked-run --gba-count 1"));
+        assert!(formatted_output.contains("\ncopy-ready-command label=headless-inspect command="));
+        assert!(formatted_output.contains("gba-cartridge-inspect"));
+        assert!(formatted_output.contains("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"));
+        assert!(formatted_output.contains("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"));
     }
 
     #[test]
@@ -259,6 +302,9 @@ mod tests {
 
         assert!(formatted_output.contains(
             "\ncopy-ready-command label=headless-launch command=cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\""
+        ));
+        assert!(formatted_output.contains(
+            "\ncopy-ready-command label=headless-inspect command=cargo run -q -p app-headless -- gba-cartridge-inspect --cartridge-rom-file \"C:/Projects/Dolrus/roms/Mario & Luigi.gba\" --cartridge-save-file \"C:/Projects/Dolrus/roms/Mario & Luigi.sav\""
         ));
         assert!(formatted_output.contains("--cartridge-rom-file \"0=C:/Projects/Dolrus/roms/Mario & Luigi.gba\""));
         assert!(formatted_output.contains("--cartridge-save-file \"0=C:/Projects/Dolrus/roms/Mario & Luigi.sav\""));

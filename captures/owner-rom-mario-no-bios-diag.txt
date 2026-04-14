@@ -1,0 +1,665 @@
+﻿Dolrus headless linked-session run completed. Completion target reached: no. GBA consoles: 1. Program load reports: 1. Applied program updates: 0. Applied input updates: 0. Applied JoyBus mode updates: 0. Applied JoyBus host transfer updates: 0. Applied JoyBus packet updates: 0. Published frames: 70. Serviced JoyBus commands: 0. Blocked JoyBus waits: 0. Session steps: 100. First frame index: 0. Last frame index: 69. First frame scanlines: 160. Cartridge save write-backs: 0.
+load-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=MARIO&LUIGIU(code=A88E,maker=01,save=Eeprom,loaded_save_bytes=8192,pristine_rom_bytes=16777216,visible_rom_bytes=16777216,header_check=valid) source=owner-provided cartridge-source-path="C:\\Projects\\Dolrus\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).gba"
+final-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=MARIO&LUIGIU(code=A88E,maker=01,save=Eeprom,loaded_save_bytes=8192,pristine_rom_bytes=16777216,visible_rom_bytes=16777216,header_check=valid) source=owner-provided cartridge-source-path="C:\\Projects\\Dolrus\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).gba" display(dispcnt=0x0140,mode=0,frame=0,blank=0,bg=1000,obj=0,win=000,backdrop=0xFFDF,dispstat=0x0008,vcount=39) cpu(exec=1,pc=0x081DA6C4,mode=Thumb,priv=System,irq_disabled=0,low_power=Halt,pending_intr_wait=0x0001) irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01) hle=Thumb@0x081DA69C:CpuSet(src=0x03007CBC,dst=0x02001E88,ctrl=0x050001BE)|Thumb@0x081DA69C:CpuSet(src=0x03007CBC,dst=0x02002580,ctrl=0x050001BE)|Thumb@0x081DA69C:CpuSet(src=0x03007CBC,dst=0x02002C78,ctrl=0x050001BE)|Thumb@0x0819A440:Lz77UnCompWram(src=0x0819A4AC,dst=0x03001080)|Thumb@0x081DA69C:CpuSet(src=0x08000534,dst=0x03002034,ctrl=0x04000042)|Thumb@0x081DA6C2:VBlankIntrWait|Thumb@0x081DA698:CpuFastSet(src=0x081DD7F4,dst=0x02000080,ctrl=0x00000080)|Thumb@0x081DA6C2:VBlankIntrWait(x53) eeprom=(cmd=None,busy=0,settle=0,read_bits_remaining=0,read_bit_addr=0x0000FFC0,write_bit_addr=0x00000000,size=8192B)
+execution-diag session=0 console=0 registers: r0=0x00000000 r1=0x00000001 r2=0x00000000 r3=0x00000004 r4=0x03000BD6 r5=0x0000088A r6=0x0300034C r7=0x00000004 r8=0x08018B75 r9=0x00000000 r10=0x00000000 r11=0x00000000 r12=0x00000001 r13=0x03007CCC r14=0x08017F07 r15=0x081DA6C8 cpsr=0x6000003F spsr=unavailable
+execution-diag session=0 console=0 current fetch window (Thumb, current=0x081DA6C4):
+execution-diag session=0 console=0    0x081DA6C0: 0x2200
+execution-diag session=0 console=0    0x081DA6C2: 0xDF05
+execution-diag session=0 console=0 => 0x081DA6C4: 0x4770
+execution-diag session=0 console=0    0x081DA6C6: 0x0000
+execution-diag session=0 console=0    0x081DA6C8: 0x4B04 (pc-register=0x081DA6C8)
+execution-diag session=0 console=0 recent data loads:
+execution-diag session=0 console=0   Thumb 0x08019266: load8 0x03000BD9 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x080192FA: load32 0x03007CBC -> 0x081DD7C0
+execution-diag session=0 console=0   Thumb 0x080192FA: load32 0x03007CC0 -> 0x0000088A
+execution-diag session=0 console=0   Thumb 0x080192FA: load32 0x03007CC4 -> 0x0300034C
+execution-diag session=0 console=0   Thumb 0x080192FC: load32 0x03007CC8 -> 0x08017E3F
+execution-diag session=0 console=0   Thumb 0x08017E3E: load32 0x08017E90 -> 0x0300034C
+execution-diag session=0 console=0   Thumb 0x08017E40: load32 0x08017E94 -> 0x0000088A
+execution-diag session=0 console=0   Thumb 0x08017E44: load8 0x03000BD6 -> 0x00000004
+execution-diag session=0 console=0   Thumb 0x08017E64: load32 0x08017E90 -> 0x0300034C
+execution-diag session=0 console=0   Thumb 0x08017E66: load32 0x08017E94 -> 0x0000088A
+execution-diag session=0 console=0   Thumb 0x08017E6A: load8 0x03000BD6 -> 0x00000004
+execution-diag session=0 console=0   Thumb 0x08017EEA: load32 0x08017F08 -> 0x0300034C
+execution-diag session=0 console=0   Thumb 0x08017EEC: load32 0x08017F0C -> 0x00000888
+execution-diag session=0 console=0   Thumb 0x08017EF0: load8 0x03000BD4 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x08017EFA: load32 0x08017F10 -> 0x03000C28
+execution-diag session=0 console=0   Thumb 0x08017EFC: load8 0x03000C28 -> 0x00000000
+execution-diag session=0 console=0 recent data stores:
+execution-diag session=0 console=0   Thumb 0x08017E34: store16 0x03007CD8 <- 0x00000004
+execution-diag session=0 console=0   Thumb 0x08017E34: store16 0x03007CDA <- 0x00000000
+execution-diag session=0 console=0   Thumb 0x08017E34: store16 0x03007CDC <- 0x00007E29
+execution-diag session=0 console=0   Thumb 0x08017E34: store16 0x03007CDE <- 0x00000801
+execution-diag session=0 console=0   Thumb 0x0801AC7C: store16 0x03007CC4 <- 0x0000D7C0
+execution-diag session=0 console=0   Thumb 0x0801AC7C: store16 0x03007CC6 <- 0x0000081D
+execution-diag session=0 console=0   Thumb 0x0801AC7C: store16 0x03007CC8 <- 0x00007E3B
+execution-diag session=0 console=0   Thumb 0x0801AC7C: store16 0x03007CCA <- 0x00000801
+execution-diag session=0 console=0   Thumb 0x08018FC4: store16 0x03007CBC <- 0x0000D7C0
+execution-diag session=0 console=0   Thumb 0x08018FC4: store16 0x03007CBE <- 0x0000081D
+execution-diag session=0 console=0   Thumb 0x08018FC4: store16 0x03007CC0 <- 0x0000088A
+execution-diag session=0 console=0   Thumb 0x08018FC4: store16 0x03007CC2 <- 0x00000000
+execution-diag session=0 console=0   Thumb 0x08018FC4: store16 0x03007CC4 <- 0x0000034C
+execution-diag session=0 console=0   Thumb 0x08018FC4: store16 0x03007CC6 <- 0x00000300
+execution-diag session=0 console=0   Thumb 0x08018FC4: store16 0x03007CC8 <- 0x00007E3F
+execution-diag session=0 console=0   Thumb 0x08018FC4: store16 0x03007CCA <- 0x00000801
+execution-diag session=0 console=0 recent general register writes:
+execution-diag session=0 console=0   Thumb 0x080192FC: 0xBC01 r13 0x03007CC8 -> 0x03007CCC
+execution-diag session=0 console=0   Thumb 0x08017E40: 0x4914 r1 0x00000000 -> 0x0000088A
+execution-diag session=0 console=0   Thumb 0x08017E42: 0x1850 r0 0x08017E3F -> 0x03000BD6
+execution-diag session=0 console=0   Thumb 0x08017E44: 0x7801 r1 0x0000088A -> 0x00000004
+execution-diag session=0 console=0   Thumb 0x08017E46: 0x2008 r0 0x03000BD6 -> 0x00000008
+execution-diag session=0 console=0   Thumb 0x08017E48: 0x4008 r0 0x00000008 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x08017E64: 0x490A r1 0x00000004 -> 0x0300034C
+execution-diag session=0 console=0   Thumb 0x08017E66: 0x4A0B r2 0x0300034C -> 0x0000088A
+execution-diag session=0 console=0   Thumb 0x08017E68: 0x188C r4 0x081DD7C0 -> 0x03000BD6
+execution-diag session=0 console=0   Thumb 0x08017E6A: 0x7823 r3 0x03000C7C -> 0x00000004
+execution-diag session=0 console=0   Thumb 0x08017E6C: 0x2030 r0 0x00000000 -> 0x00000030
+execution-diag session=0 console=0   Thumb 0x08017E6E: 0x4018 r0 0x00000030 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x08017EEA: 0x4807 r0 0x00000000 -> 0x0300034C
+execution-diag session=0 console=0   Thumb 0x08017EEC: 0x4907 r1 0x0300034C -> 0x00000888
+execution-diag session=0 console=0   Thumb 0x08017EEE: 0x1840 r0 0x0300034C -> 0x03000BD4
+execution-diag session=0 console=0   Thumb 0x08017EF0: 0x7801 r1 0x00000888 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x08017EF2: 0x2080 r0 0x03000BD4 -> 0x00000080
+execution-diag session=0 console=0   Thumb 0x08017EF4: 0x4008 r0 0x00000080 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x08017EFA: 0x4805 r0 0x00000000 -> 0x03000C28
+execution-diag session=0 console=0   Thumb 0x08017EFC: 0x7800 r0 0x03000C28 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x08017F02: 0xF1C2 r14 0x08017E3F -> 0x081D9F06
+execution-diag session=0 console=0   Thumb 0x08017F04: 0xFBDD r14 0x081D9F06 -> 0x08017F07
+execution-diag session=0 console=0   Thumb 0x081DA6C0: 0x2200 r2 0x0000088A -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x081DA6C2 HLE VBlankIntrWait: 0xDF05 r1 0x00000000 -> 0x00000001
+execution-diag session=0 console=0 current stack window producer instruction windows:
+execution-diag session=0 console=0   Thumb 0x0801A434 producer for 0x03007CB8, 0x03007CBA (current=0x0801A434):
+execution-diag session=0 console=0    0x0801A430: 0x0054
+execution-diag session=0 console=0    0x0801A432: 0x0200
+execution-diag session=0 console=0 => 0x0801A434: 0xB510
+execution-diag session=0 console=0    0x0801A436: 0x1C04
+execution-diag session=0 console=0    0x0801A438: 0x7820
+execution-diag session=0 console=0   Thumb 0x08018FC4 producer for 0x03007CBC, 0x03007CBE, 0x03007CC0, 0x03007CC2, 0x03007CC4, 0x03007CC6, 0x03007CC8, 0x03007CCA (current=0x08018FC4):
+execution-diag session=0 console=0    0x08018FC0: 0xFC07
+execution-diag session=0 console=0    0x08018FC2: 0xFFFF
+execution-diag session=0 console=0 => 0x08018FC4: 0xB570
+execution-diag session=0 console=0    0x08018FC6: 0x4C10
+execution-diag session=0 console=0    0x08018FC8: 0x4910
+execution-diag session=0 console=0   Thumb 0x08017E34 producer for 0x03007CCC, 0x03007CCE, 0x03007CD0, 0x03007CD2, 0x03007CD4, 0x03007CD6, 0x03007CD8, 0x03007CDA, 0x03007CDC, 0x03007CDE (current=0x08017E34):
+execution-diag session=0 console=0    0x08017E30: 0xB035
+execution-diag session=0 console=0    0x08017E32: 0x0801
+execution-diag session=0 console=0 => 0x08017E34: 0xB5F0
+execution-diag session=0 console=0    0x08017E36: 0xF002
+execution-diag session=0 console=0    0x08017E38: 0xFF21
+execution-diag session=0 console=0 callback-helper return register value sources:
+execution-diag session=0 console=0   r0=0x00000000
+execution-diag session=0 console=0     Thumb 0x08017EFC: 0x7800 r0 0x03000C28 -> 0x00000000
+execution-diag session=0 console=0               source load: Thumb 0x08017EFC: load8 0x03000C28 -> 0x00000000
+execution-diag session=0 console=0               provenance: ldrb r0, [r0, +#0x0]; pre r0=0x03000C28, effective 0x03000C28, loaded r0=0x00000000
+execution-diag session=0 console=0                       base register source: Thumb 0x08017EFA: 0x4805 r0 0x00000000 -> 0x03000C28
+execution-diag session=0 console=0                           source load: Thumb 0x08017EFA: load32 0x08017F10 -> 0x03000C28
+execution-diag session=0 console=0                           provenance: ldr r0, [r15, +#0x14]; pre r15=0x08017EFE, aligned base=0x08017EFC, effective 0x08017F10, loaded r0=0x03000C28
+execution-diag session=0 console=0                                   base register source: none
+execution-diag session=0 console=0                           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0               source write: Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                 provenance: strb r3, [r1, +#0x0]; pre r1=0x03000C28, effective 0x03000C28, stored r3=0x00000000
+execution-diag session=0 console=0                         base register source: Arm 0x08000770: 0xE59F10BC r1 0x03000C70 -> 0x03000C28
+execution-diag session=0 console=0                             source load: Arm 0x08000770: load32 0x08000834 -> 0x03000C28
+execution-diag session=0 console=0                             provenance: ldr r1, [r15, +#0xBC]; pre r15=0x08000778, effective 0x08000834, loaded r1=0x03000C28
+execution-diag session=0 console=0                                     base register source: none
+execution-diag session=0 console=0                             source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                         source register source: Arm 0x08000774: 0xE3A03000 r3 0x03007A00 -> 0x00000000
+execution-diag session=0 console=0                             provenance: mov r3, #0x0; result r3=0x00000000
+execution-diag session=0 console=0                 retained source-region writes for 0x03000C28..0x03000C28:
+execution-diag session=0 console=0                   before load:
+execution-diag session=0 console=0                     Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                     Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                     Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                     Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                   after load: none
+execution-diag session=0 console=0   r13=0x03007CCC
+execution-diag session=0 console=0     Thumb 0x080192FC: 0xBC01 r13 0x03007CC8 -> 0x03007CCC
+execution-diag session=0 console=0               provenance: ldmia r13!, {r0}; pre r13=0x03007CC8, writeback r13=0x03007CCC
+execution-diag session=0 console=0                       base register source: Thumb 0x080192FA: 0xBC70 r13 0x03007CBC -> 0x03007CC8
+execution-diag session=0 console=0                           provenance: ldmia r13!, {r4-r6}; pre r13=0x03007CBC, writeback r13=0x03007CC8
+execution-diag session=0 console=0                                   base register source: Thumb 0x08018FC4: 0xB570 r13 0x03007CCC -> 0x03007CBC
+execution-diag session=0 console=0                                         provenance: stmdb r13!, {r4-r6, r14}; pre r13=0x03007CCC, writeback r13=0x03007CBC
+execution-diag session=0 console=0                                                 base register source: Thumb 0x0801AD32: 0xBC01 r13 0x03007CC8 -> 0x03007CCC
+execution-diag session=0 console=0                                                         provenance: ldmia r13!, {r0}; pre r13=0x03007CC8, writeback r13=0x03007CCC
+execution-diag session=0 console=0                                                                 base register source: Thumb 0x0801AD30: 0xBC10 r13 0x03007CC4 -> 0x03007CC8
+execution-diag session=0 console=0                                                                           provenance: ldmia r13!, {r4}; pre r13=0x03007CC4, writeback r13=0x03007CC8
+execution-diag session=0 console=0                                                                                   base register source: Thumb 0x0801AC7C: 0xB510 r13 0x03007CCC -> 0x03007CC4
+execution-diag session=0 console=0   r14=0x08017F07
+execution-diag session=0 console=0     Thumb 0x08017F04: 0xFBDD r14 0x081D9F06 -> 0x08017F07
+execution-diag session=0 console=0 tracked work RAM writes for shared callback surface addresses:
+execution-diag session=0 console=0   0x03000C28: Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0   0x03000C6C: Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0   0x03000C70: Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0   0x03000C7C: Arm 0x080007D4: store8 0x03000C7C <- 0x00000000
+execution-diag session=0 console=0 shared callback surface current values:
+execution-diag session=0 console=0   0x03000C28 (gate byte): 0x00
+execution-diag session=0 console=0   0x03000C6C (alternate stack word): 0x03007A00
+execution-diag session=0 console=0   0x03000C70 (saved stack word): 0x03007CBC
+execution-diag session=0 console=0   0x03000C74 (saved context word): 0x00000000
+execution-diag session=0 console=0   0x03000C78 (callback entry word): 0x0800063C
+execution-diag session=0 console=0   0x03000C7C (callback counter halfword): 0x0000
+execution-diag session=0 console=0 tracked data loads from shared callback surface addresses:
+execution-diag session=0 console=0   0x03000C28: Thumb 0x08017EFC: load8 0x03000C28 -> 0x00000000
+execution-diag session=0 console=0   0x03000C6C: Arm 0x08000764: load32 0x03000C6C -> 0x03007A00
+execution-diag session=0 console=0   0x03000C70: Arm 0x080007E4: load32 0x03000C70 -> 0x03007CBC
+execution-diag session=0 console=0   0x03000C74: none
+execution-diag session=0 console=0   0x03000C78: Arm 0x0800072C: load32 0x03000C78 -> 0x0800063C
+execution-diag session=0 console=0   0x03000C7C: Arm 0x0300011C: load8 0x03000C7C -> 0x00000000
+execution-diag session=0 console=0 shared callback surface consumer instruction windows:
+execution-diag session=0 console=0   Thumb 0x08017EFC consumer for 0x03000C28 (current=0x08017EFC):
+execution-diag session=0 console=0    0x08017EF8: 0xD10C
+execution-diag session=0 console=0    0x08017EFA: 0x4805
+execution-diag session=0 console=0 => 0x08017EFC: 0x7800
+execution-diag session=0 console=0    0x08017EFE: 0x2800
+execution-diag session=0 console=0    0x08017F00: 0xD10C
+execution-diag session=0 console=0   Arm 0x08000764 consumer for 0x03000C6C (current=0x08000764):
+execution-diag session=0 console=0    0x0800075C: 0xE59F10CC
+execution-diag session=0 console=0    0x08000760: 0xE1A0000D
+execution-diag session=0 console=0 => 0x08000764: 0xE5923000
+execution-diag session=0 console=0    0x08000768: 0xE5810000
+execution-diag session=0 console=0    0x0800076C: 0xE1A0D003
+execution-diag session=0 console=0   Arm 0x080007E4 consumer for 0x03000C70 (current=0x080007E4):
+execution-diag session=0 console=0    0x080007DC: 0xE580D000
+execution-diag session=0 console=0    0x080007E0: 0xE59F0060
+execution-diag session=0 console=0 => 0x080007E4: 0xE5900000
+execution-diag session=0 console=0    0x080007E8: 0xE1A0D000
+execution-diag session=0 console=0    0x080007EC: 0xE3A0C001
+execution-diag session=0 console=0   Arm 0x0800072C consumer for 0x03000C78 (current=0x0800072C):
+execution-diag session=0 console=0    0x08000724: 0xDA000023
+execution-diag session=0 console=0    0x08000728: 0xE59FC0F0
+execution-diag session=0 console=0 => 0x0800072C: 0xE59CC000
+execution-diag session=0 console=0    0x08000730: 0xE35C0000
+execution-diag session=0 console=0    0x08000734: 0x0A00001F
+execution-diag session=0 console=0   Arm 0x0300011C consumer for 0x03000C7C (current=0x0300011C):
+execution-diag session=0 console=0    0x03000114: 0xE5910000
+execution-diag session=0 console=0    0x03000118: 0xE59F3198
+execution-diag session=0 console=0 => 0x0300011C: 0xE5D3C000
+execution-diag session=0 console=0    0x03000120: 0xE35C0000
+execution-diag session=0 console=0    0x03000124: 0x0A00001B
+execution-diag session=0 console=0 shared callback surface consumer load provenance:
+execution-diag session=0 console=0   Thumb 0x08017EFC consumer for 0x03000C28:
+execution-diag session=0 console=0     0x03000C28:
+execution-diag session=0 console=0       provenance: ldrb r0, [r0, +#0x0]; pre r0=0x03000C28, effective 0x03000C28, loaded r0=0x00000000
+execution-diag session=0 console=0               base register source: Thumb 0x08017EFA: 0x4805 r0 0x00000000 -> 0x03000C28
+execution-diag session=0 console=0                 source load: Thumb 0x08017EFA: load32 0x08017F10 -> 0x03000C28
+execution-diag session=0 console=0                 provenance: ldr r0, [r15, +#0x14]; pre r15=0x08017EFE, aligned base=0x08017EFC, effective 0x08017F10, loaded r0=0x03000C28
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0   Arm 0x08000764 consumer for 0x03000C6C:
+execution-diag session=0 console=0     0x03000C6C:
+execution-diag session=0 console=0       provenance: ldr r3, [r2, +#0x0]; pre r2=0x03000C6C, effective 0x03000C6C, loaded r3=0x03007A00
+execution-diag session=0 console=0               base register source: Arm 0x08000758: 0xE59F20CC r2 0x04000208 -> 0x03000C6C
+execution-diag session=0 console=0                 source load: Arm 0x08000758: load32 0x0800082C -> 0x03000C6C
+execution-diag session=0 console=0                 provenance: ldr r2, [r15, +#0xCC]; pre r15=0x08000760, effective 0x0800082C, loaded r2=0x03000C6C
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0   Arm 0x080007E4 consumer for 0x03000C70:
+execution-diag session=0 console=0     0x03000C70:
+execution-diag session=0 console=0       provenance: ldr r0, [r0, +#0x0]; pre r0=0x03000C70, effective 0x03000C70, loaded r0=0x03007CBC
+execution-diag session=0 console=0               base register source: Arm 0x080007E0: 0xE59F0060 r0 0x03000C6C -> 0x03000C70
+execution-diag session=0 console=0                 source load: Arm 0x080007E0: load32 0x08000848 -> 0x03000C70
+execution-diag session=0 console=0                 provenance: ldr r0, [r15, +#0x60]; pre r15=0x080007E8, effective 0x08000848, loaded r0=0x03000C70
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0   Arm 0x0800072C consumer for 0x03000C78:
+execution-diag session=0 console=0     0x03000C78:
+execution-diag session=0 console=0       provenance: ldr r12, [r12, +#0x0]; pre r12=0x03000C78, effective 0x03000C78, loaded r12=0x0800063C
+execution-diag session=0 console=0               base register source: Arm 0x08000728: 0xE59FC0F0 r12 0x000000B7 -> 0x03000C78
+execution-diag session=0 console=0                 source load: Arm 0x08000728: load32 0x08000820 -> 0x03000C78
+execution-diag session=0 console=0                 provenance: ldr r12, [r15, +#0xF0]; pre r15=0x08000730, effective 0x08000820, loaded r12=0x03000C78
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0   Arm 0x0300011C consumer for 0x03000C7C:
+execution-diag session=0 console=0     0x03000C7C:
+execution-diag session=0 console=0       provenance: ldrb r12, [r3, +#0x0]; pre r3=0x03000C7C, effective 0x03000C7C, loaded r12=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x03000118: 0xE59F3198 r3 0x04000200 -> 0x03000C7C
+execution-diag session=0 console=0                 source load: Arm 0x03000118: load32 0x030002B8 -> 0x03000C7C
+execution-diag session=0 console=0                 provenance: ldr r3, [r15, +#0x198]; pre r15=0x03000120, effective 0x030002B8, loaded r3=0x03000C7C
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: none
+execution-diag session=0 console=0 shared callback surface consumer source writes:
+execution-diag session=0 console=0   Thumb 0x08017EFC consumer for 0x03000C28:
+execution-diag session=0 console=0     0x03000C28:
+execution-diag session=0 console=0       Thumb 0x08017EFC: load8 0x03000C28 -> 0x00000000
+execution-diag session=0 console=0       source word window (current=0x03000C28):
+execution-diag session=0 console=0          0x03000C20: 0x00000000
+execution-diag session=0 console=0          0x03000C24: 0x00000000
+execution-diag session=0 console=0       => 0x03000C28: 0x00000000
+execution-diag session=0 console=0          0x03000C2C: 0x00000000
+execution-diag session=0 console=0          0x03000C30: 0x00000000
+execution-diag session=0 console=0       source write: Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                 provenance: strb r3, [r1, +#0x0]; pre r1=0x03000C28, effective 0x03000C28, stored r3=0x00000000
+execution-diag session=0 console=0                         base register source: Arm 0x08000770: 0xE59F10BC r1 0x03000C70 -> 0x03000C28
+execution-diag session=0 console=0                           source load: Arm 0x08000770: load32 0x08000834 -> 0x03000C28
+execution-diag session=0 console=0                           provenance: ldr r1, [r15, +#0xBC]; pre r15=0x08000778, effective 0x08000834, loaded r1=0x03000C28
+execution-diag session=0 console=0                                   base register source: none
+execution-diag session=0 console=0                           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                         source register source: Arm 0x08000774: 0xE3A03000 r3 0x03007A00 -> 0x00000000
+execution-diag session=0 console=0                           provenance: mov r3, #0x0; result r3=0x00000000
+execution-diag session=0 console=0                 retained source-region writes for 0x03000C28..0x03000C28:
+execution-diag session=0 console=0                   before load:
+execution-diag session=0 console=0                     Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                     Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                     Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                     Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                   after load: none
+execution-diag session=0 console=0   Arm 0x08000764 consumer for 0x03000C6C:
+execution-diag session=0 console=0     0x03000C6C:
+execution-diag session=0 console=0       Arm 0x08000764: load32 0x03000C6C -> 0x03007A00
+execution-diag session=0 console=0       source word window (current=0x03000C6C):
+execution-diag session=0 console=0          0x03000C64: 0x00000000
+execution-diag session=0 console=0          0x03000C68: 0x00000000
+execution-diag session=0 console=0       => 0x03000C6C: 0x03007A00
+execution-diag session=0 console=0          0x03000C70: 0x03007CBC
+execution-diag session=0 console=0          0x03000C74: 0x00000000
+execution-diag session=0 console=0       source write: Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                 provenance: str r13, [r0, +#0x0]; pre r0=0x03000C6C, effective 0x03000C6C, stored r13=0x03007A00
+execution-diag session=0 console=0                         base register source: Arm 0x080007D8: 0xE59F0064 r0 0x080007C4 -> 0x03000C6C
+execution-diag session=0 console=0                           source load: Arm 0x080007D8: load32 0x08000844 -> 0x03000C6C
+execution-diag session=0 console=0                           provenance: ldr r0, [r15, +#0x64]; pre r15=0x080007E0, effective 0x08000844, loaded r0=0x03000C6C
+execution-diag session=0 console=0                                   base register source: none
+execution-diag session=0 console=0                           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                         source register source: Arm 0x080006E8: 0xE8BD0001 r13 0x030079FC -> 0x03007A00
+execution-diag session=0 console=0                           provenance: ldmia r13!, {r0}; pre r13=0x030079FC, writeback r13=0x03007A00
+execution-diag session=0 console=0                                   base register source: Arm 0x080006E4: 0xE8BD0FF0 r13 0x030079DC -> 0x030079FC
+execution-diag session=0 console=0                                       provenance: ldmia r13!, {r4-r11}; pre r13=0x030079DC, writeback r13=0x030079FC
+execution-diag session=0 console=0                                               base register source: Arm 0x0800063C: 0xE92D4FF0 r13 0x03007A00 -> 0x030079DC
+execution-diag session=0 console=0                                                     provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007A00, writeback r13=0x030079DC
+execution-diag session=0 console=0                                                             base register source: Arm 0x0800076C: 0xE1A0D003 r13 0x03007CBC -> 0x03007A00
+execution-diag session=0 console=0                                                                     provenance: mov r13, r3=0x03007A00; result r13=0x03007A00
+execution-diag session=0 console=0                                                                             shifted operand source: Arm 0x08000764: 0xE5923000 r3 0x00000001 -> 0x03007A00
+execution-diag session=0 console=0                                                                                       source load: Arm 0x08000764: load32 0x03000C6C -> 0x03007A00
+execution-diag session=0 console=0                                                                                       provenance: ldr r3, [r2, +#0x0]; pre r2=0x03000C6C, effective 0x03000C6C, loaded r3=0x03007A00
+execution-diag session=0 console=0                                                                                               base register source: Arm 0x08000758: 0xE59F20CC r2 0x04000208 -> 0x03000C6C
+execution-diag session=0 console=0                                                                                       source write: Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                 retained source-region writes for 0x03000C6C..0x03000C6F:
+execution-diag session=0 console=0                   before load:
+execution-diag session=0 console=0                     Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                     Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                     Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                     Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                   after load:
+execution-diag session=0 console=0                     Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0   Arm 0x080007E4 consumer for 0x03000C70:
+execution-diag session=0 console=0     0x03000C70:
+execution-diag session=0 console=0       Arm 0x080007E4: load32 0x03000C70 -> 0x03007CBC
+execution-diag session=0 console=0       source word window (current=0x03000C70):
+execution-diag session=0 console=0          0x03000C68: 0x00000000
+execution-diag session=0 console=0          0x03000C6C: 0x03007A00
+execution-diag session=0 console=0       => 0x03000C70: 0x03007CBC
+execution-diag session=0 console=0          0x03000C74: 0x00000000
+execution-diag session=0 console=0          0x03000C78: 0x0800063C
+execution-diag session=0 console=0       source write: Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                 provenance: str r0, [r1, +#0x0]; pre r1=0x03000C70, effective 0x03000C70, stored r0=0x03007CBC
+execution-diag session=0 console=0                         base register source: Arm 0x0800075C: 0xE59F10CC r1 0x00000045 -> 0x03000C70
+execution-diag session=0 console=0                           source load: Arm 0x0800075C: load32 0x08000830 -> 0x03000C70
+execution-diag session=0 console=0                           provenance: ldr r1, [r15, +#0xCC]; pre r15=0x08000764, effective 0x08000830, loaded r1=0x03000C70
+execution-diag session=0 console=0                                   base register source: none
+execution-diag session=0 console=0                           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                         source register source: Arm 0x08000760: 0xE1A0000D r0 0x03000C7C -> 0x03007CBC
+execution-diag session=0 console=0                           provenance: mov r0, r13=0x03007CBC; result r0=0x03007CBC
+execution-diag session=0 console=0                                   shifted operand source: Arm 0x0800073C: 0xE92D4000 r13 0x03007CC0 -> 0x03007CBC
+execution-diag session=0 console=0                                       provenance: stmdb r13!, {r14}; pre r13=0x03007CC0, writeback r13=0x03007CBC
+execution-diag session=0 console=0                                               base register source: Arm 0x08000738: 0xE92D0FF0 r13 0x03007CE0 -> 0x03007CC0
+execution-diag session=0 console=0                                                     provenance: stmdb r13!, {r4-r11}; pre r13=0x03007CE0, writeback r13=0x03007CC0
+execution-diag session=0 console=0                                                             base register source: Thumb 0x08019B96: 0xBC01 r13 0x03007CDC -> 0x03007CE0
+execution-diag session=0 console=0                                                                     provenance: ldmia r13!, {r0}; pre r13=0x03007CDC, writeback r13=0x03007CE0
+execution-diag session=0 console=0                                                                             base register source: Thumb 0x08019B94: 0xBCF0 r13 0x03007CCC -> 0x03007CDC
+execution-diag session=0 console=0                                                                                       provenance: ldmia r13!, {r4-r7}; pre r13=0x03007CCC, writeback r13=0x03007CDC
+execution-diag session=0 console=0                                                                                               base register source: Thumb 0x08019B8C: 0xBC38 r13 0x03007CC0 -> 0x03007CCC
+execution-diag session=0 console=0                 retained source-region writes for 0x03000C70..0x03000C73:
+execution-diag session=0 console=0                   before load:
+execution-diag session=0 console=0                     Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                     Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                     Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                     Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                   after load: none
+execution-diag session=0 console=0   Arm 0x0800072C consumer for 0x03000C78:
+execution-diag session=0 console=0     0x03000C78:
+execution-diag session=0 console=0       Arm 0x0800072C: load32 0x03000C78 -> 0x0800063C
+execution-diag session=0 console=0       source word window (current=0x03000C78):
+execution-diag session=0 console=0          0x03000C70: 0x03007CBC
+execution-diag session=0 console=0          0x03000C74: 0x00000000
+execution-diag session=0 console=0       => 0x03000C78: 0x0800063C
+execution-diag session=0 console=0          0x03000C7C: 0x00000000
+execution-diag session=0 console=0          0x03000C80: 0x00000000
+execution-diag session=0 console=0       source write: none
+execution-diag session=0 console=0   Arm 0x0300011C consumer for 0x03000C7C:
+execution-diag session=0 console=0     0x03000C7C:
+execution-diag session=0 console=0       Arm 0x0300011C: load8 0x03000C7C -> 0x00000000
+execution-diag session=0 console=0       source word window (current=0x03000C7C):
+execution-diag session=0 console=0          0x03000C74: 0x00000000
+execution-diag session=0 console=0          0x03000C78: 0x0800063C
+execution-diag session=0 console=0       => 0x03000C7C: 0x00000000
+execution-diag session=0 console=0          0x03000C80: 0x00000000
+execution-diag session=0 console=0          0x03000C84: 0x03002034
+execution-diag session=0 console=0       source write: Arm 0x080007D4: store8 0x03000C7C <- 0x00000000
+execution-diag session=0 console=0                 provenance: strb r12, [r3, +#0x0]; pre r3=0x03000C7C, effective 0x03000C7C, stored r12=0x00000000
+execution-diag session=0 console=0                         base register source: Arm 0x080007D0: 0xE59F3068 r3 0x00000001 -> 0x03000C7C
+execution-diag session=0 console=0                           source load: Arm 0x080007D0: load32 0x08000840 -> 0x03000C7C
+execution-diag session=0 console=0                           provenance: ldr r3, [r15, +#0x68]; pre r15=0x080007D8, effective 0x08000840, loaded r3=0x03000C7C
+execution-diag session=0 console=0                                   base register source: none
+execution-diag session=0 console=0                           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                         source register source: Arm 0x080007C8: 0xE3A0C000 r12 0x0800063C -> 0x00000000
+execution-diag session=0 console=0                           provenance: mov r12, #0x0; result r12=0x00000000
+execution-diag session=0 console=0                 retained source-region writes for 0x03000C7C..0x03000C7C:
+execution-diag session=0 console=0                   before load:
+execution-diag session=0 console=0                     Arm 0x080007D4: store8 0x03000C7C <- 0x00000000
+execution-diag session=0 console=0                     Arm 0x08000754: store8 0x03000C7C <- 0x00000001
+execution-diag session=0 console=0                     Arm 0x080007D4: store8 0x03000C7C <- 0x00000000
+execution-diag session=0 console=0                     Arm 0x08000754: store8 0x03000C7C <- 0x00000001
+execution-diag session=0 console=0                   after load:
+execution-diag session=0 console=0                     Arm 0x08000754: store8 0x03000C7C <- 0x00000001
+execution-diag session=0 console=0                     Arm 0x080007D4: store8 0x03000C7C <- 0x00000000
+execution-diag session=0 console=0 shared callback surface producer instruction windows:
+execution-diag session=0 console=0   Arm 0x0800077C producer for 0x03000C28 (current=0x0800077C):
+execution-diag session=0 console=0    0x08000774: 0xE3A03000
+execution-diag session=0 console=0    0x08000778: 0xE5D10000
+execution-diag session=0 console=0 => 0x0800077C: 0xE5C13000
+execution-diag session=0 console=0    0x08000780: 0xE59F209C
+execution-diag session=0 console=0    0x08000784: 0xE3A03001
+execution-diag session=0 console=0   Arm 0x080007DC producer for 0x03000C6C (current=0x080007DC):
+execution-diag session=0 console=0    0x080007D4: 0xE5C3C000
+execution-diag session=0 console=0    0x080007D8: 0xE59F0064
+execution-diag session=0 console=0 => 0x080007DC: 0xE580D000
+execution-diag session=0 console=0    0x080007E0: 0xE59F0060
+execution-diag session=0 console=0    0x080007E4: 0xE5900000
+execution-diag session=0 console=0   Arm 0x08000768 producer for 0x03000C70 (current=0x08000768):
+execution-diag session=0 console=0    0x08000760: 0xE1A0000D
+execution-diag session=0 console=0    0x08000764: 0xE5923000
+execution-diag session=0 console=0 => 0x08000768: 0xE5810000
+execution-diag session=0 console=0    0x0800076C: 0xE1A0D003
+execution-diag session=0 console=0    0x08000770: 0xE59F10BC
+execution-diag session=0 console=0   Arm 0x080007D4 producer for 0x03000C7C (current=0x080007D4):
+execution-diag session=0 console=0    0x080007CC: 0xE1C1C0B0
+execution-diag session=0 console=0    0x080007D0: 0xE59F3068
+execution-diag session=0 console=0 => 0x080007D4: 0xE5C3C000
+execution-diag session=0 console=0    0x080007D8: 0xE59F0064
+execution-diag session=0 console=0    0x080007DC: 0xE580D000
+execution-diag session=0 console=0 shared callback surface producer write provenance:
+execution-diag session=0 console=0   Arm 0x0800077C producer for 0x03000C28:
+execution-diag session=0 console=0     0x03000C28:
+execution-diag session=0 console=0       provenance: strb r3, [r1, +#0x0]; pre r1=0x03000C28, effective 0x03000C28, stored r3=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x08000770: 0xE59F10BC r1 0x03000C70 -> 0x03000C28
+execution-diag session=0 console=0                 source load: Arm 0x08000770: load32 0x08000834 -> 0x03000C28
+execution-diag session=0 console=0                 provenance: ldr r1, [r15, +#0xBC]; pre r15=0x08000778, effective 0x08000834, loaded r1=0x03000C28
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0               source register source: Arm 0x08000774: 0xE3A03000 r3 0x03007A00 -> 0x00000000
+execution-diag session=0 console=0                 provenance: mov r3, #0x0; result r3=0x00000000
+execution-diag session=0 console=0   Arm 0x080007DC producer for 0x03000C6C:
+execution-diag session=0 console=0     0x03000C6C:
+execution-diag session=0 console=0       provenance: str r13, [r0, +#0x0]; pre r0=0x03000C6C, effective 0x03000C6C, stored r13=0x03007A00
+execution-diag session=0 console=0               base register source: Arm 0x080007D8: 0xE59F0064 r0 0x080007C4 -> 0x03000C6C
+execution-diag session=0 console=0                 source load: Arm 0x080007D8: load32 0x08000844 -> 0x03000C6C
+execution-diag session=0 console=0                 provenance: ldr r0, [r15, +#0x64]; pre r15=0x080007E0, effective 0x08000844, loaded r0=0x03000C6C
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0               source register source: Arm 0x080006E8: 0xE8BD0001 r13 0x030079FC -> 0x03007A00
+execution-diag session=0 console=0                 provenance: ldmia r13!, {r0}; pre r13=0x030079FC, writeback r13=0x03007A00
+execution-diag session=0 console=0                         base register source: Arm 0x080006E4: 0xE8BD0FF0 r13 0x030079DC -> 0x030079FC
+execution-diag session=0 console=0                             provenance: ldmia r13!, {r4-r11}; pre r13=0x030079DC, writeback r13=0x030079FC
+execution-diag session=0 console=0                                     base register source: Arm 0x0800063C: 0xE92D4FF0 r13 0x03007A00 -> 0x030079DC
+execution-diag session=0 console=0                                           provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007A00, writeback r13=0x030079DC
+execution-diag session=0 console=0                                                   base register source: Arm 0x0800076C: 0xE1A0D003 r13 0x03007CBC -> 0x03007A00
+execution-diag session=0 console=0                                                           provenance: mov r13, r3=0x03007A00; result r13=0x03007A00
+execution-diag session=0 console=0                                                                   shifted operand source: Arm 0x08000764: 0xE5923000 r3 0x00000001 -> 0x03007A00
+execution-diag session=0 console=0                                                                             source load: Arm 0x08000764: load32 0x03000C6C -> 0x03007A00
+execution-diag session=0 console=0                                                                             provenance: ldr r3, [r2, +#0x0]; pre r2=0x03000C6C, effective 0x03000C6C, loaded r3=0x03007A00
+execution-diag session=0 console=0                                                                                     base register source: Arm 0x08000758: 0xE59F20CC r2 0x04000208 -> 0x03000C6C
+execution-diag session=0 console=0                                                                             source write: Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0   Arm 0x08000768 producer for 0x03000C70:
+execution-diag session=0 console=0     0x03000C70:
+execution-diag session=0 console=0       provenance: str r0, [r1, +#0x0]; pre r1=0x03000C70, effective 0x03000C70, stored r0=0x03007CBC
+execution-diag session=0 console=0               base register source: Arm 0x0800075C: 0xE59F10CC r1 0x00000045 -> 0x03000C70
+execution-diag session=0 console=0                 source load: Arm 0x0800075C: load32 0x08000830 -> 0x03000C70
+execution-diag session=0 console=0                 provenance: ldr r1, [r15, +#0xCC]; pre r15=0x08000764, effective 0x08000830, loaded r1=0x03000C70
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0               source register source: Arm 0x08000760: 0xE1A0000D r0 0x03000C7C -> 0x03007CBC
+execution-diag session=0 console=0                 provenance: mov r0, r13=0x03007CBC; result r0=0x03007CBC
+execution-diag session=0 console=0                         shifted operand source: Arm 0x0800073C: 0xE92D4000 r13 0x03007CC0 -> 0x03007CBC
+execution-diag session=0 console=0                             provenance: stmdb r13!, {r14}; pre r13=0x03007CC0, writeback r13=0x03007CBC
+execution-diag session=0 console=0                                     base register source: Arm 0x08000738: 0xE92D0FF0 r13 0x03007CE0 -> 0x03007CC0
+execution-diag session=0 console=0                                           provenance: stmdb r13!, {r4-r11}; pre r13=0x03007CE0, writeback r13=0x03007CC0
+execution-diag session=0 console=0                                                   base register source: Thumb 0x08019B96: 0xBC01 r13 0x03007CDC -> 0x03007CE0
+execution-diag session=0 console=0                                                           provenance: ldmia r13!, {r0}; pre r13=0x03007CDC, writeback r13=0x03007CE0
+execution-diag session=0 console=0                                                                   base register source: Thumb 0x08019B94: 0xBCF0 r13 0x03007CCC -> 0x03007CDC
+execution-diag session=0 console=0                                                                             provenance: ldmia r13!, {r4-r7}; pre r13=0x03007CCC, writeback r13=0x03007CDC
+execution-diag session=0 console=0                                                                                     base register source: Thumb 0x08019B8C: 0xBC38 r13 0x03007CC0 -> 0x03007CCC
+execution-diag session=0 console=0   Arm 0x080007D4 producer for 0x03000C7C:
+execution-diag session=0 console=0     0x03000C7C:
+execution-diag session=0 console=0       provenance: strb r12, [r3, +#0x0]; pre r3=0x03000C7C, effective 0x03000C7C, stored r12=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x080007D0: 0xE59F3068 r3 0x00000001 -> 0x03000C7C
+execution-diag session=0 console=0                 source load: Arm 0x080007D0: load32 0x08000840 -> 0x03000C7C
+execution-diag session=0 console=0                 provenance: ldr r3, [r15, +#0x68]; pre r15=0x080007D8, effective 0x08000840, loaded r3=0x03000C7C
+execution-diag session=0 console=0                         base register source: none
+execution-diag session=0 console=0                 source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0               source register source: Arm 0x080007C8: 0xE3A0C000 r12 0x0800063C -> 0x00000000
+execution-diag session=0 console=0                 provenance: mov r12, #0x0; result r12=0x00000000
+execution-diag session=0 console=0 shared callback surface producer source loads:
+execution-diag session=0 console=0   Arm 0x0800077C producer for 0x03000C28:
+execution-diag session=0 console=0     Arm 0x08000778: load8 0x03000C28 -> 0x00000000
+execution-diag session=0 console=0       provenance: ldrb r0, [r1, +#0x0]; pre r1=0x03000C28, effective 0x03000C28, loaded r0=0x00000000
+execution-diag session=0 console=0         base register source: Arm 0x08000770: 0xE59F10BC r1 0x03000C70 -> 0x03000C28
+execution-diag session=0 console=0           source load: Arm 0x08000770: load32 0x08000834 -> 0x03000C28
+execution-diag session=0 console=0           provenance: ldr r1, [r15, +#0xBC]; pre r15=0x08000778, effective 0x08000834, loaded r1=0x03000C28
+execution-diag session=0 console=0                   base register source: none
+execution-diag session=0 console=0           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0       source word window (current=0x03000C28):
+execution-diag session=0 console=0          0x03000C20: 0x00000000
+execution-diag session=0 console=0          0x03000C24: 0x00000000
+execution-diag session=0 console=0       => 0x03000C28: 0x00000000
+execution-diag session=0 console=0          0x03000C2C: 0x00000000
+execution-diag session=0 console=0          0x03000C30: 0x00000000
+execution-diag session=0 console=0       source write: Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                   provenance: strb r3, [r1, +#0x0]; pre r1=0x03000C28, effective 0x03000C28, stored r3=0x00000000
+execution-diag session=0 console=0                           base register source: Arm 0x08000770: 0xE59F10BC r1 0x03000C70 -> 0x03000C28
+execution-diag session=0 console=0                               source load: Arm 0x08000770: load32 0x08000834 -> 0x03000C28
+execution-diag session=0 console=0                               provenance: ldr r1, [r15, +#0xBC]; pre r15=0x08000778, effective 0x08000834, loaded r1=0x03000C28
+execution-diag session=0 console=0                                       base register source: none
+execution-diag session=0 console=0                               source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                           source register source: Arm 0x08000774: 0xE3A03000 r3 0x03007A00 -> 0x00000000
+execution-diag session=0 console=0                               provenance: mov r3, #0x0; result r3=0x00000000
+execution-diag session=0 console=0                   retained source-region writes for 0x03000C28..0x03000C28:
+execution-diag session=0 console=0                     before load:
+execution-diag session=0 console=0                       Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                       Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                       Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                       Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0                     after load:
+execution-diag session=0 console=0                       Arm 0x0800077C: store8 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0     Arm 0x08000780: load32 0x08000824 -> 0x04000208
+execution-diag session=0 console=0       provenance: ldr r2, [r15, +#0x9C]; pre r15=0x08000788, effective 0x08000824, loaded r2=0x04000208
+execution-diag session=0 console=0         base register source: none
+execution-diag session=0 console=0       source word window (current=0x08000824):
+execution-diag session=0 console=0          0x0800081C: 0x04000006
+execution-diag session=0 console=0          0x08000820: 0x03000C78
+execution-diag session=0 console=0       => 0x08000824: 0x04000208
+execution-diag session=0 console=0          0x08000828: 0x03000C7C
+execution-diag session=0 console=0          0x0800082C: 0x03000C6C
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0   Arm 0x080007DC producer for 0x03000C6C:
+execution-diag session=0 console=0     Arm 0x080007D8: load32 0x08000844 -> 0x03000C6C
+execution-diag session=0 console=0       provenance: ldr r0, [r15, +#0x64]; pre r15=0x080007E0, effective 0x08000844, loaded r0=0x03000C6C
+execution-diag session=0 console=0         base register source: none
+execution-diag session=0 console=0       source word window (current=0x08000844):
+execution-diag session=0 console=0          0x0800083C: 0x03000C2C
+execution-diag session=0 console=0          0x08000840: 0x03000C7C
+execution-diag session=0 console=0       => 0x08000844: 0x03000C6C
+execution-diag session=0 console=0          0x08000848: 0x03000C70
+execution-diag session=0 console=0          0x0800084C: 0x03000C2C
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0     Arm 0x080007E0: load32 0x08000848 -> 0x03000C70
+execution-diag session=0 console=0       provenance: ldr r0, [r15, +#0x60]; pre r15=0x080007E8, effective 0x08000848, loaded r0=0x03000C70
+execution-diag session=0 console=0         base register source: none
+execution-diag session=0 console=0       source word window (current=0x08000848):
+execution-diag session=0 console=0          0x08000840: 0x03000C7C
+execution-diag session=0 console=0          0x08000844: 0x03000C6C
+execution-diag session=0 console=0       => 0x08000848: 0x03000C70
+execution-diag session=0 console=0          0x0800084C: 0x03000C2C
+execution-diag session=0 console=0          0x08000850: 0xE92D0030
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0     Arm 0x080007E4: load32 0x03000C70 -> 0x03007CBC
+execution-diag session=0 console=0       provenance: ldr r0, [r0, +#0x0]; pre r0=0x03000C70, effective 0x03000C70, loaded r0=0x03007CBC
+execution-diag session=0 console=0         base register source: Arm 0x080007E0: 0xE59F0060 r0 0x03000C6C -> 0x03000C70
+execution-diag session=0 console=0           source load: Arm 0x080007E0: load32 0x08000848 -> 0x03000C70
+execution-diag session=0 console=0           provenance: ldr r0, [r15, +#0x60]; pre r15=0x080007E8, effective 0x08000848, loaded r0=0x03000C70
+execution-diag session=0 console=0                   base register source: none
+execution-diag session=0 console=0           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0       source word window (current=0x03000C70):
+execution-diag session=0 console=0          0x03000C68: 0x00000000
+execution-diag session=0 console=0          0x03000C6C: 0x03007A00
+execution-diag session=0 console=0       => 0x03000C70: 0x03007CBC
+execution-diag session=0 console=0          0x03000C74: 0x00000000
+execution-diag session=0 console=0          0x03000C78: 0x0800063C
+execution-diag session=0 console=0       source write: Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                   provenance: str r0, [r1, +#0x0]; pre r1=0x03000C70, effective 0x03000C70, stored r0=0x03007CBC
+execution-diag session=0 console=0                           base register source: Arm 0x0800075C: 0xE59F10CC r1 0x00000045 -> 0x03000C70
+execution-diag session=0 console=0                               source load: Arm 0x0800075C: load32 0x08000830 -> 0x03000C70
+execution-diag session=0 console=0                               provenance: ldr r1, [r15, +#0xCC]; pre r15=0x08000764, effective 0x08000830, loaded r1=0x03000C70
+execution-diag session=0 console=0                                       base register source: none
+execution-diag session=0 console=0                               source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                           source register source: Arm 0x08000760: 0xE1A0000D r0 0x03000C7C -> 0x03007CBC
+execution-diag session=0 console=0                               provenance: mov r0, r13=0x03007CBC; result r0=0x03007CBC
+execution-diag session=0 console=0                                       shifted operand source: Arm 0x0800073C: 0xE92D4000 r13 0x03007CC0 -> 0x03007CBC
+execution-diag session=0 console=0                                             provenance: stmdb r13!, {r14}; pre r13=0x03007CC0, writeback r13=0x03007CBC
+execution-diag session=0 console=0                                                     base register source: Arm 0x08000738: 0xE92D0FF0 r13 0x03007CE0 -> 0x03007CC0
+execution-diag session=0 console=0                                                             provenance: stmdb r13!, {r4-r11}; pre r13=0x03007CE0, writeback r13=0x03007CC0
+execution-diag session=0 console=0                                                                     base register source: Thumb 0x08019B96: 0xBC01 r13 0x03007CDC -> 0x03007CE0
+execution-diag session=0 console=0                                                                               provenance: ldmia r13!, {r0}; pre r13=0x03007CDC, writeback r13=0x03007CE0
+execution-diag session=0 console=0                                                                                       base register source: Thumb 0x08019B94: 0xBCF0 r13 0x03007CCC -> 0x03007CDC
+execution-diag session=0 console=0                   retained source-region writes for 0x03000C70..0x03000C73:
+execution-diag session=0 console=0                     before load:
+execution-diag session=0 console=0                       Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                       Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                       Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                       Arm 0x08000768: store16 0x03000C70 <- 0x00007CBC
+execution-diag session=0 console=0                     after load: none
+execution-diag session=0 console=0   Arm 0x08000768 producer for 0x03000C70:
+execution-diag session=0 console=0     Arm 0x08000764: load32 0x03000C6C -> 0x03007A00
+execution-diag session=0 console=0       provenance: ldr r3, [r2, +#0x0]; pre r2=0x03000C6C, effective 0x03000C6C, loaded r3=0x03007A00
+execution-diag session=0 console=0         base register source: Arm 0x08000758: 0xE59F20CC r2 0x04000208 -> 0x03000C6C
+execution-diag session=0 console=0           source load: Arm 0x08000758: load32 0x0800082C -> 0x03000C6C
+execution-diag session=0 console=0           provenance: ldr r2, [r15, +#0xCC]; pre r15=0x08000760, effective 0x0800082C, loaded r2=0x03000C6C
+execution-diag session=0 console=0                   base register source: none
+execution-diag session=0 console=0           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0       source word window (current=0x03000C6C):
+execution-diag session=0 console=0          0x03000C64: 0x00000000
+execution-diag session=0 console=0          0x03000C68: 0x00000000
+execution-diag session=0 console=0       => 0x03000C6C: 0x03007A00
+execution-diag session=0 console=0          0x03000C70: 0x03007CBC
+execution-diag session=0 console=0          0x03000C74: 0x00000000
+execution-diag session=0 console=0       source write: Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                   provenance: str r13, [r0, +#0x0]; pre r0=0x03000C6C, effective 0x03000C6C, stored r13=0x03007A00
+execution-diag session=0 console=0                           base register source: Arm 0x080007D8: 0xE59F0064 r0 0x080007C4 -> 0x03000C6C
+execution-diag session=0 console=0                               source load: Arm 0x080007D8: load32 0x08000844 -> 0x03000C6C
+execution-diag session=0 console=0                               provenance: ldr r0, [r15, +#0x64]; pre r15=0x080007E0, effective 0x08000844, loaded r0=0x03000C6C
+execution-diag session=0 console=0                                       base register source: none
+execution-diag session=0 console=0                               source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                           source register source: Arm 0x080006E8: 0xE8BD0001 r13 0x030079FC -> 0x03007A00
+execution-diag session=0 console=0                               provenance: ldmia r13!, {r0}; pre r13=0x030079FC, writeback r13=0x03007A00
+execution-diag session=0 console=0                                       base register source: Arm 0x080006E4: 0xE8BD0FF0 r13 0x030079DC -> 0x030079FC
+execution-diag session=0 console=0                                             provenance: ldmia r13!, {r4-r11}; pre r13=0x030079DC, writeback r13=0x030079FC
+execution-diag session=0 console=0                                                     base register source: Arm 0x0800063C: 0xE92D4FF0 r13 0x03007A00 -> 0x030079DC
+execution-diag session=0 console=0                                                             provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007A00, writeback r13=0x030079DC
+execution-diag session=0 console=0                                                                     base register source: Arm 0x0800076C: 0xE1A0D003 r13 0x03007CBC -> 0x03007A00
+execution-diag session=0 console=0                                                                               provenance: mov r13, r3=0x03007A00; result r13=0x03007A00
+execution-diag session=0 console=0                                                                                       shifted operand source: Arm 0x08000764: 0xE5923000 r3 0x00000001 -> 0x03007A00
+execution-diag session=0 console=0                   retained source-region writes for 0x03000C6C..0x03000C6F:
+execution-diag session=0 console=0                     before load:
+execution-diag session=0 console=0                       Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                       Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                       Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                       Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0                     after load:
+execution-diag session=0 console=0                       Arm 0x080007DC: store16 0x03000C6C <- 0x00007A00
+execution-diag session=0 console=0     Arm 0x08000770: load32 0x08000834 -> 0x03000C28
+execution-diag session=0 console=0       provenance: ldr r1, [r15, +#0xBC]; pre r15=0x08000778, effective 0x08000834, loaded r1=0x03000C28
+execution-diag session=0 console=0         base register source: none
+execution-diag session=0 console=0       source word window (current=0x08000834):
+execution-diag session=0 console=0          0x0800082C: 0x03000C6C
+execution-diag session=0 console=0          0x08000830: 0x03000C70
+execution-diag session=0 console=0       => 0x08000834: 0x03000C28
+execution-diag session=0 console=0          0x08000838: 0x03000C74
+execution-diag session=0 console=0          0x0800083C: 0x03000C2C
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0   Arm 0x080007D4 producer for 0x03000C7C:
+execution-diag session=0 console=0     Arm 0x080007D0: load32 0x08000840 -> 0x03000C7C
+execution-diag session=0 console=0       provenance: ldr r3, [r15, +#0x68]; pre r15=0x080007D8, effective 0x08000840, loaded r3=0x03000C7C
+execution-diag session=0 console=0         base register source: none
+execution-diag session=0 console=0       source word window (current=0x08000840):
+execution-diag session=0 console=0          0x08000838: 0x03000C74
+execution-diag session=0 console=0          0x0800083C: 0x03000C2C
+execution-diag session=0 console=0       => 0x08000840: 0x03000C7C
+execution-diag session=0 console=0          0x08000844: 0x03000C6C
+execution-diag session=0 console=0          0x08000848: 0x03000C70
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0     Arm 0x080007D8: load32 0x08000844 -> 0x03000C6C
+execution-diag session=0 console=0       provenance: ldr r0, [r15, +#0x64]; pre r15=0x080007E0, effective 0x08000844, loaded r0=0x03000C6C
+execution-diag session=0 console=0         base register source: none
+execution-diag session=0 console=0       source word window (current=0x08000844):
+execution-diag session=0 console=0          0x0800083C: 0x03000C2C
+execution-diag session=0 console=0          0x08000840: 0x03000C7C
+execution-diag session=0 console=0       => 0x08000844: 0x03000C6C
+execution-diag session=0 console=0          0x08000848: 0x03000C70
+execution-diag session=0 console=0          0x0800084C: 0x03000C2C
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0 recent control transfers:
+execution-diag session=0 console=0   Thumb 0x08019068: 0xD050 -> Thumb 0x0801910C
+execution-diag session=0 console=0   Thumb 0x0801911A: 0xD052 -> Thumb 0x080191C2
+execution-diag session=0 console=0   Thumb 0x080191D0: 0xD046 -> Thumb 0x08019260
+execution-diag session=0 console=0   Thumb 0x08019270: 0xD043 -> Thumb 0x080192FA
+execution-diag session=0 console=0   Thumb 0x080192FE: 0x4700 -> Thumb 0x08017E3E
+execution-diag session=0 console=0   Thumb 0x08017E4C: 0xD00A -> Thumb 0x08017E64
+execution-diag session=0 console=0   Thumb 0x08017E72: 0xD13A -> Thumb 0x08017EEA
+execution-diag session=0 console=0   Thumb 0x08017F04: 0xFBDD -> Thumb 0x081DA6C0
+execution-diag session=0 console=0 recent control transfer target windows:
+execution-diag session=0 console=0   Thumb target from Thumb 0x08019068 (current=0x0801910C):
+execution-diag session=0 console=0    0x08019108: 0xF000
+execution-diag session=0 console=0    0x0801910A: 0xFA8E
+execution-diag session=0 console=0 => 0x0801910C: 0x4C0F
+execution-diag session=0 console=0    0x0801910E: 0x4910
+execution-diag session=0 console=0    0x08019110: 0x1860
+execution-diag session=0 console=0   Thumb target from Thumb 0x0801911A (current=0x080191C2):
+execution-diag session=0 console=0    0x080191BE: 0xF000
+execution-diag session=0 console=0    0x080191C0: 0xFA33
+execution-diag session=0 console=0 => 0x080191C2: 0x4C10
+execution-diag session=0 console=0    0x080191C4: 0x4910
+execution-diag session=0 console=0    0x080191C6: 0x1860
+execution-diag session=0 console=0   Thumb target from Thumb 0x080191D0 (current=0x08019260):
+execution-diag session=0 console=0    0x0801925C: 0xF182
+execution-diag session=0 console=0    0x0801925E: 0xFBD8
+execution-diag session=0 console=0 => 0x08019260: 0x4A10
+execution-diag session=0 console=0    0x08019262: 0x4911
+execution-diag session=0 console=0    0x08019264: 0x1850
+execution-diag session=0 console=0   Thumb target from Thumb 0x08019270 (current=0x080192FA):
+execution-diag session=0 console=0    0x080192F6: 0xF182
+execution-diag session=0 console=0    0x080192F8: 0xFB8B
+execution-diag session=0 console=0 => 0x080192FA: 0xBC70
+execution-diag session=0 console=0    0x080192FC: 0xBC01
+execution-diag session=0 console=0    0x080192FE: 0x4700
+execution-diag session=0 console=0   Thumb target from Thumb 0x080192FE (current=0x08017E3E):
+execution-diag session=0 console=0    0x08017E3A: 0xF001
+execution-diag session=0 console=0    0x08017E3C: 0xF8C3
+execution-diag session=0 console=0 => 0x08017E3E: 0x4A14
+execution-diag session=0 console=0    0x08017E40: 0x4914
+execution-diag session=0 console=0    0x08017E42: 0x1850
+execution-diag session=0 console=0   Thumb target from Thumb 0x08017E4C (current=0x08017E64):
+execution-diag session=0 console=0    0x08017E60: 0xF000
+execution-diag session=0 console=0    0x08017E62: 0xFDB0
+execution-diag session=0 console=0 => 0x08017E64: 0x490A
+execution-diag session=0 console=0    0x08017E66: 0x4A0B
+execution-diag session=0 console=0    0x08017E68: 0x188C
+execution-diag session=0 console=0   Thumb target from Thumb 0x08017E72 (current=0x08017EEA):
+execution-diag session=0 console=0    0x08017EE6: 0x4318
+execution-diag session=0 console=0    0x08017EE8: 0x7020
+execution-diag session=0 console=0 => 0x08017EEA: 0x4807
+execution-diag session=0 console=0    0x08017EEC: 0x4907
+execution-diag session=0 console=0    0x08017EEE: 0x1840
+execution-diag session=0 console=0   Thumb target from Thumb 0x08017F04 (current=0x081DA6C0):
+execution-diag session=0 console=0    0x081DA6BC: 0x4770
+execution-diag session=0 console=0    0x081DA6BE: 0x0000
+execution-diag session=0 console=0 => 0x081DA6C0: 0x2200
+execution-diag session=0 console=0    0x081DA6C2: 0xDF05
+execution-diag session=0 console=0    0x081DA6C4: 0x4770

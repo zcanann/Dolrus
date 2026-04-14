@@ -1,0 +1,57 @@
+Session: 2026-04-13 19:28:08
+
+Read first:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-17-21.txt.txt`
+- `session_logs/2026-04-13-19-15-01.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the active GBA owner-ROM startup-path regression one seam further by comparing the full startup-entry path's unexpected shared-prepare re-entry against a deliberately staged shared-prepare entry surface.
+
+Why this task:
+- Recent sessions had already narrowed the divergence to the first post-callback-return re-entry into shared prepare.
+- The next highest-leverage unit was to determine whether `0x08019A6C` itself was a bad target or whether the remaining drift lived in the stack/callback-entry surface reaching that target.
+- This stayed inside the active GBA bootability path and avoided the concurrently busy GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added a stable regression:
+  - `owner_rom_startup_entry_reentered_shared_prepare_body_matches_the_staged_prepare_working_register_surface_but_retains_a_shallower_stack_and_a_cleared_callback_surface`
+
+Key finding captured by the new regression:
+- By the time both paths reach `0x08019A6C` inside shared prepare, the full startup-entry path and a deliberately staged shared-prepare entry surface have already converged on the same working registers:
+  - `r0 == 0x02004C90`
+  - `r1 == 0x00000001`
+  - `r2 == 0x081DD7C0`
+  - `r3 == 0x0801B035`
+  - `lr == 0x08017E21`
+- The remaining divergence at that point is narrower:
+  - full startup-entry path stack pointer: `0x03007FC8`
+  - staged shared-prepare stack pointer: `0x03007FE8`
+  - full startup-entry callback pointer slot: `0x00000000`
+  - staged shared-prepare callback pointer slot: `OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1`
+  - full startup-entry callback stack slot: `0x00000000`
+  - staged shared-prepare callback stack slot: `0x02003F00`
+- The callback gate byte is still closed on both paths, so the active mismatch is no longer "wrong helper body registers" and is instead "shared-prepare reached with a shallower stack and a cleared callback surface."
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_reentered_shared_prepare_body -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- Result: passed.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path control-flow clarity.
+- The repo now records that the re-entry target itself is plausible by shared-prepare body time, and that the remaining startup divergence is concentrated in stack depth and callback-surface carryover.
+
+Notes:
+- The shared workspace is still broadly dirty in unrelated app/headless, firmware, timers, and other machine files.
+- I did not commit or push from this shared dirty state because doing so would risk mixing unrelated concurrent work into this single diagnostic unit.
+
+Likely next step:
+- Compare the stack and callback-surface transitions between callback return and the first shared-prepare-body instruction so the next session can isolate exactly where the full startup-entry path clears callback state and drops the extra stack frame.

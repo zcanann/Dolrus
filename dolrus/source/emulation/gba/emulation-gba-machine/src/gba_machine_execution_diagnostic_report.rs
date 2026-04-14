@@ -6,15 +6,6 @@ pub struct GbaMachineExecutionDiagnosticReport {
     recent_data_store_report: String,
     recent_general_register_write_report: String,
     current_stack_window_producer_instruction_windows_report: String,
-    shared_callback_surface_work_ram_writes_report: String,
-    shared_callback_surface_current_values_report: String,
-    shared_callback_surface_data_loads_report: String,
-    shared_callback_surface_consumer_instruction_windows_report: String,
-    shared_callback_surface_consumer_load_provenances_report: String,
-    shared_callback_surface_consumer_source_writes_report: String,
-    shared_callback_surface_producer_instruction_windows_report: String,
-    shared_callback_surface_producer_write_provenances_report: String,
-    shared_callback_surface_producer_source_loads_report: String,
     recent_control_transfer_report: String,
     recent_control_transfer_target_windows_report: String,
 }
@@ -31,15 +22,6 @@ impl GbaMachineExecutionDiagnosticReport {
             recent_data_store_report: String::new(),
             recent_general_register_write_report: String::new(),
             current_stack_window_producer_instruction_windows_report: String::new(),
-            shared_callback_surface_work_ram_writes_report: String::new(),
-            shared_callback_surface_current_values_report: String::new(),
-            shared_callback_surface_data_loads_report: String::new(),
-            shared_callback_surface_consumer_instruction_windows_report: String::new(),
-            shared_callback_surface_consumer_load_provenances_report: String::new(),
-            shared_callback_surface_consumer_source_writes_report: String::new(),
-            shared_callback_surface_producer_instruction_windows_report: String::new(),
-            shared_callback_surface_producer_write_provenances_report: String::new(),
-            shared_callback_surface_producer_source_loads_report: String::new(),
             recent_control_transfer_report: String::new(),
             recent_control_transfer_target_windows_report: recent_control_transfer_target_windows_report.into(),
         }
@@ -93,78 +75,6 @@ impl GbaMachineExecutionDiagnosticReport {
         self
     }
 
-    pub fn with_shared_callback_surface_work_ram_writes_report(
-        mut self,
-        shared_callback_surface_work_ram_writes_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_work_ram_writes_report = shared_callback_surface_work_ram_writes_report.into();
-        self
-    }
-
-    pub fn with_shared_callback_surface_current_values_report(
-        mut self,
-        shared_callback_surface_current_values_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_current_values_report = shared_callback_surface_current_values_report.into();
-        self
-    }
-
-    pub fn with_shared_callback_surface_data_loads_report(
-        mut self,
-        shared_callback_surface_data_loads_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_data_loads_report = shared_callback_surface_data_loads_report.into();
-        self
-    }
-
-    pub fn with_shared_callback_surface_consumer_instruction_windows_report(
-        mut self,
-        shared_callback_surface_consumer_instruction_windows_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_consumer_instruction_windows_report = shared_callback_surface_consumer_instruction_windows_report.into();
-        self
-    }
-
-    pub fn with_shared_callback_surface_consumer_load_provenances_report(
-        mut self,
-        shared_callback_surface_consumer_load_provenances_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_consumer_load_provenances_report = shared_callback_surface_consumer_load_provenances_report.into();
-        self
-    }
-
-    pub fn with_shared_callback_surface_consumer_source_writes_report(
-        mut self,
-        shared_callback_surface_consumer_source_writes_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_consumer_source_writes_report = shared_callback_surface_consumer_source_writes_report.into();
-        self
-    }
-
-    pub fn with_shared_callback_surface_producer_instruction_windows_report(
-        mut self,
-        shared_callback_surface_producer_instruction_windows_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_producer_instruction_windows_report = shared_callback_surface_producer_instruction_windows_report.into();
-        self
-    }
-
-    pub fn with_shared_callback_surface_producer_write_provenances_report(
-        mut self,
-        shared_callback_surface_producer_write_provenances_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_producer_write_provenances_report = shared_callback_surface_producer_write_provenances_report.into();
-        self
-    }
-
-    pub fn with_shared_callback_surface_producer_source_loads_report(
-        mut self,
-        shared_callback_surface_producer_source_loads_report: impl Into<String>,
-    ) -> Self {
-        self.shared_callback_surface_producer_source_loads_report = shared_callback_surface_producer_source_loads_report.into();
-        self
-    }
-
     pub fn register_snapshot_report(&self) -> &str {
         &self.register_snapshot_report
     }
@@ -187,42 +97,6 @@ impl GbaMachineExecutionDiagnosticReport {
 
     pub fn current_stack_window_producer_instruction_windows_report(&self) -> &str {
         &self.current_stack_window_producer_instruction_windows_report
-    }
-
-    pub fn shared_callback_surface_work_ram_writes_report(&self) -> &str {
-        &self.shared_callback_surface_work_ram_writes_report
-    }
-
-    pub fn shared_callback_surface_current_values_report(&self) -> &str {
-        &self.shared_callback_surface_current_values_report
-    }
-
-    pub fn shared_callback_surface_data_loads_report(&self) -> &str {
-        &self.shared_callback_surface_data_loads_report
-    }
-
-    pub fn shared_callback_surface_consumer_instruction_windows_report(&self) -> &str {
-        &self.shared_callback_surface_consumer_instruction_windows_report
-    }
-
-    pub fn shared_callback_surface_consumer_load_provenances_report(&self) -> &str {
-        &self.shared_callback_surface_consumer_load_provenances_report
-    }
-
-    pub fn shared_callback_surface_consumer_source_writes_report(&self) -> &str {
-        &self.shared_callback_surface_consumer_source_writes_report
-    }
-
-    pub fn shared_callback_surface_producer_instruction_windows_report(&self) -> &str {
-        &self.shared_callback_surface_producer_instruction_windows_report
-    }
-
-    pub fn shared_callback_surface_producer_write_provenances_report(&self) -> &str {
-        &self.shared_callback_surface_producer_write_provenances_report
-    }
-
-    pub fn shared_callback_surface_producer_source_loads_report(&self) -> &str {
-        &self.shared_callback_surface_producer_source_loads_report
     }
 
     pub fn recent_control_transfer_report(&self) -> &str {

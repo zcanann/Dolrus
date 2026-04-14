@@ -1,0 +1,69 @@
+Session: 2026-04-13 19:48:22
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-32-29.txt.txt`
+- `session_logs/2026-04-13-19-28-08.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the active GBA owner-ROM startup-path diagnostics one seam earlier by comparing the full startup path's callback-return boundary against a clean staged shared-loop iteration return, and keep the neighboring return-seam regressions aligned with the actual observed `lr` progression.
+
+Why this task:
+- The current milestone is still GBA bootability and visible-path progress.
+- Recent session logs had already narrowed the startup-path divergence to the callback-return -> shared-loop-reentry -> shared-prepare seam.
+- The next highest-leverage unit was to record whether the bad register surface is already present at the callback-return boundary itself, before the branch back into shared-loop reentry.
+- This stayed inside `emulation-gba-machine` and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added one new regression:
+  - `owner_rom_startup_entry_callback_return_already_differs_from_a_clean_second_iteration_at_the_iteration_return_boundary`
+- Adjusted neighboring owner-ROM startup-path expectations so the return-seam regressions consistently reflect the real observed `lr` progression:
+  - callback-return boundary: `lr = 0x08017E25`
+  - first post-return branch step: `lr = 0x08017E28`
+  - shared-prepare body time: `lr = 0x08017E21`
+
+Key finding captured by the new regression:
+- The full startup-entry path is already materially divergent at `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS` (`0x08017E24`) when compared against a clean staged shared-loop iteration return at `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS` (`0x08017E28`).
+- This means the bad startup surface predates the branch back into shared-loop reentry; it is not first introduced by the reentry branch or by the prepare-helper call.
+- At that boundary:
+  - full startup-entry path still has `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`
+  - clean staged second iteration has `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 1`
+  - callback surface is already clear on both paths
+  - full startup-entry path still carries the callback-shaped register surface:
+    - `r0 = 0x00000096`
+    - `r2 = 0x00000000`
+    - `r3 = 0x08018B75`
+    - `r12 = 0x00000000`
+    - `sp = 0x03007FDC`
+    - `lr = 0x08017E25`
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path control-flow clarity.
+- The repo now records that the divergence is already present at callback return, one seam earlier than the previous shared-loop reentry / prepare-entry regressions.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_has_not_yet_converged_on_the_staged_real_callback_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_after_callback_return_reenters_shared_prepare_before_reaching_the_staged_tail_prepare_return_boundary -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_bl_sequence_still_differs_from_a_clean_second_iteration_before_loop_front_entry -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_already_differs_from_a_clean_second_iteration_at_the_iteration_return_boundary -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The shared workspace remains broadly dirty in unrelated app/headless, firmware, loader, timers, diagnostics, and other machine files.
+- I did not commit or push because this shared dirty worktree still contains unrelated in-progress changes that would make a safe runbook-compliant all-changes commit misleading.
+
+Likely next step:
+- Compare the full startup path and the clean staged second iteration at the instruction immediately before callback return, or derive the producer that leaves the callback-shaped `r0/r2/r3/sp` surface in place before `0x08017E24`, so the next session can move from boundary-localization toward the actual source write/call setup causing the bad startup carryover.

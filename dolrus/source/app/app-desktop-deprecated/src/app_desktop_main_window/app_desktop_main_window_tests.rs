@@ -45,6 +45,8 @@ fn retain_selected_repo_rom_file_paths_in_catalog_drops_removed_entries_and_pres
             cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
             cartridge_save_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
             cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
         }],
     };
     let mut selected_repo_rom_file_paths = vec![
@@ -236,6 +238,8 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
             cartridge_rom_file_path: existing_repo_rom_file_path.clone(),
             cartridge_save_file_path: existing_repo_rom_file_path.with_extension("sav"),
             cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
         }],
     };
 
@@ -319,6 +323,8 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
             cartridge_rom_file_path: rom_file_path.clone(),
             cartridge_save_file_path: rom_file_path.with_extension("sav"),
             cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
         }],
     };
 
@@ -349,6 +355,90 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     assert_eq!(main_window_state.last_attempted_launch_plan, Some(expected_launch_plan));
     assert_eq!(restored_launch_result.headless_output, "Published frames: 1.");
     assert_eq!(restored_launch_result.bitmap_capture.file_path(), bitmap_file_path.as_path());
+    assert_eq!(restored_launch_result.bitmap_capture.width(), 2);
+    assert_eq!(restored_launch_result.bitmap_capture.height(), 1);
+    assert_eq!(main_window_state.last_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn app_new_upgrades_persisted_html_launch_records_to_bitmap_native_restore() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-html-launch-result");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+    let persisted_html_file_path = temporary_repository_root
+        .join("captures")
+        .join("app-desktop-gba-session.html");
+    let upgraded_bitmap_file_path = temporary_repository_root
+        .join("captures")
+        .join("app-desktop-gba-session.bmp");
+    let persisted_html_launch_plan = AppDesktopGbaLaunchPlan {
+        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+            console_index: 0,
+            bios_file_path: Some(
+                temporary_repository_root
+                    .join("game_library")
+                    .join("gba_bios.bin"),
+            ),
+            cartridge_rom_file_path: rom_file_path.clone(),
+            cartridge_save_file_path: None,
+            cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
+        }],
+        render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+        render_output_file_path: persisted_html_file_path,
+    };
+    let expected_upgraded_launch_plan = AppDesktopGbaLaunchPlan {
+        render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+        render_output_file_path: upgraded_bitmap_file_path.clone(),
+        ..persisted_html_launch_plan.clone()
+    };
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let browse_catalog = AppDesktopGbaBrowseCatalog {
+        rom_entries: vec![AppDesktopGbaBrowseEntry {
+            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_file_path: rom_file_path.clone(),
+            cartridge_save_file_path: rom_file_path.with_extension("sav"),
+            cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
+        }],
+    };
+
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::create_dir_all(upgraded_bitmap_file_path.parent().unwrap()).unwrap();
+    fs::write(
+        &upgraded_bitmap_file_path,
+        build_test_bitmap_bytes(2, 1, true, &[[0x0A, 0x0B, 0x0C, 0xFF], [0x0D, 0x0E, 0x0F, 0xFF]]),
+    )
+    .unwrap();
+    save_persisted_main_window_state(
+        &state_file_path,
+        &AppDesktopMainWindowPersistedState {
+            selected_repo_rom_file_paths: vec![rom_file_path.clone()],
+            selected_direct_rom_file_paths: Vec::new(),
+            active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
+            last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
+                launch_plan: persisted_html_launch_plan,
+                headless_output: "Published frames: 1.".to_owned(),
+            }),
+        },
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+    let restored_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
+
+    assert_eq!(main_window_state.last_attempted_launch_plan, Some(expected_upgraded_launch_plan));
+    assert_eq!(
+        restored_launch_result.launch_plan.render_output_kind(),
+        AppDesktopGbaRenderOutputKind::BitmapCapture
+    );
+    assert_eq!(restored_launch_result.bitmap_capture.file_path(), upgraded_bitmap_file_path.as_path());
     assert_eq!(restored_launch_result.bitmap_capture.width(), 2);
     assert_eq!(restored_launch_result.bitmap_capture.height(), 1);
     assert_eq!(main_window_state.last_error_message, None);
@@ -441,7 +531,7 @@ fn active_command_preview_headings_match_the_active_source_only() {
     );
     assert_eq!(
         build_active_command_preview_commands_heading(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-        "Launch Commands"
+        "Commands"
     );
 }
 
@@ -463,9 +553,15 @@ fn build_active_staged_selection_command_preview_returns_only_the_active_source_
 
     assert_eq!(active_command_preview.selection_summary_lines[0], "Picked Files: 1 game.");
     assert!(active_command_preview.selection_summary_lines[1].contains("C:/Projects/Dolrus/external-roms/Golden Sun.gba"));
-    assert_eq!(active_command_preview.command_lines.len(), 2);
+    assert_eq!(active_command_preview.command_lines.len(), 3);
     assert_eq!(active_command_preview.command_lines[0].label, "desktop-picked-files");
     assert_eq!(active_command_preview.command_lines[1].label, "headless-picked-files");
+    assert_eq!(active_command_preview.command_lines[2].label, "headless-inspect");
+    assert!(
+        active_command_preview.command_lines[2]
+            .command_line
+            .contains("cargo run -q -p app-headless -- gba-cartridge-inspect --cartridge-rom-file")
+    );
 }
 
 #[test]
@@ -523,6 +619,9 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
         "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
     )];
     let isolated_working_directory = std::env::temp_dir().join("dolrus-app-desktop-selection-preview-missing-root");
+    let expected_bitmap_file_path = isolated_working_directory
+        .join("captures")
+        .join("app-desktop-gba-session.bmp");
 
     let command_preview = build_selected_repo_command_preview(&isolated_working_directory, &browse_catalog, &selected_repo_rom_file_paths);
 
@@ -531,16 +630,10 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
         vec![
             "Game Library Selection: 1 game.".to_owned(),
             "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
-            format!(
-                "Bitmap: {}",
-                current_repository_root()
-                    .join("captures")
-                    .join("app-desktop-gba-session.bmp")
-                    .display()
-            ),
+            format!("Bitmap: {}", expected_bitmap_file_path.display()),
         ]
     );
-    assert_eq!(command_preview.command_lines.len(), 2);
+    assert_eq!(command_preview.command_lines.len(), 3);
     assert_eq!(command_preview.command_lines[0].label, "desktop-selection");
     assert_eq!(
         command_preview.command_lines[0].command_line,
@@ -552,21 +645,39 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
             .command_line
             .contains("cargo run -q -p app-headless -- gba-linked-run --gba-count 1")
     );
-    assert!(command_preview.command_lines[1].command_line.contains(&format!(
-                "--render-bitmap-file {}",
-                current_repository_root()
-                    .join("captures")
-                    .join("app-desktop-gba-session.bmp")
-                    .display()
-            )));
-    assert!(command_preview.command_lines[1].command_line.contains(&format!(
-        "--bios-file 0={}",
-        current_repository_root()
-            .join("game_library")
-            .join("gba_bios.bin")
-            .display()
-    )));
+    assert!(
+        command_preview.command_lines[1]
+            .command_line
+            .contains(&format!("--render-bitmap-file {}", expected_bitmap_file_path.display()))
+    );
+    assert!(
+        !command_preview.command_lines[1]
+            .command_line
+            .contains("--bios-file")
+    );
+    assert_eq!(command_preview.command_lines[2].label, "headless-inspect");
+    assert_eq!(
+        command_preview.command_lines[2].command_line,
+        "cargo run -q -p app-headless -- gba-cartridge-inspect --game-library-gba-rom \"Golden Sun.gba\""
+    );
     assert!(command_preview.preview_message.is_none());
+}
+
+#[test]
+fn build_selected_repo_command_preview_includes_repo_save_inspection_for_single_saved_selection() {
+    let browse_catalog = build_test_browse_catalog();
+    let selected_repo_rom_file_paths = vec![PathBuf::from(
+        "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba",
+    )];
+
+    let command_preview = build_selected_repo_command_preview(Path::new("C:/Projects/Dolrus/dolrus"), &browse_catalog, &selected_repo_rom_file_paths);
+
+    assert_eq!(command_preview.command_lines.len(), 3);
+    assert_eq!(command_preview.command_lines[2].label, "headless-inspect");
+    assert_eq!(
+        command_preview.command_lines[2].command_line,
+        "cargo run -q -p app-headless -- gba-cartridge-inspect --game-library-gba-rom \"Metroid Fusion.gba\" --game-library-gba-save"
+    );
 }
 
 #[test]
@@ -621,9 +732,40 @@ fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_c
 }
 
 #[test]
+fn build_selected_direct_rom_file_command_preview_includes_existing_sibling_save_in_inspection_command() {
+    let temporary_repository_root = create_temporary_repository_layout("direct-inspection-save-preview");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let external_rom_directory = temporary_repository_root.join("external-roms");
+    let rom_file_path = external_rom_directory.join("Mario & Luigi.gba");
+    let save_file_path = external_rom_directory.join("Mario & Luigi.sav");
+
+    fs::create_dir_all(&external_rom_directory).unwrap();
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&save_file_path, [0x5A; 16]).unwrap();
+
+    let command_preview = build_selected_direct_rom_file_command_preview(&nested_working_directory, std::slice::from_ref(&rom_file_path));
+
+    assert_eq!(command_preview.command_lines.len(), 3);
+    assert_eq!(command_preview.command_lines[2].label, "headless-inspect");
+    assert_eq!(
+        command_preview.command_lines[2].command_line,
+        format!(
+            "cargo run -q -p app-headless -- gba-cartridge-inspect --cartridge-rom-file \"{}\" --cartridge-save-file \"{}\"",
+            rom_file_path.display(),
+            save_file_path.display()
+        )
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_preview_available_without_a_repo_root() {
     let selected_direct_rom_file_paths = vec![PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba")];
     let isolated_working_directory = std::env::temp_dir().join("dolrus-app-desktop-direct-preview-missing-root");
+    let expected_bitmap_file_path = isolated_working_directory
+        .join("captures")
+        .join("app-desktop-gba-session.bmp");
 
     let command_preview = build_selected_direct_rom_file_command_preview(&isolated_working_directory, &selected_direct_rom_file_paths);
 
@@ -632,16 +774,10 @@ fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_previ
         vec![
             "Picked Files: 1 game.".to_owned(),
             "C:/Projects/Dolrus/external-roms/Golden Sun.gba".to_owned(),
-            format!(
-                "Bitmap: {}",
-                current_repository_root()
-                    .join("captures")
-                    .join("app-desktop-gba-session.bmp")
-                    .display()
-            ),
+            format!("Bitmap: {}", expected_bitmap_file_path.display()),
         ]
     );
-    assert_eq!(command_preview.command_lines.len(), 2);
+    assert_eq!(command_preview.command_lines.len(), 3);
     assert_eq!(command_preview.command_lines[0].label, "desktop-picked-files");
     assert_eq!(
         command_preview.command_lines[0].command_line,
@@ -653,20 +789,21 @@ fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_previ
             .command_line
             .contains("cargo run -q -p app-headless -- gba-linked-run --gba-count 1")
     );
-    assert!(command_preview.command_lines[1].command_line.contains(&format!(
-                "--render-bitmap-file {}",
-                current_repository_root()
-                    .join("captures")
-                    .join("app-desktop-gba-session.bmp")
-                    .display()
-            )));
-    assert!(command_preview.command_lines[1].command_line.contains(&format!(
-        "--bios-file 0={}",
-        current_repository_root()
-            .join("game_library")
-            .join("gba_bios.bin")
-            .display()
-    )));
+    assert!(
+        command_preview.command_lines[1]
+            .command_line
+            .contains(&format!("--render-bitmap-file {}", expected_bitmap_file_path.display()))
+    );
+    assert!(
+        !command_preview.command_lines[1]
+            .command_line
+            .contains("--bios-file")
+    );
+    assert_eq!(command_preview.command_lines[2].label, "headless-inspect");
+    assert_eq!(
+        command_preview.command_lines[2].command_line,
+        "cargo run -q -p app-headless -- gba-cartridge-inspect --cartridge-rom-file \"C:/Projects/Dolrus/external-roms/Golden Sun.gba\""
+    );
     assert!(command_preview.preview_message.is_none());
 }
 
@@ -781,12 +918,16 @@ fn build_test_browse_catalog_from_paths(
                 cartridge_rom_file_path: first_rom_file_path.to_path_buf(),
                 cartridge_save_file_path: first_rom_file_path.with_extension("sav"),
                 cartridge_save_file_exists: false,
+                inspection: None,
+                inspection_error_message: None,
             },
             AppDesktopGbaBrowseEntry {
                 cartridge_rom_file_name: "Metroid Fusion.gba".to_owned(),
                 cartridge_rom_file_path: second_rom_file_path.to_path_buf(),
                 cartridge_save_file_path: second_rom_file_path.with_extension("sav"),
                 cartridge_save_file_exists: true,
+                inspection: None,
+                inspection_error_message: None,
             },
         ],
     }
@@ -848,16 +989,6 @@ fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
     .unwrap();
 
     temporary_repository_root
-}
-
-fn current_repository_root() -> PathBuf {
-    let current_executable_path = std::env::current_exe().unwrap();
-
-    current_executable_path
-        .ancestors()
-        .find(|candidate_directory| candidate_directory.join("AGENTS.md").is_file() && candidate_directory.join("game_library").is_dir())
-        .unwrap()
-        .to_path_buf()
 }
 
 fn build_test_bitmap_bytes(

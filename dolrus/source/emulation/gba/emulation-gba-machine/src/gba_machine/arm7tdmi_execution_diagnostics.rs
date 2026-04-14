@@ -2407,11 +2407,6 @@ impl GbaMachine {
         self.format_arm7tdmi_current_register_value_sources("current stack-base register value sources", &[11, 12, 13])
     }
 
-    #[cfg(test)]
-    pub(crate) fn format_arm7tdmi_callback_helper_return_register_value_sources(&self) -> String {
-        self.format_arm7tdmi_current_register_value_sources("callback-helper return register value sources", &[0, 13, 14])
-    }
-
     fn format_arm7tdmi_recent_misaligned_stack_base_register_writes(&self) -> String {
         const STACK_BASE_REGISTER_INDICES: [usize; 2] = [11, 13];
 
@@ -2761,7 +2756,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_work_ram_writes(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -2781,8 +2779,12 @@ impl GbaMachine {
         formatted_history
     }
 
+    #[cfg(test)]
     pub(crate) fn format_arm7tdmi_shared_callback_surface_current_values(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -2815,7 +2817,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_data_loads(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -2841,7 +2846,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_consumer_instruction_windows(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -2853,7 +2861,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_consumer_load_provenances(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -2865,7 +2876,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_consumer_source_writes(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -2877,7 +2891,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_instruction_windows(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -2889,7 +2906,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_source_loads(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -2901,7 +2921,10 @@ impl GbaMachine {
     }
 
     pub(crate) fn format_arm7tdmi_shared_callback_surface_producer_write_provenances(&self) -> String {
-        if !self.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled() {
+        if !self
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+        {
             return String::new();
         }
 
@@ -4960,6 +4983,7 @@ impl GbaMachine {
         }
     }
 
+    #[cfg(test)]
     fn format_arm7tdmi_diagnostic_byte_value(
         &self,
         address: u32,
@@ -4970,6 +4994,7 @@ impl GbaMachine {
             .unwrap_or_else(|_| "<unavailable>".to_owned())
     }
 
+    #[cfg(test)]
     fn format_arm7tdmi_diagnostic_halfword_value(
         &self,
         address: u32,
@@ -4986,6 +5011,7 @@ impl GbaMachine {
         format!("0x{:04X}", u16::from_le_bytes([byte_0, byte_1]))
     }
 
+    #[cfg(test)]
     fn format_arm7tdmi_diagnostic_word_value(
         &self,
         address: u32,

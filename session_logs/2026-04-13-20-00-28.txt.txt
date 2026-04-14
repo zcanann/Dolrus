@@ -1,0 +1,56 @@
+Session: 2026-04-13 20:00:28
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-48-22.txt.txt`
+- `session_logs/2026-04-13-19-48-25.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove the owner-ROM shared-callback execution-diagnostic report plumbing that had leaked into the cross-layer/public GBA machine report and the headless formatter surface.
+
+Why this task:
+- Recent sessions were adding increasingly narrow owner-ROM startup diagnostics around the shared callback surface and callback return path.
+- Those details were useful for local debugging, but the public `GbaMachineExecutionDiagnosticReport` and headless line formatter had started carrying a large amount of owner-ROM-specific report surface that does not advance the current owner-facing milestone.
+- This was architecture-hostile noise: a highly specific bring-up investigation was bleeding from `emulation-gba-machine` into `app-headless`.
+- Removing that plumbing is a controlled-burn cut that reduces maintenance and output noise without touching GC/Wii internals.
+
+Work completed:
+- Removed the shared-callback-surface report fields, builders, and getters from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_execution_diagnostic_report.rs`.
+- Stopped `GbaMachine::execution_diagnostic_report()` from exporting the shared-callback-surface sections in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs`.
+- Removed the matching headless execution-diagnostic line formatting from `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/execution_diagnostic_line_formatter.rs`.
+- Simplified `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs` so the execution-diagnostic formatter test now covers only the remaining generic report surface.
+- Removed the report-surface-only test module hook and deleted the transient `execution_diagnostic_report_tests.rs` file that only existed to enforce the overfit report API.
+- Marked `format_arm7tdmi_shared_callback_surface_current_values` and its byte/halfword/word formatting helpers as `#[cfg(test)]` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so the internal diagnostics stay available to direct machine tests without leaving new dead-code warnings in normal builds.
+
+Key result:
+- Shared callback surface diagnostics still exist inside `emulation-gba-machine` for targeted debugging/tests, but they no longer flow through the general machine execution-diagnostic report or the headless output formatter.
+- This keeps the cross-layer report surface focused on broadly useful execution state instead of one narrow owner-ROM investigation seam.
+
+Capability advanced:
+- Stabilization of the GBA/headless diagnostic surface.
+- Reduced architecture leakage from machine-internal owner-ROM debugging into app/headless layers.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+- Re-ran after dead-helper cleanup:
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The shared worktree remains broadly dirty and includes unrelated in-progress files outside this controlled-burn slice.
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/execution_diagnostic_line_formatter.rs` is currently present as an untracked file in the shared worktree; I updated its current contents to stay consistent with the reduced report surface rather than leaving it out of sync.
+- No ADR was needed. This was removal of narrow debugging surface area, not a new architecture decision.
+
+Likely next step:
+- Continue controlled burn on owner-ROM bring-up scaffolding by pruning other narrowly specialized diagnostic/report/test surfaces that are no longer pulling their weight, especially where they cross crate boundaries or inflate headless/app output without improving browse/open usability or core bootability.

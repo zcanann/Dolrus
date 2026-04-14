@@ -1,0 +1,57 @@
+Session: 2026-04-13 20:35:11
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-28-23.txt.txt`
+- `session_logs/2026-04-13-20-22-52.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path stack-boundary regression by proving whether the full no-BIOS startup entry has already dropped from `sp = 0x03007FFC` to `sp = 0x03007FDC` by the blank-save return seam itself.
+
+Why this task:
+- The prior two sessions had already narrowed the bad stack surface to no later than `OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS` (`0x08017B58`).
+- The next highest-leverage step was to move that earliest confirmed boundary one seam earlier instead of continuing deeper shared-loop comparisons.
+- This stayed squarely on GBA bootability / owner-ROM startup-path isolation and avoided the in-flight GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_has_already_dropped_to_the_shallower_stack_by_blank_save_return_and_retains_it_in_the_immediate_post_return_continuation`
+
+Key finding captured by the new regression:
+- The full owner-ROM startup-entry path has already dropped to `sp = 0x03007FDC` by `OWNER_ROM_BLANK_SAVE_INIT_RETURN_ADDRESS` (`0x08017AEA`).
+- That shallow stack is retained on the immediate next continuation instruction at `0x08017AEC`.
+- The recorded return/continuation surface is now:
+  - at `0x08017AEA`: `r0 = 0x00000080`, `r1 = 0x00000046`, `r2 = 0x0500FCDE`, `r3 = 0x08018B75`, `r12 = 0`, `sp = 0x03007FDC`, `lr = 0x08018C27`
+  - at `0x08017AEC`: `r0 = 0x00000800`, `r1 = 0x00000046`, `r2 = 0x0500FCDE`, `r3 = 0x08018B75`, `r12 = 0`, `sp = 0x03007FDC`, `lr = 0x08018C27`
+- This moves the earliest confirmed bad stack boundary earlier than the previous regression:
+  - the stack divergence is not merely present by post-blank-save startup-block completion,
+  - it is already present at blank-save return itself and survives the first continuation instruction after the return.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- The repo now records that future stack debugging can be focused to work at or before the blank-save return seam rather than later post-return setup.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_has_already_dropped_to_the_shallower_stack_by_blank_save_return_and_retains_it_in_the_immediate_post_return_continuation -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_has_already_dropped_to_the_shallower_stack_by_post_blank_save_completion_and_retains_it_through_follow_on_setup_completion -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already broadly dirty in unrelated app/headless, firmware, loader, timers, capture, and session-log files. I confined this unit to the owner-ROM startup-path integration test file plus this session log.
+- I used a temporary local probe to observe the blank-save return seam, then removed it and kept only the permanent regression.
+- I stopped after this one coherent unit and did not attempt a commit/push from the shared dirty worktree.
+
+Likely next step:
+- Compare the full startup-entry path against a staged blank-save call/return surface immediately before entry into `OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_ADDRESS` and at `OWNER_ROM_BLANK_SAVE_INIT_RETURN_ADDRESS` so the next session can determine whether the shallower stack is introduced before blank-save execution begins or by blank-save execution/return itself.

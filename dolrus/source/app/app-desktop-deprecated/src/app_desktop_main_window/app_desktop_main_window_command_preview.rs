@@ -5,7 +5,8 @@ use epaint::CornerRadius;
 
 use super::app_desktop_main_window_selection_state::{AppDesktopMainWindowStagedSelectionSource, build_selected_repo_rom_queries, plural_suffix};
 use crate::app_desktop_gba_cli_command::{
-    build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line, build_repo_gba_multi_open_command_line,
+    build_direct_gba_cartridge_inspect_command_line, build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line,
+    build_repo_gba_cartridge_inspect_command_line, build_repo_gba_multi_open_command_line,
 };
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
 use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_bitmap_launch_plan};
@@ -56,6 +57,14 @@ pub(crate) fn build_selected_repo_command_preview(
                 label: "headless-selection",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
             });
+            if let Some(inspect_command_line) =
+                build_single_repo_selection_inspect_command_line(browse_catalog, selected_repo_rom_file_paths, &selected_repo_rom_queries)
+            {
+                command_lines.push(AppDesktopMainWindowCommandLine {
+                    label: "headless-inspect",
+                    command_line: inspect_command_line,
+                });
+            }
             None
         }
         Err(error) => Some(format!("Current selection headless preview unavailable: {}", error.message())),
@@ -98,6 +107,12 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
                 label: "headless-picked-files",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
             });
+            if let Some(inspect_command_line) = build_single_direct_selection_inspect_command_line(selected_direct_rom_file_paths) {
+                command_lines.push(AppDesktopMainWindowCommandLine {
+                    label: "headless-inspect",
+                    command_line: inspect_command_line,
+                });
+            }
             None
         }
         Err(error) => Some(format!("Current picked-file headless preview unavailable: {}", error.message())),
@@ -252,9 +267,41 @@ pub(crate) fn build_active_command_preview_section_heading(active_staged_selecti
 
 pub(crate) fn build_active_command_preview_commands_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
-        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Launch Commands",
-        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Launch Commands",
+        AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Commands",
+        AppDesktopMainWindowStagedSelectionSource::PickedFiles => "Commands",
     }
+}
+
+fn build_single_repo_selection_inspect_command_line(
+    browse_catalog: &AppDesktopGbaBrowseCatalog,
+    selected_repo_rom_file_paths: &[PathBuf],
+    selected_repo_rom_queries: &[&str],
+) -> Option<String> {
+    if selected_repo_rom_file_paths.len() != 1 || selected_repo_rom_queries.len() != 1 {
+        return None;
+    }
+
+    let selected_repo_rom_file_path = &selected_repo_rom_file_paths[0];
+    let include_save_file = browse_catalog
+        .rom_entries()
+        .iter()
+        .find(|browse_entry| browse_entry.cartridge_rom_file_path() == selected_repo_rom_file_path)
+        .is_some_and(|browse_entry| browse_entry.cartridge_save_file_exists());
+
+    Some(build_repo_gba_cartridge_inspect_command_line(selected_repo_rom_queries[0], include_save_file))
+}
+
+fn build_single_direct_selection_inspect_command_line(selected_direct_rom_file_paths: &[PathBuf]) -> Option<String> {
+    let [selected_rom_file_path] = selected_direct_rom_file_paths else {
+        return None;
+    };
+
+    let sibling_save_file_path = selected_rom_file_path.with_extension("sav");
+    let existing_save_file_path = sibling_save_file_path
+        .is_file()
+        .then_some(sibling_save_file_path.as_path());
+
+    Some(build_direct_gba_cartridge_inspect_command_line(selected_rom_file_path, existing_save_file_path))
 }
 
 pub(crate) fn show_active_main_window_command_preview_section(

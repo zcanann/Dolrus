@@ -1,0 +1,45 @@
+Session: 2026-04-13 18:49:59
+
+Read first:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-18-44-49.txt.txt`
+- `session_logs/2026-04-13-18-41-08.txt.txt`
+
+Runbook:
+- CONTROLLED BURN
+
+Context and task choice:
+- Recent GBA owner-ROM work established that the full startup-entry path does not converge onto the staged shared-loop counter model by the second iteration return.
+- The owner-ROM loop-tail integration suite still contained two older tail-only tests that asserted staged monotonic loop-counter progression from a synthetic shared-loop-entry fixture.
+- I chose the next smallest burn task as removing those redundant staged tests so the active startup diagnostics lean on the newer real-shared-helper coverage and the full-path regression instead of reinforcing the older synthetic model.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`.
+- Removed two redundant staged tail-only tests:
+  - `owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state`
+  - `owner_rom_shared_startup_loop_reenters_and_completes_second_iteration_with_monotonic_runtime_state`
+
+Why this removal helps:
+- Both removed tests exercised a stubbed shared-loop re-entry path that is now less representative than the real-shared-helper tail tests and the newer full startup-entry regression.
+- Keeping them around added weight to a staged counter model that recent work explicitly showed does not describe the real owner-ROM startup-entry path.
+- The suite still retains real-helper tail coverage, real shared callback surface assertions, producer-helper coverage, and the full-path second-iteration regression.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_loop -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+- Result: all passed.
+
+Capability advanced:
+- GBA bootability debugging / startup-path clarity.
+- This burn reduces misleading synthetic startup-loop coverage and keeps the test surface closer to the real owner-ROM bring-up path currently being debugged.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The workspace was already dirty in many unrelated areas when this session started; I kept this unit scoped to one owner-ROM startup test-surface cleanup.
+
+Likely next step:
+- Continue tracing where the full owner-ROM startup-entry path diverges from the staged shared-loop-tail fixture after re-entry, using the remaining real-helper and full-path regressions rather than rebuilding more stubbed counter-progression coverage.

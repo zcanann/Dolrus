@@ -154,17 +154,19 @@ impl AppDesktopMainWindowState {
         &mut self,
         last_successful_launch_record: AppDesktopMainWindowPersistedLaunchRecord,
     ) {
-        self.last_attempted_launch_plan = Some(last_successful_launch_record.launch_plan.clone());
+        let persisted_launch_plan = last_successful_launch_record.launch_plan.clone();
         match restore_gba_launch_result_with_bitmap_fallback(
             &self.working_directory,
             last_successful_launch_record.launch_plan,
             last_successful_launch_record.headless_output,
         ) {
             Ok(restored_launch_result) => {
+                self.last_attempted_launch_plan = Some(restored_launch_result.launch_plan.clone());
                 self.last_error_message = None;
                 self.last_launch_result = Some(restored_launch_result);
             }
             Err(error) => {
+                self.last_attempted_launch_plan = Some(persisted_launch_plan);
                 self.last_launch_result = None;
                 self.last_error_message = Some(format!(
                     "app-desktop could not restore the last successful native GBA launch: {}",
@@ -780,29 +782,15 @@ impl AppDesktopMainWindowState {
             for browse_entry in browse_entries {
                 let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
                 let selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
-                let save_status = if browse_entry.cartridge_save_file_exists() {
-                    "Save present"
-                } else {
-                    "Save missing"
-                };
                 if draw_workspace_list_row(
                     user_interface,
                     browse_entry.cartridge_rom_file_name(),
-                    &browse_entry
-                        .cartridge_rom_file_path()
-                        .parent()
-                        .unwrap_or_else(|| Path::new(""))
-                        .display()
-                        .to_string(),
-                    save_status,
+                    &browse_entry.browse_subtitle(),
+                    &browse_entry.browse_status(),
                     selected,
                     browse_entry.cartridge_save_file_exists(),
                 )
-                .on_hover_text(format!(
-                    "ROM: {}\nSave: {}",
-                    browse_entry.cartridge_rom_file_path().display(),
-                    browse_entry.cartridge_save_file_path().display()
-                ))
+                .on_hover_text(browse_entry.browse_hover_details())
                 .clicked()
                 {
                     if selected {
@@ -847,9 +835,11 @@ impl AppDesktopMainWindowState {
                         .map(|entry| entry.cartridge_rom_file_name().to_owned())
                         .unwrap_or_else(|| rom_file_path.display().to_string());
                     let display_subtitle = browse_entry
-                        .map(|entry| entry.cartridge_rom_file_path().display().to_string())
+                        .map(|entry| entry.browse_subtitle())
                         .unwrap_or_else(|| rom_file_path.display().to_string());
-                    let display_trailing_text = if save_status { "Save present" } else { "Save missing" };
+                    let display_trailing_text = browse_entry
+                        .map(|entry| entry.browse_status())
+                        .unwrap_or_else(|| if save_status { "Save present" } else { "Save missing" }.to_owned());
 
                     let actions = [WorkspaceActionButton::new("Remove", true, true)];
                     let row_response = draw_workspace_detail_row(
@@ -860,7 +850,7 @@ impl AppDesktopMainWindowState {
                             .as_ref()
                             .map(|path| format!("Save: {}", path.display()))
                             .as_deref(),
-                        display_trailing_text,
+                        &display_trailing_text,
                         false,
                         save_status,
                         &actions,

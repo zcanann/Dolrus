@@ -66,6 +66,7 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
     let mut output_detail_flag = None;
     let mut html_viewer_output_file_path = None;
+    let mut open_html_viewer_after_render = false;
     let mut bitmap_output_file_path = None;
     let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
     let mut machine_count_was_explicitly_set = false;
@@ -93,6 +94,10 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
             "--render-html-file" => {
                 html_viewer_output_file_path = Some(parse_path_argument(arguments, value_index, "HTML viewer output file", "--render-html-file")?);
                 argument_index += 2;
+            }
+            "--open-html-viewer" => {
+                open_html_viewer_after_render = true;
+                argument_index += 1;
             }
             "--render-bitmap-file" => {
                 bitmap_output_file_path = Some(parse_path_argument(
@@ -205,6 +210,7 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
             "app-headless expected at most one of --render-html-file or --render-bitmap-file for the same run",
         ));
     }
+    reject_missing_html_viewer_render_request(html_viewer_output_file_path.as_deref(), open_html_viewer_after_render)?;
 
     Ok(if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
         build_gba_linked_session_html_command(
@@ -220,6 +226,7 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
             HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             html_viewer_output_file_path,
+            open_html_viewer_after_render,
         )
     } else if let Some(bitmap_output_file_path) = bitmap_output_file_path {
         build_gba_linked_session_bitmap_command(
@@ -263,6 +270,7 @@ fn parse_gba_linked_command_arguments(
     let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
     let mut output_detail_flag = None;
     let mut html_viewer_output_file_path = None;
+    let mut open_html_viewer_after_render = false;
     let mut bitmap_output_file_path = None;
     let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
     let mut program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default();
@@ -301,6 +309,10 @@ fn parse_gba_linked_command_arguments(
             "--render-html-file" => {
                 html_viewer_output_file_path = Some(parse_path_argument(arguments, value_index, "HTML viewer output file", "--render-html-file")?);
                 argument_index += 2;
+            }
+            "--open-html-viewer" => {
+                open_html_viewer_after_render = true;
+                argument_index += 1;
             }
             "--render-bitmap-file" => {
                 bitmap_output_file_path = Some(parse_path_argument(
@@ -622,6 +634,7 @@ fn parse_gba_linked_command_arguments(
             "app-headless expected at most one of --render-html-file or --render-bitmap-file for the same run",
         ));
     }
+    reject_missing_html_viewer_render_request(html_viewer_output_file_path.as_deref(), open_html_viewer_after_render)?;
 
     Ok(if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
         build_gba_linked_session_html_command(
@@ -637,6 +650,7 @@ fn parse_gba_linked_command_arguments(
             joybus_host_transfer_script,
             joybus_packet_script,
             html_viewer_output_file_path,
+            open_html_viewer_after_render,
         )
     } else if let Some(bitmap_output_file_path) = bitmap_output_file_path {
         build_gba_linked_session_bitmap_command(
@@ -705,6 +719,19 @@ fn reject_conflicting_output_detail_flag(
         )),
         _ => Ok(()),
     }
+}
+
+fn reject_missing_html_viewer_render_request(
+    html_viewer_output_file_path: Option<&str>,
+    open_html_viewer_after_render: bool,
+) -> Result<(), DolrusError> {
+    if open_html_viewer_after_render && html_viewer_output_file_path.is_none() {
+        return Err(DolrusError::new(
+            "app-headless expected --render-html-file PATH when --open-html-viewer was configured",
+        ));
+    }
+
+    Ok(())
 }
 
 fn resolve_pending_game_library_gba_save_flags(

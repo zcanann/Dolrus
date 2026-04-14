@@ -1,7 +1,7 @@
 use crate::models::docking::drag_drop::dock_drop_zone::{DockDragOverlay, DockDropZone};
 use crate::{app_context::AppContext, ui::widgets::docking::dock_root_view_data::DockRootViewData};
 use eframe::egui::{CursorIcon, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, Widget};
-use epaint::{Color32, CornerRadius, Rect, pos2, vec2};
+use epaint::{pos2, vec2, Color32, CornerRadius, Rect};
 use std::sync::Arc;
 
 #[derive(Clone)]

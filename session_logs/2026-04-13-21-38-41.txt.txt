@@ -1,0 +1,54 @@
+Session: 2026-04-13 21:38:41
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-18-49.txt.txt`
+- `session_logs/2026-04-13-21-12-15.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the first internal blank-save `CpuSet` helper seam one step deeper by asserting its observed helper-local stack surface, exact zero-fill call arguments, and the return surface back into blank-save.
+
+Why this task:
+- The two most recent sessions had already pinned the branch handoff into blank-save, the immediate push that saves the incoming caller LR, and the first instruction surface where LR is taken over by the internal `CpuSet` call.
+- The next highest-leverage GBA bootability move was to remove the remaining ambiguity around what blank-save has actually established by the time that first helper runs and what state survives the helper return.
+- This stayed inside the active GBA owner-ROM startup milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added `owner_rom_post_soft_reset_startup_first_blank_save_cpu_set_zero_fills_the_first_region_and_returns_to_blank_save_while_preserving_the_saved_caller_surface`.
+- Added explicit constants for the first blank-save `CpuSet` helper-local stack surface, helper return stub address, helper return continuation address, and observed control word.
+
+Key findings encoded by this unit:
+- By the time blank-save reaches its first internal `CpuSet` HLE stub, it has already moved from the prologue-pushed stack surface `0x0300_7FCC` down to a deeper helper-local stack surface `0x0300_7FBC`.
+- The first `CpuSet` source pointer matches that helper-local stack surface (`0x0300_7FBC`), not the earlier shallower startup stack surface.
+- The first `CpuSet` destination is the first blank-save zero-fill region at `0x0300_1BD8`, with control `0x0500_170A`.
+- After executing the `CpuSet` HLE stub, control advances to the helper-return stub at `0x081D_A69E`, the first zero-fill region is already cleared as expected, and the saved caller LR word remains intact at `0x0300_7FD8`.
+- Returning from the helper resumes blank-save at `0x0801_8BF0` while preserving the helper-local stack surface and the saved caller LR slot.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This narrows the remaining blank-save ambiguity from “somewhere around the first helper” down to the later post-helper blank-save body, with the first helper’s actual stack depth, arguments, effect, and return continuation now pinned exactly.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_blank_save_prologue_immediately_saves_the_incoming_thumb_link_surface_before_the_first_internal_cpu_set_call -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_first_blank_save_cpu_set_zero_fills_the_first_region_and_returns_to_blank_save_while_preserving_the_saved_caller_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this session across many app, firmware, loader, timers, captures, and other in-progress files.
+- This session stayed bounded to one additional owner-ROM blank-save seam regression in the already-touched startup test file.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded unit with unrelated in-progress changes, and the user explicitly asked to stop after one coherent unit.
+
+Likely next step:
+- Continue one seam deeper after the first blank-save `CpuSet` return, especially the next instruction surface where blank-save either consumes the helper-local stack frame or diverges from the still-saved caller LR explanation.

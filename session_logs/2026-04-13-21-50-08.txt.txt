@@ -1,0 +1,54 @@
+Session: 2026-04-13 21:50:08
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-38-41.txt.txt`
+- `session_logs/2026-04-13-21-18-49.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Continue the owner-ROM startup blank-save seam one step deeper by pinning the second internal `CpuSet` helper surface, its staged source words, its second zero-fill destination/control, and the return continuation back into blank-save.
+
+Why this task:
+- The two most recent sessions had already pinned blank-save entry, the immediate prologue save of the incoming caller LR, and the first internal `CpuSet` helper call/return surface.
+- The next highest-leverage GBA bootability move was to remove the next ambiguity immediately after that first helper return, while staying inside the active owner-ROM startup-path milestone.
+- This stayed in the already-touched GBA machine startup regression area and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added explicit constants for the second blank-save `CpuSet` branch-complete address, return address, continuation address, control word, and staged source-word surface.
+- Added `owner_rom_post_soft_reset_startup_second_blank_save_cpu_set_zero_fills_the_second_region_and_returns_to_blank_save_while_preserving_the_saved_caller_surface`.
+
+Key findings encoded by this unit:
+- After the first blank-save `CpuSet` returns, blank-save reaches a second internal `CpuSet` handoff where LR changes at `0x0801_8C24` and execution lands on the `CpuSet` HLE stub at `0x081D_A69C`.
+- The second helper reuses the same helper-local stack source surface at `0x0300_7FBC`.
+- At that second helper seam, the staged source words are `0x0000_0000` at `sp + 0x0` and `0x0000_0052` (`'R'`) at `sp + 0x4`.
+- The second helper targets the large EWRAM zero-fill region at `0x0200_0C80` with control `0x0500_FCDE`.
+- After the HLE stub executes, control advances to the helper-return stub at `0x081D_A69E`, the second zero-fill region is cleared through its final in-range word, and the earlier saved caller LR slot at `0x0300_7FD8` remains intact.
+- Returning from the helper resumes blank-save at `0x0801_8C26` while preserving both the helper-local stack surface and the saved caller surface.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This narrows the remaining blank-save ambiguity from “somewhere after the first helper” down to the body after the second helper return, with the second helper’s exact call, staging surface, destination/control, effect, and continuation now pinned.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_second_blank_save_cpu_set_zero_fills_the_second_region_and_returns_to_blank_save_while_preserving_the_saved_caller_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this session across many app, firmware, loader, timers, captures, and other in-progress files.
+- The touched owner-ROM blank-save test file was already heavily modified in the shared worktree; this session stayed bounded to one additional blank-save seam regression in that existing area.
+- A transient Windows linker file lock appeared while rerunning the focused test; rerunning the test after the stale executable was no longer held open succeeded.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded unit with unrelated in-progress changes, and the user explicitly asked to stop after one coherent unit.
+
+Likely next step:
+- Continue one seam deeper in blank-save immediately after the second `CpuSet` return, especially the short post-helper body that writes the `FREE` metadata and transitions into the epilogue/return path.

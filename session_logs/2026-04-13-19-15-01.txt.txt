@@ -1,0 +1,53 @@
+Session: 2026-04-13 19:15:01
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-03-33.txt.txt`
+- `session_logs/2026-04-13-19-00-20.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add machine-level regression coverage for the ARM7TDMI execution diagnostic report wiring that current owner-ROM startup debugging depends on, without stepping into the already-busy GC/Wii areas or the heavily modified app/headless surfaces.
+
+Why this task:
+- The active milestone work is still GBA bootability and owner-ROM startup-path diagnosis.
+- Recent sessions had already added callback-return and shared-callback diagnostic surfaces, and the headless formatter was already wired, but the machine-side `execution_diagnostic_report()` aggregation itself was not directly locked by crate-local tests.
+- This was the smallest coherent unit that protected current owner-ROM bring-up visibility while avoiding the unrelated broad dirty state elsewhere in the workspace.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs`.
+  - Ensured the machine diagnostic report builder includes the callback-helper return register value sources section.
+  - Added a file-scoped test module hook.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report_tests.rs`.
+  - Added `execution_diagnostic_report_is_none_when_machine_execution_is_disabled`.
+  - Added `execution_diagnostic_report_includes_callback_helper_and_shared_callback_surface_sections`.
+  - Seeded shared-callback diagnostics through the real diagnostics recording path (`memory_view`) instead of poking private internals, including:
+    - shared callback surface work-RAM writes,
+    - shared callback surface data loads,
+    - readable synthetic producer/consumer opcodes in IWRAM for window/provenance formatting,
+    - a Game Pak-region write to activate shared-callback tracking the same way real execution does.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path visibility.
+- The machine-layer diagnostic report now has direct regression coverage for the callback-helper and shared-callback sections that current owner-ROM startup investigation uses.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine execution_diagnostic_report -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed in the shared dirty tree due an existing owner-ROM startup probe in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - Failing test: `owner_rom_startup_entry_tail_prepare_return_probe`
+  - Failure summary: the probe expected the full startup-entry path to reach the staged tail-prepare-return boundary, but the full path instead remained on the callback-shaped surface and reentered shared prepare (`full_reached=false`, `full_pc=Some(0x08017E1C)` / `134322796`) while the staged path reached its target.
+
+Notes:
+- I did not modify the failing owner-ROM probe file in this session; it was already dirty before this unit of work.
+- I intentionally avoided GC/Wii internals.
+- I stopped after this one coherent unit once the new diagnostics coverage was in place and the workspace verification blocker was identified precisely.
+
+Likely next step:
+- Resolve or quarantine the existing `owner_rom_startup_entry_tail_prepare_return_probe` in the dirty owner-ROM startup-path test file, then rerun `cargo test --workspace` so GBA startup diagnostics work can continue from a green workspace baseline.

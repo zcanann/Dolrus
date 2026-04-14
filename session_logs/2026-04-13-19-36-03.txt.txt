@@ -1,0 +1,76 @@
+Session: 2026-04-13 19:36:03
+
+Read first:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-28-08.txt.txt`
+- `session_logs/2026-04-13-19-25-03.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression one instruction earlier than the newly present prepare-helper-entry comparison, by proving the divergent full-startup surface is already present when the machine reenters `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS`.
+
+Why this task:
+- README priorities still point at GBA bootability and visible-output path bring-up.
+- Recent logged sessions had narrowed the mismatch to the callback-return / shared-prepare reentry seam.
+- The workspace already contained an unlogged new regression at prepare-helper entry (`0x08019A64`), so the next highest-leverage coherent unit was to move one instruction earlier and determine whether the bad surface existed before the `BL` into the prepare helper, rather than being introduced by the helper itself.
+- This stayed inside `emulation-gba-machine` and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_reentry_already_differs_from_a_clean_second_iteration_at_shared_loop_reentry`
+
+Key finding captured by the new regression:
+- By the time both paths reenter `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS` (`0x08017E1C`), the divergence is already present before the shared-prepare helper call executes.
+- At shared-loop reentry:
+  - full startup-entry path keeps `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`
+  - clean staged second iteration has `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 1`
+  - both paths already have the callback surface cleared:
+    - callback pointer slot `== 0`
+    - callback stack pointer slot `== 0`
+    - saved callback stack pointer slot `== 0`
+    - callback context slot `== 0`
+    - callback gate byte `== 0`
+    - callback counter halfword `== 0`
+  - but their register/stack surfaces still differ materially:
+    - full startup-entry path:
+      - `r0 = 0x00000096`
+      - `r2 = 0x00000000`
+      - `r3 = 0x08018B75`
+      - `r12 = 0x00000000`
+      - `sp = 0x03007FDC`
+    - clean staged second iteration:
+      - `r0 = 0x08017E29`
+      - `r2 = 0x030007CC`
+      - `r3 = 0x00000000`
+      - `r12 = 0x030007CC`
+      - `sp = 0x03007FFC`
+- This narrows the active seam further:
+  - the reentry mismatch is not first created inside the shared-prepare helper body,
+  - and it is not first created by the helper call boundary at `0x08019A64`,
+  - so the next remaining surface to inspect is the transition from callback return / iteration return back into the shared loop entry itself.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_reentry_already_differs_from_a_clean_second_iteration_at_shared_loop_reentry -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path control-flow isolation.
+- The repo now records that the bad second-iteration reentry surface already exists at the shared-loop entry boundary, which focuses the next session on the callback-return to loop-reentry transition instead of the shared-prepare helper internals.
+
+Notes:
+- The workspace was already broadly dirty in unrelated app/headless, firmware, timers, and other GBA machine files.
+- The same path test file already contained substantial uncommitted owner-ROM regression additions beyond the two referenced session logs, including a prepare-helper-entry regression at `0x08019A64`; I built on that state rather than trying to unwind it.
+- I did not commit or push from this shared dirty state because doing so would risk mixing unrelated concurrent work into this single diagnostic unit.
+
+Likely next step:
+- Compare the full startup-entry path against the clean staged second iteration across the exact callback-return / iteration-return branch-back sequence into `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS`, so the next session can isolate which instruction or control-transfer state handoff preserves the callback-shaped register surface and the shallower stack.

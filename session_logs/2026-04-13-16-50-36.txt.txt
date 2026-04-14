@@ -1,0 +1,43 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-16-40-42.txt.txt`
+- `session_logs/2026-04-13-15-25-53.txt.txt`
+
+Chosen task:
+- Surface callback-helper return register provenance through the shared GBA execution diagnostic report and the `app-headless` final media formatter.
+
+Why this task:
+- The current milestone is still GBA launchability and visible-output debugging, especially around owner ROM startup and shared callback helper behavior.
+- `emulation-gba-machine` already computed callback-helper return register value sources, but that diagnostic never reached the report or headless output, so it was effectively dead visibility.
+- This was a small, coherent owner-ROM debugging improvement in the active GBA path and avoided GC/Wii internals.
+
+Work completed:
+- Added `callback_helper_return_register_value_sources_report` to `GbaMachineExecutionDiagnosticReport`.
+- Threaded the callback-helper return register source report into `GbaMachine::execution_diagnostic_report()`.
+- Removed the test-only gate from `format_arm7tdmi_callback_helper_return_register_value_sources()` so the report can use it in normal builds.
+- Updated `app-headless` final execution-diagnostic formatting to emit the new callback-helper return provenance lines.
+- Extended the formatter regression to lock in the new report ordering and output.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines -- --nocapture`
+- From `dolrus/`: `cargo test -p emulation-gba-machine machine_owner_rom_startup_integration_tests -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- One initial `cargo test --workspace` attempt hit a transient Windows linker file-lock on `target\debug\deps\emulation_gba_machine-5b5ba449b5759a7f.exe`; rerunning completed successfully.
+
+Capability advanced:
+- GBA owner-ROM startup debugging and headless diagnostic visibility for shared callback helper return paths.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_execution_diagnostic_report.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`
+
+Notes:
+- I did not touch GC/Wii internals.
+- The workspace also contained an unrelated modification in `dolrus/source/app/app-headless/src/main.rs`; I left it untouched.

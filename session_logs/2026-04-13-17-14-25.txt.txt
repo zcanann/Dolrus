@@ -1,0 +1,50 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-17-01-43.txt.txt`
+- `session_logs/2026-04-13-16-50-36.txt.txt`
+
+Chosen task:
+- Add an explicit `app-headless` owner-facing flag to open the rendered HTML viewer after a GBA linked-session run completes.
+
+Why this task:
+- The current milestone is still the usable launch path and visible-output loop, with README priority on keeping at least one real app path from launch to visible pixels.
+- The repo already had the current GBA headless HTML viewer bridge plus a `platform-browser-launch` helper, but the headless CLI stopped at writing the artifact and still made the owner manually open it.
+- This was a small, coherent improvement inside the active GBA/headless path and avoided the in-flight GC/Wii and deprecated desktop work already present in the worktree.
+
+Work completed:
+- Added `platform-browser-launch` as an `app-headless` dependency.
+- Extended `HeadlessAppCommand::RenderGbaLinkedSessionHtml` with `open_html_viewer_after_render`.
+- Added `--open-html-viewer` parsing for `gba-linked-run`, `gba-linked-step-batch`, and `gba-linked-wait-joybus-host-work`.
+- Rejected `--open-html-viewer` when `--render-html-file PATH` is not also configured for the same command.
+- Updated `app-headless` help/usage text to document the new flag and its requirement.
+- Threaded the working directory and HTML viewer opener through the headless run path.
+- Wired the run path to open the rendered HTML viewer after writing it and append an `html-viewer-opened path=...` line to the final output.
+- Added parser coverage for the new flag and an integration-style `main.rs` test that verifies the rendered viewer is opened through an injected opener after a visible-frame run.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless parse_gba_linked_run_command_can_request_opening_the_rendered_html_viewer -- --nocapture`
+- From `dolrus/`: `cargo test -p app-headless run_headless_app_with_arguments_can_open_the_rendered_html_viewer_after_a_visible_frame_run -- --nocapture`
+- From `dolrus/`: `cargo test -p app-headless -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- Usable launch path and GBA visible output. `app-headless` can now both render and explicitly open the current HTML viewer bridge from the same command, which shortens the owner-facing path from launch to actual pixels in a real client surface.
+
+Files I directly changed in this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_app_command.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+- `session_logs/2026-04-13-17-14-25.txt.txt`
+
+Dirty-worktree notes:
+- The worktree already contained unrelated in-flight edits before this session in `app-desktop-deprecated`, `app-headless` formatter/output modules, and `emulation-gba-machine` diagnostics files, plus multiple untracked earlier session logs.
+- I kept this unit scoped to the `app-headless` CLI/render bridge and did not reshape the existing formatter split or GBA execution-diagnostic work already underway.
+- I did not commit or push because the workspace was already carrying unrelated concurrent edits and the user requested stopping after one coherent unit with a session log.

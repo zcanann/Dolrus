@@ -1,0 +1,51 @@
+Session: 2026-04-13 22:08:07
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-00-06.txt.txt`
+- `session_logs/2026-04-13-21-52-08.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove deprecated window/state re-exports from the modern `app-desktop` and `app-tas-studio` library surfaces.
+
+Why this task:
+- The current owner-facing milestone still centers on a practical browse/open launch path, but the modern app crates were publicly leaking internal UI/state types from `app-desktop-deprecated`.
+- Those exports were not required by the in-repo binaries, and they keep the new app crates coupled to deprecated internals in a way that adds architectural drag without improving launchability.
+- This was a bounded removal task in a clean file set, so it avoided the already-dirty GBA startup and headless areas and stayed clear of GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop/src/lib.rs`.
+- Updated `dolrus/source/app/app-tas-studio/src/lib.rs`.
+- Removed public re-exports of:
+  - `AppDesktopMainWindowState`
+  - `AppDesktopCaptureView`
+  - `AppDesktopGameLibraryView`
+  - `AppDesktopLaunchOutputView`
+  - `AppDesktopLaunchPlanView`
+  - `AppDesktopStagedSessionsView`
+
+Key findings:
+- The app binaries only consume the command/launch-oriented public surface from each crate, not the deprecated dock-window or main-window-state types.
+- Trimming those exports leaves the owner-visible browse/open and launch path unchanged while reducing how much deprecated UI implementation leaks through the newer app crates.
+
+Capability advanced:
+- Usable launch path maintenance.
+- More specifically, this reduces app-layer architectural drag around the current desktop/headless GBA flow without touching the owner-visible command or launch behavior.
+
+Verification:
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this unit in app, headless, firmware, loader, timers, machine, captures, and session-log areas.
+- I kept this session to one coherent removal pass on two previously clean files to avoid mixing with the in-progress startup-path and headless work elsewhere in the tree.
+- No ADR was needed because this was a local surface cleanup, not a new architecture rule.
+
+Likely next step:
+- Continue controlled burn on app-layer deprecated leakage by trimming any remaining unused `app-desktop-deprecated` re-exports that are not required by the actual `app-desktop` or `app-tas-studio` binaries, or by introducing a narrower shared app-facing crate once there is a clear seam for the still-needed non-UI launch helpers.

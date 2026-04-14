@@ -1,0 +1,40 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-16-34-19.txt.txt`
+- `session_logs/2026-04-13-16-26-54.txt.txt`
+
+Chosen task:
+- Add end-to-end `app-headless` coverage for owner-visible frame artifact runs so the current HTML/bitmap GBA launch bridge stays pinned to visible-output behavior instead of only completed-frame behavior.
+
+Why this task:
+- The two most recent sessions already spent their units on the desktop launch UI, and the runbook says not to keep polishing the same narrow UX area without a stronger unlock.
+- The README still identifies the headless HTML/bitmap bridge as the real owner-facing GBA visible-output path for the current milestone.
+- Repo state already had strong completed-frame artifact tests, plus lower-level preferred-frame-grid tests, but it did not have direct end-to-end app coverage for `--visible-frame-publications` writing HTML or bitmap artifacts.
+- This was a small, clean unit that improved milestone reliability without stepping into GC/Wii internals or reshaping the unrelated in-flight diagnostics work under `app-headless` and `emulation-gba-machine`.
+
+Work completed:
+- Added an end-to-end `app-headless` test that runs `gba-linked-run --visible-frame-publications 1` with a synthetic mode-3 multiboot payload and verifies the HTML viewer artifact is written and contains rendered frame data.
+- Added a matching end-to-end bitmap artifact test for the same visible-frame run, including a pixel-level assertion that the exported BMP is not just the green backdrop-only probe frame.
+- Added small test-only helpers in `main.rs` for reading BMP pixels and building the synthetic visible-frame multiboot payload used by those tests.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless writes_an_html_viewer_artifact_for_a_visible_frame_run -- --nocapture`
+- From `dolrus/`: `cargo test -p app-headless writes_a_bitmap_artifact_for_a_visible_frame_run -- --nocapture`
+- From `dolrus/`: `cargo test -p app-headless`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- Usable launch path and GBA visible-output reliability. The current owner-facing headless artifact bridge now has explicit end-to-end regression coverage for visible-frame-targeted runs, not just completed-frame runs.
+
+Files I directly changed in this session:
+- `dolrus/source/app/app-headless/src/main.rs`
+- `session_logs/2026-04-13-16-48-26.txt.txt`
+
+Dirty-worktree notes:
+- The worktree was already dirty when this session started, with unrelated in-flight edits in `app-headless` diagnostics formatting and `emulation-gba-machine` diagnostics reporting.
+- I kept this unit scoped to the clean `app-headless/src/main.rs` test surface and did not reshape the unrelated edits.
+- I did not perform the runbook commit/push step from this mixed state because bundling unrelated in-flight diagnostics work into the same commit/push would have been unsafe.

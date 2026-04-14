@@ -1,0 +1,55 @@
+Session: 2026-04-13 21:18:49
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-12-15.txt.txt`
+- `session_logs/2026-04-13-21-09-14.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM startup blank-save seam one step deeper by proving how blank-save first saves the incoming branch surface and where its first internal helper call actually takes over LR.
+
+Why this task:
+- The two most recent sessions had already pinned the shallow-stack transition before blank-save and the exact pre-branch handoff surface into blank-save entry.
+- The next highest-leverage GBA bootability move was to reduce the remaining ambiguity inside blank-save itself, specifically whether the entry branch surface survives the early blank-save prologue and the exact instruction surface where LR first diverges from the caller-provided value.
+- This stays inside the active GBA owner-ROM startup milestone and avoids GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`.
+  - Added `step_machine_until_register_value_with_previous_and_current_instruction_addresses(...)` so startup-path regressions can capture the first machine surface where a register reaches a specific value.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+  - Added `owner_rom_post_soft_reset_startup_blank_save_prologue_immediately_saves_the_incoming_thumb_link_surface_before_the_first_internal_cpu_set_call`.
+
+Key finding encoded by this unit:
+- On blank-save entry, the first blank-save instruction immediately pushes the incoming Thumb LR surface onto the shallower startup stack.
+- The entry stack pointer is still the already-pinned shallow startup value `0x0300_7FDC`.
+- After the first blank-save push completes, the stack pointer becomes `0x0300_7FCC`, and the saved word at `sp + 0x0C` is the incoming caller LR.
+- The first LR divergence inside blank-save does not happen during the immediate prologue setup. It first appears when execution transfers to the initial `CpuSet` helper call.
+- The observed transition is from `0x0801_8BEE` into `0x081D_A69C`, and LR becomes `0x0801_8BF1`.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This narrows the remaining blank-save ambiguity from “somewhere inside blank-save” down to post-prologue helper-call behavior, with the saved incoming branch surface and first internal LR takeover now pinned exactly.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_blank_save_prologue_immediately_saves_the_incoming_thumb_link_surface_before_the_first_internal_cpu_set_call -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_preserves_the_pre_blank_save_working_register_surface_into_blank_save_entry_while_setting_the_observed_thumb_branch_link_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this unit across many app, firmware, loader, timers, captures, and other in-progress files.
+- The owner-ROM startup test area was already modified earlier in the shared worktree; this session stayed bounded to one additional blank-save seam regression plus the small stepping helper it needed.
+- Per the user instruction to stop after one coherent unit, I did not attempt commit/push work from the shared dirty worktree.
+
+Likely next step:
+- Continue one seam deeper inside blank-save after the first `CpuSet` helper return, especially the exact later point where the still-saved caller surface stops being sufficient to explain the eventual post-blank-save runtime state.

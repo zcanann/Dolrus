@@ -1,0 +1,64 @@
+Session: 2026-04-13 20:12:14
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-05-41.txt.txt`
+- `session_logs/2026-04-13-20-00-28.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Prove whether the owner-ROM startup path already diverges from the staged shared-loop entry surface before the first shared-loop iteration runs.
+
+Why this task:
+- The most recent GBA startup-path work had already ruled out missing real shared-loop prepare-producer bytes as the source of the callback-return divergence.
+- The next highest-leverage seam was one step earlier: determine whether the full startup path reaches the same initial `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS` surface as the staged shared-loop-entry harness, or whether the bad state is already present before iteration one begins.
+- That answer narrows whether future work should stay inside the shared-loop body or move further upstream into startup-side stack/register setup.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added a new regression:
+  - `owner_rom_startup_entry_already_differs_from_the_staged_shared_loop_entry_stack_surface_before_the_first_iteration_runs`
+- The new regression drives the full owner-ROM startup path to `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS` and compares it against a staged shared-loop-entry machine built from the real shared-loop helper harness.
+- The comparison records that the full startup path and the staged entry surface already agree on the expected startup payload registers and runtime slots at first shared-loop entry:
+  - `r0 = OWNER_ROM_NON_MODE_TWO_STARTUP_ALLOCATION_POINTER`
+  - `r1 = 0x00000001`
+  - `r2 = OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS`
+  - `r3 = OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS`
+  - loop counter still `0`
+  - allocator next pointer and no-BIOS IRQ handler pointer are both correctly staged
+  - shared callback/prepare slots are still clear
+- The regression also records the first concrete mismatch already present at shared-loop entry:
+  - full startup entry `sp = 0x03007FDC`
+  - staged shared-loop entry `sp = 0x03007FFC`
+
+Key finding:
+- The owner-ROM startup path is already divergent before the first shared-loop iteration starts.
+- The divergence is not in the initial non-mode-two startup payload registers; those already match the staged shared-loop entry surface.
+- The earliest recorded mismatch at first shared-loop entry is the stack pointer surface, which means the next debugging seam should focus on startup-side stack setup/consumption before or during arrival at shared-loop entry rather than treating callback-return state as the first point of divergence.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- The repo now explicitly records that the first shared-loop entry already has the startup path on the wrong stack surface, which tightens the search area for future owner-ROM bring-up work.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_already_differs_from_the_staged_shared_loop_entry_stack_surface_before_the_first_iteration_runs -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_first_iteration_return_has_not_yet_converged_on_the_staged_shared_loop_entry_register_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The shared worktree remains broadly dirty in unrelated app/headless, firmware, loader, timers, and other files. I confined this unit to the owner-ROM startup-path integration test file.
+- I stopped after this one coherent unit.
+
+Likely next step:
+- Compare the full startup path against the staged shared-loop-entry harness across the instructions immediately preceding and following first shared-loop entry, with emphasis on where `sp` shifts from the staged `0x03007FFC` surface down to `0x03007FDC`, since that now appears to be the earliest recorded startup-entry divergence.

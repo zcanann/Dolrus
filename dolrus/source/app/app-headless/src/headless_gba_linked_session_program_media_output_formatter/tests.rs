@@ -313,36 +313,13 @@ fn final_machine_media_formatter_reports_execution_diagnostic_lines() {
         .with_current_stack_window_producer_instruction_windows_report(
             "current stack window producer instruction windows:\n  Thumb 0x081DA784 producer for 0x03007C24..0x03007C2C (current=0x081DA784):",
         )
-        .with_shared_callback_surface_work_ram_writes_report(
-            "tracked work RAM writes for shared callback surface addresses:\n  0x03000C6C: Arm 0x08000708: store32 0x03000C6C <- 0x02003F00",
-        )
-        .with_shared_callback_surface_current_values_report("shared callback surface current values:\n  0x03000C78 (callback entry word): 0x0800063C")
-        .with_shared_callback_surface_data_loads_report("tracked data loads from shared callback surface addresses:\n  0x03000C74: none")
-        .with_shared_callback_surface_consumer_instruction_windows_report(
-            "shared callback surface consumer instruction windows:\n  Arm 0x080007E4 consumer for 0x03000C70, 0x03000C74 (current=0x080007E4):",
-        )
-        .with_shared_callback_surface_consumer_load_provenances_report(
-            "shared callback surface consumer load provenance:\n  Arm 0x080007E4 consumer for 0x03000C70, 0x03000C74:",
-        )
-        .with_shared_callback_surface_consumer_source_writes_report(
-            "shared callback surface consumer source writes:\n  Arm 0x080007E4 consumer for 0x03000C70, 0x03000C74:",
-        )
-        .with_shared_callback_surface_producer_instruction_windows_report(
-            "shared callback surface producer instruction windows:\n  Arm 0x08000708 producer for 0x03000C6C, 0x03000C70 (current=0x08000708):",
-        )
-        .with_shared_callback_surface_producer_write_provenances_report(
-            "shared callback surface producer write provenance:\n  Arm 0x08000708 producer for 0x03000C6C, 0x03000C70:",
-        )
-        .with_shared_callback_surface_producer_source_loads_report(
-            "shared callback surface producer source loads:\n  Arm 0x08000708 producer for 0x03000C6C, 0x03000C70:",
-        )
         .with_recent_control_transfer_report("recent control transfers:\n  Thumb 0x081DA83C: 0xD0F4 -> Thumb 0x081DA828"),
     ));
 
     let formatted_lines =
         format_final_machine_execution_diagnostic_lines(SessionId(225), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
-    assert_eq!(formatted_lines.len(), 33);
+    assert_eq!(formatted_lines.len(), 15);
     assert_eq!(
         formatted_lines[0],
         "execution-diag session=225 console=0 registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F"
@@ -375,86 +352,17 @@ fn final_machine_media_formatter_reports_execution_diagnostic_lines() {
         formatted_lines[10],
         "execution-diag session=225 console=0   Thumb 0x081DA784 producer for 0x03007C24..0x03007C2C (current=0x081DA784):"
     );
-    assert_eq!(
-        formatted_lines[11],
-        "execution-diag session=225 console=0 tracked work RAM writes for shared callback surface addresses:"
-    );
+    assert_eq!(formatted_lines[11], "execution-diag session=225 console=0 recent control transfers:");
     assert_eq!(
         formatted_lines[12],
-        "execution-diag session=225 console=0   0x03000C6C: Arm 0x08000708: store32 0x03000C6C <- 0x02003F00"
-    );
-    assert_eq!(
-        formatted_lines[13],
-        "execution-diag session=225 console=0 shared callback surface current values:"
-    );
-    assert_eq!(
-        formatted_lines[14],
-        "execution-diag session=225 console=0   0x03000C78 (callback entry word): 0x0800063C"
-    );
-    assert_eq!(
-        formatted_lines[15],
-        "execution-diag session=225 console=0 tracked data loads from shared callback surface addresses:"
-    );
-    assert_eq!(formatted_lines[16], "execution-diag session=225 console=0   0x03000C74: none");
-    assert_eq!(
-        formatted_lines[17],
-        "execution-diag session=225 console=0 shared callback surface consumer instruction windows:"
-    );
-    assert_eq!(
-        formatted_lines[18],
-        "execution-diag session=225 console=0   Arm 0x080007E4 consumer for 0x03000C70, 0x03000C74 (current=0x080007E4):"
-    );
-    assert_eq!(
-        formatted_lines[19],
-        "execution-diag session=225 console=0 shared callback surface consumer load provenance:"
-    );
-    assert_eq!(
-        formatted_lines[20],
-        "execution-diag session=225 console=0   Arm 0x080007E4 consumer for 0x03000C70, 0x03000C74:"
-    );
-    assert_eq!(
-        formatted_lines[21],
-        "execution-diag session=225 console=0 shared callback surface consumer source writes:"
-    );
-    assert_eq!(
-        formatted_lines[22],
-        "execution-diag session=225 console=0   Arm 0x080007E4 consumer for 0x03000C70, 0x03000C74:"
-    );
-    assert_eq!(
-        formatted_lines[23],
-        "execution-diag session=225 console=0 shared callback surface producer instruction windows:"
-    );
-    assert_eq!(
-        formatted_lines[24],
-        "execution-diag session=225 console=0   Arm 0x08000708 producer for 0x03000C6C, 0x03000C70 (current=0x08000708):"
-    );
-    assert_eq!(
-        formatted_lines[25],
-        "execution-diag session=225 console=0 shared callback surface producer write provenance:"
-    );
-    assert_eq!(
-        formatted_lines[26],
-        "execution-diag session=225 console=0   Arm 0x08000708 producer for 0x03000C6C, 0x03000C70:"
-    );
-    assert_eq!(
-        formatted_lines[27],
-        "execution-diag session=225 console=0 shared callback surface producer source loads:"
-    );
-    assert_eq!(
-        formatted_lines[28],
-        "execution-diag session=225 console=0   Arm 0x08000708 producer for 0x03000C6C, 0x03000C70:"
-    );
-    assert_eq!(formatted_lines[29], "execution-diag session=225 console=0 recent control transfers:");
-    assert_eq!(
-        formatted_lines[30],
         "execution-diag session=225 console=0   Thumb 0x081DA83C: 0xD0F4 -> Thumb 0x081DA828"
     );
     assert_eq!(
-        formatted_lines[31],
+        formatted_lines[13],
         "execution-diag session=225 console=0 recent control transfer target windows:"
     );
     assert_eq!(
-        formatted_lines[32],
+        formatted_lines[14],
         "execution-diag session=225 console=0   Thumb target from Thumb 0x081DA7AC (current=0x081DA756):"
     );
 }

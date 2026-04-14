@@ -1,0 +1,53 @@
+Session: 2026-04-13 18:33:02
+
+Read first:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-18-23-30.txt.txt`
+- `session_logs/2026-04-13-18-05-18.txt.txt`
+
+Context and task choice:
+- The recent logs already covered desktop inspect-command UX and the no-BIOS IRQ external-BIOS-window regression.
+- The current owner-visible GBA milestone still points toward real no-BIOS owner-ROM startup progress rather than another desktop pass.
+- Existing owner-ROM startup tests were strong but segmented: startup prologue/follow-on/hardware setup/mode-branch were covered separately from the shared startup loop front/tail.
+- I chose the next highest-leverage enabling task as stitching those seams together with one real owner-ROM startup regression that crosses from startup entry into the first shared-loop iteration return using the real shared-loop helpers, while still avoiding GC/Wii internals.
+
+Work completed:
+- Added a new owner-ROM startup integration regression in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+- New test:
+  - `owner_rom_startup_entry_reaches_the_first_shared_loop_iteration_return_with_real_shared_helpers`
+- Coverage intent:
+  - builds a fuller owner-ROM test cartridge with the real startup prologue/follow-on/hardware setup/mode-branch blocks,
+  - includes the real shared-loop prepare/callback helpers,
+  - drives execution from the real startup entry state to `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS`,
+  - asserts that the no-BIOS IRQ handler pointer is installed, the startup status and mode flags are coherent, the transfer-table projection state is present, and the shared callback surface is clear at the boundary.
+
+Notes from implementation:
+- The initial version overfit one loop-counter expectation from the pre-staged loop-tail fixture.
+- Running the real startup entry path showed the first iteration return boundary is reached with the same seam-crossing state, but with `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0` at that exact boundary in this fuller path.
+- I kept the new regression anchored to the real startup-entry behavior instead of the more artificial staged-loop fixture expectation.
+
+Verification:
+- Targeted regression:
+  - `cargo test -p emulation-gba-machine owner_rom_startup_entry_reaches_the_first_shared_loop_iteration_return_with_real_shared_helpers`
+  - Result: passed.
+- Formatting:
+  - `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- Required full Rust verification from `dolrus/`:
+  - `cargo test --workspace`
+  - Result: passed.
+
+Capability advanced:
+- GBA bootability / owner-ROM startup confidence.
+- The repo now has a repeatable regression that covers the real startup-entry path crossing into the first shared-loop iteration boundary with the real shared helper chain, reducing reliance on ad hoc captures for that seam.
+
+Workspace / commit note:
+- The worktree still contains many unrelated modified and untracked files from concurrent in-flight app-headless, desktop, firmware, loader, machine, capture, and prior session-log work.
+- I kept this session scoped to one coherent GBA startup regression and did not commit or push on top of that broader dirty state.
+
+Likely next step:
+- Continue owner-ROM no-BIOS bring-up past the first shared-loop iteration return by identifying the next real divergence between this full startup-entry path and the pre-staged loop fixtures, especially around first-iteration loop progression and later owner-ROM service work.

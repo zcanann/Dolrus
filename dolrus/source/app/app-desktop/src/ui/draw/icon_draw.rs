@@ -1,5 +1,5 @@
 use eframe::egui::{Color32, Ui};
-use epaint::{Rect, TextureHandle, pos2, vec2};
+use epaint::{pos2, vec2, Rect, TextureHandle};
 
 pub struct IconDraw {}
 

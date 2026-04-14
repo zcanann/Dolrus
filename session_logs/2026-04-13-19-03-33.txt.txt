@@ -1,0 +1,67 @@
+Session: 2026-04-13 19:03:33
+
+Read first:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-18-56-44.txt.txt`
+- `session_logs/2026-04-13-18-49-59.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Context and task choice:
+- The recent GBA owner-ROM sessions had already narrowed the active startup divergence to the first shared-loop iteration return, with a likely seam between the real shared callback helper return and the loop-tail/final-service path.
+- I checked the previously reported no-BIOS Timer1 IRQ failure first because workspace health is still the top README priority, but the targeted interrupt test passed in the current tree.
+- I chose one coherent GBA bootability unit: add a tighter regression at the shared callback return boundary so the full startup-entry path is compared one step earlier than the existing first-iteration-return regression.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added imports and staged shared-callback seeding helpers needed to compare the real startup-entry path against a staged real-callback path.
+- Added a new regression:
+  - `owner_rom_startup_entry_callback_return_has_not_yet_converged_on_the_staged_real_callback_surface`
+
+Key finding captured by the new regression:
+- The full owner-ROM startup-entry path is already divergent by `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS`, not only by `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS`.
+- At the shared callback return boundary:
+  - both paths reach `0x08017E24`,
+  - both still have `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`,
+  - the full startup-entry path has callback-cleared runtime slots and callback-shaped registers:
+    - `r0 == 0x00000096`
+    - `r1 == 0x00000000`
+    - `r2 == 0x00000000`
+    - `r3 == 0x08018B75`
+    - `r12 == 0x00000000`
+    - `sp == 0x03007FDC`
+    - `lr == 0x08017E25`
+    - callback pointer/stack/context slots all zeroed
+  - the staged real-callback path still carries the seeded callback surface and a different register surface:
+    - `r0 == 0x08017E25`
+    - `r1 == 0x04000208`
+    - `r2 == 0x04000208`
+    - `r3 == 0x03000C7C`
+    - `r12 == 0x00000001`
+    - `sp == 0x03007FFC`
+    - `lr == 0x080007C4`
+    - callback pointer remains `OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1`
+    - callback stack slot remains the seeded alternate stack pointer
+- This means the mismatch is already present at callback return, so the next startup investigation should narrow the handoff before or inside the callback-return path instead of only looking at later loop-tail code.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- Result: all passed.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path clarity.
+- The repo now records that the real startup-entry path has already diverged from the staged real-callback surface by the shared callback return boundary, which is a tighter and earlier diagnostic seam than the prior first-iteration-return regression alone.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The workspace was already dirty in many unrelated areas when this session started.
+- I did not commit or push because the worktree contains broad unrelated in-progress changes outside this coherent unit and staging them together would risk mixing concurrent work.
+
+Likely next step:
+- Compare the full startup-entry path against the staged shared-loop path across the next boundary after callback return, likely the loop-tail-prepare return, to determine whether the callback-shaped surface is produced inside the callback-return unwind itself or in the immediate handoff into tail preparation.

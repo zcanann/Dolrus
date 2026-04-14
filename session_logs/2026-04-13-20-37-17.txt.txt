@@ -1,0 +1,55 @@
+Session: 2026-04-13 20:37:17
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-30-11.txt.txt`
+- `session_logs/2026-04-13-20-28-23.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression at the blank-save return boundary to prove whether the shallow startup stack is already present by `OWNER_ROM_BLANK_SAVE_INIT_RETURN_ADDRESS` and whether it persists into the immediate post-return continuation.
+
+Why this task:
+- The most recent execution log had already proven that the full owner-ROM startup path had dropped from `sp = 0x03007FFC` to `sp = 0x03007FDC` by `OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS` (`0x08017B58`).
+- The next highest-leverage move was to narrow that boundary earlier at `OWNER_ROM_BLANK_SAVE_INIT_RETURN_ADDRESS` (`0x08017AEA`) instead of continuing to compare later follow-on or shared-loop surfaces.
+- This stays directly on the GBA bootability / owner-ROM startup-path isolation track and avoids GC/Wii internals while adding a real regression for a currently active bring-up question.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added:
+  - `OWNER_ROM_POST_BLANK_SAVE_RETURN_CONTINUATION_ENTRY_ADDRESS = 0x08017AF0`
+  - `OWNER_ROM_SHALLOW_STARTUP_STACK_POINTER = OWNER_ROM_STARTUP_STACK_POINTER - 0x20`
+- Added the regression:
+  - `owner_rom_post_soft_reset_startup_has_already_dropped_to_the_shallower_stack_by_blank_save_return_and_keeps_it_into_the_immediate_continuation`
+
+Key finding captured by the new regression:
+- The full owner-ROM startup-entry path is already on the shallow stack by `OWNER_ROM_BLANK_SAVE_INIT_RETURN_ADDRESS` (`0x08017AEA`).
+- The startup entry begins at `sp = 0x03007FFC`.
+- By the first instruction after blank-save returns, the stack is already `sp = 0x03007FDC`.
+- The stack remains `sp = 0x03007FDC` at the immediate prologue-continuation entry `0x08017AF0`.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This narrows the earliest confirmed bad stack surface from the end of the post-blank-save startup block back to the blank-save return boundary itself.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_has_already_dropped_to_the_shallower_stack_by_blank_save_return_and_keeps_it_into_the_immediate_continuation -- --nocapture`
+  - First attempt: failed during Windows linking with `LNK1104` because the `emulation_gba_machine` test executable output file was temporarily unavailable.
+  - Second attempt: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I kept this unit in the owner-ROM GBA startup-path area and avoided GC/Wii internals.
+- The shared worktree was already dirty in many unrelated files; I confined this unit to `owner_rom_blank_save_integration_tests.rs` plus this session log.
+- I did not attempt a commit/push from the shared dirty worktree.
+
+Likely next step:
+- Compare the full startup-entry path just before the blank-save call and at blank-save entry to determine whether the `0x20` stack drop happens in the startup prologue before the call, or inside the blank-save function prologue itself.

@@ -22,6 +22,9 @@ use super::machine_test_support::{
 };
 
 const GBA_EEPROM_SETTLE_CYCLES: u32 = 115_000;
+const OWNER_ROM_EEPROM_BUSY_POLL_HELPER_ADDRESS: u32 = 0x0800_0200;
+const OWNER_ROM_EEPROM_BUSY_POLL_HELPER_RETURN_SENTINEL_ADDRESS: u32 = 0x0800_0300;
+const OWNER_ROM_EEPROM_BUSY_POLL_HELPER_STACK_POINTER: u32 = 0x0300_7F00;
 const OWNER_ROM_DMA_HELPER_START_ADDRESS: u32 = 0x081D_A72C;
 const OWNER_ROM_EEPROM_READ_HELPER_ADDRESS: u32 = 0x081D_A7AC;
 const OWNER_ROM_HELPER_RETURN_SENTINEL_ADDRESS: u32 = 0x081D_A900;
@@ -268,6 +271,93 @@ fn machine_step_advances_eeprom_busy_status_until_the_settle_window_elapses() {
     );
 
     machine.step(1).unwrap();
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        1
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_like_eeprom_busy_poll_helper_waits_for_ready_then_returns() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom((OWNER_ROM_EEPROM_BUSY_POLL_HELPER_RETURN_SENTINEL_ADDRESS - 0x0800_0000 + 4) as usize);
+    let block_index = 0x0040;
+    let address_bit_count = 10;
+    let write_command_source_address = 0x0200_0200;
+
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+    copy_owner_rom_eeprom_busy_poll_helper_bytes(&mut rom_bytes);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_EEPROM_BUSY_POLL_HELPER_RETURN_SENTINEL_ADDRESS, 0x46C0);
+    write_halfword_bytes_to_rom(&mut rom_bytes, OWNER_ROM_EEPROM_BUSY_POLL_HELPER_RETURN_SENTINEL_ADDRESS + 2, 0xE7FE);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    for (command_bit_index, command_bit) in eeprom_write_command_bits(block_index, address_bit_count, [0xCA, 0xFE, 0xBA, 0xBE, 0x12, 0x34, 0x56, 0x78])
+        .into_iter()
+        .enumerate()
+    {
+        write_halfword(&mut machine, write_command_source_address + ((command_bit_index as u32) * 2), command_bit);
+    }
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma3,
+        write_command_source_address,
+        0x0D00_0000,
+        (2 + address_bit_count + 64 + 1) as u16,
+        0x8000,
+    );
+    machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(
+        machine
+            .memory_map
+            .load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0
+    );
+
+    machine.arm7tdmi_execution_enabled = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(13, OWNER_ROM_EEPROM_BUSY_POLL_HELPER_STACK_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_EEPROM_BUSY_POLL_HELPER_RETURN_SENTINEL_ADDRESS | 1)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_EEPROM_BUSY_POLL_HELPER_ADDRESS + 4)
+        })
+        .unwrap();
+
+    let reached_return_before_ready =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_EEPROM_BUSY_POLL_HELPER_RETURN_SENTINEL_ADDRESS, 4096);
+    assert!(!reached_return_before_ready);
+    let current_instruction_address = machine
+        .runtime_state()
+        .unwrap()
+        .current_instruction_address()
+        .unwrap();
+    assert!(
+        [
+            OWNER_ROM_EEPROM_BUSY_POLL_HELPER_ADDRESS + 4,
+            OWNER_ROM_EEPROM_BUSY_POLL_HELPER_ADDRESS + 6,
+            OWNER_ROM_EEPROM_BUSY_POLL_HELPER_ADDRESS + 8,
+            OWNER_ROM_EEPROM_BUSY_POLL_HELPER_ADDRESS + 10,
+        ]
+        .contains(&current_instruction_address)
+    );
+
+    let reached_return_after_ready = step_machine_until_current_instruction_address(
+        &mut machine,
+        OWNER_ROM_EEPROM_BUSY_POLL_HELPER_RETURN_SENTINEL_ADDRESS,
+        (GBA_EEPROM_SETTLE_CYCLES + 4096) as usize,
+    );
+    assert!(reached_return_after_ready);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
     assert_eq!(
         machine
             .memory_map
@@ -1406,6 +1496,11 @@ fn copy_owner_rom_eeprom_helper_bytes(rom_bytes: &mut [u8]) {
     rom_bytes[helper_offset..helper_offset + OWNER_ROM_HELPER_BYTE_COUNT].copy_from_slice(&OWNER_ROM_EEPROM_HELPER_BYTES);
 }
 
+fn copy_owner_rom_eeprom_busy_poll_helper_bytes(rom_bytes: &mut [u8]) {
+    let helper_offset = (OWNER_ROM_EEPROM_BUSY_POLL_HELPER_ADDRESS - 0x0800_0000) as usize;
+    rom_bytes[helper_offset..helper_offset + OWNER_ROM_EEPROM_BUSY_POLL_HELPER_BYTES.len()].copy_from_slice(&OWNER_ROM_EEPROM_BUSY_POLL_HELPER_BYTES);
+}
+
 fn eeprom_write_command_bits(
     block_index: u16,
     address_bit_count: u16,
@@ -1493,4 +1588,8 @@ const OWNER_ROM_EEPROM_HELPER_BYTES: [u8; OWNER_ROM_HELPER_BYTE_COUNT] = [
     0x44, 0x22, 0xFF, 0xF7, 0x88, 0xFF, 0x02, 0xAA, 0x06, 0x35, 0x00, 0x24, 0x01, 0x26, 0x00, 0x21, 0x00, 0x23, 0x49, 0x04, 0x10, 0x88, 0x30, 0x40, 0x09, 0x0C,
     0x01, 0x43, 0x02, 0x32, 0x58, 0x1C, 0x00, 0x06, 0x03, 0x0E, 0x0F, 0x2B, 0xF4, 0xD9, 0x29, 0x80, 0x02, 0x3D, 0x60, 0x1C, 0x00, 0x06, 0x04, 0x0E, 0x03, 0x2C,
     0xEB, 0xD9, 0x00, 0x20, 0x22, 0xB0, 0x70, 0xBC, 0x02, 0xBC, 0x08, 0x47, 0x00, 0x00, 0xD0, 0x1B, 0x00, 0x03, 0x00, 0xB5, 0x00, 0x04, 0x00, 0x0C, 0x01, 0x22,
+];
+
+const OWNER_ROM_EEPROM_BUSY_POLL_HELPER_BYTES: [u8; 20] = [
+    0x03, 0x49, 0x01, 0x23, 0x08, 0x88, 0x18, 0x40, 0x00, 0x28, 0xFB, 0xD0, 0x70, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0D,
 ];

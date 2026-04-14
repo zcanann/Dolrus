@@ -1,0 +1,56 @@
+Session: 2026-04-13 20:53:23
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-35-11.txt.txt`
+- `session_logs/2026-04-13-20-30-11.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Finish splitting the remaining owner-ROM startup-path root integration file in `emulation-gba-machine` into phase-focused child modules so the root file becomes shared setup/module wiring instead of another hot landing zone for every new startup regression.
+
+Why this task:
+- The most recent cleanup session had already split callback-surface and second-iteration reentry regressions out of the 3k-line owner-ROM startup-path test area.
+- The remaining root startup-path file still mixed builder/setup helpers with entry-progression and iteration-return regressions, which keeps future GBA startup-path work conflict-prone.
+- This stays inside the active GBA bootability milestone, improves responsibility boundaries in the hottest touched area, and avoids GC/Wii internals entirely.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`
+
+Resulting structure:
+- Root startup-path module now contains only shared imports, module declarations, and the two startup-entry machine builder helpers.
+- Entry/progression comparisons now live in `owner_rom_startup_path_entry_progression_integration_tests.rs`.
+- Iteration-return comparisons now live in `owner_rom_startup_path_iteration_return_integration_tests.rs`.
+- Existing callback-surface and second-iteration reentry modules remain in their dedicated files from the prior cleanup.
+- Line counts after this split:
+  - root module: 139 lines
+  - entry/progression module: 723 lines
+  - iteration-return module: 265 lines
+  - callback-surface module: 1011 lines
+  - second-iteration reentry module: 1112 lines
+
+Capability advanced:
+- GBA bootability debugging.
+- This was structural cleanup, not behavior work, but it materially reduces friction for future owner-ROM startup-path regression additions and keeps phase-specific debugging in clearer files.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty in unrelated app/headless, firmware, loader, timers, capture, and session-log files before this unit. I confined this cleanup to the owner-ROM startup-path integration test layout plus this session log.
+- `git diff --stat` only reported the tracked root file directly; the two new child modules are additional untracked files in the shared dirty worktree and are part of this cleanup unit.
+- Per the user instruction, I stopped after this one coherent unit and did not attempt commit/push work.
+
+Likely next step:
+- Continue the same cleanup track by extracting shared assertion helpers from the still-large callback-surface and second-iteration reentry modules, or resume bootability work directly inside the now-separated phase files depending on which owner-ROM startup boundary the next session needs to narrow.

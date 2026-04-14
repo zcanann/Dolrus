@@ -1,0 +1,52 @@
+Session: 2026-04-13 22:19:54
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-08-07.txt.txt`
+- `session_logs/2026-04-13-22-00-57.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Restore confidence in the active GBA owner-ROM startup lane by isolating the reported post-blank-save `CpuSet` boundary issue and re-establishing workspace verification.
+
+Why this task:
+- The most recent EXECUTION session reported `cargo test --workspace` failing in the owner-ROM blank-save startup area, which directly blocked the top-priority workspace-health requirement.
+- The first reported failure surface was the post-blank-save allocator-to-`CpuSet` handoff, so the highest-leverage next move was to determine whether the problem was a real GBA core regression or only a startup-path test/verification artifact.
+- This stayed inside the current GBA bootability milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_memory_transfer_tests.rs`.
+- Added `thumb_skip_bios_cpu_set_word_fill_does_not_store_past_the_requested_transfer_range`.
+
+Key findings:
+- The direct no-BIOS HLE regression confirms that `CpuSet` word-fill does not write past the requested transfer range.
+- After a fresh compile, the previously suspicious owner-ROM blank-save handoff test passed unchanged.
+- The full `owner_rom_blank_save` subset also passed, and `cargo test --workspace` completed successfully from `dolrus/`.
+- The earlier failure report appears to have been verification-state churn rather than a deterministic core-emulation bug in the `CpuSet` implementation.
+
+Capability advanced:
+- Stabilization / workspace health.
+- More specifically, this removes uncertainty around a suspected GBA startup-path memory-transfer regression while adding a focused regression that protects a real hardware-facing boundary.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine thumb_skip_bios_cpu_set_word_fill_does_not_store_past_the_requested_transfer_range -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_blank_save_startup_immediately_stashes_the_first_allocated_block_pointer_and_zero_fills_it_through_the_next_cpu_set_handoff -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_blank_save -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty in many unrelated app, headless, firmware, loader, timer, capture, and session-log paths before this unit.
+- I kept this session bounded to one small regression in a previously clean GBA machine test file plus verification and this handoff log.
+- I did not commit or push because the user explicitly asked to stop after one coherent unit and the shared tree still contains many unrelated in-progress changes.
+
+Likely next step:
+- Continue the owner-ROM startup bring-up by adding the next smallest regression around the post-blank-save continuation or follow-on setup path, now that workspace verification is green again.

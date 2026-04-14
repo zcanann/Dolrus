@@ -1,0 +1,47 @@
+Session: 2026-04-13 22:21:03
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-12-46.txt.txt`
+- `session_logs/2026-04-13-22-08-07.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove dead deprecated native-window entrypoint code and tighten the public surface of `app-desktop-deprecated`.
+
+Why this task:
+- The current owner-facing milestone still centers on a practical browse/open path, but the deprecated app crate was still exporting implementation modules and carrying an old native-window entrypoint that the rest of the workspace no longer calls.
+- This was a bounded removal in a clean file set inside the app layer, so it reduced deprecated architectural drag without stepping into the in-flight GBA startup or GC/Wii areas.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/lib.rs`.
+- Deleted `dolrus/source/app/app-desktop-deprecated/src/app.rs`.
+- Removed:
+  - the deprecated crate re-export of `show_app_desktop_main_window_in_native_window`
+  - public visibility from the `app_desktop_main_window_state` and `views` modules
+  - the now-unreferenced deprecated native-window shim implementation (`App`, theme setup, native options, and old `show_app_desktop_main_window_in_native_window` path)
+
+Key findings:
+- The active `app-desktop` and `app-tas-studio` binaries open their own native shells and only use `app-desktop-deprecated` for shared launch/browse state and view pieces.
+- No in-repo caller still referenced the deprecated crate's old native-window entrypoint or its full public module paths, so those surfaces were dead API.
+
+Capability advanced:
+- Usable launch path maintenance.
+- More specifically, this removes deprecated app-layer surface area that was no longer contributing to the current browse/open flow, which lowers drag for future shell migration work.
+
+Verification:
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this unit across app, headless, firmware, loader, timers, machine, captures, and prior session-log areas.
+- Workspace verification stayed green, but `app-desktop-deprecated` still emits a large dead-code warning set around old docking and main-window implementation pieces. I intentionally left that for a separate burn unit instead of widening this session.
+- No ADR was needed because this was a local deprecated-surface reduction, not a new architecture rule.
+
+Likely next step:
+- Continue controlled burn in `app-desktop-deprecated` by deleting or internalizing the remaining unused old docking/main-window implementation pieces that `cargo test --workspace` now reports as dead code, while preserving the specific state and view seams still consumed by `app-desktop` and `app-tas-studio`.

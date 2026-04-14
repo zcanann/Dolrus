@@ -72,6 +72,7 @@ where
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
     BitmapCaptureLoader: FnMut(&Path) -> Result<AppDesktopGbaBitmapCapture, DolrusError>,
 {
+    let launch_plan = upgrade_persisted_launch_plan_for_native_main_window(launch_plan);
     require_bitmap_capture_launch_plan(&launch_plan)?;
 
     match bitmap_capture_loader(launch_plan.bitmap_output_file_path()) {
@@ -109,6 +110,25 @@ where
                 bitmap_capture,
             })
         }
+    }
+}
+
+fn upgrade_persisted_launch_plan_for_native_main_window(launch_plan: AppDesktopGbaLaunchPlan) -> AppDesktopGbaLaunchPlan {
+    if launch_plan.render_output_kind() != AppDesktopGbaRenderOutputKind::HtmlViewer {
+        return launch_plan;
+    }
+
+    let upgraded_bitmap_output_file_path = launch_plan.render_output_file_path().with_extension("bmp");
+    log::warn!(
+        "app-desktop native main window upgraded a persisted HTML GBA launch plan from '{}' to '{}' so it can restore a bitmap capture.",
+        launch_plan.render_output_file_path().display(),
+        upgraded_bitmap_output_file_path.display(),
+    );
+
+    AppDesktopGbaLaunchPlan {
+        render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+        render_output_file_path: upgraded_bitmap_output_file_path,
+        ..launch_plan
     }
 }
 
@@ -266,11 +286,11 @@ mod tests {
     }
 
     #[test]
-    fn restore_gba_launch_result_with_bitmap_fallback_rejects_html_viewer_launch_plans_without_loading_or_replaying() {
+    fn restore_gba_launch_result_with_bitmap_fallback_upgrades_html_viewer_launch_plans_to_bitmap_capture() {
         let headless_bridge_call_count = Cell::new(0);
         let bitmap_load_call_count = Cell::new(0);
 
-        let error = restore_gba_launch_result_with_bitmap_fallback_and_executor(
+        let restored_launch_result = restore_gba_launch_result_with_bitmap_fallback_and_executor(
             Path::new("C:/Projects/Dolrus/dolrus"),
             build_test_html_launch_plan(),
             "Persisted frames: 1.".to_owned(),
@@ -278,19 +298,31 @@ mod tests {
                 headless_bridge_call_count.set(headless_bridge_call_count.get() + 1);
                 Ok("unexpected replay".to_owned())
             },
-            |_bitmap_file_path| {
+            |bitmap_file_path| {
                 bitmap_load_call_count.set(bitmap_load_call_count.get() + 1);
-                Err(DolrusError::new("unexpected bitmap load"))
+                assert_eq!(bitmap_file_path, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"));
+                Ok(AppDesktopGbaBitmapCapture::new_for_tests(
+                    bitmap_file_path.to_path_buf(),
+                    240,
+                    160,
+                    vec![0x22; 240 * 160 * 4],
+                ))
             },
         )
-        .unwrap_err();
+        .unwrap();
 
         assert_eq!(
-            error.message(),
-            "app-desktop native main window only supports bitmap render output, but the launch plan uses kind=html"
+            restored_launch_result.launch_plan.render_output_kind(),
+            AppDesktopGbaRenderOutputKind::BitmapCapture
         );
+        assert_eq!(
+            restored_launch_result.launch_plan.bitmap_output_file_path(),
+            Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp")
+        );
+        assert_eq!(restored_launch_result.headless_output, "Persisted frames: 1.");
+        assert_eq!(restored_launch_result.bitmap_capture.width(), 240);
         assert_eq!(headless_bridge_call_count.get(), 0);
-        assert_eq!(bitmap_load_call_count.get(), 0);
+        assert_eq!(bitmap_load_call_count.get(), 1);
     }
 
     #[test]

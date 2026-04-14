@@ -1,6 +1,6 @@
 use crate::app_context::AppContext;
 use eframe::egui::{Response, Sense, Ui, Widget};
-use epaint::{CornerRadius, vec2};
+use epaint::{vec2, CornerRadius};
 use std::sync::Arc;
 
 #[derive(Clone)]

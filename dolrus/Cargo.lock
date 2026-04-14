@@ -235,6 +235,7 @@ name = "app-gba-game-library"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "emulation-gba-loader",
 ]
 
 [[package]]
@@ -250,6 +251,7 @@ dependencies = [
  "emulation-gba-machine",
  "emulation-session-orchestrator",
  "emulation-session-types",
+ "platform-browser-launch",
 ]
 
 [[package]]

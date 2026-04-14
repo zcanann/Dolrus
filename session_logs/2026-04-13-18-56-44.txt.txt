@@ -1,0 +1,57 @@
+Session: 2026-04-13 18:56:44
+
+Read first:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-18-49-59.txt.txt`
+- `session_logs/2026-04-13-18-44-49.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Context and task choice:
+- Recent GBA owner-ROM sessions established that the full startup-entry path reaches the first and second shared-loop iteration returns without matching the older staged loop-counter model.
+- The most recent handoff pointed at the next smallest enabling task: identify where the real startup-entry path still differs from the staged shared-loop-entry fixture instead of assuming they have merged by the second return.
+- I chose one coherent unit: add a machine-level regression that captures the first-return register-surface divergence directly, while keeping the work scoped to GBA owner-ROM startup diagnostics and avoiding GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added a local helper:
+  - `build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers`
+- Refactored the existing full-path owner-ROM startup tests to use that helper instead of rebuilding the same startup ROM scaffolding inline.
+- Added a new regression:
+  - `owner_rom_startup_entry_first_iteration_return_has_not_yet_converged_on_the_staged_shared_loop_entry_register_surface`
+
+Key finding captured by the new regression:
+- The real owner-ROM startup-entry path and the staged shared-loop-entry fixture reach the same `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS`, but they do not land there with the same runtime surface.
+- At the first iteration return:
+  - the full startup-entry path still keeps `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`,
+  - the staged shared-loop-entry fixture has `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 1`,
+  - the full path returns with callback-shaped register values (`r0 == 0x00000096`, `r3 == 0x08018B75`, `sp == 0x03007FDC`, `lr == 0x08017E29`),
+  - the staged fixture returns with the older staged tail surface (`r0 == 0x08017E29`, `r12 == 0x030007CC`, `sp == 0x03007FFC`, `lr == 0x08018061`).
+- This narrows the active divergence seam to the first-return boundary itself instead of only the loop counter.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup -- --nocapture`
+- Result: passed.
+- Required workspace verification from `dolrus/`: `cargo test --workspace`
+- Result: failed on an existing unrelated `emulation-gba-machine` interrupt test:
+  - `gba_machine::machine_integration_tests::machine_interrupt_integration_tests::machine_interrupt_no_bios_irq_integration_tests::timer1_irq_without_a_loaded_bios_can_flip_a_user_flag_and_release_mainline_polling`
+- Re-ran the failing test in isolation:
+  - `cargo test -p emulation-gba-machine timer1_irq_without_a_loaded_bios_can_flip_a_user_flag_and_release_mainline_polling -- --nocapture`
+  - Result: still failed.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path clarity.
+- The repo now has an explicit regression that records how the real startup-entry path still differs from the staged shared-loop-entry fixture at the first iteration return, which is a tighter diagnostic target for the next owner-ROM startup investigation.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The workspace was already dirty in many unrelated areas when this session started.
+- I did not commit or push because the worktree contains broad unrelated changes and the required workspace verification is currently red on the unrelated interrupt test listed above.
+
+Likely next step:
+- Trace why the full owner-ROM startup-entry path arrives at the first iteration return with the callback-shaped register surface instead of the staged shared-loop-entry tail surface, likely by narrowing the handoff between the shared callback helper return and the startup loop tail/final-service path.

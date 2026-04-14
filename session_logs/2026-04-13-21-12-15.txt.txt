@@ -1,0 +1,57 @@
+Session: 2026-04-13 21:12:15
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-00-00.txt.txt`
+- `session_logs/2026-04-13-21-03-19.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM startup seam at blank-save handoff by asserting the exact register surface transferred from the immediate pre-branch call site into blank-save entry.
+
+Why this task:
+- The recent sessions had already proven where the shallow startup stack first appears and which single call site reaches blank-save.
+- The next smallest high-leverage step for GBA bootability debugging was to pin the remaining ambiguity at that seam: whether the startup path mutates any working registers across the branch itself, and what exact LR surface blank-save entry receives.
+- This stays inside the current GBA owner-ROM startup milestone and avoids GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added a targeted regression:
+  - `owner_rom_post_soft_reset_startup_preserves_the_pre_blank_save_working_register_surface_into_blank_save_entry_while_setting_the_observed_thumb_branch_link_surface`
+- The new regression:
+  - steps to `OWNER_ROM_PRE_BLANK_SAVE_CALL_SITE_ADDRESS`
+  - snapshots registers `r0..r12` plus `sp`
+  - executes the single branch into blank-save
+  - proves the blank-save entry surface keeps the same working registers and stack pointer
+  - proves the observed blank-save entry LR is `OWNER_ROM_PRE_BLANK_SAVE_CALL_SITE_ADDRESS + 3` (`0x0801_7AE9`)
+
+Key finding:
+- The blank-save handoff is register-stable across the branch itself: the startup path carries the full working register surface and the already-shallow `sp` directly into blank-save entry.
+- The only branch-surface change pinned by this unit is LR, and the observed Thumb handoff surface is `0x0801_7AE9`, not the naive `OWNER_ROM_BLANK_SAVE_INIT_RETURN_ADDRESS | 1` assumption.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This reduces the remaining ambiguity at the blank-save seam to blank-save body behavior or earlier startup assumptions rather than the branch handoff itself.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_preserves_the_pre_blank_save_working_register_surface_into_blank_save_entry_while_setting_the_observed_thumb_branch_link_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_reaches_blank_save_entry_from_a_single_immediate_pre_branch_call_site -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this unit, including the same owner-ROM startup test area plus unrelated app/headless, firmware, loader, timers, captures, and many untracked session logs.
+- I kept this session bounded to one coherent blank-save handoff regression in that already-dirty startup test file.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded unit with unrelated in-progress changes, and the user requested stopping after one coherent unit.
+
+Likely next step:
+- Continue one seam deeper by asserting the first few blank-save entry instructions against this now-pinned handoff surface, especially the exact point where LR/stack semantics diverge from the simple post-call expectation.

@@ -1,0 +1,51 @@
+Session: 2026-04-13 21:09:14
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-03-19.txt.txt`
+- `session_logs/2026-04-13-20-53-23.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Narrow the owner-ROM startup-path stack regression one seam earlier again by proving the first real startup-path machine state where `sp` becomes the shallow startup value, instead of only asserting that the shallow stack is already present by the blank-save call site.
+
+Why this task:
+- The previous execution session had already proven that blank-save is entered from a single immediate predecessor with the shallow stack already in place.
+- The next highest-leverage GBA bootability move was to pin the exact startup-prologue boundary where `sp = 0x0300_7FDC` first appears, so future mismatch work can focus on the prologue transition itself instead of the whole pre-blank-save block.
+- This stays inside the active owner-ROM GBA bring-up seam and avoids GC/Wii internals entirely.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`.
+  - Added `step_machine_until_stack_pointer_with_previous_and_current_instruction_addresses(...)` so startup-path regressions can capture the first instruction surface where a target stack pointer value appears.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+  - Added `owner_rom_post_soft_reset_startup_first_reaches_the_shallow_stack_surface_immediately_after_the_callee_save_push_in_the_startup_prologue`.
+
+Key finding encoded by this unit:
+- The first startup-path machine state with the shallow stack appears at `0x0801_7A0A`.
+- That surface is reached from the immediately previous instruction address `0x0801_7A08`.
+- In other words, the executed instruction at `0x0801_7A08` is the prologue transition that first produces `sp = OWNER_ROM_STARTUP_STACK_POINTER - 0x20` (`0x0300_7FDC`).
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This tightens the stack mismatch search from the pre-blank-save call site down to the exact prologue transition that creates the shallow stack surface.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_first_reaches_the_shallow_stack_surface_immediately_after_the_callee_save_push_in_the_startup_prologue -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty in many unrelated app/headless, firmware, loader, timers, captures, and GC/Wii-adjacent files before this unit. I kept this work inside the active owner-ROM startup-path test seam plus this session log.
+- The touched owner-ROM test files were already modified earlier in the shared worktree; this unit specifically added the new stack-target stepping helper and the new shallow-stack transition regression without attempting to unwind unrelated pending edits.
+- Per the user instruction to stop after one coherent unit, I did not attempt commit/push work in this shared dirty worktree.
+
+Likely next step:
+- Compare this newly pinned `0x0801_7A08 -> 0x0801_7A0A` transition against the staged startup/shared-loop entry surfaces to determine whether the remaining mismatch is just a missing staged stack-frame setup or a broader retained-state difference before the first loop entry.

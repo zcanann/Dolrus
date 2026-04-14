@@ -529,6 +529,63 @@ fn title_overrides_provision_e_reader_hardware() {
 }
 
 #[test]
+fn inspect_cartridge_media_reports_override_provisioned_metadata_without_booting_a_machine() {
+    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"U3IE", None);
+
+    let cartridge_metadata = GbaProgramLoader::inspect_cartridge_media(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+
+    assert_eq!(cartridge_metadata.header().game_title_text(), "TEST GAME");
+    assert_eq!(cartridge_metadata.header().game_code_text(), "U3IE");
+    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+    assert!(cartridge_metadata.provisioned_rtc_backed_gpio());
+    assert!(cartridge_metadata.provisioned_light_sensor());
+    assert_eq!(
+        cartridge_metadata.required_hardware_features(),
+        [
+            GbaCartridgeHardwareFeature::RtcBackedGpio,
+            GbaCartridgeHardwareFeature::LightSensor
+        ]
+    );
+    assert!(
+        cartridge_metadata
+            .unhandled_required_hardware_features()
+            .is_empty()
+    );
+}
+
+#[test]
+fn inspect_cartridge_media_includes_loaded_save_bytes_and_queued_e_reader_scan_card_count() {
+    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"PSAE", None);
+    let cartridge_save_bytes = vec![0xFF; 0x0002_0000];
+    let first_scan_card_bytes = [0x34, 0x12, 0x78, 0x56];
+    let second_scan_card_bytes = [0xBC, 0x9A];
+    let queued_e_reader_scan_card_bytes = [&first_scan_card_bytes[..], &second_scan_card_bytes[..]];
+
+    let cartridge_metadata = GbaProgramLoader::inspect_cartridge_media(
+        GbaProgramLoadRequest::new()
+            .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+            .with_cartridge_save_bytes(&cartridge_save_bytes)
+            .with_queued_e_reader_scan_card_bytes(&queued_e_reader_scan_card_bytes),
+    )
+    .unwrap();
+
+    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Flash1M));
+    assert!(cartridge_metadata.provisioned_e_reader());
+    assert_eq!(cartridge_metadata.loaded_save_byte_count(), Some(0x0002_0000));
+    assert_eq!(cartridge_metadata.queued_e_reader_scan_card_count(), 2);
+}
+
+#[test]
+fn inspect_cartridge_media_rejects_requests_without_a_cartridge_rom() {
+    let inspection_error = GbaProgramLoader::inspect_cartridge_media(GbaProgramLoadRequest::new()).unwrap_err();
+
+    assert_eq!(
+        inspection_error.message(),
+        "gba program loader cartridge inspection requires cartridge ROM bytes in the same load request"
+    );
+}
+
+#[test]
 fn preloads_queued_e_reader_scan_cards_for_override_provisioned_titles() {
     let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"PSAE", None);
     let first_scan_card_bytes = [0x34, 0x12, 0x78, 0x56];

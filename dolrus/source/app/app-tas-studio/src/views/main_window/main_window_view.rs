@@ -11,7 +11,7 @@ use app_desktop_deprecated::{
 };
 use eframe::egui::{Align, Context, Id, Layout, ResizeDirection, Response, Sense, Ui, ViewportCommand, Widget};
 use epaint::CornerRadius;
-use epaint::{Rect, pos2};
+use epaint::{pos2, Rect};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;

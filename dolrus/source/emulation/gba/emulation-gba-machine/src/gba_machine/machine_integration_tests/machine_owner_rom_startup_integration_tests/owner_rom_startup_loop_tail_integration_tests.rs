@@ -66,58 +66,6 @@ fn assert_owner_rom_shared_callback_surface_is_clear(machine: &GbaMachine) {
 }
 
 #[test]
-fn owner_rom_startup_loop_iteration_returns_to_shared_loop_caller_with_updated_runtime_state() {
-    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, false, false);
-
-    let reached_startup_loop_iteration_return =
-        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
-
-    assert!(reached_startup_loop_iteration_return);
-    assert_eq!(
-        machine.runtime_state().unwrap().current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0001);
-    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS), 0x0000_0000);
-    assert_eq!(
-        read_word(&machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS),
-        OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS
-    );
-    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS), 0x0000_0200);
-    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 4), 0x0000);
-    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 6), 0x0000);
-    assert_eq!(
-        machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(
-        machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(
-        machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(
-        machine
-            .memory_map
-            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
-            .unwrap(),
-        0x7F
-    );
-    assert_no_pending_dma(&machine);
-}
-
-#[test]
 fn owner_rom_startup_loop_iteration_executes_the_real_shared_loop_prepare_and_callback_helpers_before_returning_to_the_shared_loop_caller() {
     const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS: u32 = 0x0300_1200;
     const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS: u32 = 0x0300_1240;
@@ -360,74 +308,6 @@ fn owner_rom_shared_startup_loop_reenters_and_completes_second_iteration_with_th
         Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
     );
     assert_owner_rom_shared_callback_surface_is_clear(&machine);
-    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0002);
-    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS), 0x0000_0000);
-    assert_eq!(
-        read_word(&machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS),
-        OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS
-    );
-    assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS), 0x0000_0200);
-    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 4), 0x0000);
-    assert_eq!(read_halfword(&machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 6), 0x0000);
-    assert_eq!(
-        machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(
-        machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(
-        machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(
-        machine
-            .memory_map
-            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
-            .unwrap(),
-        0x7F
-    );
-    assert_no_pending_dma(&machine);
-}
-
-#[test]
-fn owner_rom_shared_startup_loop_reenters_and_completes_second_iteration_with_monotonic_runtime_state() {
-    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine(false, false, false);
-
-    let reached_first_startup_loop_iteration_return =
-        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
-
-    assert!(reached_first_startup_loop_iteration_return);
-    assert_eq!(
-        machine.runtime_state().unwrap().current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-
-    machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(
-        machine.runtime_state().unwrap().current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
-    );
-
-    let reached_second_startup_loop_iteration_return =
-        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
-
-    assert!(reached_second_startup_loop_iteration_return);
-    assert_eq!(
-        machine.runtime_state().unwrap().current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
     assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0002);
     assert_eq!(read_word(&machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS), 0x0000_0000);
     assert_eq!(

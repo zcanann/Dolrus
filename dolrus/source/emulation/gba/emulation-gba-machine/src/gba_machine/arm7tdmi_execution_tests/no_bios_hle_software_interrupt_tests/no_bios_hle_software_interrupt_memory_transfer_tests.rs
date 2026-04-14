@@ -149,6 +149,48 @@ fn thumb_skip_bios_cpu_set_halfword_fill_uses_aligned_addresses_without_writebac
 }
 
 #[test]
+fn thumb_skip_bios_cpu_set_word_fill_does_not_store_past_the_requested_transfer_range() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let source_address = 0x0200_0061;
+    let destination_address = 0x0200_0121;
+    let aligned_destination_address = destination_address & !0x3;
+    let untouched_boundary_address = aligned_destination_address + 8;
+    write_halfword(&mut machine, instruction_address, THUMB_CPU_SET_OPCODE);
+    write_halfword(&mut machine, instruction_address + 2, THUMB_FALLTHROUGH_MOVS_R4_OPCODE);
+    write_word(&mut machine, source_address & !0x3, 0x7E57_A1B2);
+    write_word(&mut machine, untouched_boundary_address, 0x5566_7788);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, source_address)?;
+            register_file.write_register(1, destination_address)?;
+            register_file.write_register(2, 0x0500_0002)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::CpuSet {
+            source_address,
+            destination_address,
+            control: 0x0500_0002,
+        })
+    );
+    assert_eq!(read_word(&mut machine, aligned_destination_address), 0x7E57_A1B2);
+    assert_eq!(read_word(&mut machine, aligned_destination_address + 4), 0x7E57_A1B2);
+    assert_eq!(read_word(&mut machine, untouched_boundary_address), 0x5566_7788);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), (source_address & !0x3) + 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), aligned_destination_address + 8);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0x0000_0170);
+}
+
+#[test]
 fn thumb_skip_bios_cpu_fast_set_fill_rounds_up_to_eight_words_and_keeps_thumb_fallthrough_execution() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_0000;

@@ -1,0 +1,53 @@
+Session: 2026-04-13 18:23:30
+
+Read first:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-18-05-18.txt.txt
+- session_logs/2026-04-13-18-00-02.txt.txt
+
+Context and task choice:
+- README and the execution runbook still point toward owner-visible GBA bring-up over more desktop polish.
+- The 18:05:18 session already spent a coherent unit on desktop command-preview/headless inspect UX, so I avoided another narrow desktop pass.
+- The 18:00:02 session fixed the no-BIOS IRQ external BIOS-window prefetch words and explicitly called out rerunning the `007 - Everything or Nothing` no-BIOS diagnostic to confirm the old branch-to-`0xE5910000` failure was gone.
+- Another agent may be on GC/Wii, so I kept this session scoped to GBA no-BIOS IRQ behavior.
+
+What I investigated before editing:
+- Rechecked the no-BIOS owner-ROM path with bounded headless runs instead of a long open-ended session.
+- `cargo run -q -p app-headless -- gba-linked-run --max-session-steps 256 --diagnostic-report --cartridge-rom-file 0=\"C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba\"`
+  - This only showed very early startup, so I switched to bounded step batches.
+- `.\target\debug\app-headless.exe gba-linked-step-batch --session-steps 10 --diagnostic-report --cartridge-rom-file 0=\"C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba\"`
+  - No-BIOS path advanced into game code at `pc=0x08040642`; it did not reproduce the old `0xE5910000` branch failure.
+- `.\target\debug\app-headless.exe gba-linked-step-batch --session-steps 10 --diagnostic-report --bios-file 0=\"C:\\Projects\\Dolrus\\game_library\\gba_bios.bin\" --cartridge-rom-file 0=\"C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba\"`
+  - BIOS-backed path was still inside BIOS startup at `pc=0x00000C0C`, so the no-BIOS path was already further along.
+- Existing capture `captures/owner-rom-007-no-bios-step200-c4096-current.txt` also showed the no-BIOS run progressing in real game/helper code rather than dying on the historical IRQ pointer bug.
+
+Implemented:
+- Added a focused regression test in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`.
+- New test:
+  - `no_bios_irq_dispatch_reaches_the_real_handler_pointer_while_the_external_bios_window_shows_the_prefetched_irq_word`
+- Coverage intent:
+  - proves the no-BIOS IRQ trampoline still reaches the real handler pointer stored in IWRAM,
+  - proves the CPU-visible BIOS window at `0x14` simultaneously exposes `GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD`,
+  - explicitly guards against regressing back to the observed `0xE5910008` execution path.
+
+Verification:
+- Targeted test:
+  - `cargo test -p emulation-gba-machine no_bios_irq_dispatch_reaches_the_real_handler_pointer_while_the_external_bios_window_shows_the_prefetched_irq_word`
+  - Result: passed.
+- Required full Rust verification from `dolrus/`:
+  - `cargo test --workspace`
+  - Result: passed.
+
+Capability advanced:
+- Regression-proofed a real no-BIOS GBA IRQ bootability issue that previously blocked owner ROM startup confidence.
+- This keeps the recently fixed IRQ trampoline/prefetch behavior locked in while leaving GC/Wii work untouched.
+
+Workspace / commit note:
+- The worktree already contained many unrelated modified and untracked files across app-headless, desktop, firmware, and machine crates before this session.
+- I did not attempt to commit or push on top of that concurrent dirty state.
+
+Likely next step:
+- Continue owner-ROM no-BIOS bring-up from the new stable baseline, using bounded diagnostics to identify the next actual stall after IRQ return instead of revisiting the resolved pointer/prefetch bug.

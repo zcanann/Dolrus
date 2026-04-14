@@ -1,0 +1,61 @@
+Session: 2026-04-13 22:00:57
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-50-08.txt.txt`
+- `session_logs/2026-04-13-21-41-05.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Continue the owner-ROM blank-save seam one block deeper by pinning the short post-second-`CpuSet` body that brands the EWRAM allocation header before the blank-save epilogue begins.
+
+Why this task:
+- The two most recent sessions had already pinned blank-save entry, the prologue-saved caller surface, the first internal `CpuSet`, the second internal `CpuSet`, and the epilogue return seam.
+- The remaining ambiguity immediately between those seams was the small metadata/header block after the second helper returns and before the epilogue unwind starts.
+- This stayed inside the active GBA owner-ROM startup milestone, improved bootability debugging signal, and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added explicit constants for the post-second-`CpuSet` header-write block end, the final tag-byte write address, and the derived post-blank-save allocation header surface.
+- Added `owner_rom_post_soft_reset_startup_blank_save_brands_the_post_blank_save_allocation_header_immediately_after_the_second_cpu_set_returns`.
+
+Key findings encoded by this unit:
+- After the second internal `CpuSet` returns to blank-save at `0x0801_8C26`, blank-save writes the first post-blank-save EWRAM allocation header before starting the epilogue.
+- The header base is `0x0200_0C80`, with the payload pointer still beginning at `0x0200_0C90`.
+- At the first epilogue instruction boundary (`0x0801_8C3E`), blank-save has already written:
+  - `0x0000_0000` to `0x0200_0C80`
+  - `0x0000_0000` to `0x0200_0C84`
+  - `0x0003_F379` to `0x0200_0C88`
+  - `FREE` to `0x0200_0C8C..0x0200_0C8F`
+- The payload word at `0x0200_0C90` is still zero at that seam; blank-save has not started later runtime-table/follow-on initialization yet.
+- The helper-local stack surface at `0x0300_7FBC` and the earlier saved caller link surface at `0x0300_7FD8` both remain intact through the header-branding block.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This narrows the blank-save body ambiguity from "somewhere after the second helper return" down to the exact allocation-header branding block immediately preceding the epilogue.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_blank_save_brands_the_post_blank_save_allocation_header_immediately_after_the_second_cpu_set_returns -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_blank_save -- --test-threads=1`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup -- --test-threads=1`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed.
+  - Observed blocker: the failure was in the existing owner-ROM startup integration area under default parallel execution, with the first reported assertion coming from `owner_rom_post_blank_save_startup_first_allocator_call_receives_the_shifted_size_and_returns_the_allocated_block_to_the_immediate_post_call_continuation`, followed by mutex-poison fallout inside the same blank-save file. The new header-branding regression and the broader owner-ROM startup subset both passed under serial execution, so the workspace failure remains a parallel-interference issue rather than a deterministic failure in this new seam.
+
+Notes:
+- The shared worktree was already dirty before this unit across many app, headless, firmware, loader, timer, capture, and other GBA files.
+- I kept this session bounded to one additional owner-ROM startup regression in the already-touched blank-save test area plus this session log.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded unit with unrelated in-progress changes, and the user explicitly asked to stop after one coherent unit.
+
+Likely next step:
+- Continue one seam later from the newly branded allocation header into the immediate post-blank-save allocator/setup handoff, while separately addressing the broader owner-ROM startup test parallel-interference so `cargo test --workspace` can pass cleanly again under default threading.

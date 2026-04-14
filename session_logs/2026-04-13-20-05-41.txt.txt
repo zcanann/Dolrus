@@ -1,0 +1,68 @@
+Session: 2026-04-13 20:05:41
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-54-27.txt.txt`
+- `session_logs/2026-04-13-19-48-22.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Prove whether the full owner-ROM startup-entry callback-return divergence was caused by the startup-entry test builder omitting the real shared-loop prepare-producer bytes.
+
+Why this task:
+- The current GBA bring-up bottleneck in recent logs is still the owner-ROM startup path diverging from a clean shared-loop iteration around callback return and shared-loop reentry.
+- A plausible real unblocker was that the startup-entry builder called the shared loop with "real helpers" but still omitted the real prepare-producer bytes and descriptor payload, which could have invalidated the current localization results.
+- Ruling that seam in or out is higher leverage than adding more blind boundary-localization around the same callback-return area.
+
+Work completed:
+- Added a producer-enabled startup-entry test builder in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added a new regression:
+  - `owner_rom_startup_entry_callback_return_surface_is_unchanged_when_real_shared_loop_prepare_producer_bytes_are_present`
+- The new regression proves that even when the full startup-entry path includes:
+  - `copy_owner_rom_shared_startup_loop_prepare_producer_bytes`
+  - `write_owner_rom_non_mode_two_startup_descriptor_bytes`
+  the machine still reaches the same callback-return surface as the existing startup-entry builder:
+  - `pc = 0x08017E24`
+  - `r0 = 0x00000096`
+  - `r1 = 0x00000000`
+  - `r2 = 0x00000000`
+  - `r3 = 0x08018B75`
+  - `r12 = 0x00000000`
+  - `sp = 0x03007FDC`
+  - `lr = 0x08017E25`
+  - loop counter still `0`
+  - shared prepare head/current slots still `0`
+  - shared callback slots still clear
+
+Key finding:
+- The missing prepare-producer bytes were not the source of the bad callback-shaped carryover in the full startup-entry path.
+- That means the next fix target is still upstream of shared-loop helper inclusion, likely in the startup-entry register/setup flow before the callback-return boundary rather than in omitted shared-loop producer plumbing.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- The repo now explicitly records that adding the real prepare-producer bytes does not change the bad first-startup callback-return surface, which prevents future sessions from chasing that dead end again.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_surface_is_unchanged_when_real_shared_loop_prepare_producer_bytes_are_present -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_already_differs_from_a_clean_second_iteration_at_the_iteration_return_boundary -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_bl_sequence_still_differs_from_a_clean_second_iteration_before_loop_front_entry -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The workspace remained broadly dirty in unrelated app/headless, firmware, loader, timers, and other files. I confined this unit to `owner_rom_startup_path_integration_tests.rs`.
+- I stopped after this one coherent unit and did not attempt a broader commit/push pass in the shared dirty worktree.
+
+Likely next step:
+- Compare the full startup-entry path against a staged path one seam earlier than shared-loop prepare entry, focusing on the startup-side register setup that leaves `r0/r2/r3/sp` in the callback-shaped state before the callback-return branch sequence, since shared-loop producer inclusion has now been ruled out.

@@ -1,0 +1,42 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Requested session logs `session_logs/2026-04-13-16-21-38.txt.txt` and `session_logs/2026-04-13-16-14-47.txt.txt` were not present under `session_logs/`
+- Fallback review: `session_logs/2026-04-13-15-25-53.txt.txt`
+- Fallback review: `session_logs/2026-04-13-14-18-02.txt.txt`
+
+Chosen task:
+- Align `app-headless` GBA linked-session summary reporting with the richer HTML viewer progress reporting by surfacing the final loaded-console count through the shared run-outcome summary path.
+
+Why this task:
+- The current milestone is still GBA launchability and visible-output progress, and the active headless path is the fastest owner-facing way to inspect that state.
+- The HTML viewer was already tracking loaded-console progress, but the single-line summary omitted it, which made launch/debug runs harder to interpret from CLI output.
+- This was a small, coherent reporting unit in the active GBA slice and avoided GC/Wii internals.
+
+Work completed:
+- Added `final_loaded_machine_count()` to `HeadlessGbaLinkedSessionRunOutcome`.
+- Threaded the final loaded-console count into `HeadlessGbaLinkedSessionRunSummaryView`.
+- Updated the headless summary formatter to print `Loaded consoles: ...` alongside the existing unblanked and owner-visible loaded-console counts.
+- Switched the HTML viewer summary path to reuse `run_outcome.final_loaded_machine_count()` instead of maintaining a parallel local count.
+- Extended the affected `app-headless` tests to lock in the new summary/reporting value.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless summary_output -- --nocapture`
+- From `dolrus/`: `cargo test -p app-headless html_viewer_document_reports_loaded_and_display_progress_summary_and_per_console_display_metadata -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- One earlier `cargo test --workspace` invocation timed out at the tool boundary while still streaming output; rerunning with a longer timeout completed successfully.
+
+Capability advanced:
+- GBA headless launch/debug usability and owner-visible progress reporting.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_summary_view.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+
+Notes:
+- I did not touch GC/Wii internals.

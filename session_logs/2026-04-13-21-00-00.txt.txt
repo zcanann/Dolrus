@@ -1,0 +1,64 @@
+Session: 2026-04-13 21:00:00
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-53-23.txt.txt`
+- `session_logs/2026-04-13-20-49-41.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Narrow the active owner-ROM startup stack regression one seam earlier by proving exactly where the startup path drops from `0x03007FFC` to `0x03007FDC` before blank-save entry.
+
+Why this task:
+- The most recent execution logs had already shown that the shallow stack was present by blank-save entry and blank-save return, but they still left the actual drop site implicit.
+- The next highest-leverage move for GBA bootability debugging was to pin that stack-frame allocation to a concrete startup-prologue instruction boundary so future sessions do not need to infer it from later state.
+- This stays entirely inside the active GBA owner-ROM startup-path milestone and avoids GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Verified and kept the new helper/address additions in the same owner-ROM startup test area:
+  - `OWNER_ROM_PRE_BLANK_SAVE_CALL_SITE_ADDRESS = 0x08017AE6`
+  - `step_machine_until_current_instruction_address_with_previous_address(...)`
+- Added/retained instruction-precise regressions proving:
+  - the startup prologue allocates the shallow `0x20`-byte frame immediately via `push {r4, r5, r6, r7, lr}`, `push {r6, r7}`, and `sub sp, #4`
+  - the stack is already shallow at the immediate pre-branch call site `0x08017AE6`
+  - blank-save entry is reached from that single immediate predecessor address
+
+Key finding:
+- The owner-ROM startup stack drop is not introduced inside blank-save.
+- It is fully established in the startup prologue itself before the branch to blank-save:
+  - startup entry: `sp = 0x03007FFC`
+  - after first push: `sp = 0x03007FE8`
+  - after second push: `sp = 0x03007FE0`
+  - after `sub sp, #4`: `sp = 0x03007FDC`
+  - immediate pre-blank-save call site: `0x08017AE6`
+  - blank-save entry: `0x08018BC0`
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This turns the earlier “already shallow by blank-save” observation into an instruction-level startup-path boundary that later bring-up work can rely on directly.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_allocates_the_shallow_startup_stack_frame_in_the_prologue_before_any_blank_save_or_runtime_setup_logic_runs -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_has_already_dropped_to_the_shallower_stack_by_the_immediate_pre_branch_call_site_before_blank_save_entry -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_reaches_blank_save_entry_from_a_single_immediate_pre_branch_call_site -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty in many unrelated files before this unit, including app/headless, firmware, loader, timers, captures, and prior session logs.
+- This same owner-ROM startup test file changed concurrently during the session; I re-verified after the live file settled so the final verification reflects the current contents rather than an earlier snapshot.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded startup-path unit with unrelated in-progress changes.
+
+Likely next step:
+- Continue the same owner-ROM startup-path isolation track by asserting the exact register/link-state surface at `0x08017AE6` and comparing it against the staged blank-save entry surface, or shift to the next owner-visible GBA bootability seam once that startup call boundary is fully characterized.

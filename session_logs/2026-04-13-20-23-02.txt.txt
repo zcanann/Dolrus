@@ -1,0 +1,55 @@
+Session: 2026-04-13 20:23:02
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-12-14.txt.txt`
+- `session_logs/2026-04-13-20-05-41.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM startup-path stack-divergence boundary by proving the earliest confirmed startup stage where the full path is already on the shallower `sp = 0x03007FDC` surface.
+
+Why this task:
+- The previous two GBA startup-path sessions had already shown that first shared-loop entry is divergent and that the divergence is not caused by omitted real shared-loop prepare-producer bytes.
+- The next highest-leverage move was to shrink the search area further upstream by replacing the vague "before first shared-loop iteration" boundary with a concrete earlier startup stage that future debugging can target directly.
+- This stays on the GBA bootability / owner-ROM bring-up track and avoids GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added a new regression:
+  - `owner_rom_startup_entry_has_already_dropped_to_the_shallower_stack_by_follow_on_setup_completion_and_retains_it_through_first_shared_loop_entry`
+- The regression records four concrete stack surfaces along the real startup path:
+  - startup entry begins at `sp = 0x03007FFC`
+  - by `OWNER_ROM_POST_FOLLOW_ON_SETUP_BLOCK_END_ADDRESS`, the full path is already at `sp = 0x03007FDC`
+  - at `OWNER_ROM_POST_HARDWARE_SETUP_BLOCK_END_ADDRESS`, it is still `sp = 0x03007FDC`
+  - at `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS`, it remains `sp = 0x03007FDC`
+
+Key finding:
+- The full owner-ROM startup path has already dropped to the shallower stack surface by follow-on setup completion.
+- That means the stack divergence is earlier than hardware-setup completion and much earlier than first shared-loop entry.
+- Future root-cause work should now focus on the startup prologue / blank-save / follow-on span rather than hardware-setup-to-loop or callback-return seams.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- The repo now records the earliest confirmed startup boundary where the bad stack surface is already present, which makes the next debugging pass more targeted.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_has_already_dropped_to_the_shallower_stack_by_follow_on_setup_completion_and_retains_it_through_first_shared_loop_entry -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The shared worktree remains broadly dirty in unrelated app/headless, firmware, loader, timers, capture, and session-log files. I confined this unit to the owner-ROM startup-path integration test file plus this session log.
+- I stopped after this one coherent unit.
+
+Likely next step:
+- Compare the startup entry surface against the real path at `OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS` and, if needed, inside the startup prologue / blank-save transition, to prove whether the `sp` drop already exists before follow-on setup begins or whether it is introduced during the follow-on block itself.

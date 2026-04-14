@@ -1,0 +1,40 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-17-04-09.txt.txt`
+- `session_logs/2026-04-13-17-01-43.txt.txt`
+
+Chosen task:
+- Split the active `app-headless` GBA run output formatter into focused helper modules so the owner-visible report path is easier to extend without keeping another all-in-one implementation block in a single file.
+
+Why this task:
+- The current milestone still prioritizes a practical browse/open and visible-output path, and recent cleanup work stayed concentrated in the headless GBA reporting surface.
+- The CODE CLEANUP runbook explicitly calls for splitting monolithic files/modules and improving responsibility boundaries.
+- `headless_gba_linked_session_output_formatter.rs` still mixed top-level run-output assembly, summary formatting, and detailed report chronology in one implementation surface.
+- This stayed inside the current GBA-first owner-visible path and avoided GC/Wii internals.
+
+Work completed:
+- Turned `headless_gba_linked_session_output_formatter.rs` into a thinner surface that just wires the public formatter entry point to focused helpers.
+- Moved the summary-line formatting logic into `headless_gba_linked_session_output_formatter/run_summary_formatter.rs`.
+- Moved the detailed report assembly and session-step writeback partition logic into `headless_gba_linked_session_output_formatter/detailed_report_formatter.rs`.
+- Kept the existing formatter behavior and test coverage intact; this was a structure-only refactor.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless headless_gba_linked_session_output_formatter -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- GBA headless owner-visible reporting cleanup. The linked-session run output path now has clearer summary vs. detailed-report seams, which lowers the cost of continuing visible-output and diagnostic work without growing the formatter into another dumping ground.
+
+Files I directly changed in this session:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter/detailed_report_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter/run_summary_formatter.rs`
+- `session_logs/2026-04-13-17-09-53.txt.txt`
+
+Dirty-worktree notes:
+- The worktree already contained unrelated in-flight edits before this session in `app-desktop-deprecated`, `app-headless` formatter/runner/main surfaces, and `emulation-gba-machine` diagnostics files, plus earlier untracked session logs.
+- Additional unrelated `app-headless` workspace files (`Cargo.toml`, `headless_app_command.rs`, `headless_app_command_gba_linked_parsing.rs`, `headless_app_command_help.rs`, and `Cargo.lock`) were also dirty by the end of the session. I did not take on cleanup or architecture changes in those surfaces as part of this unit.

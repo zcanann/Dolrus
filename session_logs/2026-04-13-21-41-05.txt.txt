@@ -1,0 +1,57 @@
+Session: 2026-04-13 21:41:05
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-12-15.txt.txt`
+- `session_logs/2026-04-13-21-09-14.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM blank-save return seam by pinning the epilogue restore surface that carries the saved Thumb caller link back toward the startup continuation.
+
+Why this task:
+- The recent sessions had already pinned the pre-blank-save call site, the shallow-stack transition, and the incoming blank-save entry LR surface.
+- The next smallest high-leverage GBA bootability step was one seam deeper inside blank-save itself: prove how the epilogue restores the saved caller surface and what return path it actually re-enters.
+- This stayed inside the active GBA owner-ROM startup milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added a new regression:
+  - `owner_rom_post_soft_reset_startup_blank_save_epilogue_restores_the_prologue_saved_thumb_link_surface_into_r0_before_branching_back_to_the_startup_return_site`
+- The new regression proves:
+  - blank-save restores the saved caller Thumb link surface into `r0` at the epilogue restore seam
+  - that restore is observed on the `0x0801_8C48 -> 0x0801_8C4A` transition
+  - the next control transfer first lands at `0x0801_7AE8`
+  - one instruction later execution advances to the existing startup return seam at `0x0801_7AEA`
+- Tightened an adjacent existing regression so the first internal CpuSet path now expects the observed helper-stack continuation surface instead of assuming that the helper frame has already unwound on immediate return.
+- Added a local mutex guard for all tests in `owner_rom_blank_save_integration_tests.rs` so the file remains deterministic under the full parallel `cargo test --workspace` run.
+
+Key findings:
+- The blank-save epilogue does not jump straight from the restored return register surface to `0x0801_7AEA`.
+- It first re-enters the restored Thumb target at `0x0801_7AE8`, then advances into `0x0801_7AEA`.
+- The first internal blank-save CpuSet helper also keeps its deeper helper stack surface on immediate continuation return, which matches the observed machine state rather than the earlier assumption.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This removes more ambiguity around blank-save return semantics, narrowing future mismatch work to the exact continuation instructions after the restored Thumb target instead of the entire blank-save body.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_blank_save -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this unit, including many unrelated app/headless, firmware, loader, timers, captures, and session-log changes.
+- I kept this session bounded to one coherent owner-ROM blank-save test unit in the already-touched startup test file plus this session log.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded unit with unrelated in-progress changes, and the user asked to stop after one coherent unit.
+
+Likely next step:
+- Continue one instruction seam later from the restored Thumb return target at `0x0801_7AE8` to pin the exact startup-continuation behavior that follows the blank-save epilogue return, especially which caller-side instruction surface still differs from the staged expectation.

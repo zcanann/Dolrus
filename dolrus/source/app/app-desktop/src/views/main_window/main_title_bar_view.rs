@@ -2,8 +2,8 @@ use crate::app_context::AppContext;
 use crate::ui::draw::icon_draw::IconDraw;
 use crate::ui::widgets::controls::button::Button;
 use eframe::egui::viewport::ViewportCommand;
-use eframe::egui::{Align, Id, Layout, Rect, Response, RichText, Sense, Ui, UiBuilder, Widget, pos2};
-use epaint::{Color32, CornerRadius, vec2};
+use eframe::egui::{pos2, Align, Id, Layout, Rect, Response, RichText, Sense, Ui, UiBuilder, Widget};
+use epaint::{vec2, Color32, CornerRadius};
 use std::rc::Rc;
 use std::sync::Arc;
 

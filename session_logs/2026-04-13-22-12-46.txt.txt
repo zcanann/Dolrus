@@ -1,0 +1,69 @@
+Session: 2026-04-13 22:12:46
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-00-57.txt.txt`
+- `session_logs/2026-04-13-22-00-06.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Continue the owner-ROM startup bring-up one seam past the first post-blank-save allocator return by pinning the immediate runtime-table pointer stash and the next `CpuSet` zero-fill handoff for the newly allocated block.
+
+Why this task:
+- The recent sessions had already pinned the blank-save return surface, the shifted allocator size, the first allocator call boundary, and the broader post-blank-save block end state.
+- The next smallest high-leverage gap was the narrow continuation between those two seams: the first instructions that consume the returned allocation pointer before later runtime-table and follow-on setup work.
+- This stayed inside the active GBA bootability milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added post-allocator continuation constants for:
+  - the runtime-table primary allocation pointer slot
+  - the shallow-stack zero-fill source surface
+  - the post-allocator `CpuSet` control word
+  - the `CpuSet` call/return continuation addresses and LR value
+- Added:
+  - `owner_rom_post_blank_save_startup_immediately_stashes_the_first_allocated_block_pointer_and_zero_fills_it_through_the_next_cpu_set_handoff`
+
+Key findings encoded by this unit:
+- After the first allocator returns to startup at `0x0801_7AF6`, startup immediately:
+  - copies the allocated block pointer into the runtime table primary slot at `0x0300_0350`
+  - stages a zero word on the shallow startup stack at `0x0300_7FDC`
+  - enters the next `CpuSet` handoff from the branch site recorded as `0x0801_7B04`
+- On this emulator HLE surface, by the time execution reports the `CpuSet` stub at `0x081D_A69C`, the allocated block at `0x0200_0C90` has already been zero-filled and the source stack word has already been written to zero.
+- The `CpuSet` handoff is still observable through registers and HLE logging:
+  - `r0 = 0x0300_7FDC`
+  - `r1 = 0x0200_0C90`
+  - `r2 = 0x0500_0200`
+  - `r3 = 0x0000_0000`
+  - `sp = 0x0300_7FDC`
+  - `lr = 0x0801_7B07`
+- After the HLE stub returns, startup resumes at `0x0801_7B06`, preserving the shallow stack and the `CpuSet` return LR while leaving the runtime-table pointer slot pointed at the allocated block.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This narrows the startup ambiguity from "somewhere after the first allocator return and before the broader post-blank-save block completes" down to the exact pointer-stash and zero-fill handoff seam.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_blank_save_startup_immediately_stashes_the_first_allocated_block_pointer_and_zero_fills_it_through_the_next_cpu_set_handoff -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_blank_save -- --test-threads=1`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup -- --test-threads=8`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this unit across app, headless, firmware, loader, timers, captures, and other GBA areas.
+- I kept this session bounded to one additional owner-ROM startup regression in the already-touched blank-save test surface plus this session log.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded unit with unrelated in-progress changes, and the user explicitly asked to stop after one coherent unit.
+
+Likely next step:
+- Continue one seam later from the post-allocator `CpuSet` return continuation at `0x0801_7B06` into the first runtime-table field writes and descriptor initialization instructions before the later broad block-end assertions.

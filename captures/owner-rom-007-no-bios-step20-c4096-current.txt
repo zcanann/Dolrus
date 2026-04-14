@@ -1,0 +1,144 @@
+﻿Dolrus headless linked-session step batch completed. Completion target reached: yes. GBA consoles: 1. Program load reports: 1. Applied program updates: 0. Applied input updates: 0. Applied JoyBus mode updates: 0. Applied JoyBus host transfer updates: 0. Applied JoyBus packet updates: 0. Published frames: 1. Serviced JoyBus commands: 0. Blocked JoyBus waits: 0. Session steps: 20. First frame index: 0. Last frame index: 0. First frame scanlines: 34. Cartridge save write-backs: 0.
+load-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=BOND EON(code=BJBE,maker=69,save=Eeprom,pristine_rom_bytes=8388608,visible_rom_bytes=8388608,header_check=valid) source=owner-provided cartridge-source-path="C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba"
+final-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=BOND EON(code=BJBE,maker=69,save=Eeprom,pristine_rom_bytes=8388608,visible_rom_bytes=8388608,header_check=valid) source=owner-provided cartridge-source-path="C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba" display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0x0000,dispstat=0x0001,vcount=193) cpu(exec=1,pc=0x080000E8,mode=Arm,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none) irq(ime=0x0000,ie=0x0000,if=0x0000,postflg=0x01) eeprom=(cmd=None,busy=0,settle=0,read_bits_remaining=0,read_bit_addr=0x00000000,write_bit_addr=0x00000000,size=512B)
+execution-diag session=0 console=0 registers: r0=0x030026C0 r1=0x03008000 r2=0x00000000 r3=0x00000000 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000 r8=0x00000000 r9=0x00000000 r10=0x00000000 r11=0x00000000 r12=0x00000000 r13=0x03007F00 r14=0x00000000 r15=0x080000F0 cpsr=0x8000001F spsr=unavailable
+execution-diag session=0 console=0 current fetch window (Arm, current=0x080000E8):
+execution-diag session=0 console=0    0x080000E0: 0xE3A02000
+execution-diag session=0 console=0    0x080000E4: 0xE4802004
+execution-diag session=0 console=0 => 0x080000E8: 0xE1500001
+execution-diag session=0 console=0    0x080000EC: 0xBAFFFFFC
+execution-diag session=0 console=0    0x080000F0: 0xE59F0058 (pc-register=0x080000F0)
+execution-diag session=0 console=0 recent data loads:
+execution-diag session=0 console=0   Arm 0x080000C8: load32 0x08000148 -> 0x03007FA0
+execution-diag session=0 console=0   Arm 0x080000D4: load32 0x08000144 -> 0x03007F00
+execution-diag session=0 console=0   Arm 0x080000DC: load32 0x0800014C -> 0x03008000
+execution-diag session=0 console=0 recent data stores:
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026A0 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026A2 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026A4 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026A6 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026A8 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026AA <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026AC <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026AE <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026B0 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026B2 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026B4 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026B6 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026B8 <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026BA <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026BC <- 0x00000000
+execution-diag session=0 console=0   Arm 0x080000E4: store16 0x030026BE <- 0x00000000
+execution-diag session=0 console=0 recent general register writes:
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002660 -> 0x03002664
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002664 -> 0x03002668
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002668 -> 0x0300266C
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x0300266C -> 0x03002670
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002670 -> 0x03002674
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002674 -> 0x03002678
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002678 -> 0x0300267C
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x0300267C -> 0x03002680
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002680 -> 0x03002684
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002684 -> 0x03002688
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002688 -> 0x0300268C
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x0300268C -> 0x03002690
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002690 -> 0x03002694
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002694 -> 0x03002698
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x03002698 -> 0x0300269C
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x0300269C -> 0x030026A0
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x030026A0 -> 0x030026A4
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x030026A4 -> 0x030026A8
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x030026A8 -> 0x030026AC
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x030026AC -> 0x030026B0
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x030026B0 -> 0x030026B4
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x030026B4 -> 0x030026B8
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x030026B8 -> 0x030026BC
+execution-diag session=0 console=0   Arm 0x080000E4: 0xE4802004 r0 0x030026BC -> 0x030026C0
+execution-diag session=0 console=0 current stack window producer instruction windows: none
+execution-diag session=0 console=0 callback-helper return register value sources:
+execution-diag session=0 console=0   r0=0x030026C0
+execution-diag session=0 console=0     Arm 0x080000E4: 0xE4802004 r0 0x030026BC -> 0x030026C0
+execution-diag session=0 console=0   r13=0x03007F00
+execution-diag session=0 console=0     Arm 0x080000D0: 0xE129F000 r13 0x03007FA0 -> 0x03007F00
+execution-diag session=0 console=0               provenance: banked stack-pointer swap after CPSR privilege mode change Irq(0x12) -> System(0x1F); r13 switched 0x03007FA0 -> 0x03007F00
+execution-diag session=0 console=0   r14=0x00000000
+execution-diag session=0 console=0     none
+execution-diag session=0 console=0 tracked work RAM writes for shared callback surface addresses:
+execution-diag session=0 console=0   0x03000C28: Arm 0x080000E4: store16 0x03000C28 <- 0x00000000
+execution-diag session=0 console=0   0x03000C6C: Arm 0x080000E4: store16 0x03000C6C <- 0x00000000
+execution-diag session=0 console=0   0x03000C70: Arm 0x080000E4: store16 0x03000C70 <- 0x00000000
+execution-diag session=0 console=0   0x03000C74: Arm 0x080000E4: store16 0x03000C74 <- 0x00000000
+execution-diag session=0 console=0   0x03000C78: Arm 0x080000E4: store16 0x03000C78 <- 0x00000000
+execution-diag session=0 console=0   0x03000C7C: Arm 0x080000E4: store16 0x03000C7C <- 0x00000000
+execution-diag session=0 console=0 shared callback surface current values:
+execution-diag session=0 console=0   0x03000C28 (gate byte): 0x00
+execution-diag session=0 console=0   0x03000C6C (alternate stack word): 0x00000000
+execution-diag session=0 console=0   0x03000C70 (saved stack word): 0x00000000
+execution-diag session=0 console=0   0x03000C74 (saved context word): 0x00000000
+execution-diag session=0 console=0   0x03000C78 (callback entry word): 0x00000000
+execution-diag session=0 console=0   0x03000C7C (callback counter halfword): 0x0000
+execution-diag session=0 console=0 tracked data loads from shared callback surface addresses: none
+execution-diag session=0 console=0 shared callback surface consumer instruction windows: none
+execution-diag session=0 console=0 shared callback surface consumer load provenance: none
+execution-diag session=0 console=0 shared callback surface consumer source writes: none
+execution-diag session=0 console=0 shared callback surface producer instruction windows:
+execution-diag session=0 console=0   Arm 0x080000E4 producer for 0x03000C28, 0x03000C6C, 0x03000C70, 0x03000C74, 0x03000C78, 0x03000C7C (current=0x080000E4):
+execution-diag session=0 console=0    0x080000DC: 0xE59F1068
+execution-diag session=0 console=0    0x080000E0: 0xE3A02000
+execution-diag session=0 console=0 => 0x080000E4: 0xE4802004
+execution-diag session=0 console=0    0x080000E8: 0xE1500001
+execution-diag session=0 console=0    0x080000EC: 0xBAFFFFFC
+execution-diag session=0 console=0 shared callback surface producer write provenance:
+execution-diag session=0 console=0   Arm 0x080000E4 producer for 0x03000C28, 0x03000C6C, 0x03000C70, 0x03000C74, 0x03000C78, 0x03000C7C:
+execution-diag session=0 console=0     0x03000C28:
+execution-diag session=0 console=0       provenance: str r2, [r0], +#0x4; pre r0=0x03000C28, effective 0x03000C28, stored r2=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x080000E4: 0xE4802004 r0 0x03000C24 -> 0x03000C28
+execution-diag session=0 console=0               source register source: none
+execution-diag session=0 console=0     0x03000C6C:
+execution-diag session=0 console=0       provenance: str r2, [r0], +#0x4; pre r0=0x03000C6C, effective 0x03000C6C, stored r2=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x080000E4: 0xE4802004 r0 0x03000C68 -> 0x03000C6C
+execution-diag session=0 console=0               source register source: none
+execution-diag session=0 console=0     0x03000C70:
+execution-diag session=0 console=0       provenance: str r2, [r0], +#0x4; pre r0=0x03000C70, effective 0x03000C70, stored r2=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x080000E4: 0xE4802004 r0 0x03000C6C -> 0x03000C70
+execution-diag session=0 console=0               source register source: none
+execution-diag session=0 console=0     0x03000C74:
+execution-diag session=0 console=0       provenance: str r2, [r0], +#0x4; pre r0=0x03000C74, effective 0x03000C74, stored r2=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x080000E4: 0xE4802004 r0 0x03000C70 -> 0x03000C74
+execution-diag session=0 console=0               source register source: none
+execution-diag session=0 console=0     0x03000C78:
+execution-diag session=0 console=0       provenance: str r2, [r0], +#0x4; pre r0=0x03000C78, effective 0x03000C78, stored r2=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x080000E4: 0xE4802004 r0 0x03000C74 -> 0x03000C78
+execution-diag session=0 console=0               source register source: none
+execution-diag session=0 console=0     0x03000C7C:
+execution-diag session=0 console=0       provenance: str r2, [r0], +#0x4; pre r0=0x03000C7C, effective 0x03000C7C, stored r2=0x00000000
+execution-diag session=0 console=0               base register source: Arm 0x080000E4: 0xE4802004 r0 0x03000C78 -> 0x03000C7C
+execution-diag session=0 console=0               source register source: none
+execution-diag session=0 console=0 shared callback surface producer source loads:
+execution-diag session=0 console=0   Arm 0x080000E4 producer for 0x03000C28, 0x03000C6C, 0x03000C70, 0x03000C74, 0x03000C78, 0x03000C7C:
+execution-diag session=0 console=0     Arm 0x080000DC: load32 0x0800014C -> 0x03008000
+execution-diag session=0 console=0       provenance: ldr r1, [r15, +#0x68]; pre r15=0x080000E4, effective 0x0800014C, loaded r1=0x03008000
+execution-diag session=0 console=0         base register source: none
+execution-diag session=0 console=0       source word window (current=0x0800014C):
+execution-diag session=0 console=0          0x08000144: 0x03007F00
+execution-diag session=0 console=0          0x08000148: 0x03007FA0
+execution-diag session=0 console=0       => 0x0800014C: 0x03008000
+execution-diag session=0 console=0          0x08000150: 0x03000000
+execution-diag session=0 console=0          0x08000154: 0x03002ED4
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0 recent control transfers:
+execution-diag session=0 console=0   Arm 0x080000EC: 0xBAFFFFFC -> Arm 0x080000E4
+execution-diag session=0 console=0   Arm 0x080000EC: 0xBAFFFFFC -> Arm 0x080000E4
+execution-diag session=0 console=0   Arm 0x080000EC: 0xBAFFFFFC -> Arm 0x080000E4
+execution-diag session=0 console=0   Arm 0x080000EC: 0xBAFFFFFC -> Arm 0x080000E4
+execution-diag session=0 console=0   Arm 0x080000EC: 0xBAFFFFFC -> Arm 0x080000E4
+execution-diag session=0 console=0   Arm 0x080000EC: 0xBAFFFFFC -> Arm 0x080000E4
+execution-diag session=0 console=0   Arm 0x080000EC: 0xBAFFFFFC -> Arm 0x080000E4
+execution-diag session=0 console=0   Arm 0x080000EC: 0xBAFFFFFC -> Arm 0x080000E4
+execution-diag session=0 console=0 recent control transfer target windows:
+execution-diag session=0 console=0   Arm target from Arm 0x080000EC (current=0x080000E4):
+execution-diag session=0 console=0    0x080000DC: 0xE59F1068
+execution-diag session=0 console=0    0x080000E0: 0xE3A02000
+execution-diag session=0 console=0 => 0x080000E4: 0xE4802004
+execution-diag session=0 console=0    0x080000E8: 0xE1500001
+execution-diag session=0 console=0    0x080000EC: 0xBAFFFFFC

@@ -1,0 +1,52 @@
+Session: 2026-04-13 18:44:49
+
+Read first:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-18-33-02.txt.txt`
+- `session_logs/2026-04-13-18-27-15.txt.txt`
+
+Context and task choice:
+- The recent sessions were already concentrated on GBA no-BIOS owner-ROM startup, especially the seam between the full startup-entry path and the staged shared-loop fixtures.
+- The most recent handoff explicitly called out the next likely task: continue past the first shared-loop iteration return and identify whether the full startup-entry path really converges back onto the staged loop model.
+- I chose the next smallest high-leverage unit as a new machine-level regression that re-enters the real shared startup loop from the full startup-entry path and records the second iteration return boundary, while still avoiding GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added a new regression:
+  - `owner_rom_startup_entry_reenters_and_reaches_the_second_shared_loop_iteration_return_with_real_shared_helpers_while_the_runtime_loop_counter_remains_zero`
+- Coverage intent:
+  - builds the fuller owner-ROM startup cartridge with the real prologue, follow-on, hardware setup, mode-branch, loop front/tail, and shared-loop helper bytes,
+  - drives execution from the real startup entry through the first shared-loop iteration return,
+  - executes the real loop re-entry instruction,
+  - drives execution to the second shared-loop iteration return,
+  - asserts that the startup flags, no-BIOS IRQ handler pointer, transfer-table projection, and shared callback surface remain coherent at that second return boundary.
+
+Key finding:
+- I first tried to assert that the full startup-entry path had converged onto the staged tail fixture by the second iteration return, expecting `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 1`.
+- The targeted regression disproved that assumption: even after re-entering the real shared startup loop, the full startup-entry path still reaches the second iteration return with `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`.
+- I kept the regression anchored to the observed full-path behavior rather than forcing the staged fixture expectation.
+
+Verification:
+- Targeted regression:
+  - `cargo test -p emulation-gba-machine owner_rom_startup_entry_reenters_and_reaches_the_second_shared_loop_iteration_return_with_real_shared_helpers_while_the_runtime_loop_counter_remains_zero`
+  - Result: passed.
+- Formatting:
+  - `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- Required full Rust verification from `dolrus/`:
+  - `cargo test --workspace`
+  - Result: passed.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup confidence.
+- The repo now has an explicit regression that shows the full startup-entry path has still not converged onto the staged shared-loop counter model by the second iteration return, which narrows the next real investigation seam.
+
+Workspace / commit note:
+- The worktree already contained many unrelated modified and untracked files across app, loader, firmware, machine, captures, and prior session-log areas when this session started.
+- I kept this session scoped to one coherent GBA owner-ROM startup regression and did not commit or push on top of that broader dirty state.
+
+Likely next step:
+- Trace where the full owner-ROM startup-entry path diverges from the staged loop-tail fixture between shared-loop re-entry and later startup-loop service progression, instead of assuming the two paths have merged by the second iteration return.

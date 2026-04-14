@@ -1,0 +1,39 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-16-50-36.txt.txt`
+- `session_logs/2026-04-13-16-48-26.txt.txt`
+
+Chosen task:
+- Make the native desktop main window restore older persisted GBA HTML launch records by upgrading them to bitmap capture launches instead of surfacing a startup error.
+
+Why this task:
+- The current milestone still prioritizes real browse/open usability and a visible launch path over low-value polish.
+- Recent sessions already improved headless HTML and bitmap output reporting, but the native desktop shell still failed to restore a previously successful session if that persisted launch record used the older HTML viewer path.
+- This was a clean owner-visible desktop task in the GBA path and avoided the dirty GC/Wii-adjacent and GBA diagnostic files another agent is already changing.
+
+Work completed:
+- Added a native-restore upgrade step that converts persisted `HtmlViewer` launch plans into `BitmapCapture` launch plans by rewriting the output path extension to `.bmp`.
+- Kept the direct native execution path strict: freshly executed native launches still reject HTML output kinds, but persisted restore now upgrades them before bitmap loading or replay.
+- Updated `AppDesktopMainWindowState::restore_last_successful_launch_record()` so `last_attempted_launch_plan` tracks the upgraded bitmap plan after a successful restore, keeping retry commands aligned with the native window path.
+- Added focused restore tests in `app_desktop_main_window_launch_execution.rs` for the HTML-to-bitmap upgrade behavior.
+- Added an app-level startup test proving persisted HTML launch records now restore successfully into the native bitmap viewer state.
+
+Verification:
+- From `dolrus/`: `cargo test -p app-desktop-deprecated`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- Native desktop session restore resilience for previously persisted GBA sessions, especially across the HTML-viewer to bitmap-native transition.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Notes:
+- I did not touch GC/Wii internals.
+- The workspace already had unrelated dirty `app-headless` and `emulation-gba-machine` changes in flight, plus untracked session logs.
+- I did not commit or push this session because `master` is currently `ahead 2, behind 1` relative to `origin/master`, and reconciling that safely would require mixing with those unrelated in-flight workspace changes.

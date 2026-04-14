@@ -1,0 +1,38 @@
+Session: 2026-04-13 18:41:08
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-18-27-15.txt.txt
+- session_logs/2026-04-13-18-23-30.txt.txt
+
+Chosen task:
+- Correct disabled GBA timer MMIO reload visibility so `TMxCNT_L` writes are immediately software-visible while the timer is stopped, without clobbering the live counter once the timer is already running.
+
+Why this task:
+- Recent owner-ROM diagnostics narrowed the current no-BIOS `007 - Everything or Nothing` stall to timer/IRQ-adjacent behavior rather than launcher or GC/Wii work.
+- The current timer slice kept reload writes only in controller shadow state until enable, which is not the software-visible register behavior games expect from disabled timers.
+- This is a small hardware-correctness fix in the active GBA bring-up path and a plausible enabler for owner-ROM startup code that stages timer values before arming them.
+
+Implementation:
+- Updated `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller/register_write_dispatch.rs` so MMIO writes to `TMxCNT_L` also update the visible counter register whenever the timer is disabled.
+- Preserved running-timer behavior: MMIO reload writes still only update the next reload value and do not overwrite the current live counter while the timer is active.
+- Updated `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller_tests.rs` to lock in:
+  - disabled reload MMIO writes are immediately readable through the register bank,
+  - running-timer reload MMIO writes leave the current counter untouched while still updating the stored reload value.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-timers -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+- Owner-ROM spot check from `dolrus/`:
+  - `cargo run -q -p app-headless -- gba-linked-step-batch --session-steps 200 --cycles-per-step 4096 --diagnostic-report --cartridge-rom-file 0="C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba"`
+  - Result: still reaches the current no-BIOS helper path at `pc=0x08040684` without regressing the active startup seam.
+
+Capability advanced:
+- GBA bootability, via tighter timer MMIO fidelity for real software-visible register behavior.
+
+Notes:
+- The owner-ROM no-BIOS path still appears to be blocked later by timer/IRQ-driven callback progression around the `0x030038EA` / `0x030038EC` countdown/flag path; this session fixed one concrete timer register behavior but did not resolve that later stall.
+- The workspace was already dirty with many unrelated in-flight changes when this session started. I kept this unit scoped to the timer crate and did not attempt a commit/push from the mixed concurrent state.

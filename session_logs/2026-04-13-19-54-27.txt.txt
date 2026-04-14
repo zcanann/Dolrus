@@ -1,0 +1,51 @@
+Session: 2026-04-13 19:54:27
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-48-22.txt.txt`
+- `session_logs/2026-04-13-19-48-25.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove the newly added callback-helper return register-source diagnostic section from the shared GBA execution-diagnostic report and headless formatter surface.
+
+Why this task:
+- Current milestone pressure is still GBA bootability and practical owner-visible debugging, not growing extra diagnostic API surface.
+- Recent work had already added richer shared callback-surface reports that capture producer writes, consumer loads, and current callback slot values.
+- The separate callback-helper return register-source section was redundant report plumbing layered on top of those newer callback-surface diagnostics.
+- Removing that extra section cuts noise from headless diagnostic output and shrinks a public-ish report seam without touching GC/Wii internals.
+
+Work completed:
+- Removed the callback-helper return register-source field, builder method, and getter from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_execution_diagnostic_report.rs`.
+- Stopped populating that section in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report.rs`.
+- Deleted the now-unused formatter helper from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/execution_diagnostic_report_tests.rs` so report coverage stays focused on the shared callback-surface sections that remain.
+- Removed the redundant section from `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/execution_diagnostic_line_formatter.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs` to match the shorter execution-diagnostic output.
+
+Capability advanced:
+- Stabilization / controlled-burn cleanup for the GBA debugging path.
+- Headless execution diagnostics now expose the richer shared callback-surface sections without an extra overlapping callback-helper return section.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine -p app-headless`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine execution_diagnostic_report_includes_shared_callback_surface_sections -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p app-headless final_machine_media_formatter_reports_execution_diagnostic_lines -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The worktree is still broadly dirty and includes unrelated tracked and untracked changes outside this cleanup unit.
+- In this shared dirty state, I left unrelated in-progress work untouched and did not try to collapse or revert neighboring changes.
+
+Likely next step:
+- Continue controlled-burn cleanup in the GBA diagnostics path by removing other redundant report sections or overfitted tests only where the richer shared callback-surface diagnostics already preserve the needed debugging signal.

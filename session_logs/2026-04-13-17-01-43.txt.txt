@@ -1,0 +1,47 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-16-48-26.txt.txt`
+- `session_logs/2026-04-13-16-40-42.txt.txt`
+
+Chosen task:
+- Split the active `app-headless` GBA program/media output formatter into focused submodules and trim stale re-exports so the current milestone's owner-visible formatting path is easier to extend without keeping another 700+ line formatter file as a dumping ground.
+
+Why this task:
+- The current milestone is still GBA-first visible output and the recent session work stayed concentrated in `app-headless`.
+- The CODE CLEANUP runbook explicitly calls for splitting monolithic files/modules and tightening exposed surfaces.
+- `headless_gba_linked_session_program_media_output_formatter.rs` had accumulated multiple unrelated responsibilities: applied program update formatting, machine/media summary formatting, cartridge hardware field formatting, and execution diagnostic line expansion.
+- This was a clean structure-only unit inside the active GBA path and avoided GC/Wii internals.
+
+Work completed:
+- Replaced the monolithic `headless_gba_linked_session_program_media_output_formatter.rs` implementation body with a thin module surface.
+- Moved applied program update formatting into `headless_gba_linked_session_program_media_output_formatter/applied_program_update_line_formatter.rs`.
+- Moved execution diagnostic line expansion into `headless_gba_linked_session_program_media_output_formatter/execution_diagnostic_line_formatter.rs`.
+- Moved machine/media field fragment formatting into `headless_gba_linked_session_program_media_output_formatter/machine_media_field_formatter.rs`.
+- Moved machine/media line assembly into `headless_gba_linked_session_program_media_output_formatter/machine_media_line_formatter.rs`.
+- Preserved the current callback-helper diagnostic line behavior added in the existing dirty worktree.
+- Removed stale `headless_gba_linked_session_runner.rs` re-exports that became unused after the formatter split.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-headless headless_gba_linked_session_program_media_output_formatter -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- GBA headless launch/debug cleanup and maintainability. The owner-visible program/media formatting path is now split by responsibility, which lowers the risk of continuing recent visible-output and diagnostic work in another oversized file.
+
+Files I directly changed in this session:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/applied_program_update_line_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/execution_diagnostic_line_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_field_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_line_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`
+- `session_logs/2026-04-13-17-01-43.txt.txt`
+
+Dirty-worktree notes:
+- The worktree already contained unrelated in-flight edits before this session in `app-desktop-deprecated`, `app-headless/src/main.rs`, and `emulation-gba-machine` diagnostics files, plus untracked earlier session logs.
+- I kept this unit scoped to the active `app-headless` formatter surface and one directly related stale import cleanup in `headless_gba_linked_session_runner.rs`.
+- I did not reshape the existing `app-desktop-deprecated`, `main.rs`, or `emulation-gba-machine` in-flight work.

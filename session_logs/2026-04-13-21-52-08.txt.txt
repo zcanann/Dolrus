@@ -1,0 +1,59 @@
+Session: 2026-04-13 21:52:08
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-41-05.txt.txt`
+- `session_logs/2026-04-13-21-38-41.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the first caller-side continuation instruction after blank-save returns so the restored Thumb return surface is no longer treated as if it remains semantically live once control re-enters startup.
+
+Why this task:
+- The two most recent sessions had already pinned the pre-blank-save call site, the blank-save prologue save, the first internal `CpuSet` helper seam, and the epilogue restore/branch back to the caller-side return target.
+- The next smallest high-leverage GBA bootability step was one instruction later: prove what `0x0801_7AE8` actually does to the restored `r0` surface before the already-covered `0x0801_7AEA` continuation.
+- This stayed inside the active GBA owner-ROM startup milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added:
+  - `owner_rom_post_soft_reset_startup_blank_save_return_target_immediately_replaces_the_restored_r0_return_surface_with_the_follow_on_allocation_size_constant`
+- The new regression proves:
+  - blank-save returns to `0x0801_7AE8` with `r0` still holding the restored Thumb return surface saved from the startup prologue
+  - executing `0x0801_7AE8` immediately overwrites `r0` with `0x0000_0080`
+  - that overwrite happens before the next already-known continuation step at `0x0801_7AEA`
+  - `r1`, `r2`, `r3`, `sp`, and `lr` stay unchanged across that single continuation instruction
+- Fixed a preexisting workspace compile blocker in the same test file by replacing `u32::from(b'R')` in a `const` with the stable cast form `b'R' as u32`.
+
+Key findings:
+- The restored blank-save return surface in `r0` is only a handoff vehicle back into startup, not a value that survives even the first caller-side continuation instruction.
+- The first post-return continuation instruction at `0x0801_7AE8` immediately repurposes `r0` to the follow-on allocation-size constant `0x80`.
+- The previously observed `0x0801_7AEA` step therefore operates on the newly loaded constant, not the restored return target.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This narrows startup-path ambiguity from “somewhere after blank-save returns” down to the exact first caller-side continuation instruction and removes one more false explanation for later follow-on mismatches.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_blank_save_return_target_immediately_replaces_the_restored_r0_return_surface_with_the_follow_on_allocation_size_constant -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this unit across app, headless, firmware, loader, timers, captures, and other in-progress files.
+- The first `cargo test --workspace` attempt exposed a preexisting const-expression portability break in the same startup test file; after fixing that, a rerun succeeded.
+- I kept this session bounded to one coherent owner-ROM blank-save continuation seam plus the small workspace-health fix needed to complete the required verification.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded unit with many unrelated in-progress changes, and the user asked to stop after one coherent unit.
+
+Likely next step:
+- Continue one instruction deeper into the post-return continuation after `0x0801_7AEA`, especially pinning the literal load/use setup that prepares the follow-on allocation call so later startup mismatches can be localized to the first real caller-side setup block rather than the blank-save return itself.

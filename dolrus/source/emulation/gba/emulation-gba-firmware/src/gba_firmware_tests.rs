@@ -1,8 +1,9 @@
 use emulation_common_bus::BusDevice;
 
 use crate::{
-    GBA_DEBUG_BIOS_CHECKSUM, GBA_DS_BIOS_CHECKSUM, GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD,
-    GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmware, GbaFirmwareImageKind,
+    GBA_DEBUG_BIOS_CHECKSUM, GBA_DS_BIOS_CHECKSUM, GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD,
+    GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD, GBA_FIRMWARE_HLE_SOFTWARE_INTERRUPT_PREFETCH_WORD, GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS,
+    GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmware, GbaFirmwareImageKind,
 };
 
 #[test]
@@ -172,6 +173,23 @@ fn hle_software_interrupt_prefetch_exposes_the_expected_non_bios_bios_window_pat
             .read_cpu_visible_halfword_aligned(0x0492, false)
             .unwrap(),
         0x2004
+    );
+}
+
+#[test]
+fn hle_irq_prefetch_words_expose_the_official_irq_bios_window_patterns() {
+    let mut firmware = GbaFirmware::new();
+
+    firmware.latch_prefetch_word(GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD);
+    assert_eq!(
+        firmware.read_cpu_visible_word_aligned(0x0014, false).unwrap(),
+        GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD
+    );
+
+    firmware.latch_prefetch_word(GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD);
+    assert_eq!(
+        firmware.read_cpu_visible_word_aligned(0x0014, false).unwrap(),
+        GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD
     );
 }
 

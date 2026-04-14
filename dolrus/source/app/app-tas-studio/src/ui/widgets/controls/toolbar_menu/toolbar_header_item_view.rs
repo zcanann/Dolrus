@@ -2,7 +2,7 @@ use crate::models::toolbar::toolbar_menu_item_data::ToolbarMenuItemData;
 use crate::ui::widgets::controls::state_layer::StateLayer;
 use crate::{app_context::AppContext, ui::widgets::controls::toolbar_menu::toolbar_menu_item_view::ToolbarMenuItemView};
 use eframe::egui::{Align, Area, Frame, Id, Layout, Order, Response, Sense, Ui, Widget};
-use epaint::{CornerRadius, Rect, pos2, vec2};
+use epaint::{pos2, vec2, CornerRadius, Rect};
 use smallvec::SmallVec;
 use std::sync::Arc;
 

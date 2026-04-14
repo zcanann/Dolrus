@@ -1,0 +1,256 @@
+﻿Dolrus headless linked-session step batch completed. Completion target reached: yes. GBA consoles: 1. Program load reports: 1. Applied program updates: 0. Applied input updates: 0. Applied JoyBus mode updates: 0. Applied JoyBus host transfer updates: 0. Applied JoyBus packet updates: 0. Published frames: 3. Serviced JoyBus commands: 0. Blocked JoyBus waits: 0. Session steps: 200. First frame index: 0. Last frame index: 2. First frame scanlines: 34. Cartridge save write-backs: 0.
+load-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=BOND EON(code=BJBE,maker=69,save=Eeprom,pristine_rom_bytes=8388608,visible_rom_bytes=8388608,header_check=valid) source=owner-provided cartridge-source-path="C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba"
+final-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=BOND EON(code=BJBE,maker=69,save=Eeprom,pristine_rom_bytes=8388608,visible_rom_bytes=8388608,header_check=valid) source=owner-provided cartridge-source-path="C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba" display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0x0000,dispstat=0x0000,vcount=107) cpu(exec=1,pc=0x08040684,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none) irq(ime=0x0000,ie=0x0010,if=0x0000,postflg=0x01) eeprom=(cmd=None,busy=0,settle=0,read_bits_remaining=0,read_bit_addr=0x00000000,write_bit_addr=0x00000080,size=512B)
+execution-diag session=0 console=0 registers: r0=0x0825A200 r1=0x00000001 r2=0x04000200 r3=0x04000208 r4=0x02003448 r5=0x00000000 r6=0x0000003F r7=0x00000001 r8=0x00000000 r9=0x00000000 r10=0x00000000 r11=0x00000000 r12=0x00000000 r13=0x03007EB4 r14=0x0802E16D r15=0x08040688 cpsr=0x4000003F spsr=unavailable
+execution-diag session=0 console=0 current fetch window (Thumb, current=0x08040684):
+execution-diag session=0 console=0    0x08040680: 0x4803
+execution-diag session=0 console=0    0x08040682: 0x6800
+execution-diag session=0 console=0 => 0x08040684: 0x8880
+execution-diag session=0 console=0    0x08040686: 0x4281
+execution-diag session=0 console=0    0x08040688: 0xD306 (pc-register=0x08040688)
+execution-diag session=0 console=0 recent data loads:
+execution-diag session=0 console=0   Thumb 0x08040644: load8 0x030038EC -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x0804063C: load16 0x0D000000 -> 0x00000001
+execution-diag session=0 console=0   Thumb 0x08040424: load32 0x08040454 -> 0x04000208
+execution-diag session=0 console=0   Thumb 0x0804042A: load32 0x08040458 -> 0x030038F0
+execution-diag session=0 console=0   Thumb 0x0804042C: load32 0x030038F0 -> 0x04000108
+execution-diag session=0 console=0   Thumb 0x0804043A: load32 0x0804045C -> 0x04000200
+execution-diag session=0 console=0   Thumb 0x0804043C: load32 0x08040460 -> 0x030038E8
+execution-diag session=0 console=0   Thumb 0x0804043E: load8 0x030038E8 -> 0x00000002
+execution-diag session=0 console=0   Thumb 0x08040444: load16 0x04000200(IE) -> 0x00000030
+execution-diag session=0 console=0   Thumb 0x0804044A: load32 0x08040464 -> 0x030038F4
+execution-diag session=0 console=0   Thumb 0x0804044C: load16 0x030038F4 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x0804065E: load32 0x03007EBC -> 0x00000001
+execution-diag session=0 console=0   Thumb 0x0804065E: load32 0x03007EC0 -> 0x02003448
+execution-diag session=0 console=0   Thumb 0x08040660: load32 0x03007EC4 -> 0x0802E165
+execution-diag session=0 console=0   Thumb 0x08040680: load32 0x08040690 -> 0x03007854
+execution-diag session=0 console=0   Thumb 0x08040682: load32 0x03007854 -> 0x0825A200
+execution-diag session=0 console=0 recent data stores:
+execution-diag session=0 console=0   Arm 0x0300082C: store16 0x04000208(IME) <- 0x00000001
+execution-diag session=0 console=0   Thumb 0x08040428: store16 0x04000208(IME) <- 0x00000000
+execution-diag session=0 console=0   Thumb 0x0804042E: store16 0x04000108(io+0x0108) <- 0x00000000
+execution-diag session=0 console=0   Thumb 0x08040432: store16 0x030038F0 <- 0x0000010A
+execution-diag session=0 console=0   Thumb 0x08040432: store16 0x030038F2 <- 0x00000400
+execution-diag session=0 console=0   Thumb 0x08040434: store16 0x0400010A(io+0x010A) <- 0x00000000
+execution-diag session=0 console=0   Thumb 0x08040438: store16 0x030038F0 <- 0x00000108
+execution-diag session=0 console=0   Thumb 0x08040438: store16 0x030038F2 <- 0x00000400
+execution-diag session=0 console=0   Thumb 0x08040448: store16 0x04000200(IE) <- 0x00000010
+execution-diag session=0 console=0   Thumb 0x0804044E: store16 0x04000208(IME) <- 0x00000000
+execution-diag session=0 console=0   Thumb 0x08040674: store16 0x03007EBC <- 0x00000001
+execution-diag session=0 console=0   Thumb 0x08040674: store16 0x03007EBE <- 0x00000000
+execution-diag session=0 console=0   Thumb 0x08040674: store16 0x03007EC0 <- 0x00003448
+execution-diag session=0 console=0   Thumb 0x08040674: store16 0x03007EC2 <- 0x00000200
+execution-diag session=0 console=0   Thumb 0x08040674: store16 0x03007EC4 <- 0x0000E16D
+execution-diag session=0 console=0   Thumb 0x08040674: store16 0x03007EC6 <- 0x00000802
+execution-diag session=0 console=0 recent general register writes:
+execution-diag session=0 console=0   Thumb 0x08040440: 0x2108 r1 0x00000000 -> 0x00000008
+execution-diag session=0 console=0   Thumb 0x08040442: 0x4081 r1 0x00000008 -> 0x00000020
+execution-diag session=0 console=0   Thumb 0x08040444: 0x8810 r0 0x00000002 -> 0x00000030
+execution-diag session=0 console=0   Thumb 0x08040446: 0x4388 r0 0x00000030 -> 0x00000010
+execution-diag session=0 console=0   Thumb 0x0804044A: 0x4806 r0 0x00000010 -> 0x030038F4
+execution-diag session=0 console=0   Thumb 0x0804044C: 0x8800 r0 0x030038F4 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x0804065C: 0xB029 r13 0x03007E18 -> 0x03007EBC
+execution-diag session=0 console=0   Thumb 0x0804065E: 0xBC30 r4 0x00000000 -> 0x00000001
+execution-diag session=0 console=0   Thumb 0x0804065E: 0xBC30 r5 0x02003450 -> 0x02003448
+execution-diag session=0 console=0   Thumb 0x0804065E: 0xBC30 r13 0x03007EBC -> 0x03007EC4
+execution-diag session=0 console=0   Thumb 0x08040660: 0xBC02 r1 0x00000020 -> 0x0802E165
+execution-diag session=0 console=0   Thumb 0x08040660: 0xBC02 r13 0x03007EC4 -> 0x03007EC8
+execution-diag session=0 console=0   Thumb 0x0802E164: 0x1C20 r0 0x00000000 -> 0x00000001
+execution-diag session=0 console=0   Thumb 0x0802E166: 0x1C29 r1 0x0802E165 -> 0x02003448
+execution-diag session=0 console=0   Thumb 0x0802E168: 0xF012 r14 0x0804065B -> 0x0804016C
+execution-diag session=0 console=0   Thumb 0x0802E16A: 0xFA84 r14 0x0804016C -> 0x0802E16D
+execution-diag session=0 console=0   Thumb 0x08040674: 0xB530 r13 0x03007EC8 -> 0x03007EBC
+execution-diag session=0 console=0   Thumb 0x08040676: 0xB082 r13 0x03007EBC -> 0x03007EB4
+execution-diag session=0 console=0   Thumb 0x08040678: 0x1C0C r4 0x00000001 -> 0x02003448
+execution-diag session=0 console=0   Thumb 0x0804067A: 0x0400 r0 0x00000001 -> 0x00010000
+execution-diag session=0 console=0   Thumb 0x0804067C: 0x0C01 r1 0x02003448 -> 0x00000001
+execution-diag session=0 console=0   Thumb 0x0804067E: 0x2500 r5 0x02003448 -> 0x00000000
+execution-diag session=0 console=0   Thumb 0x08040680: 0x4803 r0 0x00010000 -> 0x03007854
+execution-diag session=0 console=0   Thumb 0x08040682: 0x6800 r0 0x03007854 -> 0x0825A200
+execution-diag session=0 console=0 current stack window producer instruction windows:
+execution-diag session=0 console=0   Thumb 0x080405D4 producer for 0x03007EA0, 0x03007EA2, 0x03007EA4, 0x03007EA6 (current=0x080405D4):
+execution-diag session=0 console=0    0x080405D0: 0x3502
+execution-diag session=0 console=0    0x080405D2: 0x2000
+execution-diag session=0 console=0 => 0x080405D4: 0x801A
+execution-diag session=0 console=0    0x080405D6: 0x3B02
+execution-diag session=0 console=0    0x080405D8: 0x0852
+execution-diag session=0 console=0   Thumb 0x080405C8 producer for 0x03007EA8 (current=0x080405C8):
+execution-diag session=0 console=0    0x080405C4: 0x3384
+execution-diag session=0 console=0    0x080405C6: 0x2000
+execution-diag session=0 console=0 => 0x080405C8: 0x8018
+execution-diag session=0 console=0    0x080405CA: 0x3B02
+execution-diag session=0 console=0    0x080405CC: 0x2100
+execution-diag session=0 console=0   Thumb 0x080404E8 producer for 0x03007EAA, 0x03007EAC, 0x03007EAE, 0x03007EB0, 0x03007EB2 (current=0x080404E8):
+execution-diag session=0 console=0    0x080404E4: 0x00DE
+execution-diag session=0 console=0    0x080404E6: 0x0400
+execution-diag session=0 console=0 => 0x080404E8: 0xB570
+execution-diag session=0 console=0    0x080404EA: 0xB0A2
+execution-diag session=0 console=0    0x080404EC: 0x1C0D
+execution-diag session=0 console=0   Thumb 0x0804057A producer for 0x03007EB4, 0x03007EB6, 0x03007EB8, 0x03007EBA (current=0x0804057A):
+execution-diag session=0 console=0    0x08040576: 0x2B0F
+execution-diag session=0 console=0    0x08040578: 0xD9F4
+execution-diag session=0 console=0 => 0x0804057A: 0x8029
+execution-diag session=0 console=0    0x0804057C: 0x3D02
+execution-diag session=0 console=0    0x0804057E: 0x1C60
+execution-diag session=0 console=0   Thumb 0x08040674 producer for 0x03007EBC, 0x03007EBE, 0x03007EC0, 0x03007EC2, 0x03007EC4, 0x03007EC6 (current=0x08040674):
+execution-diag session=0 console=0    0x08040670: 0xC001
+execution-diag session=0 console=0    0x08040672: 0x0000
+execution-diag session=0 console=0 => 0x08040674: 0xB530
+execution-diag session=0 console=0    0x08040676: 0xB082
+execution-diag session=0 console=0    0x08040678: 0x1C0C
+execution-diag session=0 console=0   Thumb 0x0802E148 producer for 0x03007EC8, 0x03007ECA (current=0x0802E148):
+execution-diag session=0 console=0    0x0802E144: 0x4700
+execution-diag session=0 console=0    0x0802E146: 0x0000
+execution-diag session=0 console=0 => 0x0802E148: 0xB5F0
+execution-diag session=0 console=0    0x0802E14A: 0x1C07
+execution-diag session=0 console=0    0x0802E14C: 0x1C0E
+execution-diag session=0 console=0 callback-helper return register value sources:
+execution-diag session=0 console=0   r0=0x0825A200
+execution-diag session=0 console=0     Thumb 0x08040682: 0x6800 r0 0x03007854 -> 0x0825A200
+execution-diag session=0 console=0               source load: Thumb 0x08040682: load32 0x03007854 -> 0x0825A200
+execution-diag session=0 console=0               provenance: ldr r0, [r0, +#0x0]; pre r0=0x03007854, effective 0x03007854, loaded r0=0x0825A200
+execution-diag session=0 console=0                       base register source: Thumb 0x08040680: 0x4803 r0 0x00010000 -> 0x03007854
+execution-diag session=0 console=0                           source load: Thumb 0x08040680: load32 0x08040690 -> 0x03007854
+execution-diag session=0 console=0                           provenance: ldr r0, [r15, +#0xC]; pre r15=0x08040684, aligned base=0x08040684, effective 0x08040690, loaded r0=0x03007854
+execution-diag session=0 console=0                                   base register source: none
+execution-diag session=0 console=0                           source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0               source write: Thumb 0x08040300: store16 0x03007854 <- 0x0000A200
+execution-diag session=0 console=0                 provenance: str r0, [r1, +#0x0]; pre r1=0x03007854, effective 0x03007854, stored r0=0x0825A200
+execution-diag session=0 console=0                         base register source: Thumb 0x080402FC: 0x4901 r1 0x04000202 -> 0x03007854
+execution-diag session=0 console=0                             source load: Thumb 0x080402FC: load32 0x08040304 -> 0x03007854
+execution-diag session=0 console=0                             provenance: ldr r1, [r15, +#0x4]; pre r15=0x08040300, aligned base=0x08040300, effective 0x08040304, loaded r1=0x03007854
+execution-diag session=0 console=0                                     base register source: none
+execution-diag session=0 console=0                             source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                         source register source: Thumb 0x080402FE: 0x4802 r0 0x00000004 -> 0x0825A200
+execution-diag session=0 console=0                             source load: Thumb 0x080402FE: load32 0x08040308 -> 0x0825A200
+execution-diag session=0 console=0                             provenance: ldr r0, [r15, +#0x8]; pre r15=0x08040302, aligned base=0x08040300, effective 0x08040308, loaded r0=0x0825A200
+execution-diag session=0 console=0                                     base register source: none
+execution-diag session=0 console=0                             source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0                 retained source-region writes for 0x03007854..0x03007857:
+execution-diag session=0 console=0                   before load:
+execution-diag session=0 console=0                     Thumb 0x08040300: store16 0x03007856 <- 0x00000825
+execution-diag session=0 console=0                     Thumb 0x08040300: store16 0x03007854 <- 0x0000A200
+execution-diag session=0 console=0                     Thumb 0x08040300: store16 0x03007856 <- 0x00000825
+execution-diag session=0 console=0                     Thumb 0x08040300: store16 0x03007854 <- 0x0000A200
+execution-diag session=0 console=0                   after load: none
+execution-diag session=0 console=0   r13=0x03007EB4
+execution-diag session=0 console=0     Thumb 0x08040676: 0xB082 r13 0x03007EBC -> 0x03007EB4
+execution-diag session=0 console=0               provenance: sub r13, #0x8; pre r13=0x03007EBC, result r13=0x03007EB4
+execution-diag session=0 console=0                       source register source: Thumb 0x08040674: 0xB530 r13 0x03007EC8 -> 0x03007EBC
+execution-diag session=0 console=0                           provenance: stmdb r13!, {r4-r5, r14}; pre r13=0x03007EC8, writeback r13=0x03007EBC
+execution-diag session=0 console=0                                   base register source: Thumb 0x08040660: 0xBC02 r13 0x03007EC4 -> 0x03007EC8
+execution-diag session=0 console=0                                         provenance: ldmia r13!, {r1}; pre r13=0x03007EC4, writeback r13=0x03007EC8
+execution-diag session=0 console=0                                                 base register source: Thumb 0x0804065E: 0xBC30 r13 0x03007EBC -> 0x03007EC4
+execution-diag session=0 console=0                                                         provenance: ldmia r13!, {r4-r5}; pre r13=0x03007EBC, writeback r13=0x03007EC4
+execution-diag session=0 console=0                                                                 base register source: Thumb 0x0804065C: 0xB029 r13 0x03007E18 -> 0x03007EBC
+execution-diag session=0 console=0                                                                           provenance: add r13, #0xA4; pre r13=0x03007E18, result r13=0x03007EBC
+execution-diag session=0 console=0                                                                                   source register source: Arm 0x00000198: 0xE25EF004 r13 0x03007FA0 -> 0x03007E18
+execution-diag session=0 console=0   r14=0x0802E16D
+execution-diag session=0 console=0     Thumb 0x0802E16A: 0xFA84 r14 0x0804016C -> 0x0802E16D
+execution-diag session=0 console=0 tracked work RAM writes for shared callback surface addresses:
+execution-diag session=0 console=0   0x03000C28: Arm 0x08000100: store16 0x03000C28 <- 0x0000C50A
+execution-diag session=0 console=0   0x03000C6C: Arm 0x08000100: store16 0x03000C6C <- 0x000020BC
+execution-diag session=0 console=0   0x03000C70: Arm 0x08000100: store16 0x03000C70 <- 0x00002001
+execution-diag session=0 console=0   0x03000C74: Arm 0x08000100: store16 0x03000C74 <- 0x00000003
+execution-diag session=0 console=0   0x03000C78: Arm 0x08000100: store16 0x03000C78 <- 0x000020BC
+execution-diag session=0 console=0   0x03000C7C: Arm 0x08000100: store16 0x03000C7C <- 0x00001D1E
+execution-diag session=0 console=0 shared callback surface current values:
+execution-diag session=0 console=0   0x03000C28 (gate byte): 0x0A
+execution-diag session=0 console=0   0x03000C6C (alternate stack word): 0xE1DD20BC
+execution-diag session=0 console=0   0x03000C70 (saved stack word): 0xE2522001
+execution-diag session=0 console=0   0x03000C74 (saved context word): 0x0A000003
+execution-diag session=0 console=0   0x03000C78 (callback entry word): 0xE1CD20BC
+execution-diag session=0 console=0   0x03000C7C (callback counter halfword): 0x1D1E
+execution-diag session=0 console=0 tracked data loads from shared callback surface addresses: none
+execution-diag session=0 console=0 shared callback surface consumer instruction windows: none
+execution-diag session=0 console=0 shared callback surface consumer load provenance: none
+execution-diag session=0 console=0 shared callback surface consumer source writes: none
+execution-diag session=0 console=0 shared callback surface producer instruction windows:
+execution-diag session=0 console=0   Arm 0x08000100 producer for 0x03000C28, 0x03000C6C, 0x03000C70, 0x03000C74, 0x03000C78, 0x03000C7C (current=0x08000100):
+execution-diag session=0 console=0    0x080000F8: 0xE59F2058
+execution-diag session=0 console=0    0x080000FC: 0xE4923004
+execution-diag session=0 console=0 => 0x08000100: 0xE4803004
+execution-diag session=0 console=0    0x08000104: 0xE1500001
+execution-diag session=0 console=0    0x08000108: 0xBAFFFFFB
+execution-diag session=0 console=0 shared callback surface producer write provenance:
+execution-diag session=0 console=0   Arm 0x08000100 producer for 0x03000C28, 0x03000C6C, 0x03000C70, 0x03000C74, 0x03000C78, 0x03000C7C:
+execution-diag session=0 console=0     0x03000C28:
+execution-diag session=0 console=0       unavailable
+execution-diag session=0 console=0     0x03000C6C:
+execution-diag session=0 console=0       unavailable
+execution-diag session=0 console=0     0x03000C70:
+execution-diag session=0 console=0       unavailable
+execution-diag session=0 console=0     0x03000C74:
+execution-diag session=0 console=0       unavailable
+execution-diag session=0 console=0     0x03000C78:
+execution-diag session=0 console=0       unavailable
+execution-diag session=0 console=0     0x03000C7C:
+execution-diag session=0 console=0       unavailable
+execution-diag session=0 console=0 shared callback surface producer source loads:
+execution-diag session=0 console=0   Arm 0x08000100 producer for 0x03000C28, 0x03000C6C, 0x03000C70, 0x03000C74, 0x03000C78, 0x03000C7C:
+execution-diag session=0 console=0     Arm 0x080000F8: load32 0x08000158 -> 0x087AC4CC
+execution-diag session=0 console=0       provenance: ldr r2, [r15, +#0x58]; pre r15=0x08000100, effective 0x08000158, loaded r2=0x087AC4CC
+execution-diag session=0 console=0         base register source: none
+execution-diag session=0 console=0       source word window (current=0x08000158):
+execution-diag session=0 console=0          0x08000150: 0x03000000
+execution-diag session=0 console=0          0x08000154: 0x03002ED4
+execution-diag session=0 console=0       => 0x08000158: 0x087AC4CC
+execution-diag session=0 console=0          0x0800015C: 0x02000000
+execution-diag session=0 console=0          0x08000160: 0x020027F8
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0     Arm 0x080000FC: load32 0x087AF39C -> 0x00000000
+execution-diag session=0 console=0       provenance: ldr r3, [r2], +#0x4; pre r2=0x087AF39C, effective 0x087AF39C, loaded r3=0x00000000, writeback r2=<unavailable>
+execution-diag session=0 console=0         base register source: Arm 0x080000FC: 0xE4923004 r2 0x087AF398 -> 0x087AF39C
+execution-diag session=0 console=0       source word window (current=0x087AF39C):
+execution-diag session=0 console=0          0x087AF394: 0x00000000
+execution-diag session=0 console=0          0x087AF398: 0x00000000
+execution-diag session=0 console=0       => 0x087AF39C: 0x00000000
+execution-diag session=0 console=0          0x087AF3A0: 0x00000000
+execution-diag session=0 console=0          0x087AF3A4: 0x00000000
+execution-diag session=0 console=0       source write: not tracked (non-work-RAM source)
+execution-diag session=0 console=0 recent control transfers:
+execution-diag session=0 console=0   Thumb 0x08040648: 0xD0F8 -> Thumb 0x0804063C
+execution-diag session=0 console=0   Thumb 0x08040648: 0xD0F8 -> Thumb 0x0804063C
+execution-diag session=0 console=0   Thumb 0x08040648: 0xD0F8 -> Thumb 0x0804063C
+execution-diag session=0 console=0   Thumb 0x08040642: 0xD108 -> Thumb 0x08040656
+execution-diag session=0 console=0   Thumb 0x08040658: 0xFEE5 -> Thumb 0x08040424
+execution-diag session=0 console=0   Thumb 0x08040450: 0x4770 -> Thumb 0x0804065A
+execution-diag session=0 console=0   Thumb 0x08040662: 0x4708 -> Thumb 0x0802E164
+execution-diag session=0 console=0   Thumb 0x0802E16A: 0xFA84 -> Thumb 0x08040674
+execution-diag session=0 console=0 recent control transfer target windows:
+execution-diag session=0 console=0   Thumb target from Thumb 0x08040648 (current=0x0804063C):
+execution-diag session=0 console=0    0x08040638: 0x2301
+execution-diag session=0 console=0    0x0804063A: 0x4A0C
+execution-diag session=0 console=0 => 0x0804063C: 0x8808
+execution-diag session=0 console=0    0x0804063E: 0x4018
+execution-diag session=0 console=0    0x08040640: 0x2800
+execution-diag session=0 console=0   Thumb target from Thumb 0x08040642 (current=0x08040656):
+execution-diag session=0 console=0    0x08040652: 0xD100
+execution-diag session=0 console=0    0x08040654: 0x4C06
+execution-diag session=0 console=0 => 0x08040656: 0xF7FF
+execution-diag session=0 console=0    0x08040658: 0xFEE5
+execution-diag session=0 console=0    0x0804065A: 0x1C20
+execution-diag session=0 console=0   Thumb target from Thumb 0x08040658 (current=0x08040424):
+execution-diag session=0 console=0    0x08040420: 0x38EA
+execution-diag session=0 console=0    0x08040422: 0x0300
+execution-diag session=0 console=0 => 0x08040424: 0x4B0B
+execution-diag session=0 console=0    0x08040426: 0x2100
+execution-diag session=0 console=0    0x08040428: 0x8019
+execution-diag session=0 console=0   Thumb target from Thumb 0x08040450 (current=0x0804065A):
+execution-diag session=0 console=0    0x08040656: 0xF7FF
+execution-diag session=0 console=0    0x08040658: 0xFEE5
+execution-diag session=0 console=0 => 0x0804065A: 0x1C20
+execution-diag session=0 console=0    0x0804065C: 0xB029
+execution-diag session=0 console=0    0x0804065E: 0xBC30
+execution-diag session=0 console=0   Thumb target from Thumb 0x08040662 (current=0x0802E164):
+execution-diag session=0 console=0    0x0802E160: 0xF012
+execution-diag session=0 console=0    0x0802E162: 0xFA1A
+execution-diag session=0 console=0 => 0x0802E164: 0x1C20
+execution-diag session=0 console=0    0x0802E166: 0x1C29
+execution-diag session=0 console=0    0x0802E168: 0xF012
+execution-diag session=0 console=0   Thumb target from Thumb 0x0802E16A (current=0x08040674):
+execution-diag session=0 console=0    0x08040670: 0xC001
+execution-diag session=0 console=0    0x08040672: 0x0000
+execution-diag session=0 console=0 => 0x08040674: 0xB530
+execution-diag session=0 console=0    0x08040676: 0xB082
+execution-diag session=0 console=0    0x08040678: 0x1C0C

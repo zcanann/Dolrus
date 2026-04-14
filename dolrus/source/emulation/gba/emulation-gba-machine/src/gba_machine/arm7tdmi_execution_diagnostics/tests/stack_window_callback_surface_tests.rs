@@ -1,7 +1,9 @@
 use super::*;
 
 fn enable_shared_callback_surface_tracking(machine: &mut GbaMachine) {
-    machine.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled = true;
+    machine
+        .arm7tdmi_execution_diagnostics
+        .shared_callback_surface_tracking_enabled = true;
 }
 
 #[test]
@@ -483,7 +485,11 @@ fn bios_space_shared_callback_surface_writes_do_not_enable_runtime_callback_surf
     }
     machine.arm7tdmi_execution_diagnostics.finish_instruction();
 
-    assert!(!machine.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled());
+    assert!(
+        !machine
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+    );
     assert!(
         machine
             .arm7tdmi_execution_diagnostics
@@ -498,8 +504,16 @@ fn bios_space_shared_callback_surface_writes_do_not_enable_runtime_callback_surf
             .latest_write_for_canonical_address(0x0300_0C6C)
             .is_none()
     );
-    assert!(machine.format_arm7tdmi_shared_callback_surface_work_ram_writes().is_empty());
-    assert!(machine.format_arm7tdmi_shared_callback_surface_current_values().is_empty());
+    assert!(
+        machine
+            .format_arm7tdmi_shared_callback_surface_work_ram_writes()
+            .is_empty()
+    );
+    assert!(
+        machine
+            .format_arm7tdmi_shared_callback_surface_current_values()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -521,7 +535,11 @@ fn game_pak_shared_callback_surface_writes_enable_runtime_callback_surface_track
     }
     machine.arm7tdmi_execution_diagnostics.finish_instruction();
 
-    assert!(machine.arm7tdmi_execution_diagnostics.shared_callback_surface_tracking_enabled());
+    assert!(
+        machine
+            .arm7tdmi_execution_diagnostics
+            .shared_callback_surface_tracking_enabled()
+    );
     assert!(
         machine
             .arm7tdmi_execution_diagnostics

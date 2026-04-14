@@ -1,0 +1,69 @@
+Session: 2026-04-13 19:32:29
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-25-03.txt.txt`
+- `session_logs/2026-04-13-19-17-21.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the GBA owner-ROM startup-path regressions one instruction earlier than the shared-prepare body, while staying inside `emulation-gba-machine` and avoiding GC/Wii internals.
+
+Why this task:
+- The current milestone is still GBA bootability and visible-path progress.
+- The most recent lane logs had already narrowed the active divergence to the shared callback return / shared prepare reentry seam.
+- The highest-leverage next step was to determine whether the divergent register surface was already present at shared-prepare helper entry (`0x08019A64`) or only introduced by instructions inside the prepare body (`0x08019A6C`).
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added one new regression:
+  - `owner_rom_startup_entry_shared_prepare_reentry_already_differs_from_a_clean_second_iteration_at_prepare_helper_entry`
+
+Key finding captured by the new regression:
+- The full startup-entry path and a clean staged second shared-loop iteration both reach `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS` (`0x08019A64`) with the shared callback surface already clear.
+- The divergence seen at `0x08019A6C` is already present at helper entry rather than being introduced by the first prepare-body instructions.
+- At prepare-helper entry:
+  - full startup-entry path still has `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`,
+  - clean staged second iteration has `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 1`.
+- Register surface at helper entry already differs materially:
+  - full startup-entry path:
+    - `r0 = 0x00000096`
+    - `r1 = 0x00000000`
+    - `r2 = 0x00000000`
+    - `r3 = 0x08018B75`
+    - `r12 = 0x00000000`
+    - `sp = 0x03007FDC`
+    - `lr = 0x08017E21`
+  - clean staged second iteration:
+    - `r0 = 0x08017E29`
+    - `r1 = 0x00000000`
+    - `r2 = 0x030007CC`
+    - `r3 = 0x00000000`
+    - `r12 = 0x030007CC`
+    - `sp = 0x03007FFC`
+    - `lr = 0x08017E21`
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path control-flow clarity.
+- The repo now records that the callback-shaped full-startup register surface is already wrong at shared-prepare helper entry, not merely later inside the prepare body.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_reentry_already_differs_from_a_clean_second_iteration_at_prepare_helper_entry -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I intentionally avoided GC/Wii internals.
+- The workspace remains broadly dirty in unrelated app/headless, firmware, loader, timers, and other GBA machine files.
+- I did not commit or push because this shared dirty worktree still contains unrelated in-progress changes that would make a safe runbook-compliant all-changes commit misleading.
+
+Likely next step:
+- Compare the two machines one seam earlier still, around the transition out of `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS` / back into the shared loop caller, so the next session can determine whether the bad register surface is formed before the prepare helper call site or during the call setup immediately preceding `0x08019A64`.

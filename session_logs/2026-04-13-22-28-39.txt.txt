@@ -1,0 +1,72 @@
+Session: 2026-04-13 22:28:39
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-19-54.txt.txt`
+- `session_logs/2026-04-13-22-12-46.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Continue the owner-ROM startup bring-up one seam past the post-blank-save allocation `CpuSet` return by pinning the first runtime transfer-table fill loop chunk before follow-on setup begins.
+
+Why this task:
+- The recent sessions had already isolated the startup path through the first allocator return and the immediate allocation-pointer stash plus zero-fill handoff.
+- The next smallest high-leverage gap was the exact continuation at `0x0801_7B06` where startup seeds the runtime transfer-table fill loop that later drives owner-ROM follow-on behavior.
+- This stayed inside the active GBA bootability milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added narrow post-`CpuSet` transfer-table loop constants around:
+  - `0x0801_7B10` loop entry
+  - `0x0801_7B50` first chunk completion
+  - `0x0801_7B56` loop-back branch
+- Added:
+  - `owner_rom_post_blank_save_startup_seeds_the_runtime_transfer_table_fill_loop_and_advances_cleanly_to_the_second_chunk`
+
+Key findings encoded by this unit:
+- After the allocation zero-fill `CpuSet` returns to startup, the next startup seam seeds:
+  - `r0 = 0x0000_0200`
+  - `r1 = 0x0000_0000`
+  - `r6 = 0x0300_03CC` (`OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS`)
+  - `r7 = 0x0000_0100`
+- The first `0x80`-byte transfer-table chunk is filled with the repeated descriptor pair `{ 0x0000_0200, 0x0000_0000 }` before the loop advances.
+- The loop then re-enters the same fill body for the second chunk with:
+  - previous instruction address `0x0801_7B56`
+  - `r6 = 0x0300_044C`
+  - `r7 = 0x0000_00F0`
+- This narrows the remaining startup ambiguity from “somewhere during runtime-table initialization” down to the exact first fill-loop chunk and its loop-back transition.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- More specifically, this locks down the runtime transfer-table seed loop immediately after the post-blank-save zero-fill return, which is the last narrow pre-follow-on startup seam before broader follow-on setup takes over.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/` with isolated target dir `C:\Users\zacha\AppData\Local\Temp\dolrus-codex-verify-owner-rom-table-fill`:
+  - `cargo test -p emulation-gba-machine owner_rom_post_blank_save_startup_seeds_the_runtime_transfer_table_fill_loop_and_advances_cleanly_to_the_second_chunk -- --nocapture`
+  - Result: passed.
+- From `dolrus/` with isolated target dir `C:\Users\zacha\AppData\Local\Temp\dolrus-codex-verify-owner-rom-table-fill`:
+  - `cargo test -p emulation-gba-machine owner_rom_blank_save -- --test-threads=1`
+  - Result: passed.
+- From `dolrus/` with isolated target dir `C:\Users\zacha\AppData\Local\Temp\dolrus-codex-verify-workspace-owner-rom-table-fill`:
+  - `cargo test --workspace`
+  - Result: failed outside this GBA unit in `app-desktop-deprecated`.
+  - Failing tests:
+    - `build_selected_repo_command_preview_keeps_skip_bios_headless_preview_available_without_a_repo_root`
+    - `build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_preview_available_without_a_repo_root`
+  - Failure surface: `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs:1014` panics on `Option::unwrap()`.
+
+Notes:
+- The shared default `dolrus/target` was already in use by another live `cargo test --workspace` process, so I verified this Rust unit with isolated `CARGO_TARGET_DIR` values instead of interfering with concurrent work.
+- The shared worktree was already dirty in many unrelated app, desktop, headless, firmware, loader, timer, capture, and session-log paths before this unit.
+- I kept this session bounded to one additional owner-ROM startup regression plus verification and this handoff log.
+- I did not commit or push because the user explicitly asked to stop after one coherent unit and the worktree still contains many unrelated in-progress changes.
+
+Likely next step:
+- Continue one seam later from the transfer-table fill loop into the first post-fill follow-on writes at `0x0801_7B58` so the startup-entry path can be compared more directly against the staged follow-on initialization surface.

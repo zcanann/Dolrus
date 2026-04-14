@@ -1,0 +1,71 @@
+Session: 2026-04-13 19:48:25
+
+Read first:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-19-36-03.txt.txt`
+- `session_logs/2026-04-13-19-32-29.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM startup-path regression one seam earlier inside the callback-return to shared-loop-reentry handoff by recording the exact observable `BL` sequence at `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS` (`0x08017E24`).
+
+Why this task:
+- README priorities still point at GBA bootability and visible-output path bring-up.
+- The two latest session logs had already shown that the bad second-iteration surface exists at shared-loop reentry (`0x08017E1C`) and at shared-prepare helper entry (`0x08019A64`).
+- The highest-leverage next diagnostic unit was to stop treating the callback-return branch as a single opaque jump and instead pin down the exact instruction-by-instruction path back toward loop reentry.
+- This stayed inside `emulation-gba-machine` and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added one new regression:
+  - `owner_rom_startup_entry_callback_return_bl_sequence_still_differs_from_a_clean_second_iteration_before_loop_front_entry`
+
+Key finding captured by the new regression:
+- The full startup-entry path does not observably jump straight from `0x08017E24` to the loop-front entry at `0x08017E34` in one step.
+- After one `execute_next_arm7tdmi_instruction()` from callback return:
+  - full startup-entry path advances to `0x08017E26`, the second halfword of the callback-return `BL`,
+  - while a clean staged second iteration executes its single `b 0x08017E1C` and is already back at shared-loop entry.
+- At that first post-return step, the divergence is already still present:
+  - full startup-entry path:
+    - `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`
+    - callback surface slots are all cleared
+    - `r0 = 0x00000096`
+    - `r2 = 0x00000000`
+    - `r3 = 0x08018B75`
+    - `r12 = 0x00000000`
+    - `sp = 0x03007FDC`
+    - `lr = 0x08017E28`
+  - clean staged second iteration:
+    - `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 1`
+    - callback surface slots are all cleared
+    - `r0 = 0x08017E29`
+    - `r2 = 0x030007CC`
+    - `r3 = 0x00000000`
+    - `r12 = 0x030007CC`
+    - `sp = 0x03007FFC`
+- After one more step, the full startup-entry path reaches `0x08017E34` and still preserves the callback-shaped working-register surface, with `lr = 0x08017E29`.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path control-flow isolation.
+- The repo now records that the return-path divergence is already observable inside the callback-return `BL` sequence itself, before the full startup path even reaches loop-front entry.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_bl_sequence_still_differs_from_a_clean_second_iteration_before_loop_front_entry -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The worktree remains broadly dirty in unrelated app/headless, firmware, loader, timers, and other GBA machine files.
+- A stale Windows test binary lock briefly caused `LNK1104` on a rerun; rerunning after the stale process exited resolved it, and the final targeted test plus full workspace verification both passed.
+- I did not commit or push because this shared dirty worktree still contains unrelated in-progress changes, and a runbook-style all-changes commit would mix concurrent work into this single diagnostic unit.
+
+Likely next step:
+- Compare the full startup-entry path against the clean staged second iteration across the remainder of the `0x08017E24 -> 0x08017E26 -> 0x08017E34 ... -> 0x08017E1C` handoff so the next session can identify which exact loop-front instruction keeps the callback-shaped register surface alive before shared-loop reentry.

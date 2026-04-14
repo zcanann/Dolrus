@@ -1,0 +1,58 @@
+Session: 2026-04-13 20:30:11
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-22-52.txt.txt`
+- `session_logs/2026-04-13-20-23-02.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the monolithic owner-ROM startup path integration regression file in `emulation-gba-machine` into phase-focused child modules so the active GBA startup-path work stops accumulating in one 3k-line test file.
+
+Why this task:
+- Recent sessions are repeatedly adding owner-ROM startup-path regressions in the same hot file while narrowing the startup/control-flow divergence.
+- The current milestone is still GBA bootability and visible-path bring-up, so cleanup in this area is only worthwhile if it reduces friction for continued owner-ROM startup debugging.
+- This was the highest-leverage cleanup move in the active touched area because it improves responsibility boundaries without changing emulator behavior and avoids GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`
+- Kept the shared imports, helper builders, and early startup-path progression tests in the root `owner_rom_startup_path_integration_tests.rs` file.
+- Moved the callback-surface / shared-prepare / callback-return divergence regressions into `owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Moved the second-iteration reentry divergence regressions into `owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`.
+
+Resulting structure:
+- Root startup-path module now holds shared setup plus the early startup/follow-on/hardware-setup/first-iteration regressions.
+- Callback-surface regressions now live in their own file.
+- Clean-second-iteration reentry comparisons now live in their own file.
+- Line counts after the split:
+  - root module: 1000 lines
+  - callback-surface module: 1011 lines
+  - second-iteration reentry module: 1112 lines
+
+Capability advanced:
+- GBA bootability debugging.
+- This does not change owner-ROM behavior directly, but it makes the current startup-path narrowing work materially easier to continue without piling every new regression into one increasingly conflict-prone file.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - First attempt: failed during Windows linking with `LNK1104` on the `emulation-gba-machine` test executable because the output file was temporarily unavailable.
+  - Second attempt: passed.
+
+Notes:
+- I intentionally stayed inside the active GBA machine startup-path area and avoided GC/Wii internals.
+- The shared worktree was already dirty in unrelated app, firmware, loader, timers, captures, and other session-log files; I confined this unit to the owner-ROM startup-path cleanup plus this session log.
+- `owner_rom_startup_loop_tail_integration_tests.rs` was already dirty before this session and was not part of this cleanup unit.
+
+Likely next step:
+- Continue the same cleanup track by extracting shared owner-ROM startup-path assertion helpers or builder/scaffold helpers into a dedicated support file if the callback-surface and reentry modules keep growing.
+- Otherwise resume bootability work directly inside the now-separated callback-surface or second-iteration modules, depending on which startup boundary the next debugging pass targets.

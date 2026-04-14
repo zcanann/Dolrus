@@ -1,0 +1,57 @@
+Session: 2026-04-13 20:49:41
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-37-17.txt.txt`
+- `session_logs/2026-04-13-20-35-11.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression at `OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_ADDRESS` to prove whether the shallow stack is already present before blank-save executes its first instruction.
+
+Why this task:
+- The prior two sessions had already narrowed the earliest confirmed shallow-stack boundary back to the blank-save return seam.
+- The next highest-leverage move was to shift that boundary earlier to blank-save entry itself, which directly answers whether the `0x20` stack drop happens before the call or inside blank-save execution.
+- This stays on the active GBA bootability / owner-ROM startup-path isolation track and avoids GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added the owner-ROM startup-entry regression:
+  - `owner_rom_post_soft_reset_startup_has_already_dropped_to_the_shallower_stack_by_blank_save_entry_before_blank_save_executes`
+- Reused the existing startup-entry scaffolding so the regression stops at `OWNER_ROM_BLANK_SAVE_INIT_FUNCTION_ADDRESS` (`0x08018BC0`) and asserts the stack is already `OWNER_ROM_STARTUP_STACK_POINTER - 0x20`.
+
+Key finding intended by the new regression:
+- The test encodes the next boundary question explicitly:
+  - startup entry begins at `sp = 0x03007FFC`
+  - by blank-save entry, before the blank-save body executes, the stack should already be `sp = 0x03007FDC`
+- If/when the test target is buildable again, this regression will tell future sessions whether the stack drop is introduced in the startup prologue before the branch into blank-save.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This adds the next narrower startup seam so future work can stop comparing later post-return surfaces and focus directly on the call-entry boundary.
+
+Verification:
+- From `dolrus/`: `rustfmt source\emulation\gba\emulation-gba-machine\src\gba_machine\machine_integration_tests\machine_owner_rom_startup_integration_tests\owner_rom_blank_save_integration_tests.rs`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_soft_reset_startup_has_already_dropped_to_the_shallower_stack_by_blank_save_entry_before_blank_save_executes -- --nocapture`
+  - Result: failed before running the new test because the preexisting dirty `owner_rom_startup_path_integration_tests.rs` now declares two missing modules:
+    - `owner_rom_startup_path_entry_progression_integration_tests`
+    - `owner_rom_startup_path_iteration_return_integration_tests`
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed on the same preexisting compile blocker in `emulation-gba-machine`.
+
+Notes:
+- The shared worktree was already dirty in many unrelated files. I kept this unit local to the owner-ROM blank-save integration test file plus this session log.
+- The compile blocker appears to come from an in-progress split of `owner_rom_startup_path_integration_tests.rs`; the untracked subdirectory currently contains only:
+  - `owner_rom_startup_path_callback_surface_integration_tests.rs`
+  - `owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`
+- I did not repair that unrelated split in this session because it was outside this coherent owner-ROM blank-save boundary unit.
+- I did not attempt a commit/push from the shared dirty worktree.
+
+Likely next step:
+- Once the missing `owner_rom_startup_path_*` module files are restored or the parent module declarations are reconciled, rerun the new blank-save-entry regression and then continue one seam earlier if needed by checking the immediate pre-branch call site in the startup prologue.

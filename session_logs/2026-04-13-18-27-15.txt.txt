@@ -1,0 +1,41 @@
+Session: 2026-04-13 18:27:15
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-13-18-00-02.txt.txt
+- session_logs/2026-04-13-17-50-36.txt.txt
+
+Chosen task:
+- Add a GBA machine regression around owner-ROM-style EEPROM busy polling exposed by the current no-BIOS `007 - Everything or Nothing` diagnostic path.
+
+Why this task:
+- Recent work already improved browse/catalog and no-BIOS IRQ delivery.
+- Fresh headless diagnostics showed Mario reaches visible output, while `007` progresses into a Thumb loop polling `0x0D000000` until EEPROM ready.
+- That makes a CPU-visible EEPROM busy-poll harness the smallest high-leverage GBA unblocker without touching GC/Wii internals.
+
+Investigation:
+- Re-ran owner-ROM headless diagnostics and step-batch captures for Mario and `007`.
+- Confirmed `007` is not stuck on the earlier IRQ prefetch issue; it advances into an EEPROM ready poll loop with the save device still busy.
+
+Implementation:
+- Added `owner_rom_like_eeprom_busy_poll_helper_waits_for_ready_then_returns` to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+- Added a tiny Thumb helper blob plus ROM-copy support that polls `0x0D000000` like the owner ROM path.
+- Wired the test to start an EEPROM DMA write, verify the helper does not return while busy, then keep stepping until the settle window elapses and the helper returns with `r0 == 1`.
+- Adjusted the second phase to observe the return edge with incremental machine steps instead of sampling after a large cycle jump.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs
+
+Verification:
+- `cargo test -p emulation-gba-machine owner_rom_like_eeprom_busy_poll_helper_waits_for_ready_then_returns -- --nocapture`
+- `cargo test --workspace`
+
+Result:
+- Added coverage for a real owner-ROM EEPROM busy-poll pattern seen in current diagnostics.
+- This is a regression harness, not a direct behavior fix, but it protects a concrete bootability seam for no-BIOS owner-ROM startup work.
+
+Notes:
+- The workspace already contained many unrelated modified and untracked files when this session started. I left those in place and scoped this unit to the machine integration test above.

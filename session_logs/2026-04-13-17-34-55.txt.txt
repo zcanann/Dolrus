@@ -1,0 +1,59 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-17-18-44.txt.txt`
+- `session_logs/2026-04-13-17-14-25.txt.txt`
+
+Chosen task:
+- Add an owner-facing `app-headless gba-cartridge-inspect` command that inspects GBA cartridge media through the new loader-side inspection seam without booting a machine.
+
+Why this task:
+- The current milestone still prioritizes a practical browse/open path and owner-visible inspection over low-value polish.
+- The previous two sessions already added the key enabling seams:
+  - loader-side cartridge inspection in `emulation-gba-loader`,
+  - shorter visible-output flow in `app-headless`.
+- The next highest-leverage step was to expose that non-boot inspection capability through a real app entry point instead of leaving it as an internal loader-only API.
+- This stayed on the GBA-first path, improved browse/open debugging, and avoided GC/Wii internals.
+
+Work completed:
+- Added `gba-cartridge-inspect` to `app-headless`.
+- The new command accepts:
+  - `--cartridge-rom-file PATH`,
+  - `--game-library-gba-rom QUERY`,
+  - optional `--cartridge-save-file PATH`,
+  - optional `--game-library-gba-save`,
+  - repeatable `--e-reader-scan-card-file PATH`.
+- Implemented a dedicated headless inspection module that:
+  - reads ROM/save/scan-card bytes from disk,
+  - calls `GbaProgramLoader::inspect_cartridge_media(...)`,
+  - formats a stable owner-facing report with header fields, checksum validity, ROM size, save metadata, hardware flags, and required hardware.
+- Added single-cartridge repo game-library helpers in `app-gba-game-library` so the inspection command can resolve ROM/save media cleanly without awkward `console 0` wording in the normal success path.
+- Updated `app-headless` help text and parser coverage for the new command.
+- Added execution-level coverage that verifies the command reports loader metadata for an e-Reader cartridge without booting a machine.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test -p app-gba-game-library -- --nocapture`
+- From `dolrus/`: `cargo test -p app-headless -- --nocapture`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- Usable launch path and browse/open inspection. The repo now has a direct app-entry inspection path for GBA cartridge media, which makes ROM triage, save-path validation, and hardware requirement discovery possible without committing to a full boot run first.
+
+Files I directly changed in this session:
+- `dolrus/source/app/app-gba-game-library/src/gba_game_library_media.rs`
+- `dolrus/source/app/app-gba-game-library/src/lib.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_cartridge_inspection.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_cartridge_inspection_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+- `session_logs/2026-04-13-17-34-55.txt.txt`
+
+Dirty-worktree notes:
+- The workspace already contained unrelated in-flight edits before this session in `app-desktop-deprecated`, `app-headless`, `emulation-gba-loader`, and `emulation-gba-machine`, plus untracked captures and prior session logs.
+- I kept this unit scoped to the new single-cartridge inspection path and the minimal shared game-library helpers it needed.
+- I did not commit or push because the user explicitly asked to stop after one coherent unit and the worktree already carried unrelated concurrent changes.

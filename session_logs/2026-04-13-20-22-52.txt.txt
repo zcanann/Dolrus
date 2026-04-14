@@ -1,0 +1,75 @@
+Session: 2026-04-13 20:22:52
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-20-00-28.txt.txt`
+- `session_logs/2026-04-13-19-54-27.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the missing owner-ROM startup-path regression one instruction earlier than the current callback-return comparison, by comparing the full startup path and a staged real callback path at `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS`.
+
+Why this task:
+- The active GBA bootability work is still narrowing where the no-BIOS owner-ROM startup path first diverges from a clean staged shared-loop path.
+- The latest repo state had already proved the divergence at callback return, shared-loop reentry, prepare-helper entry, and prepare-helper body.
+- The next highest-leverage gap was the one boundary still not explicitly locked: the prepare-return seam immediately before callback return.
+- This kept the unit inside `emulation-gba-machine` and avoided the in-flight GC/Wii work.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_return_already_differs_from_the_staged_real_callback_surface_before_callback_return`
+
+Key finding captured by the new regression:
+- The full startup-entry path is already materially different from the staged real callback path at `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS` (`0x08017E20`), before callback return at `0x08017E24`.
+- At that boundary both paths still have `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`, but they do not carry the same callback-driving surface.
+- Full startup-entry path at prepare return:
+  - `r0 = 0x08017E21`
+  - `r1 = 0x00000000`
+  - `r2 = 0x00000000`
+  - `r3 = 0x08018B75`
+  - `r12 = 0x00000000`
+  - `sp = 0x03007FDC`
+  - `lr = 0x08017E21`
+  - callback pointer / callback stack / saved callback stack / callback context are already all `0`
+- Staged real callback path at prepare return:
+  - `r0 = 0x08017E21`
+  - `r1 = 0x00000041`
+  - `r2 = 0x00000000`
+  - `r3 = 0x00000000`
+  - `r12 = 0x00000001`
+  - `sp = 0x03007FFC`
+  - `lr = 0x080007C4`
+  - callback pointer remains `OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1`
+  - callback stack remains the seeded alternate stack pointer
+  - saved callback stack remains `0x03007FB8`
+- This moves the recorded divergence one seam earlier:
+  - the bad startup surface is not first introduced by callback return,
+  - it already exists at the prepare-return boundary immediately before callback return.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path control-flow localization.
+- The repo now explicitly records that the full startup path reaches prepare return with the callback surface already cleared and with a different working-register/stack surface than a staged real callback path.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_return_already_differs_from_the_staged_real_callback_surface_before_callback_return -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_has_not_yet_converged_on_the_staged_real_callback_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The workspace was already broadly dirty in unrelated app/headless, firmware, loader, timers, and other machine files.
+- `owner_rom_startup_path_integration_tests.rs` already contained substantial in-flight owner-ROM startup regressions before this unit; I added one more focused boundary regression on top of that state rather than trying to reshape the broader file.
+- I stopped after this single coherent unit and did not attempt a commit/push from the shared dirty worktree.
+
+Likely next step:
+- Compare the full startup-entry path against the staged real callback path inside the last steps of the shared-prepare helper immediately before `0x08017E20`, so the next session can isolate which instruction or teardown path clears the callback surface and leaves the full startup path with `r1/r3/sp/lr` already diverged before callback return.

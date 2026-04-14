@@ -1,0 +1,53 @@
+Session: 2026-04-13 22:31:58
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-22-26-26.txt.txt`
+- `session_logs/2026-04-13-22-21-03.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend producer-enabled owner-ROM startup-path regression coverage to the second-iteration shared-loop reentry boundary.
+
+Why this task:
+- The current milestone is still GBA-first bootability and owner-visible launch-path confidence, not GC/Wii internals.
+- Recent startup-path work had already proven the producer-enabled path was inert at callback return and first iteration return, but the next natural boundary after that was still uncovered.
+- The smallest high-leverage continuation was to verify that wiring the real shared-loop-prepare producer bytes into the full startup entry path still does not perturb the second-iteration shared-loop reentry surface before producer-specific state is actually introduced.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`.
+- Added `owner_rom_startup_entry_second_iteration_shared_loop_reentry_surface_is_unchanged_when_real_shared_loop_prepare_producer_bytes_are_present`.
+
+Key findings:
+- The natural owner-ROM startup path still reenters `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS` with the same observable surface when the real shared-loop-prepare producer bytes are present.
+- At that second-iteration reentry boundary, the producer-enabled and baseline paths still match on:
+  - startup mode and status flags,
+  - no-BIOS IRQ handler installation,
+  - runtime loop counter/progress and transfer-table state,
+  - shared prepare/callback surface slots,
+  - working registers `r0-r3`, `r12`, `sp`, and `lr`.
+- This confirms the producer helper wiring remains inert one natural continuation boundary deeper than the previous first-iteration-return regression.
+
+Capability advanced:
+- GBA bootability / owner-ROM startup-path confidence.
+- More specifically, this protects the startup path at the second-iteration shared-loop reentry seam, which is a real continuation boundary deeper into the natural startup flow.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_shared_loop_reentry_surface_is_unchanged_when_real_shared_loop_prepare_producer_bytes_are_present -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty across many unrelated app-shell, headless, firmware, loader, timer, capture, and other startup-path files before this unit.
+- I kept the session bounded to one regression addition in the owner-ROM startup-path suite and did not widen into logic changes or other in-flight areas.
+- I did not commit or push because the shared worktree still contains substantial unrelated in-progress changes and the requested stop point was one coherent unit of work.
+- No ADR was needed.
+
+Likely next step:
+- Continue producer-enabled owner-ROM startup-path coverage at the next natural second-iteration boundary after shared-loop reentry, most likely the prepare-helper entry/body seam, so the eventual producer activation path is protected deeper into the natural flow instead of only at earlier return surfaces.

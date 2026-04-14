@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET};
 
 use super::super::super::GbaMachine;
@@ -149,6 +149,102 @@ pub(super) fn step_machine_until_current_instruction_address(
     }
 
     machine.runtime_state().unwrap().current_instruction_address() == Some(target_instruction_address)
+}
+
+pub(super) fn step_machine_until_current_instruction_address_with_previous_address(
+    machine: &mut GbaMachine,
+    target_instruction_address: u32,
+    max_instruction_count: usize,
+) -> Option<u32> {
+    let mut previous_instruction_address = None;
+
+    for _instruction_index in 0..max_instruction_count {
+        let current_instruction_address = machine.runtime_state().unwrap().current_instruction_address();
+
+        if current_instruction_address == Some(target_instruction_address) {
+            return previous_instruction_address;
+        }
+
+        previous_instruction_address = current_instruction_address;
+        machine.execute_next_arm7tdmi_instruction().unwrap();
+    }
+
+    if machine.runtime_state().unwrap().current_instruction_address() == Some(target_instruction_address) {
+        previous_instruction_address
+    } else {
+        None
+    }
+}
+
+pub(super) fn step_machine_until_stack_pointer_with_previous_and_current_instruction_addresses(
+    machine: &mut GbaMachine,
+    target_stack_pointer: u32,
+    max_instruction_count: usize,
+) -> Option<(Option<u32>, Option<u32>)> {
+    let mut previous_instruction_address = None;
+
+    for _instruction_index in 0..max_instruction_count {
+        let current_instruction_address = machine.runtime_state().unwrap().current_instruction_address();
+        let current_stack_pointer = machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap();
+
+        if current_stack_pointer == target_stack_pointer {
+            return Some((previous_instruction_address, current_instruction_address));
+        }
+
+        previous_instruction_address = current_instruction_address;
+        machine.execute_next_arm7tdmi_instruction().unwrap();
+    }
+
+    let current_instruction_address = machine.runtime_state().unwrap().current_instruction_address();
+    let current_stack_pointer = machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+
+    if current_stack_pointer == target_stack_pointer {
+        Some((previous_instruction_address, current_instruction_address))
+    } else {
+        None
+    }
+}
+
+pub(super) fn step_machine_until_register_value_with_previous_and_current_instruction_addresses(
+    machine: &mut GbaMachine,
+    register_index: usize,
+    target_register_value: u32,
+    max_instruction_count: usize,
+) -> Option<(Option<u32>, Option<u32>)> {
+    let mut previous_instruction_address = None;
+
+    for _instruction_index in 0..max_instruction_count {
+        let current_instruction_address = machine.runtime_state().unwrap().current_instruction_address();
+        let current_register_value = machine
+            .arm7tdmi_register_file()
+            .read_register(register_index)
+            .unwrap();
+
+        if current_register_value == target_register_value {
+            return Some((previous_instruction_address, current_instruction_address));
+        }
+
+        previous_instruction_address = current_instruction_address;
+        machine.execute_next_arm7tdmi_instruction().unwrap();
+    }
+
+    let current_instruction_address = machine.runtime_state().unwrap().current_instruction_address();
+    let current_register_value = machine
+        .arm7tdmi_register_file()
+        .read_register(register_index)
+        .unwrap();
+
+    if current_register_value == target_register_value {
+        Some((previous_instruction_address, current_instruction_address))
+    } else {
+        None
+    }
 }
 
 pub(super) fn step_machine_until_current_instruction_address_with_machine_steps(

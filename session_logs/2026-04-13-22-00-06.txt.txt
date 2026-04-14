@@ -1,0 +1,68 @@
+Session: 2026-04-13 22:00:06
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-21-52-08.txt.txt`
+- `session_logs/2026-04-13-21-50-08.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the first post-blank-save allocator handoff in the owner-ROM startup path: the call surface into the allocator stub and the immediate caller-side return continuation back into startup.
+
+Why this task:
+- The two most recent sessions had already pinned the blank-save return back into startup and the first caller-side overwrite of the restored return surface.
+- The next smallest high-leverage GBA bootability step was the first real startup-side call that uses that freshly prepared allocation size, because that is where the runtime table bring-up path begins to depend on allocator behavior rather than just return plumbing.
+- This stayed inside the active GBA owner-ROM startup milestone and avoided unrelated GC/Wii work in the dirty shared tree.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+- Added allocator-seam constants for:
+  - the descriptor literal loaded before the call
+  - the allocator stub return branch address
+  - the caller-side return continuation address and LR surface
+- Added:
+  - `owner_rom_post_blank_save_startup_first_allocator_call_receives_the_shifted_size_and_returns_the_allocated_block_to_the_immediate_post_call_continuation`
+
+Key findings encoded by this unit:
+- After blank-save returns and startup shifts the `0x80` constant into `0x800`, the first allocator call enters the allocator stub at `0x0801_8DB4`.
+- On this emulator surface, the previous recorded instruction address for the 32-bit Thumb `BL` into that stub is `0x0801_7AF4`, not the first halfword at `0x0801_7AF2`.
+- The allocator call enters with:
+  - `r0 = 0x0000_0800`
+  - `r1 = 0x0000_0001`
+  - `r2 = 0x081D_D790`
+  - `r3 = 0x0000_0000`
+  - `sp = 0x0300_7FDC`
+  - `lr = 0x0801_7AF7`
+- Returning from the stub resumes startup at `0x0801_7AF6` with:
+  - `r0 = 0x0200_0C90` (the allocated block pointer)
+  - `r1 = 0x0300_7CD0` (allocator next-pointer slot)
+  - `r2 = 0x0200_1C90` (next allocator pointer after stride)
+  - `r3` unchanged at `0`
+  - `sp` and `lr` preserved
+- The allocator next-pointer word in memory advances from `0x0200_0C90` to `0x0200_1C90` across that single call/return seam.
+
+Capability advanced:
+- GBA bootability debugging / owner-ROM startup-path root-cause isolation.
+- This narrows the startup ambiguity from “somewhere after the post-blank-save size setup” down to the first allocator call boundary, which is the first point where runtime table bring-up depends on an actual returned heap block.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_post_blank_save_startup_first_allocator_call_receives_the_shifted_size_and_returns_the_allocated_block_to_the_immediate_post_call_continuation -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The shared worktree was already dirty before this session across app, headless, firmware, loader, timers, captures, and other areas.
+- The touched startup regression file was already heavily modified in the shared tree; this session stayed bounded to one additional allocator handoff seam inside that same owner-ROM startup test surface.
+- The first focused rerun hit a transient Windows linker file lock on `target/debug/deps/emulation_gba_machine-5b5ba449b5759a7f.exe`; removing that specific generated test executable and rerunning cleared the issue.
+- I did not attempt commit/push work from the shared dirty worktree because that would have mixed this bounded unit with many unrelated in-progress changes, and the user asked to stop after one coherent unit and write a session log.
+
+Likely next step:
+- Continue one instruction deeper into the caller-side continuation after the allocator returns at `0x0801_7AF6`, especially the immediate register/memory writes that consume the returned block pointer before the later runtime table fill loop, so later startup mismatches can be localized to the first post-allocation setup instructions instead of the allocator boundary itself.

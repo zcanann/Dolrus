@@ -1,0 +1,52 @@
+Read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-17-50-36.txt.txt`
+- `session_logs/2026-04-13-17-34-55.txt.txt`
+
+Chosen task:
+- Expose copy-ready `app-headless gba-cartridge-inspect` follow-up commands from the desktop browse/open surfaces.
+
+Why this task:
+- The previous two sessions added the loader-side inspection seam and pushed its metadata into the desktop browse catalog.
+- The next practical step was to make that inspection path reachable from the owner-facing desktop workflow instead of leaving it as passive metadata or a headless-only discovery.
+- This stayed on the usable browse/open milestone, reused the new GBA inspection work, and avoided GC/Wii internals.
+
+Work completed:
+- Added desktop-side command builders for:
+  - repo game-library cartridge inspection,
+  - direct ROM-file cartridge inspection,
+  - optional save-file inclusion when a save is available.
+- Updated the desktop main-window command preview surface:
+  - active single-game Game Library selections now include a copy-ready `headless-inspect` command,
+  - active single picked-file selections now include a copy-ready `headless-inspect` command,
+  - repo selections with an existing `.sav` include `--game-library-gba-save`,
+  - direct picked files include `--cartridge-save-file` when a sibling `.sav` exists,
+  - the preview heading now uses the broader `Commands` label because the section can contain both launch and inspect actions.
+- Updated desktop failure follow-up formatting:
+  - single-console launch failures now include a copy-ready `headless-inspect` command for the attempted cartridge media,
+  - single attempted direct-ROM failures without a launch plan also include a copy-ready inspect command,
+  - browse follow-up commands now include `exact-repo-inspect` beside the existing repo launch suggestions.
+- Added test coverage for the new command builders, single-selection preview behavior, save-aware inspect command generation, and failure-report follow-up commands.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p app-desktop-deprecated`
+- From `dolrus/`: `cargo test -p app-desktop-deprecated`
+- From `dolrus/`: `cargo test --workspace`
+
+Capability advanced:
+- Usable launch path and browse/open inspection. The desktop launcher surfaces now give the owner a direct, copy-ready path to inspect the exact cartridge media they are browsing or that just failed to launch, without leaving the app flow to reconstruct the headless command manually.
+
+Files I directly changed in this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_cli_command.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs`
+- `session_logs/2026-04-13-18-05-18.txt.txt`
+
+Dirty-worktree notes:
+- The worktree already contained unrelated in-flight edits before this session in `app-headless`, `app-gba-game-library`, `emulation-gba-loader`, `emulation-gba-machine`, `emulation-gba-firmware`, and parts of `app-desktop-deprecated`, plus untracked captures and prior session logs.
+- I kept this unit scoped to the desktop command-preview and failure-follow-up surfaces and did not modify GC/Wii-specific internals.
+- I did not commit or push because the user explicitly asked to stop after one coherent unit and the worktree still contains unrelated concurrent changes.

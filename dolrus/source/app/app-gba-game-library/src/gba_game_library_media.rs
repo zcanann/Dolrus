@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common_errors::DolrusError;
+use emulation_gba_loader::{GbaCartridgeHardwareFeature, GbaProgramLoadRequest, GbaProgramLoader};
 
 const CALLER_LABEL_HEADLESS: &str = "app-headless";
 const CALLER_LABEL_GAME_LIBRARY: &str = "app-gba-game-library";
@@ -17,6 +18,99 @@ pub struct GbaGameLibraryRomEntry {
     pub cartridge_rom_file_path: PathBuf,
     pub cartridge_save_file_path: PathBuf,
     pub cartridge_save_file_exists: bool,
+    pub inspection: Option<GbaGameLibraryRomInspection>,
+    pub inspection_error_message: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GbaGameLibraryRomInspection {
+    header_title: String,
+    game_code: String,
+    maker_code: String,
+    header_checksum_valid: bool,
+    detected_save_type: Option<String>,
+    provisioned_save_type: Option<String>,
+    detected_rtc_backed_gpio: bool,
+    provisioned_rtc_backed_gpio: bool,
+    provisioned_e_reader: bool,
+    provisioned_light_sensor: bool,
+    provisioned_gyro_sensor: bool,
+    provisioned_rumble: bool,
+    provisioned_tilt_sensor: bool,
+    required_hardware_features: Vec<String>,
+    unhandled_required_hardware_features: Vec<String>,
+    pristine_rom_byte_count: usize,
+    visible_rom_byte_count: usize,
+}
+
+impl GbaGameLibraryRomInspection {
+    pub fn header_title(&self) -> &str {
+        &self.header_title
+    }
+
+    pub fn game_code(&self) -> &str {
+        &self.game_code
+    }
+
+    pub fn maker_code(&self) -> &str {
+        &self.maker_code
+    }
+
+    pub const fn header_checksum_valid(&self) -> bool {
+        self.header_checksum_valid
+    }
+
+    pub fn detected_save_type(&self) -> Option<&str> {
+        self.detected_save_type.as_deref()
+    }
+
+    pub fn provisioned_save_type(&self) -> Option<&str> {
+        self.provisioned_save_type.as_deref()
+    }
+
+    pub const fn detected_rtc_backed_gpio(&self) -> bool {
+        self.detected_rtc_backed_gpio
+    }
+
+    pub const fn provisioned_rtc_backed_gpio(&self) -> bool {
+        self.provisioned_rtc_backed_gpio
+    }
+
+    pub const fn provisioned_e_reader(&self) -> bool {
+        self.provisioned_e_reader
+    }
+
+    pub const fn provisioned_light_sensor(&self) -> bool {
+        self.provisioned_light_sensor
+    }
+
+    pub const fn provisioned_gyro_sensor(&self) -> bool {
+        self.provisioned_gyro_sensor
+    }
+
+    pub const fn provisioned_rumble(&self) -> bool {
+        self.provisioned_rumble
+    }
+
+    pub const fn provisioned_tilt_sensor(&self) -> bool {
+        self.provisioned_tilt_sensor
+    }
+
+    pub fn required_hardware_features(&self) -> &[String] {
+        &self.required_hardware_features
+    }
+
+    pub fn unhandled_required_hardware_features(&self) -> &[String] {
+        &self.unhandled_required_hardware_features
+    }
+
+    pub const fn pristine_rom_byte_count(&self) -> usize {
+        self.pristine_rom_byte_count
+    }
+
+    pub const fn visible_rom_byte_count(&self) -> usize {
+        self.visible_rom_byte_count
+    }
 }
 
 pub fn resolve_game_library_gba_bios_file_path(
@@ -45,11 +139,28 @@ pub fn resolve_game_library_gba_rom_query(
     rom_query: &str,
     flag: &str,
 ) -> Result<String, DolrusError> {
+    resolve_game_library_gba_rom_query_with_context(working_directory, rom_query, flag, &format!("for GBA console {console_index}"))
+}
+
+pub fn resolve_game_library_gba_rom_query_without_console(
+    working_directory: &Path,
+    rom_query: &str,
+    flag: &str,
+) -> Result<String, DolrusError> {
+    resolve_game_library_gba_rom_query_with_context(working_directory, rom_query, flag, "for cartridge inspection")
+}
+
+fn resolve_game_library_gba_rom_query_with_context(
+    working_directory: &Path,
+    rom_query: &str,
+    flag: &str,
+    query_context: &str,
+) -> Result<String, DolrusError> {
     let gba_game_library_directory = resolve_gba_game_library_directory(working_directory, CALLER_LABEL_HEADLESS, flag)?;
     let rom_query = rom_query.trim();
     if rom_query.is_empty() {
         return Err(DolrusError::new(format!(
-            "{CALLER_LABEL_HEADLESS} expected a ROM query after {flag} for GBA console {console_index}"
+            "{CALLER_LABEL_HEADLESS} expected a ROM query after {flag} {query_context}"
         )));
     }
 
@@ -59,7 +170,7 @@ pub fn resolve_game_library_gba_rom_query(
         return Ok(exact_matches[0].display().to_string());
     }
     if exact_matches.len() > 1 {
-        return Err(build_ambiguous_game_library_rom_error(console_index, rom_query, &exact_matches));
+        return Err(build_ambiguous_game_library_rom_error(rom_query, &exact_matches, query_context));
     }
 
     let lowercased_query = rom_query.to_ascii_lowercase();
@@ -71,12 +182,12 @@ pub fn resolve_game_library_gba_rom_query(
     }
     if substring_matches.is_empty() {
         return Err(DolrusError::new(format!(
-            "{CALLER_LABEL_HEADLESS} could not resolve a repo game-library GBA cartridge ROM for GBA console {console_index} from query '{rom_query}' under '{}'",
-            gba_game_library_directory.display()
+            "{CALLER_LABEL_HEADLESS} could not resolve a repo game-library GBA cartridge ROM {query_context} from query '{rom_query}' under '{}'",
+            gba_game_library_directory.display(),
         )));
     }
 
-    Err(build_ambiguous_game_library_rom_error(console_index, rom_query, &substring_matches))
+    Err(build_ambiguous_game_library_rom_error(rom_query, &substring_matches, query_context))
 }
 
 pub fn resolve_game_library_gba_save_file_path_from_rom_path(
@@ -85,13 +196,34 @@ pub fn resolve_game_library_gba_save_file_path_from_rom_path(
     cartridge_rom_file_path: &str,
     flag: &str,
 ) -> Result<String, DolrusError> {
-    let save_file_path =
-        derive_game_library_gba_save_file_path_from_rom_path(working_directory, CALLER_LABEL_HEADLESS, console_index, cartridge_rom_file_path, flag)?;
+    resolve_game_library_gba_save_file_path_from_rom_path_with_context(
+        working_directory,
+        cartridge_rom_file_path,
+        flag,
+        &format!("for GBA console {console_index}"),
+    )
+}
+
+pub fn resolve_game_library_gba_save_file_path_from_rom_path_without_console(
+    working_directory: &Path,
+    cartridge_rom_file_path: &str,
+    flag: &str,
+) -> Result<String, DolrusError> {
+    resolve_game_library_gba_save_file_path_from_rom_path_with_context(working_directory, cartridge_rom_file_path, flag, "for cartridge inspection")
+}
+
+fn resolve_game_library_gba_save_file_path_from_rom_path_with_context(
+    working_directory: &Path,
+    cartridge_rom_file_path: &str,
+    flag: &str,
+    save_context: &str,
+) -> Result<String, DolrusError> {
+    let save_file_path = derive_game_library_gba_save_file_path_from_rom_path(working_directory, CALLER_LABEL_HEADLESS, 0, cartridge_rom_file_path, flag)?;
 
     if !save_file_path.is_file() {
         return Err(DolrusError::new(format!(
-            "{CALLER_LABEL_HEADLESS} could not find the repo game-library GBA cartridge save for GBA console {console_index} at '{}' while resolving {flag}",
-            save_file_path.display()
+            "{CALLER_LABEL_HEADLESS} could not find the repo game-library GBA cartridge save {save_context} at '{}' while resolving {flag}",
+            save_file_path.display(),
         )));
     }
 
@@ -137,15 +269,78 @@ pub fn list_game_library_gba_rom_entries(working_directory: &Path) -> Result<Vec
                 "while listing repo game-library GBA ROMs",
             )?;
             let cartridge_save_file_exists = cartridge_save_file_path.is_file();
+            let (inspection, inspection_error_message) = match inspect_game_library_gba_rom_entry(&cartridge_rom_file_path) {
+                Ok(inspection) => (Some(inspection), None),
+                Err(error) => (None, Some(error.message().to_owned())),
+            };
 
             Ok(GbaGameLibraryRomEntry {
                 cartridge_rom_file_name,
                 cartridge_rom_file_path,
                 cartridge_save_file_path,
                 cartridge_save_file_exists,
+                inspection,
+                inspection_error_message,
             })
         })
         .collect()
+}
+
+fn inspect_game_library_gba_rom_entry(cartridge_rom_file_path: &Path) -> Result<GbaGameLibraryRomInspection, DolrusError> {
+    let cartridge_rom_bytes = fs::read(cartridge_rom_file_path).map_err(|error| {
+        DolrusError::new(format!(
+            "{CALLER_LABEL_GAME_LIBRARY} could not read GBA ROM '{}' while inspecting repo browse metadata: {error}",
+            cartridge_rom_file_path.display()
+        ))
+    })?;
+    let cartridge_metadata = GbaProgramLoader::inspect_cartridge_media(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))?;
+    let header = cartridge_metadata.header();
+
+    Ok(GbaGameLibraryRomInspection {
+        header_title: header.game_title_text(),
+        game_code: header.game_code_text(),
+        maker_code: header.maker_code_text(),
+        header_checksum_valid: header.has_valid_complement_check(),
+        detected_save_type: cartridge_metadata.detected_save_type().map(format_save_type),
+        provisioned_save_type: cartridge_metadata.provisioned_save_type().map(format_save_type),
+        detected_rtc_backed_gpio: cartridge_metadata.detected_rtc_backed_gpio(),
+        provisioned_rtc_backed_gpio: cartridge_metadata.provisioned_rtc_backed_gpio(),
+        provisioned_e_reader: cartridge_metadata.provisioned_e_reader(),
+        provisioned_light_sensor: cartridge_metadata.provisioned_light_sensor(),
+        provisioned_gyro_sensor: cartridge_metadata.provisioned_gyro_sensor(),
+        provisioned_rumble: cartridge_metadata.provisioned_rumble(),
+        provisioned_tilt_sensor: cartridge_metadata.provisioned_tilt_sensor(),
+        required_hardware_features: cartridge_metadata
+            .required_hardware_features()
+            .iter()
+            .copied()
+            .map(format_hardware_feature)
+            .collect(),
+        unhandled_required_hardware_features: cartridge_metadata
+            .unhandled_required_hardware_features()
+            .iter()
+            .copied()
+            .map(format_hardware_feature)
+            .collect(),
+        pristine_rom_byte_count: cartridge_metadata.pristine_rom_byte_count(),
+        visible_rom_byte_count: cartridge_metadata.visible_rom_byte_count(),
+    })
+}
+
+fn format_save_type<T: std::fmt::Debug>(save_type: T) -> String {
+    format!("{save_type:?}")
+}
+
+fn format_hardware_feature(hardware_feature: GbaCartridgeHardwareFeature) -> String {
+    match hardware_feature {
+        GbaCartridgeHardwareFeature::EReader => "e-Reader",
+        GbaCartridgeHardwareFeature::GyroSensor => "Gyro sensor",
+        GbaCartridgeHardwareFeature::LightSensor => "Light sensor",
+        GbaCartridgeHardwareFeature::RtcBackedGpio => "RTC-backed GPIO",
+        GbaCartridgeHardwareFeature::Rumble => "Rumble",
+        GbaCartridgeHardwareFeature::TiltSensor => "Tilt sensor",
+    }
+    .to_owned()
 }
 
 fn discover_repository_root(
@@ -270,9 +465,9 @@ where
 }
 
 fn build_ambiguous_game_library_rom_error(
-    console_index: usize,
     rom_query: &str,
     matching_rom_paths: &[PathBuf],
+    query_context: &str,
 ) -> DolrusError {
     let matching_names = matching_rom_paths
         .iter()
@@ -290,7 +485,7 @@ fn build_ambiguous_game_library_rom_error(
     };
 
     DolrusError::new(format!(
-        "{CALLER_LABEL_HEADLESS} found multiple repo game-library GBA cartridge ROM matches for GBA console {console_index} from query '{rom_query}': {}{}",
+        "{CALLER_LABEL_HEADLESS} found multiple repo game-library GBA cartridge ROM matches {query_context} from query '{rom_query}': {}{}",
         matching_names.join(", "),
         remaining_match_suffix
     ))
@@ -304,7 +499,8 @@ mod tests {
 
     use super::{
         derive_game_library_gba_save_output_file_path_from_rom_path, discover_repository_root_from_search_roots, list_game_library_gba_rom_entries,
-        resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query, resolve_game_library_gba_save_file_path_from_rom_path,
+        resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query, resolve_game_library_gba_rom_query_without_console,
+        resolve_game_library_gba_save_file_path_from_rom_path, resolve_game_library_gba_save_file_path_from_rom_path_without_console,
     };
 
     #[test]
@@ -392,6 +588,46 @@ mod tests {
     }
 
     #[test]
+    fn resolves_unique_repo_game_library_gba_rom_queries_without_console_context() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-resolution-no-console");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Pokemon Emerald.gba");
+
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let resolved_rom_file_path =
+            resolve_game_library_gba_rom_query_without_console(&nested_working_directory, "emerald", "--game-library-gba-rom").unwrap();
+
+        assert_eq!(resolved_rom_file_path, rom_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn resolves_repo_game_library_gba_save_paths_without_console_context() {
+        let temporary_repository_root = create_temporary_repository_layout("save-resolution-no-console");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let cartridge_rom_file_path = gba_game_library_directory.join("Pokemon Emerald.gba");
+        let cartridge_save_file_path = gba_game_library_directory.join("Pokemon Emerald.sav");
+
+        fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&cartridge_save_file_path, [0x5A; 32]).unwrap();
+
+        let resolved_save_file_path = resolve_game_library_gba_save_file_path_from_rom_path_without_console(
+            &nested_working_directory,
+            &cartridge_rom_file_path.display().to_string(),
+            "--game-library-gba-save",
+        )
+        .unwrap();
+
+        assert_eq!(resolved_save_file_path, cartridge_save_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
     fn derives_repo_game_library_gba_save_output_paths_from_rom_paths_even_before_the_save_exists() {
         let temporary_repository_root = create_temporary_repository_layout("save-output-derivation");
         let nested_working_directory = temporary_repository_root.join("dolrus");
@@ -423,8 +659,8 @@ mod tests {
         let second_rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
         let second_save_file_path = gba_game_library_directory.join("Metroid Fusion.sav");
 
-        fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
-        fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&first_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+        fs::write(&second_rom_file_path, build_test_gba_rom_bytes_with_save_signature(b"FLASH1M_V")).unwrap();
         fs::write(&second_save_file_path, [0x5A; 16]).unwrap();
 
         let rom_entries = list_game_library_gba_rom_entries(&nested_working_directory).unwrap();
@@ -434,10 +670,54 @@ mod tests {
         assert_eq!(rom_entries[0].cartridge_rom_file_path, first_rom_file_path);
         assert_eq!(rom_entries[0].cartridge_save_file_path, gba_game_library_directory.join("Golden Sun.sav"));
         assert!(!rom_entries[0].cartridge_save_file_exists);
+        assert_eq!(rom_entries[0].inspection.as_ref().unwrap().header_title(), "TEST GAME");
+        assert_eq!(rom_entries[0].inspection.as_ref().unwrap().game_code(), "ABCE");
+        assert_eq!(
+            rom_entries[0]
+                .inspection
+                .as_ref()
+                .unwrap()
+                .provisioned_save_type(),
+            None
+        );
+        assert!(rom_entries[0].inspection_error_message.is_none());
         assert_eq!(rom_entries[1].cartridge_rom_file_name, "Metroid Fusion.gba");
         assert_eq!(rom_entries[1].cartridge_rom_file_path, second_rom_file_path);
         assert_eq!(rom_entries[1].cartridge_save_file_path, second_save_file_path);
         assert!(rom_entries[1].cartridge_save_file_exists);
+        assert_eq!(
+            rom_entries[1]
+                .inspection
+                .as_ref()
+                .unwrap()
+                .provisioned_save_type(),
+            Some("Flash1M")
+        );
+        assert!(rom_entries[1].inspection_error_message.is_none());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn lists_repo_game_library_gba_rom_entries_even_when_inspection_fails() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-listing-inspection-failure");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Broken.gba");
+
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let rom_entries = list_game_library_gba_rom_entries(&nested_working_directory).unwrap();
+
+        assert_eq!(rom_entries.len(), 1);
+        assert!(rom_entries[0].inspection.is_none());
+        assert!(
+            rom_entries[0]
+                .inspection_error_message
+                .as_ref()
+                .unwrap()
+                .contains("gba cartridge header requires at least")
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
@@ -496,5 +776,34 @@ mod tests {
         .unwrap();
 
         temporary_repository_root
+    }
+
+    fn build_test_gba_rom_bytes() -> Vec<u8> {
+        build_test_gba_rom_bytes_with_save_signature(b"")
+    }
+
+    fn build_test_gba_rom_bytes_with_save_signature(save_signature: &[u8]) -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; 0x0002_0000];
+
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00BC] = 3;
+        rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+        if !save_signature.is_empty() {
+            rom_bytes[0x0100..0x0100 + save_signature.len()].copy_from_slice(save_signature);
+        }
+
+        rom_bytes
+    }
+
+    fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
+        let header_sum = rom_bytes[0x00A0..=0x00BC]
+            .iter()
+            .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
+
+        0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
     }
 }
