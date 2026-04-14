@@ -1,9 +1,9 @@
 use aes::cipher::{BlockEncrypt, KeyInit};
 use common_filesystem::VirtualPath;
 use emulation_common_disc::{DISC_HEADER_REQUIRED_BYTE_COUNT, DiscFormat};
-use emulation_wii_loader::{WiiPartitionDecryptionKeys, WiiProgramLoadReport, WiiProgramLoadRequest, WiiProgramLoader};
+use emulation_wii_loader::{WiiApploaderEntryFunctionTable, WiiPartitionDecryptionKeys, WiiProgramLoadReport, WiiProgramLoadRequest, WiiProgramLoader};
 
-use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
+use crate::{WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderTransferRequest};
 
 const COMMON_KEY_BYTES: [u8; 16] = [0x42; 16];
 const TITLE_KEY_BYTES: [u8; 16] = [0x24; 16];
@@ -16,15 +16,18 @@ pub(super) fn build_standard_wii_load_report() -> WiiProgramLoadReport {
 }
 
 pub(super) fn build_wii_load_report_with_apploader_close_return_value(apploader_close_return_value: u32) -> WiiProgramLoadReport {
-    build_wii_load_report_with_apploader_function_table_and_close_return_value(standard_apploader_function_table(), apploader_close_return_value)
+    build_wii_load_report_with_apploader_bootstrap_state_and_close_return_value(
+        standard_entry_populated_apploader_bootstrap_state(),
+        apploader_close_return_value,
+    )
 }
 
-pub(super) fn build_wii_load_report_with_apploader_function_table(apploader_function_table: WiiMachineApploaderEntryFunctionTable) -> WiiProgramLoadReport {
-    build_wii_load_report_with_apploader_function_table_and_close_return_value(apploader_function_table, STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS)
+pub(super) fn build_wii_load_report_with_apploader_bootstrap_state(apploader_bootstrap_state: WiiMachineApploaderBootstrapState) -> WiiProgramLoadReport {
+    build_wii_load_report_with_apploader_bootstrap_state_and_close_return_value(apploader_bootstrap_state, STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS)
 }
 
-fn build_wii_load_report_with_apploader_function_table_and_close_return_value(
-    apploader_function_table: WiiMachineApploaderEntryFunctionTable,
+fn build_wii_load_report_with_apploader_bootstrap_state_and_close_return_value(
+    apploader_bootstrap_state: WiiMachineApploaderBootstrapState,
     apploader_close_return_value: u32,
 ) -> WiiProgramLoadReport {
     let disc_bytes = build_wii_disc_bytes(
@@ -33,7 +36,7 @@ fn build_wii_load_report_with_apploader_function_table_and_close_return_value(
         &[(0x50000, 0)],
         Some(
             EncryptedPartitionBootMetadataFixture::new(COMMON_KEY_BYTES, TITLE_KEY_BYTES, TITLE_ID, 1)
-                .with_apploader_function_table(apploader_function_table)
+                .with_apploader_function_table(apploader_bootstrap_state.entry_function_table())
                 .with_apploader_close_return_value(apploader_close_return_value),
         ),
     );
@@ -51,18 +54,24 @@ pub(super) fn build_undecrypted_wii_load_report() -> WiiProgramLoadReport {
     WiiProgramLoader::build_load_report(WiiProgramLoadRequest::new(VirtualPath::new("games/galaxy.iso"), disc_bytes.as_slice())).unwrap()
 }
 
-pub(super) const fn standard_apploader_function_table() -> WiiMachineApploaderEntryFunctionTable {
-    WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0)
+pub(super) const fn standard_entry_populated_apploader_bootstrap_state() -> WiiMachineApploaderBootstrapState {
+    WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0, 0, 0)
 }
 
-pub(super) const fn standard_apploader_transfer_request() -> WiiMachineApploaderTransferRequest {
-    WiiMachineApploaderTransferRequest::new(0x8000_3100, 0x240, 0x1C00)
+pub(super) const fn standard_seeded_apploader_bootstrap_state() -> WiiMachineApploaderBootstrapState {
+    WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0x8120_00A0, 0x8000_3100, 0x240, 0x1C00)
 }
 
-pub(super) fn seed_apploader_entry_function_table(
+pub(super) const fn standard_main_loop_apploader_bootstrap_state() -> WiiMachineApploaderBootstrapState {
+    WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
+}
+
+pub(super) fn seed_apploader_bootstrap_state(
     machine: &mut WiiMachine,
-    function_table: WiiMachineApploaderEntryFunctionTable,
+    apploader_bootstrap_state: WiiMachineApploaderBootstrapState,
 ) {
+    let function_table = apploader_bootstrap_state.entry_function_table();
+    let transfer_request = apploader_bootstrap_state.transfer_request();
     let apploader_bootstrap_surface = machine.apploader_bootstrap_surface();
     machine
         .write_main_ram_u32(
@@ -80,6 +89,18 @@ pub(super) fn seed_apploader_entry_function_table(
         .write_main_ram_u32(
             apploader_bootstrap_surface.close_function_pointer_address(),
             function_table.close_function_address(),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(apploader_bootstrap_surface.transfer_target_pointer_address(), transfer_request.target_address())
+        .unwrap();
+    machine
+        .write_main_ram_u32(apploader_bootstrap_surface.transfer_length_pointer_address(), transfer_request.byte_count())
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            apploader_bootstrap_surface.transfer_disc_offset_pointer_address(),
+            transfer_request.disc_offset_word_units(),
         )
         .unwrap();
 }
@@ -246,7 +267,7 @@ fn write_encrypted_partition_boot_metadata_cluster(
 
 #[derive(Clone, Copy)]
 struct EncryptedPartitionBootMetadataFixture {
-    apploader_function_table: WiiMachineApploaderEntryFunctionTable,
+    apploader_function_table: WiiApploaderEntryFunctionTable,
     encrypted_title_key_bytes: [u8; 16],
     title_id: u64,
     common_key_index: u8,
@@ -268,7 +289,7 @@ impl EncryptedPartitionBootMetadataFixture {
         let encrypted_title_key_bytes = encrypt_title_key_bytes(common_key_bytes, title_id, title_key_bytes);
 
         Self {
-            apploader_function_table: standard_apploader_function_table(),
+            apploader_function_table: standard_entry_populated_apploader_bootstrap_state().entry_function_table(),
             encrypted_title_key_bytes,
             title_id,
             common_key_index,
@@ -280,7 +301,7 @@ impl EncryptedPartitionBootMetadataFixture {
 
     fn with_apploader_function_table(
         mut self,
-        apploader_function_table: WiiMachineApploaderEntryFunctionTable,
+        apploader_function_table: WiiApploaderEntryFunctionTable,
     ) -> Self {
         self.apploader_function_table = apploader_function_table;
         self
@@ -414,7 +435,7 @@ fn write_synthetic_apploader_body_bytes(
     apploader_code_offset: usize,
     apploader_code_size_bytes: usize,
     apploader_trailer_size_bytes: usize,
-    apploader_function_table: WiiMachineApploaderEntryFunctionTable,
+    apploader_function_table: WiiApploaderEntryFunctionTable,
     close_return_value: u32,
 ) {
     for apploader_code_byte_index in 0..apploader_code_size_bytes {

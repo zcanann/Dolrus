@@ -3,8 +3,8 @@ use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapSystemC
 use crate::{WiiBootstrapFileSystemTableLayout, WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderCallbackState, WiiMachineApploaderPhase};
 
 use super::test_support::{
-    build_standard_wii_load_report, build_undecrypted_wii_load_report, seed_apploader_entry_function_table, seed_apploader_transfer_request,
-    standard_apploader_function_table, standard_apploader_transfer_request,
+    build_standard_wii_load_report, build_undecrypted_wii_load_report, seed_apploader_bootstrap_state, standard_entry_populated_apploader_bootstrap_state,
+    standard_seeded_apploader_bootstrap_state,
 };
 
 #[test]
@@ -123,7 +123,7 @@ fn begins_the_apploader_init_call_from_the_entry_populated_callback_table() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    seed_apploader_entry_function_table(&mut machine, standard_apploader_function_table());
+    seed_apploader_bootstrap_state(&mut machine, standard_entry_populated_apploader_bootstrap_state());
 
     machine.begin_apploader_init_call().unwrap();
 
@@ -146,7 +146,7 @@ fn begins_the_apploader_main_call_after_init() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
-    seed_apploader_entry_function_table(&mut machine, standard_apploader_function_table());
+    seed_apploader_bootstrap_state(&mut machine, standard_entry_populated_apploader_bootstrap_state());
     machine.begin_apploader_init_call().unwrap();
 
     machine.begin_apploader_main_call().unwrap();
@@ -183,23 +183,11 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
     let load_report = build_standard_wii_load_report();
 
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
-    let function_table = standard_apploader_function_table();
-    let transfer_request = standard_apploader_transfer_request();
+    let apploader_bootstrap_state = standard_seeded_apploader_bootstrap_state();
 
-    seed_apploader_entry_function_table(&mut machine, function_table);
-    seed_apploader_transfer_request(&mut machine, transfer_request);
+    seed_apploader_bootstrap_state(&mut machine, apploader_bootstrap_state);
 
-    assert_eq!(
-        machine.read_apploader_bootstrap_state().unwrap(),
-        WiiMachineApploaderBootstrapState::new(
-            function_table.init_function_address(),
-            function_table.main_function_address(),
-            function_table.close_function_address(),
-            transfer_request.target_address(),
-            transfer_request.byte_count(),
-            transfer_request.disc_offset_word_units(),
-        )
-    );
+    assert_eq!(machine.read_apploader_bootstrap_state().unwrap(), apploader_bootstrap_state);
 }
 
 #[test]

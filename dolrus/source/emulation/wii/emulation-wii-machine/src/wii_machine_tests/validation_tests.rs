@@ -1,8 +1,8 @@
-use crate::{WiiMachine, WiiMachineApploaderEntryFunctionTable, WiiMachineApploaderTransferRequest};
+use crate::{WiiMachine, WiiMachineApploaderBootstrapState, WiiMachineApploaderTransferRequest};
 use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 use super::test_support::{
-    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_function_table,
+    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_standard_wii_load_report, build_wii_load_report_with_apploader_bootstrap_state,
     seed_apploader_transfer_request, transition_machine_to_main_dol_ready,
 };
 
@@ -70,7 +70,7 @@ fn booting_the_main_dol_executes_the_init_callback_guard() {
 
 #[test]
 fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_populates_the_close_address() {
-    let load_report = build_wii_load_report_with_apploader_function_table(WiiMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0));
+    let load_report = build_wii_load_report_with_apploader_bootstrap_state(WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0060, 0, 0, 0, 0));
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
 
     machine
