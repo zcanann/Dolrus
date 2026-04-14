@@ -53,12 +53,16 @@ pub struct WiiEncryptedPartitionBootMetadataFixture {
     title_key_bytes: [u8; 16],
     main_dol_offset_bytes: u32,
     fst_offset_bytes: u32,
+    fst_size_bytes: u32,
+    fst_maximum_size_bytes: u32,
     main_dol_text_load_address: u32,
     main_dol_entry_point_address: u32,
     main_dol_bss_start_address: u32,
     apploader_entry_point_address: u32,
     apploader_code_size_bytes: u32,
     apploader_trailer_size_bytes: u32,
+    logical_partition_data_size_bytes_override: Option<usize>,
+    declared_partition_data_size_bytes_override: Option<u32>,
 }
 
 impl WiiEncryptedPartitionBootMetadataFixture {
@@ -89,12 +93,16 @@ impl WiiEncryptedPartitionBootMetadataFixture {
             title_key_bytes,
             main_dol_offset_bytes: 0x3000,
             fst_offset_bytes: 0x4000,
+            fst_size_bytes: 0x500,
+            fst_maximum_size_bytes: 0x900,
             main_dol_text_load_address: STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS,
             main_dol_entry_point_address: STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS,
             main_dol_bss_start_address: 0x8000_3300,
             apploader_entry_point_address: 0x8120_0000,
             apploader_code_size_bytes: 0x1800,
             apploader_trailer_size_bytes: 0x80,
+            logical_partition_data_size_bytes_override: None,
+            declared_partition_data_size_bytes_override: None,
         }
     }
 
@@ -128,6 +136,23 @@ impl WiiEncryptedPartitionBootMetadataFixture {
         fst_offset_bytes: u32,
     ) -> Self {
         Self { fst_offset_bytes, ..self }
+    }
+
+    pub fn with_fst_size_bytes(
+        self,
+        fst_size_bytes: u32,
+    ) -> Self {
+        Self { fst_size_bytes, ..self }
+    }
+
+    pub fn with_fst_maximum_size_bytes(
+        self,
+        fst_maximum_size_bytes: u32,
+    ) -> Self {
+        Self {
+            fst_maximum_size_bytes,
+            ..self
+        }
     }
 
     pub fn with_apploader_size_bytes(
@@ -172,6 +197,27 @@ impl WiiEncryptedPartitionBootMetadataFixture {
         }
     }
 
+    pub fn with_partition_data_size_bytes(
+        self,
+        partition_data_size_bytes: usize,
+    ) -> Self {
+        Self {
+            logical_partition_data_size_bytes_override: Some(partition_data_size_bytes),
+            declared_partition_data_size_bytes_override: Some(partition_data_size_bytes as u32),
+            ..self
+        }
+    }
+
+    pub fn with_declared_partition_data_size_bytes(
+        self,
+        declared_partition_data_size_bytes: u32,
+    ) -> Self {
+        Self {
+            declared_partition_data_size_bytes_override: Some(declared_partition_data_size_bytes),
+            ..self
+        }
+    }
+
     const fn encrypted_title_key_bytes(self) -> [u8; 16] {
         self.encrypted_title_key_bytes
     }
@@ -184,46 +230,29 @@ impl WiiEncryptedPartitionBootMetadataFixture {
         self.common_key_index
     }
 
-    fn required_partition_data_size_bytes(self) -> usize {
+    fn minimum_required_partition_data_size_bytes(self) -> usize {
         (self.main_dol_offset_bytes as usize + 0x14E)
-            .max(self.fst_offset_bytes as usize + 0x500)
+            .max(self.fst_offset_bytes as usize + self.fst_size_bytes as usize)
             .max(0x2440 + 0x20 + self.apploader_code_size_bytes as usize + self.apploader_trailer_size_bytes as usize)
             .max(0x40000)
     }
 
-    fn encrypted_partition_data_bytes(
-        self,
-        partition_data_size_bytes: usize,
-    ) -> Vec<u8> {
-        let mut logical_partition_user_data_bytes = vec![0u8; partition_data_size_bytes];
-        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x420, self.main_dol_offset_bytes);
-        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x424, self.fst_offset_bytes);
-        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x428, 0x500);
-        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x42C, 0x900);
-        write_fst_bytes(&mut logical_partition_user_data_bytes, self.fst_offset_bytes as usize, 0x500);
-        logical_partition_user_data_bytes[0x2440..0x2450].copy_from_slice(&[
-            b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
-        ]);
-        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, self.apploader_entry_point_address);
-        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, self.apploader_code_size_bytes);
-        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, self.apploader_trailer_size_bytes);
-        write_synthetic_apploader_body_bytes(
-            &mut logical_partition_user_data_bytes,
-            0x2460,
-            self.apploader_code_size_bytes as usize,
-            self.apploader_trailer_size_bytes as usize,
-            self.synthetic_apploader_program_descriptor
-                .entry_function_table(),
-            self.synthetic_apploader_program_descriptor.close_return_value(),
-        );
-        write_main_dol_bytes(
-            &mut logical_partition_user_data_bytes,
-            self.main_dol_offset_bytes as usize,
-            self.main_dol_text_load_address,
-            self.main_dol_entry_point_address,
-            self.main_dol_bss_start_address,
-        );
+    fn logical_partition_data_size_bytes(self) -> usize {
+        self.logical_partition_data_size_bytes_override
+            .unwrap_or_else(|| self.minimum_required_partition_data_size_bytes())
+    }
 
+    fn declared_partition_data_size_bytes(self) -> u32 {
+        self.declared_partition_data_size_bytes_override
+            .unwrap_or_else(|| self.logical_partition_data_size_bytes() as u32)
+    }
+
+    pub fn build_partition_user_data_bytes(self) -> Vec<u8> {
+        self.build_partition_user_data_bytes_with_size(self.logical_partition_data_size_bytes())
+    }
+
+    fn encrypted_partition_data_bytes(self) -> Vec<u8> {
+        let logical_partition_user_data_bytes = self.build_partition_user_data_bytes();
         let cluster_user_data_byte_count = 0x7C00usize;
         let cluster_count = logical_partition_user_data_bytes
             .len()
@@ -268,6 +297,45 @@ impl WiiEncryptedPartitionBootMetadataFixture {
 
         encrypted_partition_data_bytes
     }
+
+    fn build_partition_user_data_bytes_with_size(
+        self,
+        partition_data_size_bytes: usize,
+    ) -> Vec<u8> {
+        let mut logical_partition_user_data_bytes = vec![0u8; partition_data_size_bytes];
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x420, self.main_dol_offset_bytes);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x424, self.fst_offset_bytes);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x428, self.fst_size_bytes);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x42C, self.fst_maximum_size_bytes);
+        write_fst_bytes(
+            &mut logical_partition_user_data_bytes,
+            self.fst_offset_bytes as usize,
+            self.fst_size_bytes as usize,
+        );
+        logical_partition_user_data_bytes[0x2440..0x2450].copy_from_slice(&[
+            b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
+        ]);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2450, self.apploader_entry_point_address);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2454, self.apploader_code_size_bytes);
+        write_big_endian_u32(&mut logical_partition_user_data_bytes, 0x2458, self.apploader_trailer_size_bytes);
+        write_synthetic_apploader_body_bytes(
+            &mut logical_partition_user_data_bytes,
+            0x2460,
+            self.apploader_code_size_bytes as usize,
+            self.apploader_trailer_size_bytes as usize,
+            self.synthetic_apploader_program_descriptor
+                .entry_function_table(),
+            self.synthetic_apploader_program_descriptor.close_return_value(),
+        );
+        write_main_dol_bytes(
+            &mut logical_partition_user_data_bytes,
+            self.main_dol_offset_bytes as usize,
+            self.main_dol_text_load_address,
+            self.main_dol_entry_point_address,
+            self.main_dol_bss_start_address,
+        );
+        logical_partition_user_data_bytes
+    }
 }
 
 pub fn build_disc_header_bytes(
@@ -302,8 +370,8 @@ pub fn build_wii_disc_bytes(
     encrypted_partition_boot_metadata_fixture: Option<WiiEncryptedPartitionBootMetadataFixture>,
 ) -> Vec<u8> {
     let partition_table_offset = 0x40020usize;
-    let partition_data_size_bytes = encrypted_partition_boot_metadata_fixture
-        .map(WiiEncryptedPartitionBootMetadataFixture::required_partition_data_size_bytes)
+    let declared_partition_data_size_bytes = encrypted_partition_boot_metadata_fixture
+        .map(WiiEncryptedPartitionBootMetadataFixture::declared_partition_data_size_bytes)
         .unwrap_or(0x40000);
     let maximum_partition_offset = partition_entries
         .iter()
@@ -314,7 +382,7 @@ pub fn build_wii_disc_bytes(
         maximum_partition_offset
             + 0x20000
             + encrypted_partition_boot_metadata_fixture
-                .encrypted_partition_data_bytes(partition_data_size_bytes)
+                .encrypted_partition_data_bytes()
                 .len()
     } else {
         maximum_partition_offset + 0x20001
@@ -330,7 +398,7 @@ pub fn build_wii_disc_bytes(
         let partition_table_entry_offset = partition_table_offset + (partition_index * 8);
         write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset, partition_offset_bytes >> 2);
         write_big_endian_u32(&mut disc_bytes, partition_table_entry_offset + 4, *partition_kind_type_code);
-        write_partition_header_bytes(&mut disc_bytes, *partition_offset_bytes as usize, partition_data_size_bytes as u32);
+        write_partition_header_bytes(&mut disc_bytes, *partition_offset_bytes as usize, declared_partition_data_size_bytes);
         if let Some(encrypted_partition_boot_metadata_fixture) = encrypted_partition_boot_metadata_fixture {
             write_encrypted_partition_boot_metadata_cluster(&mut disc_bytes, *partition_offset_bytes as usize, encrypted_partition_boot_metadata_fixture);
         }
@@ -398,8 +466,7 @@ fn write_encrypted_partition_boot_metadata_cluster(
     disc_bytes[partition_offset + 0x1F1] = encrypted_partition_boot_metadata_fixture.common_key_index();
 
     let data_cluster_offset = partition_offset + 0x20000;
-    let encrypted_partition_data_bytes = encrypted_partition_boot_metadata_fixture
-        .encrypted_partition_data_bytes(encrypted_partition_boot_metadata_fixture.required_partition_data_size_bytes());
+    let encrypted_partition_data_bytes = encrypted_partition_boot_metadata_fixture.encrypted_partition_data_bytes();
     disc_bytes[data_cluster_offset..data_cluster_offset + encrypted_partition_data_bytes.len()].copy_from_slice(&encrypted_partition_data_bytes);
 }
 
