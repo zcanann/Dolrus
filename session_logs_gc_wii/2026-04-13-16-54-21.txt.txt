@@ -1,0 +1,35 @@
+Session: 2026-04-13 16:54:21
+Lane: gc_wii
+Capability advanced: Wii machine test-boundary cleanup by moving apploader callback/completion state reconstruction helpers out of the main machine module and into dedicated Wii test support modules.
+
+Summary:
+- Moved `WiiMachineApploaderCallbackState` and `WiiMachineApploaderCallbackCompletionState` out of `emulation-wii-machine/src/wii_machine/` so production source no longer owns test-only apploader state value objects.
+- Added dedicated test-boundary modules under `emulation-wii-machine/src/wii_machine_tests/` for those two machine-specific readback helpers, preserving their validation logic and unit coverage unchanged.
+- Trimmed the main machine module to stop declaring and re-exporting those test-only modules, and narrowed the crate-root test-only re-exports to come from `wii_machine_tests` instead.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/wii_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/wii_machine_apploader_callback_state.rs`
+- Deleted `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_completion_state.rs`
+- Deleted `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_callback_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 110 passed.
+
+Notes:
+- No ADR was needed; this was a folder-responsibility cleanup inside the existing Wii machine test boundary.
+- This cleanup intentionally stopped after one coherent unit of work: removing test-only apploader callback reconstruction code from the main machine module without changing the actual Wii boot/apploader behavior.
+
+Most likely next step:
+- Continue the Wii GC/Wii cleanup pass by moving any remaining machine-test-only helper types or reconstruction logic out of production module folders, or by tightening the remaining shared-vs-machine ownership seams around Wii apploader/bootstrap state views.

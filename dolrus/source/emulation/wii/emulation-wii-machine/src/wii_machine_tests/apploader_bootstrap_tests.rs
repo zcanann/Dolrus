@@ -39,7 +39,7 @@ fn stages_the_apploader_bootstrap_image_and_seeds_broadway_entry_state() {
     );
     assert_eq!(
         machine.read_apploader_bootstrap_state().unwrap(),
-        WiiMachineApploaderBootstrapState::new(WiiMachineApploaderPhase::Entry, 0, 0, 0, 0, 0, 0)
+        WiiMachineApploaderBootstrapState::new(0, 0, 0, 0, 0, 0)
     );
     assert_eq!(
         machine
@@ -193,7 +193,6 @@ fn writes_apploader_entry_callbacks_and_transfer_requests_into_the_fixed_bootstr
     assert_eq!(
         machine.read_apploader_bootstrap_state().unwrap(),
         WiiMachineApploaderBootstrapState::new(
-            WiiMachineApploaderPhase::Entry,
             function_table.init_function_address(),
             function_table.main_function_address(),
             function_table.close_function_address(),

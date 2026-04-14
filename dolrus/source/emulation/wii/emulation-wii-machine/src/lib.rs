@@ -9,17 +9,16 @@ mod wii_main_ram;
 mod wii_machine_tests;
 
 pub(crate) use emulation_wii_loader::{
-    WiiApploaderEntryFunctionTable as WiiMachineApploaderEntryFunctionTable, WiiApploaderTransferRequest as WiiMachineApploaderTransferRequest,
-    WiiBootstrapApploaderSurface as WiiMachineApploaderBootstrapSurface, WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout,
-    WiiBootstrapSystemConfiguration,
+    WiiApploaderBootstrapState as WiiMachineApploaderBootstrapState, WiiApploaderEntryFunctionTable as WiiMachineApploaderEntryFunctionTable,
+    WiiApploaderTransferRequest as WiiMachineApploaderTransferRequest, WiiBootstrapApploaderSurface as WiiMachineApploaderBootstrapSurface,
+    WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSystemTableLayout, WiiBootstrapSystemConfiguration,
 };
 pub use wii_machine::WiiMachine;
-pub(crate) use wii_machine::WiiMachineApploaderBootstrapState;
-#[cfg(test)]
-pub(crate) use wii_machine::WiiMachineApploaderCallbackCompletionState;
-#[cfg(test)]
-pub(crate) use wii_machine::WiiMachineApploaderCallbackState;
 pub(crate) use wii_machine::WiiMachineMainDolHandoffState;
 pub(crate) use wii_machine_apploader_main_loop_disposition::WiiMachineApploaderMainLoopDisposition;
 pub(crate) use wii_machine_apploader_phase::WiiMachineApploaderPhase;
 pub(crate) use wii_machine_broadway_boot_state::WiiMachineBroadwayBootState;
+#[cfg(test)]
+pub(crate) use wii_machine_tests::WiiMachineApploaderCallbackCompletionState;
+#[cfg(test)]
+pub(crate) use wii_machine_tests::WiiMachineApploaderCallbackState;

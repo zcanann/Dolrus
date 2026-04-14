@@ -37,11 +37,48 @@ impl WiiMachine {
     }
 
     pub(crate) fn read_apploader_bootstrap_state(&self) -> Result<WiiMachineApploaderBootstrapState, DolrusError> {
-        WiiMachineApploaderBootstrapState::from_boot_state_values(
-            self.broadway_boot_state.apploader_phase(),
+        let apploader_phase = self.broadway_boot_state.apploader_phase();
+        if !matches!(
+            apploader_phase,
+            crate::WiiMachineApploaderPhase::Entry
+                | crate::WiiMachineApploaderPhase::Init
+                | crate::WiiMachineApploaderPhase::Main
+                | crate::WiiMachineApploaderPhase::Close
+                | crate::WiiMachineApploaderPhase::BootDol
+                | crate::WiiMachineApploaderPhase::MainDolReady
+        ) {
+            return Err(DolrusError::new(format!(
+                "wii machine apploader bootstrap state requires the entry, init, main, close, boot-dol, or main-dol-ready phase but the current phase is {}",
+                apploader_phase.as_str()
+            )));
+        }
+
+        let bootstrap_state = WiiMachineApploaderBootstrapState::from_bootstrap_surface_values(
             self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
             self.read_apploader_entry_function_table()?,
             self.read_apploader_transfer_request()?,
+        )?;
+        bootstrap_state.validate_required_callback_functions(
+            apploader_phase.as_str(),
+            matches!(
+                apploader_phase,
+                crate::WiiMachineApploaderPhase::Init
+                    | crate::WiiMachineApploaderPhase::Main
+                    | crate::WiiMachineApploaderPhase::Close
+                    | crate::WiiMachineApploaderPhase::BootDol
+                    | crate::WiiMachineApploaderPhase::MainDolReady
+            ),
+            matches!(
+                apploader_phase,
+                crate::WiiMachineApploaderPhase::Main
+                    | crate::WiiMachineApploaderPhase::Close
+                    | crate::WiiMachineApploaderPhase::BootDol
+                    | crate::WiiMachineApploaderPhase::MainDolReady
+            ),
+            matches!(
+                apploader_phase,
+                crate::WiiMachineApploaderPhase::Close | crate::WiiMachineApploaderPhase::BootDol | crate::WiiMachineApploaderPhase::MainDolReady
+            ),
         )
     }
 }

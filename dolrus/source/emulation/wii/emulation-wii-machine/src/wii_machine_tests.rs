@@ -6,3 +6,8 @@ mod main_dol_launch_state_tests;
 mod main_dol_staging_tests;
 mod test_support;
 mod validation_tests;
+mod wii_machine_apploader_callback_completion_state;
+mod wii_machine_apploader_callback_state;
+
+pub(crate) use self::wii_machine_apploader_callback_completion_state::WiiMachineApploaderCallbackCompletionState;
+pub(crate) use self::wii_machine_apploader_callback_state::WiiMachineApploaderCallbackState;

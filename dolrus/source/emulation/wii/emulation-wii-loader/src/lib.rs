@@ -1,4 +1,5 @@
 mod wii_apploader_bootstrap_image;
+mod wii_apploader_bootstrap_state;
 mod wii_apploader_entry_function_table;
 mod wii_apploader_image;
 mod wii_apploader_load_metadata;
@@ -21,6 +22,7 @@ mod wii_program_load_request;
 mod wii_program_loader;
 
 pub use wii_apploader_bootstrap_image::WiiApploaderBootstrapImage;
+pub use wii_apploader_bootstrap_state::WiiApploaderBootstrapState;
 pub use wii_apploader_entry_function_table::WiiApploaderEntryFunctionTable;
 pub use wii_apploader_image::WiiApploaderImage;
 pub use wii_apploader_load_metadata::WiiApploaderLoadMetadata;

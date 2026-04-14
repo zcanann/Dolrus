@@ -136,7 +136,7 @@ fn executes_the_staged_apploader_main_stub_and_completes_a_real_transfer_step() 
     assert_eq!(loop_disposition, WiiMachineApploaderMainLoopDisposition::Continue);
     assert_eq!(
         machine.read_apploader_bootstrap_state().unwrap(),
-        WiiMachineApploaderBootstrapState::new(WiiMachineApploaderPhase::Main, 0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
+        WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
     );
     assert_eq!(
         machine.read_apploader_callback_state().unwrap(),
@@ -232,15 +232,7 @@ fn executes_the_staged_apploader_close_stub_and_advances_to_the_main_dol_entry_p
     assert_eq!(close_call_result, 0x8000_3100);
     assert_eq!(
         machine.read_apploader_bootstrap_state().unwrap(),
-        WiiMachineApploaderBootstrapState::new(
-            WiiMachineApploaderPhase::BootDol,
-            0x8120_0040,
-            0x8120_0098,
-            0x8120_00A0,
-            0x8000_3100,
-            0x30,
-            0x0C00
-        )
+        WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0x8000_3100, 0x30, 0x0C00)
     );
     assert_eq!(
         machine.read_main_dol_handoff_state().unwrap(),
