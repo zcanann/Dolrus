@@ -1,0 +1,44 @@
+Session: 2026-04-13 17:20:57
+Lane: gc_wii
+Capability advanced: GameCube apploader bootstrap shared plumbing by moving canonical bootstrap surface/value-object ownership into the loader crate while keeping phase gating in the machine.
+
+Summary:
+- Added loader-owned GameCube apploader bootstrap types in `emulation-gamecube-loader` for the fixed bootstrap surface, entry callback table, transfer request, and typed bootstrap state.
+- Switched `emulation-gamecube-machine` to re-export those loader-owned types under its existing machine-local names so the rest of the GameCube machine and test surfaces could keep their current call sites.
+- Mirrored the newer Wii ownership split on the GameCube path: the machine now only decides whether the current boot phase is allowed and which callbacks must already be populated, while the loader-owned bootstrap state reconstructs and validates the canonical fixed surface.
+- Removed the now-redundant machine-owned copies of the GameCube apploader bootstrap surface, entry table, transfer request, and bootstrap state modules.
+
+Files changed this session:
+- Added `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_bootstrap_state.rs`
+- Added `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_entry_function_table.rs`
+- Added `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_transfer_request.rs`
+- Added `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_bootstrap_apploader_surface.rs`
+- Updated `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- Updated `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+- Updated `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine.rs`
+- Updated `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- Updated `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_bootstrap.rs`
+- Deleted `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_bootstrap_surface.rs`
+- Deleted `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_entry_function_table.rs`
+- Deleted `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_apploader_transfer_request.rs`
+- Deleted `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_bootstrap_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-loader` from `dolrus/`.
+- `emulation-gamecube-loader` tests passed: 46 passed.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 117 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this was another ownership cleanup inside the existing GameCube apploader bootstrap seam.
+- This session intentionally stopped after one coherent unit: moving the canonical GameCube apploader bootstrap value objects and fixed surface into the loader crate without changing callback execution flow or main DOL boot sequencing.
+
+Most likely next step:
+- Continue the GameCube/Wii ownership cleanup by moving another phase-independent GC apploader seam into the loader crate, or apply the same consolidation pass to any remaining shared GC/Wii bootstrap helpers that are still machine-owned without needing machine-phase policy.

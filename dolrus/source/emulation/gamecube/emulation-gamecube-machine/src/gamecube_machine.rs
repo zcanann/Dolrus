@@ -1,5 +1,4 @@
 mod gamecube_machine_apploader;
-mod gamecube_machine_apploader_bootstrap_state;
 #[cfg(test)]
 mod gamecube_machine_apploader_callback_completion_state;
 #[cfg(test)]
@@ -17,7 +16,6 @@ use emulation_common_loader::GcWiiExecutableDolImage;
 use emulation_gamecube_loader::GameCubeIplApploaderHandoffState;
 use emulation_powerpc_core::MachineStateRegister;
 
-pub(crate) use self::gamecube_machine_apploader_bootstrap_state::GameCubeMachineApploaderBootstrapState;
 #[cfg(test)]
 pub(crate) use self::gamecube_machine_apploader_callback_completion_state::GameCubeMachineApploaderCallbackCompletionState;
 #[cfg(test)]
