@@ -33,6 +33,9 @@ impl WiiMachine {
             executed_instruction_count += 1;
 
             if execution_state.program_counter() == expected_return_address {
+                if matches!(current_phase, WiiMachineApploaderPhase::Entry | WiiMachineApploaderPhase::Init) {
+                    self.capture_apploader_bootstrap_state_from_main_ram()?;
+                }
                 self.broadway_boot_state.capture_execution_state(
                     &execution_state,
                     matches!(current_phase, WiiMachineApploaderPhase::Main | WiiMachineApploaderPhase::Close),
@@ -111,6 +114,7 @@ impl WiiMachine {
             return Ok(WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
         }
 
+        self.capture_apploader_bootstrap_state_from_main_ram()?;
         self.satisfy_apploader_transfer_request_from_load_report(load_report)?;
         self.begin_apploader_main_call()?;
 
@@ -152,6 +156,11 @@ impl WiiMachine {
         self.main_ram
             .write_bytes(transfer_request.target_address(), transfer_bytes)?;
 
+        Ok(())
+    }
+
+    pub(crate) fn capture_apploader_bootstrap_state_from_main_ram(&mut self) -> Result<(), DolrusError> {
+        self.apploader_bootstrap_state = Some(self.read_apploader_bootstrap_state_from_main_ram()?);
         Ok(())
     }
 }

@@ -28,6 +28,7 @@ impl WiiMachine {
         broadway_boot_state.begin_apploader_entry(apploader_bootstrap_surface, apploader_bootstrap_image.entry_point_address());
 
         Ok(Self {
+            apploader_bootstrap_state: None,
             apploader_bootstrap_surface,
             broadway_boot_state,
             main_dol_image: load_report.main_dol_image().cloned(),

@@ -1,0 +1,35 @@
+Session: 2026-04-13 21:22:47
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by retaining typed apploader bootstrap state across stable phase boundaries while still validating the live report stub and live in-flight main-loop transfer request.
+
+Summary:
+- Added an optional retained `WiiMachineApploaderBootstrapState` to `WiiMachine` and initialized it at bootstrap construction time.
+- Captured the typed Wii apploader bootstrap snapshot after stable entry/init callback returns and again at main-loop continuation boundaries before transfer servicing.
+- Updated Wii apploader state reconstruction to validate the live report-stub word, reuse the retained function-table snapshot after stable boundaries, and still read the live transfer request while the machine is actively in the main callback phase.
+- Adjusted validation coverage to assert that later close-word drift no longer invalidates the retained bootstrap snapshot once the machine has crossed into the main-DOL boundary, and switched the init callback-state drift test to validate drift in the boot-state entry point instead of a live callback-table word.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_bootstrap.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/validation_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 97 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing lane blocker in `app-desktop-deprecated` due missing `squalr_workspace` asset paths:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- This keeps the lane on GC/Wii-adjacent shared boot plumbing rather than extending the nearly-exhausted Wii fixture-cleanup thread.
+- The retained snapshot now mirrors the recent GameCube ownership change more closely, but keeps Wii’s active main-loop transfer request observable from live MEM1 during the main callback phase.
+- No ADR was needed; this is a crate-local state-retention change inside the existing Wii machine/loader boundary.
+
+Most likely next step:
+- Apply the same “retained function-table plus live in-flight transfer request” shape to any remaining GC/Wii apploader state surfaces that still over-read unstable callback-table words after a stable boundary, or move to the next Wii runtime bring-up task once the shared bootstrap seam feels settled.

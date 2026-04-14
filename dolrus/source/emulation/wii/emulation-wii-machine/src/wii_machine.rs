@@ -15,10 +15,11 @@ use emulation_wii_loader::{WiiBootstrapDiscPartitionHandoff, WiiBootstrapFileSys
 
 pub(crate) use self::wii_machine_main_dol_handoff_state::WiiMachineMainDolHandoffState;
 
-use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
+use crate::{WiiMachineApploaderBootstrapState, WiiMachineApploaderBootstrapSurface, WiiMachineBroadwayBootState, wii_main_ram::WiiMainRam};
 
 #[derive(Debug)]
 pub struct WiiMachine {
+    apploader_bootstrap_state: Option<WiiMachineApploaderBootstrapState>,
     apploader_bootstrap_surface: WiiMachineApploaderBootstrapSurface,
     broadway_boot_state: WiiMachineBroadwayBootState,
     main_dol_image: Option<GcWiiExecutableDolImage>,

@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 
 use super::WiiMachine;
-use crate::WiiMachineApploaderBootstrapState;
+use crate::{WiiMachineApploaderBootstrapState, WiiMachineApploaderTransferRequest};
 #[cfg(test)]
 use crate::{WiiMachineApploaderCallbackCompletionState, WiiMachineApploaderCallbackState};
 
@@ -53,27 +53,18 @@ impl WiiMachine {
             )));
         }
 
-        let bootstrap_state = WiiMachineApploaderBootstrapState::from_surface_word_values(
-            self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
-            self.read_main_ram_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
-            self.read_main_ram_u32(self.apploader_bootstrap_surface.main_function_pointer_address())?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .close_function_pointer_address(),
+        let bootstrap_state = match self.apploader_bootstrap_state {
+            Some(bootstrap_state) => WiiMachineApploaderBootstrapState::from_bootstrap_surface_values(
+                self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
+                bootstrap_state.entry_function_table(),
+                if apploader_phase == crate::WiiMachineApploaderPhase::Main {
+                    self.read_apploader_transfer_request_from_main_ram()?
+                } else {
+                    bootstrap_state.transfer_request()
+                },
             )?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_target_pointer_address(),
-            )?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_length_pointer_address(),
-            )?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_disc_offset_pointer_address(),
-            )?,
-        )?;
+            None => self.read_apploader_bootstrap_state_from_main_ram()?,
+        };
         bootstrap_state.validate_required_callback_functions(
             apploader_phase.as_str(),
             matches!(
@@ -96,5 +87,46 @@ impl WiiMachine {
                 crate::WiiMachineApploaderPhase::Close | crate::WiiMachineApploaderPhase::BootDol | crate::WiiMachineApploaderPhase::MainDolReady
             ),
         )
+    }
+
+    pub(crate) fn read_apploader_bootstrap_state_from_main_ram(&self) -> Result<WiiMachineApploaderBootstrapState, DolrusError> {
+        WiiMachineApploaderBootstrapState::from_surface_word_values(
+            self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
+            self.read_main_ram_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
+            self.read_main_ram_u32(self.apploader_bootstrap_surface.main_function_pointer_address())?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .close_function_pointer_address(),
+            )?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_target_pointer_address(),
+            )?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_length_pointer_address(),
+            )?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_disc_offset_pointer_address(),
+            )?,
+        )
+    }
+
+    fn read_apploader_transfer_request_from_main_ram(&self) -> Result<WiiMachineApploaderTransferRequest, DolrusError> {
+        Ok(WiiMachineApploaderTransferRequest::from_surface_word_values(
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_target_pointer_address(),
+            )?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_length_pointer_address(),
+            )?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_disc_offset_pointer_address(),
+            )?,
+        ))
     }
 }
