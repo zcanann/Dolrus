@@ -41,12 +41,51 @@ impl GameCubeMachine {
     }
 
     pub(crate) fn read_apploader_bootstrap_state(&self) -> Result<GameCubeMachineApploaderBootstrapState, DolrusError> {
-        GameCubeMachineApploaderBootstrapState::from_boot_state_values(
-            self.gekko_boot_state.boot_phase(),
+        let boot_phase = self.gekko_boot_state.boot_phase();
+        if !matches!(
+            boot_phase,
+            crate::GameCubeMachineGekkoBootPhase::Entry
+                | crate::GameCubeMachineGekkoBootPhase::Init
+                | crate::GameCubeMachineGekkoBootPhase::Main
+                | crate::GameCubeMachineGekkoBootPhase::Close
+                | crate::GameCubeMachineGekkoBootPhase::BootDol
+                | crate::GameCubeMachineGekkoBootPhase::MainDolReady
+        ) {
+            return Err(DolrusError::new(format!(
+                "gamecube machine apploader bootstrap state requires the entry, init, main, close, boot-dol, or main-dol-ready phase but the current phase is {}",
+                boot_phase.as_str()
+            )));
+        }
+
+        let bootstrap_state = GameCubeMachineApploaderBootstrapState::from_bootstrap_surface_values(
             self.main_ram
                 .read_u32(self.apploader_bootstrap_surface.report_stub_address())?,
             self.read_apploader_entry_function_table()?,
             self.read_apploader_transfer_request()?,
+        )?;
+        bootstrap_state.validate_required_callback_functions(
+            boot_phase.as_str(),
+            matches!(
+                boot_phase,
+                crate::GameCubeMachineGekkoBootPhase::Init
+                    | crate::GameCubeMachineGekkoBootPhase::Main
+                    | crate::GameCubeMachineGekkoBootPhase::Close
+                    | crate::GameCubeMachineGekkoBootPhase::BootDol
+                    | crate::GameCubeMachineGekkoBootPhase::MainDolReady
+            ),
+            matches!(
+                boot_phase,
+                crate::GameCubeMachineGekkoBootPhase::Main
+                    | crate::GameCubeMachineGekkoBootPhase::Close
+                    | crate::GameCubeMachineGekkoBootPhase::BootDol
+                    | crate::GameCubeMachineGekkoBootPhase::MainDolReady
+            ),
+            matches!(
+                boot_phase,
+                crate::GameCubeMachineGekkoBootPhase::Close
+                    | crate::GameCubeMachineGekkoBootPhase::BootDol
+                    | crate::GameCubeMachineGekkoBootPhase::MainDolReady
+            ),
         )
     }
 }

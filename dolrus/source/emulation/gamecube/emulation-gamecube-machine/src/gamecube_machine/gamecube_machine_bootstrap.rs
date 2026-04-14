@@ -3,8 +3,6 @@ use emulation_gamecube_loader::{GameCubeBootPath, GameCubeProgramLoadReport};
 
 use super::GameCubeMachine;
 use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootPhase, GameCubeMachineGekkoBootState, gamecube_main_ram::GameCubeMainRam};
-
-const GAMECUBE_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION: u32 = 0x4E80_0020;
 const GAMECUBE_MACHINE_DIRECT_DISC_STACK_POINTER: u32 = 0x816F_FFF0;
 const GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA2_BASE: u32 = 0;
 const GAMECUBE_MACHINE_DIRECT_DISC_SMALL_DATA_AREA_BASE: u32 = 0;
@@ -116,7 +114,7 @@ fn seed_apploader_bootstrap_surface(
     }
     main_ram.write_u32(
         apploader_bootstrap_surface.report_stub_address(),
-        GAMECUBE_MACHINE_APPLOADER_REPORT_STUB_BLR_INSTRUCTION,
+        apploader_bootstrap_surface.report_stub_word_value(),
     )?;
 
     Ok(())
