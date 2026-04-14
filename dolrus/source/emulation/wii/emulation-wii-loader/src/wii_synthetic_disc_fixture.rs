@@ -1,9 +1,19 @@
 use aes::cipher::{BlockEncrypt, KeyInit};
 use emulation_common_disc::{DISC_HEADER_REQUIRED_BYTE_COUNT, DiscFormat};
 
-use crate::{WiiApploaderBootstrapState, WiiApploaderEntryFunctionTable};
+use crate::{WiiApploaderBootstrapState, WiiApploaderEntryFunctionTable, WiiApploaderLoadMetadata};
 
 pub const STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS: u32 = 0x8000_3100;
+pub const STANDARD_SYNTHETIC_APPLOADER_OFFSET_BYTES: u64 = 0x2440;
+pub const STANDARD_SYNTHETIC_APPLOADER_ABSOLUTE_OFFSET_BYTES: u64 = 0x72440;
+pub const STANDARD_SYNTHETIC_APPLOADER_ENTRY_POINT_ADDRESS: u32 = 0x8120_0000;
+pub const STANDARD_SYNTHETIC_APPLOADER_CODE_SIZE_BYTES: u32 = 0x1800;
+pub const STANDARD_SYNTHETIC_APPLOADER_TRAILER_SIZE_BYTES: u32 = 0x80;
+pub const STANDARD_SYNTHETIC_APPLOADER_TOTAL_BYTE_COUNT: u64 =
+    (STANDARD_SYNTHETIC_APPLOADER_CODE_SIZE_BYTES + STANDARD_SYNTHETIC_APPLOADER_TRAILER_SIZE_BYTES + 0x20) as u64;
+pub const STANDARD_SYNTHETIC_APPLOADER_BUILD_DATE_BYTES: [u8; 16] = [
+    b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
+];
 
 #[derive(Clone, Copy)]
 pub struct WiiSyntheticApploaderProgramDescriptor {
@@ -434,6 +444,27 @@ pub fn build_sample_fst_bytes(fst_size_bytes: usize) -> Vec<u8> {
     (0..fst_size_bytes)
         .map(|fst_byte_index| 0x40 | ((fst_byte_index % 0x40) as u8))
         .collect()
+}
+
+pub const fn build_standard_apploader_load_metadata() -> WiiApploaderLoadMetadata {
+    WiiApploaderLoadMetadata::new(
+        STANDARD_SYNTHETIC_APPLOADER_OFFSET_BYTES,
+        STANDARD_SYNTHETIC_APPLOADER_ABSOLUTE_OFFSET_BYTES,
+        STANDARD_SYNTHETIC_APPLOADER_BUILD_DATE_BYTES,
+        STANDARD_SYNTHETIC_APPLOADER_ENTRY_POINT_ADDRESS,
+        STANDARD_SYNTHETIC_APPLOADER_CODE_SIZE_BYTES,
+        STANDARD_SYNTHETIC_APPLOADER_TRAILER_SIZE_BYTES,
+        STANDARD_SYNTHETIC_APPLOADER_TOTAL_BYTE_COUNT,
+    )
+}
+
+pub fn build_standard_apploader_disc_image_bytes() -> Vec<u8> {
+    let partition_user_data_bytes =
+        WiiEncryptedPartitionBootMetadataFixture::new([0x42; 16], [0x24; 16], 0x0001_0000_524D_4745, 1).build_partition_user_data_bytes();
+    let apploader_offset_bytes = STANDARD_SYNTHETIC_APPLOADER_OFFSET_BYTES as usize;
+    let apploader_total_byte_count = STANDARD_SYNTHETIC_APPLOADER_TOTAL_BYTE_COUNT as usize;
+
+    partition_user_data_bytes[apploader_offset_bytes..apploader_offset_bytes + apploader_total_byte_count].to_vec()
 }
 
 fn write_partition_header_bytes(

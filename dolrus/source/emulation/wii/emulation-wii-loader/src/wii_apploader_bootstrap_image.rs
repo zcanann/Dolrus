@@ -85,24 +85,16 @@ impl WiiApploaderBootstrapImage {
 #[cfg(test)]
 mod tests {
     use super::WiiApploaderBootstrapImage;
+    use crate::wii_synthetic_disc_fixture::{
+        STANDARD_SYNTHETIC_APPLOADER_BUILD_DATE_BYTES, STANDARD_SYNTHETIC_APPLOADER_CODE_SIZE_BYTES, STANDARD_SYNTHETIC_APPLOADER_ENTRY_POINT_ADDRESS,
+        STANDARD_SYNTHETIC_APPLOADER_OFFSET_BYTES, STANDARD_SYNTHETIC_APPLOADER_TOTAL_BYTE_COUNT, STANDARD_SYNTHETIC_APPLOADER_TRAILER_SIZE_BYTES,
+        build_standard_apploader_disc_image_bytes, build_standard_apploader_load_metadata,
+    };
     use crate::{WiiApploaderImage, WiiApploaderLoadMetadata};
 
     #[test]
     fn strips_the_disc_header_and_reports_the_ram_staging_address() {
-        let apploader_image = WiiApploaderImage::new(
-            WiiApploaderLoadMetadata::new(
-                0x2440,
-                0x72440,
-                [
-                    b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
-                ],
-                0x8120_0000,
-                0x1800,
-                0x80,
-                0x18A0,
-            ),
-            build_apploader_disc_image_bytes(),
-        );
+        let apploader_image = WiiApploaderImage::new(build_standard_apploader_load_metadata(), build_standard_apploader_disc_image_bytes());
 
         let bootstrap_image = WiiApploaderBootstrapImage::from_disc_image(&apploader_image).unwrap();
 
@@ -125,12 +117,10 @@ mod tests {
     fn rejects_disc_images_smaller_than_the_apploader_header() {
         let apploader_image = WiiApploaderImage::new(
             WiiApploaderLoadMetadata::new(
-                0x2440,
+                STANDARD_SYNTHETIC_APPLOADER_OFFSET_BYTES,
                 0x72440,
-                [
-                    b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
-                ],
-                0x8120_0000,
+                STANDARD_SYNTHETIC_APPLOADER_BUILD_DATE_BYTES,
+                STANDARD_SYNTHETIC_APPLOADER_ENTRY_POINT_ADDRESS,
                 0x10,
                 0,
                 0x10,
@@ -150,17 +140,15 @@ mod tests {
     fn rejects_entry_points_outside_the_staged_apploader_bytes() {
         let apploader_image = WiiApploaderImage::new(
             WiiApploaderLoadMetadata::new(
-                0x2440,
+                STANDARD_SYNTHETIC_APPLOADER_OFFSET_BYTES,
                 0x72440,
-                [
-                    b'2', b'0', b'0', b'6', b'/', b'0', b'8', b'/', b'1', b'0', 0, 0, 0, 0, 0, 0,
-                ],
+                STANDARD_SYNTHETIC_APPLOADER_BUILD_DATE_BYTES,
                 0x8120_1880,
-                0x1800,
-                0x80,
-                0x18A0,
+                STANDARD_SYNTHETIC_APPLOADER_CODE_SIZE_BYTES,
+                STANDARD_SYNTHETIC_APPLOADER_TRAILER_SIZE_BYTES,
+                STANDARD_SYNTHETIC_APPLOADER_TOTAL_BYTE_COUNT,
             ),
-            build_apploader_disc_image_bytes(),
+            build_standard_apploader_disc_image_bytes(),
         );
 
         let build_error = WiiApploaderBootstrapImage::from_disc_image(&apploader_image).unwrap_err();
@@ -169,58 +157,5 @@ mod tests {
             build_error.message(),
             "wii apploader bootstrap image entry point 0x81201880 falls outside staged apploader image 0x81200000..0x81201880"
         );
-    }
-
-    fn build_apploader_disc_image_bytes() -> Vec<u8> {
-        let mut apploader_disc_image_bytes = vec![0u8; 0x18A0];
-        for apploader_byte_index in 0x20..0x1820 {
-            apploader_disc_image_bytes[apploader_byte_index] = ((apploader_byte_index - 0x20) % u8::MAX as usize) as u8;
-        }
-        for (trailer_byte_index, trailer_byte) in apploader_disc_image_bytes[0x1820..0x18A0]
-            .iter_mut()
-            .enumerate()
-        {
-            *trailer_byte = 0xC0 | ((trailer_byte_index % 0x20) as u8);
-        }
-
-        for (instruction_offset, instruction_word) in [
-            (0x00usize, 0x3CE0_8120u32),
-            (0x04, 0x60E7_0040),
-            (0x08, 0x3D00_8120),
-            (0x0C, 0x6108_0060),
-            (0x10, 0x3D20_8120),
-            (0x14, 0x6129_00A0),
-            (0x18, 0x90E3_0000),
-            (0x1C, 0x9104_0000),
-            (0x20, 0x9125_0000),
-            (0x24, 0x4E80_0020),
-            (0x40, 0x4E80_0020),
-            (0x60, 0x3CC0_8000),
-            (0x64, 0x60C6_3100),
-            (0x68, 0x90C3_0000),
-            (0x6C, 0x38E0_0030),
-            (0x70, 0x90E4_0000),
-            (0x74, 0x3900_0C00),
-            (0x78, 0x9105_0000),
-            (0x7C, 0x3D20_8000),
-            (0x80, 0x6129_4004),
-            (0x84, 0x3D40_8120),
-            (0x88, 0x614A_0098),
-            (0x8C, 0x9149_0000),
-            (0x90, 0x3860_0001),
-            (0x94, 0x4E80_0020),
-            (0x98, 0x3860_0000),
-            (0x9C, 0x4E80_0020),
-            (0xA0, 0x3C60_8000),
-            (0xA4, 0x6063_3100),
-            (0xA8, 0x4E80_0020),
-        ]
-        .into_iter()
-        {
-            let body_instruction_offset = 0x20 + instruction_offset;
-            apploader_disc_image_bytes[body_instruction_offset..body_instruction_offset + 4].copy_from_slice(&instruction_word.to_be_bytes());
-        }
-
-        apploader_disc_image_bytes
     }
 }
