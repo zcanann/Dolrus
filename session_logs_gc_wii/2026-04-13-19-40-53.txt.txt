@@ -1,0 +1,34 @@
+Session: 2026-04-13 19:40:53
+Lane: gc_wii
+Capability advanced: Wii bootstrap shared plumbing by moving apploader bootstrap surface reconstruction onto loader-owned typed surfaces.
+
+Summary:
+- Added loader-owned `from_surface_word_values` constructors for `WiiApploaderEntryFunctionTable` and `WiiApploaderTransferRequest` so the typed apploader callback-table and transfer-request surfaces now own reconstruction from staged bootstrap MEM1 words.
+- Added `WiiApploaderBootstrapState::from_surface_word_values` in `emulation-wii-loader` so the typed apploader bootstrap state can be rebuilt directly from staged surface words without machine-local typed assembly.
+- Simplified `emulation-wii-machine` apploader surface readers so the machine crate now reads raw staged surface words and delegates typed reconstruction back to the loader-owned surfaces for entry-function tables, transfer requests, and the full bootstrap state view.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_entry_function_table.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_transfer_request.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-loader -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-loader` tests passed: 71 passed.
+- `emulation-wii-machine` tests passed: 97 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/app.rs`
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The unrelated GBA lib-test warning about `format_arm7tdmi_callback_helper_return_register_value_sources` still appears before the workspace-level app build blocker.
+
+Notes:
+- No ADR was needed; this continues the current Wii bootstrap ownership-cleanup direction by moving the remaining typed apploader bootstrap surface reconstruction seam out of the machine crate without changing the boot flow or callback execution model.
+- This session intentionally stopped after one coherent unit: consolidating apploader bootstrap surface typed reconstruction onto loader-owned types.
+
+Most likely next step:
+- Continue the same Wii bootstrap ownership cleanup by checking whether the remaining apploader surface validation or staging helpers in `emulation-wii-machine` can be collapsed further onto loader-owned surfaces without changing the current bootstrap execution flow.

@@ -53,10 +53,26 @@ impl WiiMachine {
             )));
         }
 
-        let bootstrap_state = WiiMachineApploaderBootstrapState::from_bootstrap_surface_values(
+        let bootstrap_state = WiiMachineApploaderBootstrapState::from_surface_word_values(
             self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
-            self.read_apploader_entry_function_table()?,
-            self.read_apploader_transfer_request()?,
+            self.read_main_ram_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
+            self.read_main_ram_u32(self.apploader_bootstrap_surface.main_function_pointer_address())?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .close_function_pointer_address(),
+            )?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_target_pointer_address(),
+            )?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_length_pointer_address(),
+            )?,
+            self.read_main_ram_u32(
+                self.apploader_bootstrap_surface
+                    .transfer_disc_offset_pointer_address(),
+            )?,
         )?;
         bootstrap_state.validate_required_callback_functions(
             apploader_phase.as_str(),

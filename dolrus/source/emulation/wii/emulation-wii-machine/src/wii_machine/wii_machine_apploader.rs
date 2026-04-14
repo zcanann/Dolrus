@@ -89,7 +89,7 @@ impl WiiMachine {
     }
 
     pub(crate) fn read_apploader_entry_function_table(&self) -> Result<WiiMachineApploaderEntryFunctionTable, DolrusError> {
-        Ok(WiiMachineApploaderEntryFunctionTable::new(
+        Ok(WiiMachineApploaderEntryFunctionTable::from_surface_word_values(
             self.main_ram
                 .read_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
             self.main_ram
@@ -102,7 +102,7 @@ impl WiiMachine {
     }
 
     pub(crate) fn read_apploader_transfer_request(&self) -> Result<WiiMachineApploaderTransferRequest, DolrusError> {
-        Ok(WiiMachineApploaderTransferRequest::new(
+        Ok(WiiMachineApploaderTransferRequest::from_surface_word_values(
             self.main_ram.read_u32(
                 self.apploader_bootstrap_surface
                     .transfer_target_pointer_address(),
