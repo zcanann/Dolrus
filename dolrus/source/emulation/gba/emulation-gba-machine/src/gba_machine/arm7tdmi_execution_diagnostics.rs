@@ -2395,6 +2395,15 @@ impl GbaMachine {
             .format_for_error()
     }
 
+    #[cfg(test)]
+    pub(crate) fn format_arm7tdmi_register_value_sources_report(
+        &self,
+        label: &str,
+        register_indices: &[usize],
+    ) -> String {
+        self.format_arm7tdmi_current_register_value_sources(label, register_indices)
+    }
+
     fn format_arm7tdmi_link_register_word_window(&self) -> String {
         self.format_arm7tdmi_word_window("link-register word window", 14)
     }

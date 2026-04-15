@@ -1,0 +1,71 @@
+Session: 2026-04-14 22:31:14
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-22-17-15.txt.txt`
+- `session_logs/2026-04-14-22-16-44.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression at shared-loop reentry, this time using ARM7TDMI register-value-source diagnostics to prove where the mismatching preserved registers at `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS` (`0x08017E1C`) were last produced.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging over more app polish.
+- The two most recent reviewed sessions had already proven the preserved-register mismatch existed by shared-prepare entry `0x08019A64`, callback return `0x08017E24`, and shared-loop reentry `0x08017E1C`.
+- The next highest-leverage unblocker was to move from surface-only comparisons to provenance, so the next session can target the actual writer path instead of adding more value snapshots.
+- This stayed inside active GBA machine bring-up work and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/callback_return_reentry_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_loop_reentry_preserved_register_value_sources_still_point_back_to_the_shared_prepare_restore_pop`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Added a crate-local test-only wrapper:
+  - `format_arm7tdmi_register_value_sources_report`
+  - gated with `#[cfg(test)]` so the diagnostics surface stays unchanged for non-test builds.
+
+Key finding captured by the new regression:
+- At shared-loop reentry `0x08017E1C`, the full startup-entry path preserved-register surface still traces directly back to the shared-prepare restore pop at `0x08019B94`, not to the callback-return branch itself.
+- For the full startup-entry path:
+  - `r4 = 0x081DD7C0`, `r5 = 0x0000088A`, `r6 = 0x0300034C`, `r7 = 0x00000004`
+  - the current value source for each register is the Thumb `ldmia r13!, {r4-r7}` restore at `0x08019B94`
+  - each restore load reads the preserved stack words from:
+    - `r4` from `0x03007FC8`
+    - `r5` from `0x03007FCC`
+    - `r6` from `0x03007FD0`
+    - `r7` from `0x03007FD4`
+  - those stack words still trace back to the shared-prepare entry push at `0x08019A64`
+  - the nested source chains also show the original semantic sources being carried through that preserved frame:
+    - `r4` from the descriptor literal load at `0x08017E04`
+    - `r5` from the runtime-hardware-flag offset literal load at `0x08017CCA`
+    - `r6` from the runtime-table-base setup through `0x08017B58` / `0x08017BA2`
+    - `r7` from the immediate `mov` at `0x08017BA0`
+- For the clean staged second-iteration path:
+  - the reentry surface is rebuilt from its own loop-front frame instead of the startup-entry shared-prepare frame
+  - `r4`, `r6`, and `r7` are restored to zero by the clean reentry pop at `0x08018060`
+  - those zero values come from stack slots written by the loop-front push at `0x08017E34`
+  - this proves the staged path reestablishes a clean preserved frame before reentry, while the startup-entry path is still carrying the earlier descriptor/runtime-table preserved frame through the shared-prepare path.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now identifies the writer chain responsible for the mismatching preserved reentry registers instead of only proving that the values differ.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_loop_reentry_preserved_register_value_sources_still_point_back_to_the_shared_prepare_restore_pop -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- An untracked prior session log already existed at `session_logs/2026-04-14-22-23-58.txt.txt` when I checked the worktree.
+- I left that earlier handoff log in place and only added this session log plus the provenance regression and the test-only diagnostics wrapper.
+
+Likely next step:
+- Compare the startup-entry callback arm-target return path feeding `0x08017E24` against the clean second-iteration loop-front push/pop path (`0x08017E34` / `0x08018060`) to identify why the startup-entry path preserves the descriptor/runtime-table frame instead of rebuilding the clean zeroed preserved-register frame before reentering the shared loop.
