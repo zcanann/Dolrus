@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_common_loader::{GcWiiApploaderCallbackKind, GcWiiApploaderCallbackRegisterUpdate, gc_wii_apploader_callback_register_update};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{
@@ -83,6 +84,7 @@ impl WiiMachineApploaderCallbackState {
 
         let apploader_bootstrap_surface = WiiMachineApploaderBootstrapSurface::new();
         let function_table = apploader_bootstrap_state.entry_function_table();
+        let callback_register_update = gc_wii_apploader_callback_register_update(&apploader_bootstrap_surface, shared_callback_kind(apploader_phase));
         match apploader_phase {
             WiiMachineApploaderPhase::Entry => {
                 if program_counter == 0 {
@@ -90,23 +92,12 @@ impl WiiMachineApploaderCallbackState {
                         "wii machine apploader entry callback state program counter is 0x00000000 instead of a staged nonzero entry address",
                     ));
                 }
-                validate_argument_register_value(
+                validate_callback_register_update(
                     "entry",
-                    WII_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+                    callback_register_update,
                     first_argument_register_value,
-                    apploader_bootstrap_surface.init_function_pointer_address(),
-                )?;
-                validate_argument_register_value(
-                    "entry",
-                    WII_MACHINE_SECOND_ARGUMENT_REGISTER_NAME,
                     second_argument_register_value,
-                    apploader_bootstrap_surface.main_function_pointer_address(),
-                )?;
-                validate_argument_register_value(
-                    "entry",
-                    WII_MACHINE_THIRD_ARGUMENT_REGISTER_NAME,
                     third_argument_register_value,
-                    apploader_bootstrap_surface.close_function_pointer_address(),
                 )?;
             }
             WiiMachineApploaderPhase::Init => {
@@ -117,11 +108,12 @@ impl WiiMachineApploaderCallbackState {
                     "init",
                 )?;
                 validate_callback_entry_point(apploader_phase, program_counter, function_table.init_function_address())?;
-                validate_argument_register_value(
+                validate_callback_register_update(
                     "init",
-                    WII_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+                    callback_register_update,
                     first_argument_register_value,
-                    apploader_bootstrap_surface.report_stub_address(),
+                    second_argument_register_value,
+                    third_argument_register_value,
                 )?;
             }
             WiiMachineApploaderPhase::Main => {
@@ -132,23 +124,12 @@ impl WiiMachineApploaderCallbackState {
                     "main",
                 )?;
                 validate_callback_entry_point(apploader_phase, program_counter, function_table.main_function_address())?;
-                validate_argument_register_value(
+                validate_callback_register_update(
                     "main",
-                    WII_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+                    callback_register_update,
                     first_argument_register_value,
-                    apploader_bootstrap_surface.transfer_target_pointer_address(),
-                )?;
-                validate_argument_register_value(
-                    "main",
-                    WII_MACHINE_SECOND_ARGUMENT_REGISTER_NAME,
                     second_argument_register_value,
-                    apploader_bootstrap_surface.transfer_length_pointer_address(),
-                )?;
-                validate_argument_register_value(
-                    "main",
-                    WII_MACHINE_THIRD_ARGUMENT_REGISTER_NAME,
                     third_argument_register_value,
-                    apploader_bootstrap_surface.transfer_disc_offset_pointer_address(),
                 )?;
             }
             WiiMachineApploaderPhase::Close => {
@@ -201,6 +182,53 @@ impl WiiMachineApploaderCallbackState {
     pub const fn third_argument_register_value(self) -> u32 {
         self.third_argument_register_value
     }
+}
+
+fn shared_callback_kind(apploader_phase: WiiMachineApploaderPhase) -> GcWiiApploaderCallbackKind {
+    match apploader_phase {
+        WiiMachineApploaderPhase::Entry => GcWiiApploaderCallbackKind::Entry,
+        WiiMachineApploaderPhase::Init => GcWiiApploaderCallbackKind::Init,
+        WiiMachineApploaderPhase::Main => GcWiiApploaderCallbackKind::Main,
+        WiiMachineApploaderPhase::Close => GcWiiApploaderCallbackKind::Close,
+        WiiMachineApploaderPhase::NotStarted | WiiMachineApploaderPhase::BootDol | WiiMachineApploaderPhase::MainDolReady => {
+            unreachable!()
+        }
+    }
+}
+
+fn validate_callback_register_update(
+    callback_label: &str,
+    callback_register_update: GcWiiApploaderCallbackRegisterUpdate,
+    first_argument_register_value: u32,
+    second_argument_register_value: u32,
+    third_argument_register_value: u32,
+) -> Result<(), DolrusError> {
+    if let Some(expected_register_value) = callback_register_update.first_argument_register_value() {
+        validate_argument_register_value(
+            callback_label,
+            WII_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+            first_argument_register_value,
+            expected_register_value,
+        )?;
+    }
+    if let Some(expected_register_value) = callback_register_update.second_argument_register_value() {
+        validate_argument_register_value(
+            callback_label,
+            WII_MACHINE_SECOND_ARGUMENT_REGISTER_NAME,
+            second_argument_register_value,
+            expected_register_value,
+        )?;
+    }
+    if let Some(expected_register_value) = callback_register_update.third_argument_register_value() {
+        validate_argument_register_value(
+            callback_label,
+            WII_MACHINE_THIRD_ARGUMENT_REGISTER_NAME,
+            third_argument_register_value,
+            expected_register_value,
+        )?;
+    }
+
+    Ok(())
 }
 
 fn validate_populated_callback_word(

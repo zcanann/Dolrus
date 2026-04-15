@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_common_loader::{GcWiiApploaderCallbackKind, gc_wii_apploader_callback_register_update};
 use emulation_gamecube_loader::GameCubeIplApploaderHandoffState;
 use emulation_powerpc_core::MachineStateRegister;
 use emulation_powerpc_gekko::{GekkoExecutionState, GekkoModel};
@@ -59,7 +60,7 @@ impl GameCubeMachineGekkoBootState {
         self.program_counter = entry_point_address;
         self.link_register = 0;
         self.general_purpose_registers[GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX] = GAMECUBE_MACHINE_APPLOADER_STACK_POINTER;
-        self.seed_apploader_entry_argument_registers(apploader_bootstrap_surface);
+        self.apply_apploader_callback_register_update(apploader_bootstrap_surface, GcWiiApploaderCallbackKind::Entry);
     }
 
     pub(crate) fn begin_apploader_entry_from_ipl_handoff(
@@ -75,16 +76,24 @@ impl GameCubeMachineGekkoBootState {
         self.general_purpose_registers[GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX] = handoff_state.stack_pointer_register_value();
         self.general_purpose_registers[GAMECUBE_MACHINE_SMALL_DATA_AREA2_BASE_REGISTER_INDEX] = handoff_state.small_data_area2_base_register_value();
         self.general_purpose_registers[GAMECUBE_MACHINE_SMALL_DATA_AREA_BASE_REGISTER_INDEX] = handoff_state.small_data_area_base_register_value();
-        self.seed_apploader_entry_argument_registers(apploader_bootstrap_surface);
+        self.apply_apploader_callback_register_update(apploader_bootstrap_surface, GcWiiApploaderCallbackKind::Entry);
     }
 
-    fn seed_apploader_entry_argument_registers(
+    fn apply_apploader_callback_register_update(
         &mut self,
         apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
+        callback_kind: GcWiiApploaderCallbackKind,
     ) {
-        self.general_purpose_registers[GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.init_function_pointer_address();
-        self.general_purpose_registers[GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.main_function_pointer_address();
-        self.general_purpose_registers[GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.close_function_pointer_address();
+        let register_update = gc_wii_apploader_callback_register_update(&apploader_bootstrap_surface, callback_kind);
+        if let Some(first_argument_register_value) = register_update.first_argument_register_value() {
+            self.general_purpose_registers[GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = first_argument_register_value;
+        }
+        if let Some(second_argument_register_value) = register_update.second_argument_register_value() {
+            self.general_purpose_registers[GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX] = second_argument_register_value;
+        }
+        if let Some(third_argument_register_value) = register_update.third_argument_register_value() {
+            self.general_purpose_registers[GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX] = third_argument_register_value;
+        }
     }
 
     pub(crate) fn begin_apploader_init(
@@ -96,7 +105,7 @@ impl GameCubeMachineGekkoBootState {
         self.call_return_value_is_available = false;
         self.program_counter = function_table.init_function_address();
         self.link_register = 0;
-        self.general_purpose_registers[GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.report_stub_address();
+        self.apply_apploader_callback_register_update(apploader_bootstrap_surface, GcWiiApploaderCallbackKind::Init);
     }
 
     pub(crate) fn begin_apploader_main(
@@ -108,9 +117,7 @@ impl GameCubeMachineGekkoBootState {
         self.call_return_value_is_available = false;
         self.program_counter = function_table.main_function_address();
         self.link_register = 0;
-        self.general_purpose_registers[GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.transfer_target_pointer_address();
-        self.general_purpose_registers[GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.transfer_length_pointer_address();
-        self.general_purpose_registers[GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_INDEX] = apploader_bootstrap_surface.transfer_disc_offset_pointer_address();
+        self.apply_apploader_callback_register_update(apploader_bootstrap_surface, GcWiiApploaderCallbackKind::Main);
     }
 
     pub(crate) fn begin_apploader_close(

@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_common_loader::seed_gc_wii_apploader_bootstrap_surface_words;
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use super::WiiMachine;
@@ -50,20 +51,5 @@ fn seed_apploader_bootstrap_surface(
     apploader_bootstrap_surface: WiiMachineApploaderBootstrapSurface,
 ) -> Result<(), DolrusError> {
     // Seed the fixed callback surfaces that the first apploader entry call will populate later.
-    for callback_table_address in [
-        apploader_bootstrap_surface.init_function_pointer_address(),
-        apploader_bootstrap_surface.main_function_pointer_address(),
-        apploader_bootstrap_surface.close_function_pointer_address(),
-        apploader_bootstrap_surface.transfer_target_pointer_address(),
-        apploader_bootstrap_surface.transfer_length_pointer_address(),
-        apploader_bootstrap_surface.transfer_disc_offset_pointer_address(),
-    ] {
-        main_ram.write_u32(callback_table_address, 0)?;
-    }
-    main_ram.write_u32(
-        apploader_bootstrap_surface.report_stub_address(),
-        apploader_bootstrap_surface.report_stub_word_value(),
-    )?;
-
-    Ok(())
+    seed_gc_wii_apploader_bootstrap_surface_words(&apploader_bootstrap_surface, |address, word_value| main_ram.write_u32(address, word_value))
 }

@@ -1,3 +1,5 @@
+use emulation_common_loader::GcWiiApploaderBootstrapSurface;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WiiBootstrapApploaderSurface {
     entry_function_table_address: u32,
@@ -56,6 +58,40 @@ impl WiiBootstrapApploaderSurface {
 impl Default for WiiBootstrapApploaderSurface {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl GcWiiApploaderBootstrapSurface for WiiBootstrapApploaderSurface {
+    fn init_function_pointer_address(&self) -> u32 {
+        self.entry_function_table_address
+    }
+
+    fn main_function_pointer_address(&self) -> u32 {
+        self.entry_function_table_address + 4
+    }
+
+    fn close_function_pointer_address(&self) -> u32 {
+        self.entry_function_table_address + 8
+    }
+
+    fn report_stub_address(&self) -> u32 {
+        self.report_stub_address
+    }
+
+    fn report_stub_word_value(&self) -> u32 {
+        self.report_stub_word_value
+    }
+
+    fn transfer_target_pointer_address(&self) -> u32 {
+        self.transfer_target_pointer_address
+    }
+
+    fn transfer_length_pointer_address(&self) -> u32 {
+        self.transfer_length_pointer_address
+    }
+
+    fn transfer_disc_offset_pointer_address(&self) -> u32 {
+        self.transfer_disc_offset_pointer_address
     }
 }
 

@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_common_loader::{GcWiiApploaderCallbackKind, GcWiiApploaderCallbackRegisterUpdate, gc_wii_apploader_callback_register_update};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{
@@ -65,6 +66,7 @@ impl GameCubeMachineApploaderCallbackState {
         let callback_kind = callback_kind_from_boot_phase(boot_phase)?;
         let apploader_bootstrap_surface = GameCubeMachineApploaderBootstrapSurface::new();
         let function_table = apploader_bootstrap_state.entry_function_table();
+        let callback_register_update = gc_wii_apploader_callback_register_update(&apploader_bootstrap_surface, shared_callback_kind(callback_kind));
 
         if link_register_value != 0 {
             return Err(DolrusError::new(format!(
@@ -85,23 +87,12 @@ impl GameCubeMachineApploaderCallbackState {
                         "gamecube machine apploader entry callback state program counter is 0x00000000 instead of a staged nonzero entry address",
                     ));
                 }
-                validate_argument_register_value(
+                validate_callback_register_update(
                     "entry",
-                    GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+                    callback_register_update,
                     first_argument_register_value,
-                    apploader_bootstrap_surface.init_function_pointer_address(),
-                )?;
-                validate_argument_register_value(
-                    "entry",
-                    GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_NAME,
                     second_argument_register_value,
-                    apploader_bootstrap_surface.main_function_pointer_address(),
-                )?;
-                validate_argument_register_value(
-                    "entry",
-                    GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_NAME,
                     third_argument_register_value,
-                    apploader_bootstrap_surface.close_function_pointer_address(),
                 )?;
             }
             GameCubeMachineApploaderCallbackKind::Init => {
@@ -112,11 +103,12 @@ impl GameCubeMachineApploaderCallbackState {
                     "init",
                 )?;
                 validate_callback_entry_point(callback_kind, program_counter, function_table.init_function_address())?;
-                validate_argument_register_value(
+                validate_callback_register_update(
                     "init",
-                    GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+                    callback_register_update,
                     first_argument_register_value,
-                    apploader_bootstrap_surface.report_stub_address(),
+                    second_argument_register_value,
+                    third_argument_register_value,
                 )?;
             }
             GameCubeMachineApploaderCallbackKind::Main => {
@@ -127,23 +119,12 @@ impl GameCubeMachineApploaderCallbackState {
                     "main",
                 )?;
                 validate_callback_entry_point(callback_kind, program_counter, function_table.main_function_address())?;
-                validate_argument_register_value(
+                validate_callback_register_update(
                     "main",
-                    GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+                    callback_register_update,
                     first_argument_register_value,
-                    apploader_bootstrap_surface.transfer_target_pointer_address(),
-                )?;
-                validate_argument_register_value(
-                    "main",
-                    GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_NAME,
                     second_argument_register_value,
-                    apploader_bootstrap_surface.transfer_length_pointer_address(),
-                )?;
-                validate_argument_register_value(
-                    "main",
-                    GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_NAME,
                     third_argument_register_value,
-                    apploader_bootstrap_surface.transfer_disc_offset_pointer_address(),
                 )?;
             }
             GameCubeMachineApploaderCallbackKind::Close => {
@@ -217,6 +198,50 @@ fn callback_kind_from_boot_phase(boot_phase: GameCubeMachineGekkoBootPhase) -> R
             boot_phase.as_str()
         ))),
     }
+}
+
+fn shared_callback_kind(callback_kind: GameCubeMachineApploaderCallbackKind) -> GcWiiApploaderCallbackKind {
+    match callback_kind {
+        GameCubeMachineApploaderCallbackKind::Entry => GcWiiApploaderCallbackKind::Entry,
+        GameCubeMachineApploaderCallbackKind::Init => GcWiiApploaderCallbackKind::Init,
+        GameCubeMachineApploaderCallbackKind::Main => GcWiiApploaderCallbackKind::Main,
+        GameCubeMachineApploaderCallbackKind::Close => GcWiiApploaderCallbackKind::Close,
+    }
+}
+
+fn validate_callback_register_update(
+    callback_label: &str,
+    callback_register_update: GcWiiApploaderCallbackRegisterUpdate,
+    first_argument_register_value: u32,
+    second_argument_register_value: u32,
+    third_argument_register_value: u32,
+) -> Result<(), DolrusError> {
+    if let Some(expected_register_value) = callback_register_update.first_argument_register_value() {
+        validate_argument_register_value(
+            callback_label,
+            GAMECUBE_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+            first_argument_register_value,
+            expected_register_value,
+        )?;
+    }
+    if let Some(expected_register_value) = callback_register_update.second_argument_register_value() {
+        validate_argument_register_value(
+            callback_label,
+            GAMECUBE_MACHINE_SECOND_ARGUMENT_REGISTER_NAME,
+            second_argument_register_value,
+            expected_register_value,
+        )?;
+    }
+    if let Some(expected_register_value) = callback_register_update.third_argument_register_value() {
+        validate_argument_register_value(
+            callback_label,
+            GAMECUBE_MACHINE_THIRD_ARGUMENT_REGISTER_NAME,
+            third_argument_register_value,
+            expected_register_value,
+        )?;
+    }
+
+    Ok(())
 }
 
 fn validate_populated_callback_word(
