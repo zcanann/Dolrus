@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_common_loader::{GcWiiMainDolHandoffCommonRegisters, validate_gc_wii_main_dol_handoff_common_registers};
+use emulation_common_loader::{GcWiiMainDolHandoffCommonRegisters, validate_gc_wii_main_dol_handoff_common_registers, validate_gc_wii_phase_requirement};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::GameCubeMachineGekkoBootPhase;
@@ -54,12 +54,13 @@ impl GameCubeMachineMainDolHandoffState {
         link_register_value: u32,
         program_counter: u32,
     ) -> Result<Self, DolrusError> {
-        if !matches!(boot_phase, GameCubeMachineGekkoBootPhase::BootDol | GameCubeMachineGekkoBootPhase::MainDolReady) {
-            return Err(DolrusError::new(format!(
-                "gamecube machine main DOL handoff state requires the boot-dol or main-dol-ready phase but the current phase is {}",
-                boot_phase.as_str()
-            )));
-        }
+        validate_gc_wii_phase_requirement(
+            "gamecube machine",
+            "main DOL handoff state",
+            "the boot-dol or main-dol-ready phase",
+            boot_phase.as_str(),
+            matches!(boot_phase, GameCubeMachineGekkoBootPhase::BootDol | GameCubeMachineGekkoBootPhase::MainDolReady),
+        )?;
         if small_data_area2_base_register_value != expected_small_data_area2_base_register_value {
             return Err(DolrusError::new(format!(
                 "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_SMALL_DATA_AREA2_BASE_REGISTER_NAME} has 0x{small_data_area2_base_register_value:08X} instead of the retained bootstrap small data area 2 base 0x{expected_small_data_area2_base_register_value:08X}"

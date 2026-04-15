@@ -1,5 +1,8 @@
 use common_errors::DolrusError;
-use emulation_common_loader::{GcWiiApploaderCallbackCompletionRegisters, GcWiiApploaderCallbackKind, validate_gc_wii_apploader_callback_completion_registers};
+use emulation_common_loader::{
+    GcWiiApploaderCallbackCompletionRegisters, GcWiiApploaderCallbackKind, validate_gc_wii_apploader_callback_completion_registers,
+    validate_gc_wii_phase_requirement,
+};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{GameCubeMachineApploaderCallbackKind, GameCubeMachineGekkoBootPhase};
@@ -90,6 +93,20 @@ fn shared_callback_kind(callback_kind: GameCubeMachineApploaderCallbackKind) -> 
 }
 
 fn callback_kind_from_boot_phase(boot_phase: GameCubeMachineGekkoBootPhase) -> Result<GameCubeMachineApploaderCallbackKind, DolrusError> {
+    validate_gc_wii_phase_requirement(
+        "gamecube machine",
+        "apploader callback completion state",
+        "the entry, init, main, or close phase",
+        boot_phase.as_str(),
+        matches!(
+            boot_phase,
+            GameCubeMachineGekkoBootPhase::Entry
+                | GameCubeMachineGekkoBootPhase::Init
+                | GameCubeMachineGekkoBootPhase::Main
+                | GameCubeMachineGekkoBootPhase::Close
+        ),
+    )?;
+
     match boot_phase {
         GameCubeMachineGekkoBootPhase::Entry => Ok(GameCubeMachineApploaderCallbackKind::Entry),
         GameCubeMachineGekkoBootPhase::Init => Ok(GameCubeMachineApploaderCallbackKind::Init),
@@ -98,10 +115,7 @@ fn callback_kind_from_boot_phase(boot_phase: GameCubeMachineGekkoBootPhase) -> R
         GameCubeMachineGekkoBootPhase::NotStarted
         | GameCubeMachineGekkoBootPhase::Ipl
         | GameCubeMachineGekkoBootPhase::BootDol
-        | GameCubeMachineGekkoBootPhase::MainDolReady => Err(DolrusError::new(format!(
-            "gamecube machine apploader callback completion state requires the entry, init, main, or close phase but the current phase is {}",
-            boot_phase.as_str()
-        ))),
+        | GameCubeMachineGekkoBootPhase::MainDolReady => unreachable!(),
     }
 }
 

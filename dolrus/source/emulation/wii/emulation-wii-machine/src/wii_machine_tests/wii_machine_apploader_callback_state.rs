@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_common_loader::{
     GcWiiApploaderCallbackInFlightRegisters, GcWiiApploaderCallbackKind, gc_wii_apploader_callback_expectation,
-    validate_gc_wii_apploader_callback_in_flight_registers,
+    validate_gc_wii_apploader_callback_in_flight_registers, validate_gc_wii_phase_requirement,
 };
 use emulation_powerpc_core::MachineStateRegister;
 
@@ -59,15 +59,16 @@ impl WiiMachineApploaderCallbackState {
         program_counter: u32,
         apploader_bootstrap_state: WiiMachineApploaderBootstrapState,
     ) -> Result<Self, DolrusError> {
-        if !matches!(
-            apploader_phase,
-            WiiMachineApploaderPhase::Entry | WiiMachineApploaderPhase::Init | WiiMachineApploaderPhase::Main | WiiMachineApploaderPhase::Close
-        ) {
-            return Err(DolrusError::new(format!(
-                "wii machine apploader callback state requires the entry, init, main, or close phase but the current phase is {}",
-                apploader_phase.as_str()
-            )));
-        }
+        validate_gc_wii_phase_requirement(
+            "wii machine",
+            "apploader callback state",
+            "the entry, init, main, or close phase",
+            apploader_phase.as_str(),
+            matches!(
+                apploader_phase,
+                WiiMachineApploaderPhase::Entry | WiiMachineApploaderPhase::Init | WiiMachineApploaderPhase::Main | WiiMachineApploaderPhase::Close
+            ),
+        )?;
         if stack_pointer_register_value != WII_MACHINE_APPLOADER_STACK_POINTER {
             return Err(DolrusError::new(format!(
                 "wii machine apploader callback state {WII_MACHINE_STACK_POINTER_REGISTER_NAME} has 0x{stack_pointer_register_value:08X} instead of 0x{WII_MACHINE_APPLOADER_STACK_POINTER:08X}"

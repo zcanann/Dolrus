@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_common_loader::{GcWiiMainDolHandoffCommonRegisters, validate_gc_wii_main_dol_handoff_common_registers};
+use emulation_common_loader::{GcWiiMainDolHandoffCommonRegisters, validate_gc_wii_main_dol_handoff_common_registers, validate_gc_wii_phase_requirement};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{WiiMachineApploaderPhase, wii_machine_broadway_boot_state::WII_MACHINE_APPLOADER_STACK_POINTER};
@@ -41,12 +41,13 @@ impl WiiMachineMainDolHandoffState {
         link_register_value: u32,
         program_counter: u32,
     ) -> Result<Self, DolrusError> {
-        if !matches!(apploader_phase, WiiMachineApploaderPhase::BootDol | WiiMachineApploaderPhase::MainDolReady) {
-            return Err(DolrusError::new(format!(
-                "wii machine main DOL handoff state requires the boot-dol or main-dol-ready phase but the current phase is {}",
-                apploader_phase.as_str()
-            )));
-        }
+        validate_gc_wii_phase_requirement(
+            "wii machine",
+            "main DOL handoff state",
+            "the boot-dol or main-dol-ready phase",
+            apploader_phase.as_str(),
+            matches!(apploader_phase, WiiMachineApploaderPhase::BootDol | WiiMachineApploaderPhase::MainDolReady),
+        )?;
         validate_gc_wii_main_dol_handoff_common_registers(GcWiiMainDolHandoffCommonRegisters::new(
             "wii machine",
             "broadway",

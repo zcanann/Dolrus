@@ -1,0 +1,40 @@
+Session: 2026-04-14 22:29:10
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing by centralizing shared apploader and main-DOL phase-requirement validation so both console machine paths reuse one helper for callback-state, callback-completion, bootstrap-state, and main-DOL handoff phase guards.
+
+Summary:
+- Added `gc_wii_phase_requirement.rs` to `emulation-common-loader` with `validate_gc_wii_phase_requirement`, covering the shared GC/Wii error surface for machine state views that require specific apploader or main-DOL phases.
+- Exported the new shared phase-requirement helper from `emulation-common-loader` for console machine reuse.
+- Refactored GameCube machine apploader callback-state and callback-completion-state phase validation to delegate their required phase checks to the shared helper before mapping console-local phases to callback kinds.
+- Refactored GameCube machine apploader bootstrap-state and main-DOL handoff-state readers to delegate their required phase checks to the shared helper while preserving GameCube-specific retained-register validation.
+- Refactored Wii machine apploader callback-state, callback-completion-state, apploader bootstrap-state, and main-DOL handoff-state validation to delegate the same required phase checks to the shared helper while preserving Wii-specific fixed stack-pointer validation.
+- Added focused `emulation-common-loader` unit coverage for accepted and rejected shared phase requirements.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_phase_requirement.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/wii_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/wii_machine_apploader_callback_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- Targeted tests passed:
+  - `emulation-common-loader`: 68 passed.
+  - `emulation-gamecube-machine`: 116 passed.
+  - `emulation-wii-machine`: 110 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed in this lane worktree.
+
+Notes:
+- Left the pre-existing unrelated dirty file `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this was a narrow shared validation cleanup inside the existing emulation-common and console-machine layers.
+
+Most likely next step:
+- Continue lifting the remaining GC/Wii duplicated apploader bootstrap or callback-state seams that still differ only by console-local retained-register validation, unless a more direct GC/Wii bootability blocker overtakes shared bootstrap cleanup.

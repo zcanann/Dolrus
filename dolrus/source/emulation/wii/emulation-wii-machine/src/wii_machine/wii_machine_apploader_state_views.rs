@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_common_loader::validate_gc_wii_phase_requirement;
 
 use super::WiiMachine;
 use crate::{WiiMachineApploaderBootstrapState, WiiMachineApploaderTransferRequest};
@@ -38,20 +39,21 @@ impl WiiMachine {
 
     pub(crate) fn read_apploader_bootstrap_state(&self) -> Result<WiiMachineApploaderBootstrapState, DolrusError> {
         let apploader_phase = self.broadway_boot_state.apploader_phase();
-        if !matches!(
-            apploader_phase,
-            crate::WiiMachineApploaderPhase::Entry
-                | crate::WiiMachineApploaderPhase::Init
-                | crate::WiiMachineApploaderPhase::Main
-                | crate::WiiMachineApploaderPhase::Close
-                | crate::WiiMachineApploaderPhase::BootDol
-                | crate::WiiMachineApploaderPhase::MainDolReady
-        ) {
-            return Err(DolrusError::new(format!(
-                "wii machine apploader bootstrap state requires the entry, init, main, close, boot-dol, or main-dol-ready phase but the current phase is {}",
-                apploader_phase.as_str()
-            )));
-        }
+        validate_gc_wii_phase_requirement(
+            "wii machine",
+            "apploader bootstrap state",
+            "the entry, init, main, close, boot-dol, or main-dol-ready phase",
+            apploader_phase.as_str(),
+            matches!(
+                apploader_phase,
+                crate::WiiMachineApploaderPhase::Entry
+                    | crate::WiiMachineApploaderPhase::Init
+                    | crate::WiiMachineApploaderPhase::Main
+                    | crate::WiiMachineApploaderPhase::Close
+                    | crate::WiiMachineApploaderPhase::BootDol
+                    | crate::WiiMachineApploaderPhase::MainDolReady
+            ),
+        )?;
 
         let bootstrap_state = match self.apploader_bootstrap_state {
             Some(bootstrap_state) => WiiMachineApploaderBootstrapState::from_bootstrap_surface_values(

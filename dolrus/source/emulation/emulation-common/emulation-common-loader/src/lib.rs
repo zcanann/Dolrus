@@ -14,6 +14,7 @@ mod gc_wii_mem1_reservations;
 mod gc_wii_optical_disc_load_report;
 mod gc_wii_optical_disc_load_request;
 mod gc_wii_optical_disc_loader;
+mod gc_wii_phase_requirement;
 mod gc_wii_staged_entry_point;
 
 pub use boot_image::{BootImage, LoadTarget};
@@ -36,4 +37,5 @@ pub use gc_wii_mem1_reservations::{GcWiiReservedMem1Region, validate_gc_wii_main
 pub use gc_wii_optical_disc_load_report::GcWiiOpticalDiscLoadReport;
 pub use gc_wii_optical_disc_load_request::GcWiiOpticalDiscLoadRequest;
 pub use gc_wii_optical_disc_loader::GcWiiOpticalDiscLoader;
+pub use gc_wii_phase_requirement::validate_gc_wii_phase_requirement;
 pub use gc_wii_staged_entry_point::validate_gc_wii_staged_entry_point;

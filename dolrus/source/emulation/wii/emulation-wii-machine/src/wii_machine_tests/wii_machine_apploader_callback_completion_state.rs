@@ -1,5 +1,8 @@
 use common_errors::DolrusError;
-use emulation_common_loader::{GcWiiApploaderCallbackCompletionRegisters, GcWiiApploaderCallbackKind, validate_gc_wii_apploader_callback_completion_registers};
+use emulation_common_loader::{
+    GcWiiApploaderCallbackCompletionRegisters, GcWiiApploaderCallbackKind, validate_gc_wii_apploader_callback_completion_registers,
+    validate_gc_wii_phase_requirement,
+};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{WiiMachineApploaderPhase, wii_machine_broadway_boot_state::WII_MACHINE_APPLOADER_STACK_POINTER};
@@ -39,6 +42,16 @@ impl WiiMachineApploaderCallbackCompletionState {
         link_register_value: u32,
         program_counter: u32,
     ) -> Result<Self, DolrusError> {
+        validate_gc_wii_phase_requirement(
+            "wii machine",
+            "apploader callback completion state",
+            "the entry, init, main, or close phase",
+            apploader_phase.as_str(),
+            matches!(
+                apploader_phase,
+                WiiMachineApploaderPhase::Entry | WiiMachineApploaderPhase::Init | WiiMachineApploaderPhase::Main | WiiMachineApploaderPhase::Close
+            ),
+        )?;
         let callback_kind = shared_callback_kind(apploader_phase)?;
         if stack_pointer_register_value != WII_MACHINE_APPLOADER_STACK_POINTER {
             return Err(DolrusError::new(format!(
@@ -82,10 +95,7 @@ fn shared_callback_kind(apploader_phase: WiiMachineApploaderPhase) -> Result<GcW
         WiiMachineApploaderPhase::Init => Ok(GcWiiApploaderCallbackKind::Init),
         WiiMachineApploaderPhase::Main => Ok(GcWiiApploaderCallbackKind::Main),
         WiiMachineApploaderPhase::Close => Ok(GcWiiApploaderCallbackKind::Close),
-        WiiMachineApploaderPhase::NotStarted | WiiMachineApploaderPhase::BootDol | WiiMachineApploaderPhase::MainDolReady => Err(DolrusError::new(format!(
-            "wii machine apploader callback completion state requires the entry, init, main, or close phase but the current phase is {}",
-            apploader_phase.as_str()
-        ))),
+        WiiMachineApploaderPhase::NotStarted | WiiMachineApploaderPhase::BootDol | WiiMachineApploaderPhase::MainDolReady => unreachable!(),
     }
 }
 
