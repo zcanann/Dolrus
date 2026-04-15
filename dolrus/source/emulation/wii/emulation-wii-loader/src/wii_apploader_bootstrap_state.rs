@@ -1,4 +1,7 @@
 use common_errors::DolrusError;
+use emulation_common_loader::{
+    GcWiiApploaderRequiredCallbackFunctions, validate_gc_wii_apploader_report_stub_word, validate_gc_wii_apploader_required_callback_functions,
+};
 
 use crate::{WiiApploaderEntryFunctionTable, WiiApploaderTransferRequest, WiiBootstrapApploaderSurface};
 
@@ -37,13 +40,7 @@ impl WiiApploaderBootstrapState {
         transfer_request: WiiApploaderTransferRequest,
     ) -> Result<Self, DolrusError> {
         let apploader_bootstrap_surface = WiiBootstrapApploaderSurface::new();
-        if report_stub_word_value != apploader_bootstrap_surface.report_stub_word_value() {
-            return Err(DolrusError::new(format!(
-                "wii machine apploader report stub word at 0x{:08X} has 0x{report_stub_word_value:08X} instead of 0x{:08X}",
-                apploader_bootstrap_surface.report_stub_address(),
-                apploader_bootstrap_surface.report_stub_word_value()
-            )));
-        }
+        validate_gc_wii_apploader_report_stub_word("wii machine", &apploader_bootstrap_surface, report_stub_word_value)?;
 
         Ok(Self::new(
             function_table.init_function_address(),
@@ -79,26 +76,18 @@ impl WiiApploaderBootstrapState {
         close_function_is_required: bool,
     ) -> Result<Self, DolrusError> {
         let apploader_bootstrap_surface = WiiBootstrapApploaderSurface::new();
-        validate_populated_callback_word(
-            phase_label,
-            apploader_bootstrap_surface.init_function_pointer_address(),
-            self.init_function_address(),
-            "init",
-            init_function_is_required,
-        )?;
-        validate_populated_callback_word(
-            phase_label,
-            apploader_bootstrap_surface.main_function_pointer_address(),
-            self.main_function_address(),
-            "main",
-            main_function_is_required,
-        )?;
-        validate_populated_callback_word(
-            phase_label,
-            apploader_bootstrap_surface.close_function_pointer_address(),
-            self.close_function_address(),
-            "close",
-            close_function_is_required,
+        validate_gc_wii_apploader_required_callback_functions(
+            &apploader_bootstrap_surface,
+            GcWiiApploaderRequiredCallbackFunctions::new(
+                "wii machine",
+                phase_label,
+                self.init_function_address(),
+                self.main_function_address(),
+                self.close_function_address(),
+                init_function_is_required,
+                main_function_is_required,
+                close_function_is_required,
+            ),
         )?;
 
         Ok(self)
@@ -139,22 +128,6 @@ impl WiiApploaderBootstrapState {
     pub const fn transfer_disc_offset_bytes(self) -> u64 {
         (self.transfer_disc_offset_word_units as u64) << 2
     }
-}
-
-fn validate_populated_callback_word(
-    phase_label: &str,
-    callback_word_address: u32,
-    callback_function_address: u32,
-    callback_label: &str,
-    callback_is_required: bool,
-) -> Result<(), DolrusError> {
-    if callback_is_required && callback_function_address == 0 {
-        return Err(DolrusError::new(format!(
-            "wii machine apploader {callback_label} function word at 0x{callback_word_address:08X} is still zero even though the current phase is {phase_label}"
-        )));
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]
