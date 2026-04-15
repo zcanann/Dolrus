@@ -1,0 +1,79 @@
+Session: 2026-04-14 22:35:08
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-22-23-58.txt.txt`
+- `session_logs/2026-04-14-22-16-44.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression at the callback-return handoff itself by pinning the direct control transfer into `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS` (`0x08017E24`) and confirming the divergent preserved surface already exists at that exact return boundary.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging over more app polish.
+- The reviewed sessions had already localized the mismatch to shared-prepare entry, shared-loop reentry, and callback return.
+- The next smallest unblocker was to move from “the values are already wrong at callback return” to “the values are already wrong at the direct ARM-target-to-Thumb handoff that lands on callback return,” which narrows the fault further without drifting into GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/callback_return_reentry_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_callback_return_handoff_from_the_shared_callback_arm_target_already_restores_the_divergent_preserved_surface`
+
+Key finding captured by the new regression:
+- When the full startup-entry path reaches callback return `0x08017E24`, the immediately preceding instruction address is `0x080007B8`.
+- `0x080007B8` lies inside the shared callback ARM target region that starts at `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS` (`0x08000708`) and ends at `0x0800081C`.
+- The recent control-transfer report at that checkpoint includes:
+  - `Arm 0x080007B8: 0xE12FFF1E -> Thumb 0x08017E24`
+- At that exact handoff boundary, before any further Thumb-side callback-return branching:
+  - callback pointer/context/stack slots are cleared
+  - callback gate is cleared
+  - callback counter is cleared
+  - no DMA is pending
+- Yet the preserved caller surface already differs from the clean staged second-iteration path:
+  - full startup-entry path still has:
+    - `r4 = 0x081DD7C0`
+    - `r5 = 0x0000088A`
+    - `r6 = 0x0300034C`
+    - `r7 = 0x00000004`
+    - `sp = 0x03007FDC`
+    - `[sp] = 0x00000000`
+    - `lr = 0x08017E25`
+  - clean staged second-iteration path has:
+    - `r4 = 0x00000000`
+    - `r5 = 0x00000000`
+    - `r6 = 0x00000000`
+    - `r7 = 0x00000000`
+    - `sp = 0x03007FFC`
+    - `[sp] = 0x0300004C`
+    - `lr = 0x08018061`
+- This narrows the fault further:
+  - the divergence is not introduced by the Thumb callback-return instruction at `0x08017E24`,
+  - the bad preserved surface is already present at the direct ARM-target-to-Thumb handoff,
+  - the missing cleanup/rebuild must happen earlier inside the shared callback ARM target path or in the preserved context that it returns with.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now pins the divergent preserved surface to the exact ARM-target return handoff that enters callback return.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_handoff_from_the_shared_callback_arm_target_already_restores_the_divergent_preserved_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- While working, I observed that the preceding provenance-focused owner-ROM regression work had already been committed in `HEAD` together with:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+  - `session_logs/2026-04-14-22-23-58.txt.txt`
+  - `session_logs/2026-04-14-22-31-14.txt.txt`
+- I left that committed work intact and only added this session log for the new callback-handoff localization step.
+
+Likely next step:
+- Inspect the earlier portion of the shared callback ARM target region leading up to `0x080007B8`, then compare that restored context against the clean loop-front push/pop path (`0x08017E34` / `0x08018060`) to determine where the startup-entry path fails to rebuild the clean second-iteration preserved frame before reentering the shared loop.
