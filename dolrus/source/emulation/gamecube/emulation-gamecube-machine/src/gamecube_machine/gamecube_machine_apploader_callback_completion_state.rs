@@ -1,10 +1,10 @@
 use common_errors::DolrusError;
+use emulation_common_loader::{GcWiiApploaderCallbackCompletionRegisters, GcWiiApploaderCallbackKind, validate_gc_wii_apploader_callback_completion_registers};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{GameCubeMachineApploaderCallbackKind, GameCubeMachineGekkoBootPhase};
 
 const GAMECUBE_MACHINE_RETURN_VALUE_REGISTER_NAME: &str = "r3";
-const GAMECUBE_MACHINE_CALLBACK_RETURN_ADDRESS: u32 = 0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GameCubeMachineApploaderCallbackCompletionState {
@@ -47,38 +47,15 @@ impl GameCubeMachineApploaderCallbackCompletionState {
         program_counter: u32,
     ) -> Result<Self, DolrusError> {
         let callback_kind = callback_kind_from_boot_phase(boot_phase)?;
-
-        if link_register_value != GAMECUBE_MACHINE_CALLBACK_RETURN_ADDRESS {
-            return Err(DolrusError::new(format!(
-                "gamecube machine apploader callback completion state link register has 0x{link_register_value:08X} instead of 0x{GAMECUBE_MACHINE_CALLBACK_RETURN_ADDRESS:08X}"
-            )));
-        }
-        if program_counter != GAMECUBE_MACHINE_CALLBACK_RETURN_ADDRESS {
-            return Err(DolrusError::new(format!(
-                "gamecube machine apploader {} callback completion state program counter has 0x{program_counter:08X} instead of the callback return address 0x{GAMECUBE_MACHINE_CALLBACK_RETURN_ADDRESS:08X}",
-                callback_kind.as_str()
-            )));
-        }
-
-        let return_value_is_required = matches!(
-            callback_kind,
-            GameCubeMachineApploaderCallbackKind::Main | GameCubeMachineApploaderCallbackKind::Close
-        );
-        if call_return_value_is_available != return_value_is_required {
-            let availability_message = if return_value_is_required {
-                format!(
-                    "gamecube machine apploader {} callback completion state requires a completed return value in {GAMECUBE_MACHINE_RETURN_VALUE_REGISTER_NAME}",
-                    callback_kind.as_str()
-                )
-            } else {
-                format!(
-                    "gamecube machine apploader {} callback completion state must not expose a completed return value in {GAMECUBE_MACHINE_RETURN_VALUE_REGISTER_NAME}",
-                    callback_kind.as_str()
-                )
-            };
-
-            return Err(DolrusError::new(availability_message));
-        }
+        let callback_return_value = validate_gc_wii_apploader_callback_completion_registers(GcWiiApploaderCallbackCompletionRegisters::new(
+            "gamecube machine",
+            shared_callback_kind(callback_kind),
+            GAMECUBE_MACHINE_RETURN_VALUE_REGISTER_NAME,
+            return_value_register_value,
+            call_return_value_is_available,
+            link_register_value,
+            program_counter,
+        ))?;
 
         Ok(Self::new(
             callback_kind,
@@ -86,7 +63,7 @@ impl GameCubeMachineApploaderCallbackCompletionState {
             stack_pointer_register_value,
             small_data_area2_base_register_value,
             small_data_area_base_register_value,
-            call_return_value_is_available.then_some(return_value_register_value),
+            callback_return_value,
         ))
     }
 
@@ -100,6 +77,15 @@ impl GameCubeMachineApploaderCallbackCompletionState {
 
     pub const fn return_value_is_available(self) -> bool {
         self.callback_return_value.is_some()
+    }
+}
+
+fn shared_callback_kind(callback_kind: GameCubeMachineApploaderCallbackKind) -> GcWiiApploaderCallbackKind {
+    match callback_kind {
+        GameCubeMachineApploaderCallbackKind::Entry => GcWiiApploaderCallbackKind::Entry,
+        GameCubeMachineApploaderCallbackKind::Init => GcWiiApploaderCallbackKind::Init,
+        GameCubeMachineApploaderCallbackKind::Main => GcWiiApploaderCallbackKind::Main,
+        GameCubeMachineApploaderCallbackKind::Close => GcWiiApploaderCallbackKind::Close,
     }
 }
 

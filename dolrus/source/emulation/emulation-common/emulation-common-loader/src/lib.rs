@@ -1,5 +1,6 @@
 mod boot_image;
 mod gc_wii_apploader_bootstrap_surface;
+mod gc_wii_apploader_callback_completion_registers;
 mod gc_wii_apploader_callback_register_update;
 mod gc_wii_boot_region_layout;
 mod gc_wii_executable_dol_image;
@@ -14,6 +15,7 @@ mod gc_wii_staged_entry_point;
 
 pub use boot_image::{BootImage, LoadTarget};
 pub use gc_wii_apploader_bootstrap_surface::{GcWiiApploaderBootstrapSurface, seed_gc_wii_apploader_bootstrap_surface_words};
+pub use gc_wii_apploader_callback_completion_registers::{GcWiiApploaderCallbackCompletionRegisters, validate_gc_wii_apploader_callback_completion_registers};
 pub use gc_wii_apploader_callback_register_update::{
     GcWiiApploaderCallbackKind, GcWiiApploaderCallbackRegisterUpdate, gc_wii_apploader_callback_register_update,
 };

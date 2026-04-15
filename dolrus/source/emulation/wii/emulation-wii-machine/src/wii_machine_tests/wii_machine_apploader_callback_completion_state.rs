@@ -1,11 +1,11 @@
 use common_errors::DolrusError;
+use emulation_common_loader::{GcWiiApploaderCallbackCompletionRegisters, GcWiiApploaderCallbackKind, validate_gc_wii_apploader_callback_completion_registers};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{WiiMachineApploaderPhase, wii_machine_broadway_boot_state::WII_MACHINE_APPLOADER_STACK_POINTER};
 
 const WII_MACHINE_STACK_POINTER_REGISTER_NAME: &str = "r1";
 const WII_MACHINE_RETURN_VALUE_REGISTER_NAME: &str = "r3";
-const WII_MACHINE_CALLBACK_RETURN_ADDRESS: u32 = 0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct WiiMachineApploaderCallbackCompletionState {
@@ -39,54 +39,27 @@ impl WiiMachineApploaderCallbackCompletionState {
         link_register_value: u32,
         program_counter: u32,
     ) -> Result<Self, DolrusError> {
-        if !matches!(
-            apploader_phase,
-            WiiMachineApploaderPhase::Entry | WiiMachineApploaderPhase::Init | WiiMachineApploaderPhase::Main | WiiMachineApploaderPhase::Close
-        ) {
-            return Err(DolrusError::new(format!(
-                "wii machine apploader callback completion state requires the entry, init, main, or close phase but the current phase is {}",
-                apploader_phase.as_str()
-            )));
-        }
+        let callback_kind = shared_callback_kind(apploader_phase)?;
         if stack_pointer_register_value != WII_MACHINE_APPLOADER_STACK_POINTER {
             return Err(DolrusError::new(format!(
                 "wii machine apploader callback completion state {WII_MACHINE_STACK_POINTER_REGISTER_NAME} has 0x{stack_pointer_register_value:08X} instead of 0x{WII_MACHINE_APPLOADER_STACK_POINTER:08X}"
             )));
         }
-        if link_register_value != WII_MACHINE_CALLBACK_RETURN_ADDRESS {
-            return Err(DolrusError::new(format!(
-                "wii machine apploader callback completion state link register has 0x{link_register_value:08X} instead of 0x{WII_MACHINE_CALLBACK_RETURN_ADDRESS:08X}"
-            )));
-        }
-        if program_counter != WII_MACHINE_CALLBACK_RETURN_ADDRESS {
-            return Err(DolrusError::new(format!(
-                "wii machine apploader {} callback completion state program counter has 0x{program_counter:08X} instead of the callback return address 0x{WII_MACHINE_CALLBACK_RETURN_ADDRESS:08X}",
-                apploader_phase.as_str()
-            )));
-        }
-
-        let return_value_is_required = matches!(apploader_phase, WiiMachineApploaderPhase::Main | WiiMachineApploaderPhase::Close);
-        if call_return_value_is_available != return_value_is_required {
-            let availability_message = if return_value_is_required {
-                format!(
-                    "wii machine apploader {} callback completion state requires a completed return value in {WII_MACHINE_RETURN_VALUE_REGISTER_NAME}",
-                    apploader_phase.as_str()
-                )
-            } else {
-                format!(
-                    "wii machine apploader {} callback completion state must not expose a completed return value in {WII_MACHINE_RETURN_VALUE_REGISTER_NAME}",
-                    apploader_phase.as_str()
-                )
-            };
-
-            return Err(DolrusError::new(availability_message));
-        }
+        let callback_return_value = validate_gc_wii_apploader_callback_completion_registers(GcWiiApploaderCallbackCompletionRegisters::new(
+            "wii machine",
+            callback_kind,
+            WII_MACHINE_RETURN_VALUE_REGISTER_NAME,
+            return_value_register_value,
+            call_return_value_is_available,
+            link_register_value,
+            program_counter,
+        ))?;
 
         Ok(Self::new(
             apploader_phase,
             machine_state_register,
             stack_pointer_register_value,
-            call_return_value_is_available.then_some(return_value_register_value),
+            callback_return_value,
         ))
     }
 
@@ -100,6 +73,19 @@ impl WiiMachineApploaderCallbackCompletionState {
 
     pub const fn return_value_is_available(self) -> bool {
         self.callback_return_value.is_some()
+    }
+}
+
+fn shared_callback_kind(apploader_phase: WiiMachineApploaderPhase) -> Result<GcWiiApploaderCallbackKind, DolrusError> {
+    match apploader_phase {
+        WiiMachineApploaderPhase::Entry => Ok(GcWiiApploaderCallbackKind::Entry),
+        WiiMachineApploaderPhase::Init => Ok(GcWiiApploaderCallbackKind::Init),
+        WiiMachineApploaderPhase::Main => Ok(GcWiiApploaderCallbackKind::Main),
+        WiiMachineApploaderPhase::Close => Ok(GcWiiApploaderCallbackKind::Close),
+        WiiMachineApploaderPhase::NotStarted | WiiMachineApploaderPhase::BootDol | WiiMachineApploaderPhase::MainDolReady => Err(DolrusError::new(format!(
+            "wii machine apploader callback completion state requires the entry, init, main, or close phase but the current phase is {}",
+            apploader_phase.as_str()
+        ))),
     }
 }
 
