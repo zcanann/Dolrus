@@ -1,0 +1,71 @@
+Session: 2026-04-14 22:17:15
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-22-04-37.txt.txt`
+- `session_logs/2026-04-14-21-56-59.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression in the real-callback comparison lane by locking the preserved caller registers at shared-prepare entry `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS` (`0x08019A64`) before the prepare prologue push saves them onto the stack.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging over more app polish.
+- The previous session had already proven the reentered shared-prepare stack words were wrong by `0x08019A6C`.
+- The next smallest unblocker was to move one instruction boundary earlier and determine whether those wrong saved words were already present in the incoming preserved registers before the prepare helper started pushing them.
+- This stayed inside active GBA machine bring-up work and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_entry_preserved_registers_already_differ_before_reentered_prepare_prologue_pushes_begin`
+
+Key finding captured by the new regression:
+- The mismatch is already present at shared-prepare entry `0x08019A64`, before the helper prologue push at `0x08019A64` saves `r4`-`r7` and `lr`.
+- At that checkpoint both the full startup-entry path and the staged real-callback path still have:
+  - `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`
+  - no pending DMA
+- Full startup-entry path at shared-prepare entry:
+  - `r4 = OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS` (`0x081DD7C0`)
+  - `r5 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS` (`0x0000088A`)
+  - `r6 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS` (`0x0300034C`)
+  - `r7 = 0x00000004`
+  - `lr = OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1` (`0x08017E21`)
+  - `sp = 0x03007FDC`
+- Staged direct shared-prepare path at the same checkpoint:
+  - `r4 = 0x00000000`
+  - `r5 = 0x00000000`
+  - `r6 = 0x00000000`
+  - `r7 = 0x00000000`
+  - `lr = OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1` (`0x08017E21`)
+  - `sp = 0x03007FFC`
+- This narrows the fault further:
+  - the wrong saved frame seen at `0x08019A6C` is not being created by the push itself,
+  - the incoming preserved registers already carry the startup descriptor/runtime-table provenance before the push begins,
+  - the missing staged setup is earlier than the prepare prologue in the real-callback path.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now pins the mismatch to the incoming preserved register surface at shared-prepare entry, not just the saved stack frame after the first push.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_entry_preserved_registers_already_differ_before_reentered_prepare_prologue_pushes_begin -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+  - Note: the first full-workspace attempt reported a neighboring owner-ROM startup-path assertion mismatch in the already-active second-iteration reentry lane, but rerunning that exact test in isolation passed and the subsequent full `cargo test --workspace` run passed cleanly.
+
+Notes:
+- While I was working, another concurrent session wrote `session_logs/2026-04-14-22-16-44.txt.txt` and left a separate uncommitted change in `.../owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`.
+- I left that concurrent work untouched.
+- I also removed the temporary workspace test output log after verification.
+
+Likely next step:
+- Compare one step earlier than shared-prepare entry in the real-callback lane, specifically the callback-return-to-prepare handoff leading into `0x08019A64`, to identify where `r4`-`r7` first acquire the descriptor/runtime-table preserved surface.

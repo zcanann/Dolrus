@@ -1,0 +1,73 @@
+Session: 2026-04-14 22:16:44
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-22-07-07.txt.txt`
+- `session_logs/2026-04-14-22-04-37.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression at shared-loop reentry, this time locking the preserved caller surface at `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS` (`0x08017E1C`) before the branch into shared prepare.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging over more app polish.
+- The previous session already proved the preserved-frame mismatch exists by shared-prepare entry `0x08019A64`.
+- The next smallest unblocker was to move one step earlier and determine whether the missing setup is already absent at shared-loop reentry itself, before the call into shared prepare.
+- This stayed in active GBA bring-up work and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_loop_reentry_preserved_registers_already_differ_before_branching_into_shared_prepare`
+
+Key finding captured by the new regression:
+- The divergence is already present at shared-loop reentry `0x08017E1C`, before control branches into the shared-prepare helper.
+- At that checkpoint both paths still have:
+  - callback pointer/context/stack slots cleared
+  - callback gate cleared
+  - callback counter cleared
+  - no pending DMA
+- Full startup-entry path preserved caller surface at shared-loop reentry:
+  - `r4 = OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS` (`0x081DD7C0`)
+  - `r5 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS` (`0x0000088A`)
+  - `r6 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS` (`0x0300034C`)
+  - `r7 = 0x00000004`
+  - `lr = OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS | 1` (`0x08017E29`)
+  - `[sp] = 0x00000000` at `sp = 0x03007FDC`
+- Clean staged second-iteration path preserved caller surface at the same checkpoint:
+  - `r4 = 0x00000000`
+  - `r5 = 0x00000000`
+  - `r6 = 0x00000000`
+  - `r7 = 0x00000000`
+  - `lr = 0x08018061`
+  - `[sp] = 0x0300004C` at `sp = 0x03007FFC`
+- This narrows the fault further:
+  - the mismatch is not introduced by the branch into shared prepare,
+  - the incoming preserved registers and caller frame are already wrong at shared-loop reentry,
+  - the missing staged setup must happen before or during the callback-return-to-iteration-return handoff, not in shared prepare itself.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now pins the preserved-frame mismatch to shared-loop reentry before shared prepare begins.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_loop_reentry_preserved_registers_already_differ_before_branching_into_shared_prepare -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The worktree was not clean at the end of the session. Other observed changes include:
+  - modified `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`
+  - untracked `dolrus/workspace-test-output.log`
+- I left those other changes untouched and only advanced the shared-loop reentry regression plus this session log.
+
+Likely next step:
+- Compare one step earlier across the callback-return handoff itself, especially the transition from `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS` (`0x08017E24`) through `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS` (`0x08017E28`), to determine where `r4`-`r7`, `lr`, and the caller stack word stop matching the clean second-iteration path.
