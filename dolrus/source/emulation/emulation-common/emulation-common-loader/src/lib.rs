@@ -4,6 +4,7 @@ mod gc_wii_apploader_callback_register_update;
 mod gc_wii_boot_region_layout;
 mod gc_wii_executable_dol_image;
 mod gc_wii_file_system_table_image;
+mod gc_wii_main_dol_handoff_common_registers;
 mod gc_wii_mem1_range;
 mod gc_wii_mem1_reservations;
 mod gc_wii_optical_disc_load_report;
@@ -19,6 +20,7 @@ pub use gc_wii_apploader_callback_register_update::{
 pub use gc_wii_boot_region_layout::validate_gc_wii_boot_region_layout;
 pub use gc_wii_executable_dol_image::{GcWiiExecutableDolImage, GcWiiExecutableDolSection};
 pub use gc_wii_file_system_table_image::GcWiiFileSystemTableImage;
+pub use gc_wii_main_dol_handoff_common_registers::{GcWiiMainDolHandoffCommonRegisters, validate_gc_wii_main_dol_handoff_common_registers};
 pub use gc_wii_mem1_range::validate_gc_wii_mem1_range;
 pub use gc_wii_mem1_reservations::{GcWiiReservedMem1Region, validate_gc_wii_main_dol_mem1_reservations, validate_gc_wii_staged_mem1_reservations};
 pub use gc_wii_optical_disc_load_report::GcWiiOpticalDiscLoadReport;

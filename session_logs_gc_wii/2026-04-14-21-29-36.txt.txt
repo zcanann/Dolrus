@@ -1,0 +1,39 @@
+Session: 2026-04-14 21:29:36
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing by centralizing the common main-DOL handoff register invariants so both machine launch-boundary validators reuse one shared source of truth.
+
+Summary:
+- Added `gc_wii_main_dol_handoff_common_registers.rs` to `emulation-common-loader` with `GcWiiMainDolHandoffCommonRegisters` plus `validate_gc_wii_main_dol_handoff_common_registers`, covering the shared machine-state-register, stack-pointer, entry-point, program-counter, consumed-return-value, and zero-link-register checks at the GC/Wii main-DOL boundary.
+- Refactored `GameCubeMachineMainDolHandoffState::from_boot_state_values` to call the shared helper for the common main-DOL handoff invariants while keeping the GameCube-specific retained bootstrap `r2`/`r13` validation local.
+- Refactored `WiiMachineMainDolHandoffState::from_boot_state_values` to call the same helper while preserving the Wii-specific stack-pointer wording and the existing typed handoff surface.
+- Added focused `emulation-common-loader` unit coverage for the shared main-DOL handoff helper so both consoles now exercise the same shared error surface for common handoff drift cases.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/Cargo.toml`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_main_dol_handoff_common_registers.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_handoff_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_handoff_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader` from `dolrus/`.
+- `emulation-common-loader` tests passed: 44 passed.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 119 passed.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` ran 113 unit tests successfully, then the crate-level doctest phase failed with a `rustdoc` crate-resolution error for `emulation_wii_loader` while compiling `emulation-wii-machine`.
+- Ran `cargo test -p emulation-wii-machine --lib` from `dolrus/`.
+- `emulation-wii-machine --lib` passed: 113 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+- The workspace-level failure remains outside the GC/Wii files touched in this session.
+
+Notes:
+- No ADR was needed; this was a narrow shared GC/Wii launch-boundary validation seam inside the existing loader and machine layers.
+
+Most likely next step:
+- Continue lifting the remaining duplicated GC/Wii bootstrap-state or callback-boundary validation rules that still differ only by console-specific register expectations, unless a concrete GC/Wii bootability gap overtakes shared bootstrap plumbing as the higher-leverage next task.

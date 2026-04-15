@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_common_loader::{GcWiiMainDolHandoffCommonRegisters, validate_gc_wii_main_dol_handoff_common_registers};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{WiiMachineApploaderPhase, wii_machine_broadway_boot_state::WII_MACHINE_APPLOADER_STACK_POINTER};
@@ -46,38 +47,22 @@ impl WiiMachineMainDolHandoffState {
                 apploader_phase.as_str()
             )));
         }
-        if machine_state_register != expected_machine_state_register {
-            return Err(DolrusError::new(format!(
-                "wii machine broadway main DOL handoff machine state register has {} instead of {}",
-                format_machine_state_register(machine_state_register),
-                format_machine_state_register(expected_machine_state_register)
-            )));
-        }
-        if stack_pointer_register_value != WII_MACHINE_APPLOADER_STACK_POINTER {
-            return Err(DolrusError::new(format!(
-                "wii machine broadway main DOL handoff {WII_MACHINE_STACK_POINTER_REGISTER_NAME} has 0x{stack_pointer_register_value:08X} instead of 0x{WII_MACHINE_APPLOADER_STACK_POINTER:08X}"
-            )));
-        }
-        if entry_point_register_value != expected_entry_point_address {
-            return Err(DolrusError::new(format!(
-                "wii machine broadway main DOL handoff {WII_MACHINE_ENTRY_POINT_REGISTER_NAME} has 0x{entry_point_register_value:08X} instead of the staged entry point 0x{expected_entry_point_address:08X}"
-            )));
-        }
-        if program_counter != expected_entry_point_address {
-            return Err(DolrusError::new(format!(
-                "wii machine broadway main DOL handoff program counter has 0x{program_counter:08X} instead of the staged entry point 0x{expected_entry_point_address:08X}"
-            )));
-        }
-        if call_return_value_is_available {
-            return Err(DolrusError::new(
-                "wii machine broadway main DOL handoff must not expose a completed call return value after the apploader close result has been consumed",
-            ));
-        }
-        if link_register_value != 0 {
-            return Err(DolrusError::new(format!(
-                "wii machine broadway main DOL handoff link register has 0x{link_register_value:08X} instead of 0x00000000"
-            )));
-        }
+        validate_gc_wii_main_dol_handoff_common_registers(GcWiiMainDolHandoffCommonRegisters::new(
+            "wii machine",
+            "broadway",
+            WII_MACHINE_STACK_POINTER_REGISTER_NAME,
+            stack_pointer_register_value,
+            WII_MACHINE_APPLOADER_STACK_POINTER,
+            None,
+            WII_MACHINE_ENTRY_POINT_REGISTER_NAME,
+            entry_point_register_value,
+            expected_entry_point_address,
+            machine_state_register,
+            expected_machine_state_register,
+            call_return_value_is_available,
+            link_register_value,
+            program_counter,
+        ))?;
 
         Ok(Self::new(
             apploader_phase,
@@ -110,18 +95,6 @@ impl WiiMachineMainDolHandoffState {
     pub(crate) const fn payload_is_staged(self) -> bool {
         matches!(self.apploader_phase, WiiMachineApploaderPhase::MainDolReady)
     }
-}
-
-fn format_machine_state_register(machine_state_register: MachineStateRegister) -> String {
-    let privilege_level = match machine_state_register.privilege_level {
-        emulation_powerpc_core::PowerPcPrivilegeLevel::User => "user",
-        emulation_powerpc_core::PowerPcPrivilegeLevel::Supervisor => "supervisor",
-    };
-
-    format!(
-        "privilege level {privilege_level} with instruction relocation enabled={} and data relocation enabled={}",
-        machine_state_register.instruction_relocation_enabled, machine_state_register.data_relocation_enabled
-    )
 }
 
 #[cfg(test)]

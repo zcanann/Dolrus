@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
-use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
+use emulation_common_loader::{GcWiiMainDolHandoffCommonRegisters, validate_gc_wii_main_dol_handoff_common_registers};
+use emulation_powerpc_core::MachineStateRegister;
 
 use crate::GameCubeMachineGekkoBootPhase;
 
@@ -59,26 +60,9 @@ impl GameCubeMachineMainDolHandoffState {
                 boot_phase.as_str()
             )));
         }
-        if machine_state_register != expected_machine_state_register {
-            return Err(DolrusError::new(format!(
-                "gamecube machine gekko main DOL handoff machine state register has {} instead of {}",
-                format_machine_state_register(machine_state_register),
-                format_machine_state_register(expected_machine_state_register)
-            )));
-        }
-        if stack_pointer_register_value != expected_stack_pointer_register_value {
-            return Err(DolrusError::new(format!(
-                "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_STACK_POINTER_REGISTER_NAME} has 0x{stack_pointer_register_value:08X} instead of the retained bootstrap stack pointer 0x{expected_stack_pointer_register_value:08X}"
-            )));
-        }
         if small_data_area2_base_register_value != expected_small_data_area2_base_register_value {
             return Err(DolrusError::new(format!(
                 "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_SMALL_DATA_AREA2_BASE_REGISTER_NAME} has 0x{small_data_area2_base_register_value:08X} instead of the retained bootstrap small data area 2 base 0x{expected_small_data_area2_base_register_value:08X}"
-            )));
-        }
-        if entry_point_register_value != expected_entry_point_address {
-            return Err(DolrusError::new(format!(
-                "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_ENTRY_POINT_REGISTER_NAME} has 0x{entry_point_register_value:08X} instead of the staged entry point 0x{expected_entry_point_address:08X}"
             )));
         }
         if small_data_area_base_register_value != expected_small_data_area_base_register_value {
@@ -86,21 +70,22 @@ impl GameCubeMachineMainDolHandoffState {
                 "gamecube machine gekko main DOL handoff {GAMECUBE_MACHINE_SMALL_DATA_AREA_BASE_REGISTER_NAME} has 0x{small_data_area_base_register_value:08X} instead of the retained bootstrap small data area base 0x{expected_small_data_area_base_register_value:08X}"
             )));
         }
-        if program_counter != expected_entry_point_address {
-            return Err(DolrusError::new(format!(
-                "gamecube machine gekko main DOL handoff program counter has 0x{program_counter:08X} instead of the staged entry point 0x{expected_entry_point_address:08X}"
-            )));
-        }
-        if call_return_value_is_available {
-            return Err(DolrusError::new(
-                "gamecube machine gekko main DOL handoff must not expose a completed call return value after the apploader close result has been consumed",
-            ));
-        }
-        if link_register_value != 0 {
-            return Err(DolrusError::new(format!(
-                "gamecube machine gekko main DOL handoff link register has 0x{link_register_value:08X} instead of 0x00000000"
-            )));
-        }
+        validate_gc_wii_main_dol_handoff_common_registers(GcWiiMainDolHandoffCommonRegisters::new(
+            "gamecube machine",
+            "gekko",
+            GAMECUBE_MACHINE_STACK_POINTER_REGISTER_NAME,
+            stack_pointer_register_value,
+            expected_stack_pointer_register_value,
+            Some("the retained bootstrap stack pointer"),
+            GAMECUBE_MACHINE_ENTRY_POINT_REGISTER_NAME,
+            entry_point_register_value,
+            expected_entry_point_address,
+            machine_state_register,
+            expected_machine_state_register,
+            call_return_value_is_available,
+            link_register_value,
+            program_counter,
+        ))?;
 
         Ok(Self::new(
             boot_phase,
@@ -139,18 +124,6 @@ impl GameCubeMachineMainDolHandoffState {
     pub(crate) const fn payload_is_staged(self) -> bool {
         matches!(self.boot_phase, GameCubeMachineGekkoBootPhase::MainDolReady)
     }
-}
-
-fn format_machine_state_register(machine_state_register: MachineStateRegister) -> String {
-    let privilege_level = match machine_state_register.privilege_level {
-        PowerPcPrivilegeLevel::User => "user",
-        PowerPcPrivilegeLevel::Supervisor => "supervisor",
-    };
-
-    format!(
-        "privilege level {privilege_level} with instruction relocation enabled={} and data relocation enabled={}",
-        machine_state_register.instruction_relocation_enabled, machine_state_register.data_relocation_enabled
-    )
 }
 
 #[cfg(test)]
