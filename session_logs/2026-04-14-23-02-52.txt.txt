@@ -1,0 +1,65 @@
+Session: 2026-04-14 23:02:52
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-22-55-03.txt.txt`
+- `session_logs/2026-04-14-22-46-22.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the producer-side write chain that re-materializes the divergent preserved frame at the shared-prepare restore-pop boundary, instead of only proving that `0x08019B94` later consumes the bad frame.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging.
+- The latest session had already pinned the divergence to the restore-pop at `0x08019B94`, but the next smallest real unblocker was to identify the write that populated `0x03007FC8..0x03007FD4` before that pop executed.
+- The existing diagnostics surface already exposed stack-window producer provenance, so the highest-leverage move was a regression that captures the exact producer chain rather than adding another broad state snapshot.
+
+Work completed:
+- Kept the in-progress diagnostics split in `emulation-gba-machine` and added the next owner-ROM startup regression on top of it.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_register_restore_pop_stack_producer_provenance_still_points_at_the_divergent_preserved_frame_builder`
+
+Key finding captured by the new regression:
+- At the shared-prepare restore-pop boundary (`0x08019B94`), the full startup-entry path’s divergent preserved frame is being written back onto the stack by `Thumb 0x08019A64`, not merely discovered there later.
+- The captured producer chain shows:
+  - producer instruction: `Thumb 0x08019A64`
+  - write form: `stmdb r13!, {r4-r7, r14}`
+  - first divergent stack slot written: `0x03007FC8`
+  - first divergent value written: `0x081DD7C0`
+- The same chain also proves the write is self-feeding:
+  - the stored `r4` value at `0x08019A64` comes from the earlier restore-pop at `0x08019B94`
+  - that `r4` ultimately traces back to the literal load at `Thumb 0x08017E04`
+- The clean staged second-iteration path instead keeps the clean stack rebuild chain:
+  - clean stack write source remains `Thumb 0x08017E34`
+  - clean restore-pop source remains `Thumb 0x08018060`
+  - the clean zeroed frame therefore does not inherit the self-feeding divergent preserved register loop seen in the full startup-entry path
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the owner-ROM startup-entry mismatch is now localized to the write chain that re-stages the bad preserved frame during reentered shared prepare, not just the later pop that reloads it.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_register_restore_pop_stack_producer_provenance_still_points_at_the_divergent_preserved_frame_builder -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I kept the pre-existing diagnostics split changes in place:
+  - `src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+  - `src/gba_machine/arm7tdmi_execution_diagnostics/history_report_formatting.rs`
+  - `src/gba_machine/arm7tdmi_execution_diagnostics/report_views.rs`
+- I also kept the two pre-existing untracked session logs and used them as context:
+  - `session_logs/2026-04-14-22-46-22.txt.txt`
+  - `session_logs/2026-04-14-22-55-03.txt.txt`
+
+Likely next step:
+- Compare why the full startup-entry path reaches `0x08019A64` with preserved registers already carrying the old divergent values while the clean staged second iteration reaches the corresponding clean push path with zeroed preserved registers, so the next session can isolate the earlier register-surface divergence feeding the self-rebuilding stack frame.

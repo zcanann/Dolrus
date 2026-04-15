@@ -1,0 +1,70 @@
+Session: 2026-04-14 22:55:03
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-22-46-22.txt.txt`
+- `session_logs/2026-04-14-22-35-08.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the clean-second-iteration divergence at the shared-prepare register-restore pop (`0x08019B94`) so the owner-ROM startup-entry mismatch is localized to the exact point where the preserved frame is rebuilt before the final return pop.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging.
+- The recent logs had already narrowed the mismatch to callback return, shared-loop reentry, and shared-prepare entry.
+- The next smallest useful unblocker was to move from “the preserved surface is already wrong by shared-prepare entry” to “the exact restore-pop in shared prepare loads the bad preserved frame, while the clean second iteration loads the clean one.”
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_register_restore_pop_rebuilds_the_divergent_preserved_frame_before_the_final_return_pop`
+
+Key finding captured by the new regression:
+- Both paths reach the shared-prepare restore-pop at `0x08019B94`.
+- Immediately before that pop:
+  - full startup-entry path stack pointer is `0x03007FC8`
+  - clean staged second-iteration path stack pointer is `0x03007FE8`
+- The full startup-entry path already has the divergent preserved frame on the stack:
+  - `[sp+0] = 0x081DD7C0`
+  - `[sp+4] = 0x0000088A`
+  - `[sp+8] = 0x0300034C`
+  - `[sp+12] = 0x00000004`
+  - `[sp+16] = 0x08017E21`
+  - `[sp+20] = 0x00000000`
+- The clean staged second-iteration path still has the clean rebuilt frame:
+  - `[sp+0] = 0x00000000`
+  - `[sp+4] = 0x00000000`
+  - `[sp+8] = 0x00000000`
+  - `[sp+12] = 0x00000000`
+  - `[sp+16] = 0x08017E21`
+  - `[sp+20] = 0x0300004C`
+- After executing `0x08019B94`, both paths advance to the final return pop at `0x08019B96`, but the restored preserved registers now diverge exactly as expected:
+  - full startup-entry path restores `r4-r7 = 0x081DD7C0, 0x0000088A, 0x0300034C, 0x00000004`
+  - clean staged second-iteration path restores `r4-r7 = 0x00000000, 0x00000000, 0x00000000, 0x00000000`
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the owner-ROM startup-entry mismatch is now pinned to the shared-prepare register-restore pop itself, not just broadly to shared-prepare reentry.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_register_restore_pop_rebuilds_the_divergent_preserved_frame_before_the_final_return_pop -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `rustfmt source\\emulation\\gba\\emulation-gba-machine\\src\\gba_machine\\machine_integration_tests\\machine_owner_rom_startup_integration_tests\\owner_rom_startup_path_integration_tests\\owner_rom_startup_path_second_iteration_reentry_integration_tests\\shared_prepare_reentry_integration_tests.rs`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- I left the pre-existing uncommitted diagnostics split in `emulation-gba-machine` intact:
+  - `src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+  - `src/gba_machine/arm7tdmi_execution_diagnostics/history_report_formatting.rs`
+  - `src/gba_machine/arm7tdmi_execution_diagnostics/report_views.rs`
+- I also left `session_logs/2026-04-14-22-46-22.txt.txt` intact.
+
+Likely next step:
+- Compare the producer side of the bad preserved frame against the clean second-iteration rebuild path one step earlier inside shared prepare, so the next session can determine which store/pop preparation writes `0x081DD7C0 / 0x0000088A / 0x0300034C / 0x00000004` onto the full startup-entry stack before `0x08019B94` consumes it.

@@ -1,0 +1,54 @@
+Session: 2026-04-14 22:46:22
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-22-35-08.txt.txt`
+- `session_logs/2026-04-14-22-31-14.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the high-level ARM7TDMI execution-diagnostics report and window formatting out of the monolithic `emulation-gba-machine` diagnostics file into a dedicated child module.
+
+Why this task:
+- The current milestone is still GBA-first, and the two most recent sessions were actively extending owner-ROM startup diagnostics in `emulation-gba-machine`.
+- `src/gba_machine/arm7tdmi_execution_diagnostics.rs` had become a large mixed-responsibility file that combined:
+  - diagnostics state/history tracking,
+  - opcode/source provenance formatting,
+  - high-level report/window rendering.
+- For the active GBA startup-path debugging work, the highest-leverage cleanup was to separate the report/window rendering surface without changing behavior, so future startup regressions can extend diagnostics with less churn.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/report_views.rs`.
+
+Cleanup result:
+- Moved the report/window-oriented `impl GbaMachine` helpers into `report_views.rs`, including:
+  - register snapshot report formatting,
+  - recent data/register/control-transfer report formatting,
+  - current fetch window formatting,
+  - stack/link word-window formatting,
+  - misaligned stack-base report formatting,
+  - control-transfer target window rendering,
+  - producer/consumer instruction window rendering used by the stack/shared-callback diagnostics.
+- Left the core diagnostics state/history tracking and the deeper opcode/source-provenance formatting inside `arm7tdmi_execution_diagnostics.rs`.
+- Kept the moved helpers at parent-module visibility where required so the existing diagnostics code and tests continue to call the same methods.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the active owner-ROM startup diagnostics are now easier to extend because the high-level report/view rendering is separated from the lower-level provenance and tracking logic.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next cleanup step:
+- Continue splitting `arm7tdmi_execution_diagnostics.rs` along the next responsibility seam, with the strongest candidates being:
+  - the load/store provenance formatting block, or
+  - the shared-callback-surface grouped report formatting block.
