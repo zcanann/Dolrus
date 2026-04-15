@@ -1,0 +1,36 @@
+Session: 2026-04-14 22:02:31
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing by centralizing the shared apploader callback expectation derivation seam so both consoles reuse one helper for callback-table slot selection, staged entry-point lookup, and callback argument register expectations.
+
+Summary:
+- Added `gc_wii_apploader_callback_expectation.rs` to `emulation-common-loader` with `GcWiiApploaderCallbackExpectation` plus `gc_wii_apploader_callback_expectation`, covering the shared GC/Wii derivation of callback-word addresses, staged callback entry points, and callback register updates from a shared bootstrap surface and apploader function table values.
+- Exported the new callback expectation helper from `emulation-common-loader` so both GC and Wii machine validation paths can consume it directly.
+- Refactored `GameCubeMachineApploaderCallbackState::from_boot_state_values` to delegate shared callback expectation derivation to the new helper while preserving the GameCube-specific callback-phase mapping and retained register surface.
+- Refactored `WiiMachineApploaderCallbackState::from_boot_state_values` to delegate the same shared callback expectation derivation while preserving the Wii-specific fixed stack-pointer validation and typed callback-state surface.
+- Added focused `emulation-common-loader` unit coverage for entry, main, and close callback expectation derivation so GC/Wii now share one tested callback expectation builder instead of open-coded per-console matches.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_apploader_callback_expectation.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/wii_machine_apploader_callback_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader` from `dolrus/`.
+- `emulation-common-loader` tests passed: 61 passed.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- `emulation-gamecube-machine` tests passed: 116 passed.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- `emulation-wii-machine` tests passed: 110 passed.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` still fails on the same pre-existing `app-desktop-deprecated` missing `squalr_workspace` asset-path issue in this lane worktree:
+  - `source/app/app-desktop-deprecated/src/ui/fonts/font_library.rs`
+  - `source/app/app-desktop-deprecated/src/ui/icon_library.rs`
+
+Notes:
+- No ADR was needed; this was a narrow shared GC/Wii bootstrap validation cleanup inside the existing loader and machine layers.
+- Reverted an incidental unrelated `cargo fmt` wrap in `emulation-gba-memory` so the session stayed scoped to GC/Wii and closely related shared plumbing.
+
+Most likely next step:
+- Continue lifting the remaining duplicated GC/Wii apploader/bootstrap state-boundary seams that still differ only by console-local phase mapping or retained-register validation, unless a more direct GC/Wii bootability blocker overtakes shared bootstrap plumbing.

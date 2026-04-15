@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_common_loader::{
-    GcWiiApploaderCallbackInFlightRegisters, GcWiiApploaderCallbackKind, gc_wii_apploader_callback_register_update,
+    GcWiiApploaderCallbackInFlightRegisters, GcWiiApploaderCallbackKind, gc_wii_apploader_callback_expectation,
     validate_gc_wii_apploader_callback_in_flight_registers,
 };
 use emulation_powerpc_core::MachineStateRegister;
@@ -76,23 +76,13 @@ impl WiiMachineApploaderCallbackState {
         let apploader_bootstrap_surface = WiiMachineApploaderBootstrapSurface::new();
         let function_table = apploader_bootstrap_state.entry_function_table();
         let shared_callback_kind = shared_callback_kind(apploader_phase);
-        let callback_register_update = gc_wii_apploader_callback_register_update(&apploader_bootstrap_surface, shared_callback_kind);
-        let (callback_word_address, expected_callback_entry_point_address) = match apploader_phase {
-            WiiMachineApploaderPhase::Entry => (0, 0),
-            WiiMachineApploaderPhase::Init => (
-                apploader_bootstrap_surface.init_function_pointer_address(),
-                function_table.init_function_address(),
-            ),
-            WiiMachineApploaderPhase::Main => (
-                apploader_bootstrap_surface.main_function_pointer_address(),
-                function_table.main_function_address(),
-            ),
-            WiiMachineApploaderPhase::Close => (
-                apploader_bootstrap_surface.close_function_pointer_address(),
-                function_table.close_function_address(),
-            ),
-            WiiMachineApploaderPhase::NotStarted | WiiMachineApploaderPhase::BootDol | WiiMachineApploaderPhase::MainDolReady => unreachable!(),
-        };
+        let callback_expectation = gc_wii_apploader_callback_expectation(
+            &apploader_bootstrap_surface,
+            shared_callback_kind,
+            function_table.init_function_address(),
+            function_table.main_function_address(),
+            function_table.close_function_address(),
+        );
         validate_gc_wii_apploader_callback_in_flight_registers(GcWiiApploaderCallbackInFlightRegisters::new(
             "wii machine",
             shared_callback_kind,
@@ -106,9 +96,9 @@ impl WiiMachineApploaderCallbackState {
             call_return_value_is_available,
             link_register_value,
             program_counter,
-            callback_word_address,
-            expected_callback_entry_point_address,
-            callback_register_update,
+            callback_expectation.callback_word_address(),
+            callback_expectation.expected_callback_entry_point_address(),
+            callback_expectation.callback_register_update(),
         ))?;
 
         Ok(Self::new(
