@@ -1,4 +1,3 @@
-mod app_context;
 mod app_desktop_command;
 mod app_desktop_command_line;
 mod app_desktop_gba_bitmap_capture;
@@ -14,8 +13,6 @@ mod app_desktop_headless_bridge;
 mod app_desktop_main_window_state;
 mod app_desktop_output_formatter;
 mod app_desktop_repository_root;
-mod models;
-mod ui;
 mod views;
 
 pub use app_desktop_command::{AppDesktopCommand, AppDesktopGbaOpenTarget, format_app_desktop_help_text};

@@ -1,0 +1,58 @@
+Session: 2026-04-14 21:51:21
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-21-42-03.txt.txt`
+- `session_logs/2026-04-14-21-30-51.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove orphaned Squalr-era app source trees from `app-desktop` and `app-tas-studio` that are not part of either crate's active module graph.
+
+Why this task:
+- The current milestone still prioritizes a practical browse/open launch path and GBA-visible execution, not carrying around large unrelated app code that is not even compiled.
+- The new desktop crates only expose `views::main_window` and `models::{docking,toolbar}`, but both crates still contained large unreferenced source trees for scanners, process selection, project explorer, settings, struct viewer, output, and an orphaned shortcut bar.
+- That stale surface was actively getting in the way of understanding what the real app entry surfaces are, and it was "too not-Dolrus": inherited shell/tooling code that does not contribute to the current launcher milestone.
+- This avoided GC/Wii internals entirely.
+
+Work completed:
+- Deleted the orphaned, non-module source trees from:
+  - `dolrus/source/app/app-desktop/src/views/{element_scanner,output,pointer_scanner,process_selector,project_explorer,settings,struct_viewer}`
+  - `dolrus/source/app/app-tas-studio/src/views/{element_scanner,output,pointer_scanner,process_selector,project_explorer,settings,struct_viewer}`
+- Deleted orphaned files:
+  - `dolrus/source/app/app-desktop/src/models/audio_player.rs`
+  - `dolrus/source/app/app-tas-studio/src/models/audio_player.rs`
+  - `dolrus/source/app/app-desktop/src/views/main_window/main_shortcut_bar_view.rs`
+  - `dolrus/source/app/app-tas-studio/src/views/main_window/main_shortcut_bar_view.rs`
+- Confirmed afterward that no remaining source in either crate referenced those removed surfaces.
+
+Key finding:
+- Both new desktop crates already compile around a much smaller active surface than the on-disk tree implied.
+- The app-layer cleanup revealed the real remaining legacy seam more clearly:
+  - `app-desktop` and `app-tas-studio` still rely on `app-desktop-deprecated` for shared GBA launcher state and several view/state types.
+  - That dependency is now the main app-side legacy block worth burning next, not the already-dead files that were sitting beside it.
+
+Capability advanced:
+- Usable launch path and stabilization.
+- More specifically, the active desktop/TAS app surfaces are now less noisy and easier to reason about while continuing GBA-first launcher work.
+
+Verification:
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+  - I redirected output to a temporary log file to avoid the Windows broken-pipe/tool-output issue, then removed that temporary log file after verification.
+
+Notes:
+- The worktree was already dirty when I started:
+  - pre-existing uncommitted changes in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`,
+  - untracked directories `dolrus/target-probe/` and `dolrus/target-verify/`,
+  - pre-existing untracked `dolrus/workspace-test-2026-04-14.log`,
+  - pre-existing untracked session logs including `session_logs/2026-04-14-21-21-14.txt.txt`, `session_logs/2026-04-14-21-30-51.txt.txt`, and `session_logs/2026-04-14-21-42-03.txt.txt`.
+- I left those prior changes intact and only performed the app-layer deletion pass plus this session log.
+
+Likely next step:
+- Burn down the actual live legacy dependency by moving the shared GBA launcher/state/view seam out of `app-desktop-deprecated` into an explicit shared app crate or into the owning app crates, then delete the deprecated crate once the launcher path no longer depends on it.

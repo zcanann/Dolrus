@@ -1,0 +1,71 @@
+Session: 2026-04-14 22:07:07
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-21-56-59.txt.txt`
+- `session_logs/2026-04-14-21-51-21.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression at shared-prepare reentry, this time locking the preserved incoming register/frame surface at `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS` (`0x08019A64`) before the helper prologue push runs.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging over broader UI refactors.
+- The previous session had already shown that the saved stack frame differs by shared-prepare body reentry at `0x08019A6C`.
+- The next smallest unblocker was to move one step earlier and determine whether the mismatch is created by the helper body or already present in the incoming preserved register/frame surface.
+- This stayed inside active GBA machine bring-up work and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_entry_preserved_registers_already_differ_before_prepare_prologue_pushes_begin`
+
+Key finding captured by the new regression:
+- The divergence is already present at shared-prepare entry `0x08019A64`, before the helper prologue pushes `r4`-`r7` and `lr`.
+- At that checkpoint both paths still have:
+  - callback slots/gate/counter cleared
+  - no pending DMA
+- Full startup-entry path preserved surface:
+  - `r4 = OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS` (`0x081DD7C0`)
+  - `r5 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS` (`0x0000088A`)
+  - `r6 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS` (`0x0300034C`)
+  - `r7 = 0x00000004`
+  - `lr = OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1` (`0x08017E21`)
+  - `[sp] = 0x00000000` at `sp = 0x03007FDC`
+- Clean staged second-iteration path preserved surface:
+  - `r4 = 0x00000000`
+  - `r5 = 0x00000000`
+  - `r6 = 0x00000000`
+  - `r7 = 0x00000000`
+  - `lr = OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1` (`0x08017E21`)
+  - `[sp] = 0x0300004C` at `sp = 0x03007FFC`
+- This narrows the fault further:
+  - the mismatch is not introduced by the shared-prepare prologue push itself,
+  - the pushed stack words seen at `0x08019A6C` are reflecting already-divergent incoming preserved registers and caller frame state,
+  - the missing staged setup step must happen before shared-prepare entry, not inside the later teardown pops.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now pins the preserved-frame mismatch to the incoming shared-prepare entry surface before the helper body begins saving registers.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_entry_preserved_registers_already_differ_before_prepare_prologue_pushes_begin -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed. I redirected the full output to a temporary log file, checked the tail for successful suite/doc-test completion, then removed the temporary log file.
+
+Notes:
+- The worktree was already dirty when I started with large unrelated deletions under `dolrus/source/app/app-desktop` and `dolrus/source/app/app-tas-studio`.
+- There was also a pre-existing untracked earlier session log: `session_logs/2026-04-14-21-51-21.txt.txt`.
+- Focused verification initially hit a transient Windows linker file lock because a stale `emulation_gba_machine` test process still had the target exe open; rerunning after the process cleared succeeded.
+- I left unrelated existing changes intact and only advanced the GBA owner-ROM startup-path regression plus this session log.
+
+Likely next step:
+- Compare one more step earlier than shared-prepare entry by locking the incoming caller surface at or just before `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS` / the callback-return-to-reentry handoff, specifically the code that should populate `r4`-`r7` and the caller stack word before branching into shared prepare.

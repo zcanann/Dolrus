@@ -1,0 +1,62 @@
+Session: 2026-04-14 22:04:37
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-21-56-59.txt.txt`
+- `session_logs/2026-04-14-21-51-21.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove the orphaned legacy shell implementation from `app-desktop-deprecated` that no longer participates in the live `app-desktop` / `app-tas-studio` launcher path.
+
+Why this task:
+- The previous burn already removed dead source trees from the active app crates and exposed `app-desktop-deprecated` as the real remaining legacy seam.
+- The current milestone still favors a practical browse/open launch path and visible GBA execution, not carrying an extra private docking/theme/window stack inside a deprecated crate.
+- The new desktop apps already supply their own shell, docking, theme, toolbar, and title bar; the deprecated crate only still needs the shared GBA browse/launch state, command formatting, and dock panel widgets.
+- This stayed entirely in the app-layer launcher path and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/lib.rs` to stop compiling the deprecated crate's private `app_context`, `models`, and `ui` trees.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/views/main_window/mod.rs` to stop exposing the old standalone main-window shell pieces.
+- Deleted the orphaned legacy shell files from `app-desktop-deprecated`:
+  - `src/app_context.rs`
+  - `src/models/**`
+  - `src/ui/**`
+  - `src/views/main_window/app_desktop_main_window_{footer_view,title_bar_view,toolbar_view,view}.rs`
+- Reworked `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_workspace_widgets.rs` so the remaining shared launcher widgets render directly with `egui` instead of borrowing the deleted legacy UI control stack.
+
+Key finding:
+- `app-desktop-deprecated` had already collapsed into a much smaller real responsibility than its on-disk tree implied.
+- The live surface is now clearer:
+  - shared GBA browse catalog / launch planning / command formatting,
+  - shared `AppDesktopMainWindowState`,
+  - shared dock panel widgets consumed by the modern app shells.
+- The removed code was not part of that live surface; it was an extra inherited shell implementation compiling beside the real one.
+
+Capability advanced:
+- Usable launch path and stabilization.
+- More specifically, the launcher-side shared crate is now narrower and less misleading, which makes the remaining app legacy seam easier to replace without churn.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p app-desktop-deprecated`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p app-desktop-deprecated`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The worktree was already dirty when I started.
+- Pre-existing changes remained in place, including:
+  - the earlier app-layer deletion pass under `dolrus/source/app/app-desktop` and `dolrus/source/app/app-tas-studio`,
+  - an unrelated modified GBA machine integration test file under `dolrus/source/emulation/gba/emulation-gba-machine/.../shared_prepare_reentry_integration_tests.rs`,
+  - the untracked earlier session log `session_logs/2026-04-14-21-51-21.txt.txt`.
+- I left those prior changes intact and only advanced the deprecated app-shell burn plus this session log.
+
+Likely next step:
+- Remove the remaining self-rendering shell logic still embedded inside `AppDesktopMainWindowState`, or move the still-live shared launcher state/surfaces out of `app-desktop-deprecated` so the deprecated crate can be deleted outright.

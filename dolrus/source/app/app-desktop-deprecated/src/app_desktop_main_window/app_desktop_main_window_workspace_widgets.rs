@@ -1,6 +1,4 @@
-use eframe::egui::{self, Align, Align2, CornerRadius, Frame, Layout, Margin, Response, RichText, Sense, Stroke, StrokeKind, UiBuilder, Vec2, Widget, vec2};
-
-use crate::ui::widgets::controls::{button::Button, state_layer::StateLayer};
+use eframe::egui::{self, Align, CornerRadius, Frame, Layout, Margin, Response, RichText, Sense, Stroke, StrokeKind, UiBuilder, Vec2, vec2};
 
 use super::app_desktop_main_window_workspace_theme::AppDesktopWorkspaceTheme;
 
@@ -80,20 +78,33 @@ pub(crate) fn draw_workspace_action_button(
     } else {
         workspace_theme.background_control_secondary_dark
     };
-    let response = user_interface.add_sized(
-        desired_size,
-        Button::default()
-            .disabled(!enabled)
-            .background_color(fill)
-            .hover_color(workspace_theme.hover_tint)
-            .pressed_color(workspace_theme.pressed_tint)
-            .border_width(1.0)
-            .border_color(border_color)
-            .border_color_focused(Some(workspace_theme.selected_border)),
-    );
-    user_interface
-        .painter()
-        .text(response.rect.center(), Align2::CENTER_CENTER, label, font_id, text_color);
+    let button = egui::Button::new(RichText::new(label).color(text_color))
+        .min_size(desired_size)
+        .fill(fill)
+        .stroke(Stroke::new(1.0, border_color))
+        .corner_radius(CornerRadius::same(6));
+    let response = user_interface.add_enabled(enabled, button);
+
+    if enabled {
+        if response.is_pointer_button_down_on() {
+            user_interface
+                .painter()
+                .rect_filled(response.rect, CornerRadius::same(6), workspace_theme.pressed_tint);
+        } else if response.hovered() {
+            user_interface
+                .painter()
+                .rect_filled(response.rect, CornerRadius::same(6), workspace_theme.hover_tint);
+        }
+    }
+
+    if response.has_focus() {
+        user_interface.painter().rect_stroke(
+            response.rect,
+            CornerRadius::same(6),
+            Stroke::new(1.0, workspace_theme.selected_border),
+            StrokeKind::Inside,
+        );
+    }
 
     response
 }
@@ -188,23 +199,15 @@ pub(crate) fn draw_workspace_list_row(
         user_interface
             .painter()
             .rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0, workspace_theme.selected_border), StrokeKind::Inside);
+    } else if response.is_pointer_button_down_on() {
+        user_interface
+            .painter()
+            .rect_filled(rect, CornerRadius::ZERO, workspace_theme.pressed_tint);
+    } else if response.hovered() {
+        user_interface
+            .painter()
+            .rect_filled(rect, CornerRadius::ZERO, workspace_theme.hover_tint);
     }
-
-    StateLayer {
-        bounds_min: rect.min,
-        bounds_max: rect.max,
-        enabled: true,
-        pressed: response.is_pointer_button_down_on(),
-        has_hover: response.hovered(),
-        has_focus: response.has_focus(),
-        corner_radius: CornerRadius::ZERO,
-        border_width: 0.0,
-        hover_color: workspace_theme.hover_tint,
-        pressed_color: workspace_theme.pressed_tint,
-        border_color: workspace_theme.background_control_secondary_dark,
-        border_color_focused: workspace_theme.background_control_secondary_dark,
-    }
-    .ui(user_interface);
 
     let inner_rect = rect.shrink2(vec2(8.0, 6.0));
     let mut inner_user_interface = user_interface.new_child(
