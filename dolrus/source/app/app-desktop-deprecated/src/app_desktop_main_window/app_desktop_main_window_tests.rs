@@ -607,6 +607,11 @@ fn build_selected_repo_command_preview_returns_desktop_and_headless_commands_for
             .command_line
             .contains("cargo run -q -p app-headless -- gba-linked-run --gba-count 2")
     );
+    assert!(
+        command_preview.command_lines[1]
+            .command_line
+            .contains("--visible-frame-publications 1")
+    );
     assert!(command_preview.preview_message.is_none());
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -644,6 +649,11 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
         command_preview.command_lines[1]
             .command_line
             .contains("cargo run -q -p app-headless -- gba-linked-run --gba-count 1")
+    );
+    assert!(
+        command_preview.command_lines[1]
+            .command_line
+            .contains("--visible-frame-publications 1")
     );
     assert!(
         command_preview.command_lines[1]
@@ -726,6 +736,11 @@ fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_c
             .command_line
             .contains("cargo run -q -p app-headless -- gba-linked-run --gba-count 2")
     );
+    assert!(
+        command_preview.command_lines[1]
+            .command_line
+            .contains("--visible-frame-publications 1")
+    );
     assert!(command_preview.preview_message.is_none());
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -792,6 +807,11 @@ fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_previ
     assert!(
         command_preview.command_lines[1]
             .command_line
+            .contains("--visible-frame-publications 1")
+    );
+    assert!(
+        command_preview.command_lines[1]
+            .command_line
             .contains(&format!("--render-bitmap-file {}", expected_bitmap_file_path.display()))
     );
     assert!(
@@ -820,6 +840,11 @@ fn build_main_window_command_lines_return_retry_and_headless_commands_for_the_la
         command_lines[1]
             .command_line
             .contains("cargo run -q -p app-headless -- gba-linked-run")
+    );
+    assert!(
+        command_lines[1]
+            .command_line
+            .contains("--visible-frame-publications 1")
     );
 }
 

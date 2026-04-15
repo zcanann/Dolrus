@@ -150,7 +150,7 @@ pub fn format_app_desktop_help_text() -> String {
         "  No arguments opens the native Dolrus desktop main window, which lists repo GBA ROMs in-window, supports multi-selection, allows direct ROM file picking, and renders the latest capture in that same docked workspace.\n",
     );
     help_text.push_str(
-        "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through app-headless, writes an HTML viewer by default, and opens that viewer in the system browser.\n",
+        "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through app-headless, waits for the first visible frame publication by default, writes an HTML viewer by default, and opens that viewer in the system browser.\n",
     );
     help_text.push_str("  --render-html-file overrides the default HTML viewer output path for that launch plan.\n");
     help_text.push_str("  --render-bitmap-file opts back into bitmap capture output for that launch plan.\n");

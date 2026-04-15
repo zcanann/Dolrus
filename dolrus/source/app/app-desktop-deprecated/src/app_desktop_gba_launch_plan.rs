@@ -7,6 +7,7 @@ use crate::app_desktop_repository_root::{current_executable_directory, discover_
 
 const DEFAULT_BITMAP_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.bmp";
 const DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.html";
+const DEFAULT_VISIBLE_FRAME_PUBLICATION_COUNT: usize = 1;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub enum AppDesktopGbaRenderOutputKind {
@@ -69,6 +70,8 @@ impl AppDesktopGbaLaunchPlan {
             "gba-linked-run".to_owned(),
             "--gba-count".to_owned(),
             self.console_launch_plans.len().to_string(),
+            "--visible-frame-publications".to_owned(),
+            DEFAULT_VISIBLE_FRAME_PUBLICATION_COUNT.to_string(),
             self.render_output_kind
                 .headless_render_argument_name()
                 .to_owned(),
@@ -333,6 +336,8 @@ mod tests {
                 "gba-linked-run".to_owned(),
                 "--gba-count".to_owned(),
                 "2".to_owned(),
+                "--visible-frame-publications".to_owned(),
+                "1".to_owned(),
                 "--render-html-file".to_owned(),
                 temporary_repository_root
                     .join("captures")
@@ -498,6 +503,8 @@ mod tests {
             vec![
                 "gba-linked-run".to_owned(),
                 "--gba-count".to_owned(),
+                "1".to_owned(),
+                "--visible-frame-publications".to_owned(),
                 "1".to_owned(),
                 "--render-html-file".to_owned(),
                 temporary_repository_root

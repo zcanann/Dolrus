@@ -301,7 +301,7 @@ mod tests {
         let formatted_output = format_gba_failure_report(&failure_surface_spec);
 
         assert!(formatted_output.contains(
-            "\ncopy-ready-command label=headless-launch command=cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\""
+            "\ncopy-ready-command label=headless-launch command=cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --visible-frame-publications 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\""
         ));
         assert!(formatted_output.contains(
             "\ncopy-ready-command label=headless-inspect command=cargo run -q -p app-headless -- gba-cartridge-inspect --cartridge-rom-file \"C:/Projects/Dolrus/roms/Mario & Luigi.gba\" --cartridge-save-file \"C:/Projects/Dolrus/roms/Mario & Luigi.sav\""

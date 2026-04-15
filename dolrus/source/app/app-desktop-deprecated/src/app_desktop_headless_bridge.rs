@@ -116,6 +116,8 @@ mod tests {
                 "gba-linked-run".to_owned(),
                 "--gba-count".to_owned(),
                 "1".to_owned(),
+                "--visible-frame-publications".to_owned(),
+                "1".to_owned(),
                 "--render-html-file".to_owned(),
                 "C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
                 "--bios-file".to_owned(),
@@ -136,7 +138,7 @@ mod tests {
 
         assert_eq!(
             build_gba_headless_bridge_command_line(&launch_plan),
-            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html --bios-file 0=C:/Projects/Dolrus/game_library/gba_bios.bin --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --cartridge-save-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav\""
+            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --visible-frame-publications 1 --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html --bios-file 0=C:/Projects/Dolrus/game_library/gba_bios.bin --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --cartridge-save-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav\""
         );
     }
 
@@ -156,7 +158,7 @@ mod tests {
 
         assert_eq!(
             build_gba_headless_bridge_command_line(&launch_plan),
-            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\" --bios-file \"0=C:/Projects/Dolrus/game_library/gba bios.bin\" --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba\" --cartridge-save-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\""
+            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --visible-frame-publications 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\" --bios-file \"0=C:/Projects/Dolrus/game_library/gba bios.bin\" --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba\" --cartridge-save-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\""
         );
     }
 
@@ -220,6 +222,8 @@ mod tests {
                 "gba-linked-run".to_owned(),
                 "--gba-count".to_owned(),
                 "1".to_owned(),
+                "--visible-frame-publications".to_owned(),
+                "1".to_owned(),
                 "--render-bitmap-file".to_owned(),
                 "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
                 "--cartridge-rom-file".to_owned(),
@@ -246,7 +250,7 @@ mod tests {
 
         assert_eq!(
             build_gba_headless_bridge_command_line(&launch_plan),
-            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\" --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\""
+            "cargo run -q -p app-headless -- gba-linked-run --gba-count 1 --visible-frame-publications 1 --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\" --cartridge-rom-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.gba\" --cartridge-save-output-file \"0=C:/Projects/Dolrus/game_library/gba/Mario & Luigi.sav\""
         );
     }
 }

@@ -1,0 +1,45 @@
+Session: 2026-04-14 21:10:19
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-13-23-09-46.txt.txt`
+- `session_logs/2026-04-13-23-04-06.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Make the owner-facing desktop GBA launch path wait for the first visible frame publication instead of stopping on the first completed frame publication, so browse/open launches are less likely to capture startup blank output.
+
+Why this task:
+- The README priorities still put owner-visible launchability and visible pixels ahead of low-value polish.
+- `app-headless` already exposes `--visible-frame-publications` specifically for owner-facing visible-output targeting, but `app-desktop` launch plans were still emitting the older first-completed-frame behavior.
+- This was a small, self-contained app-path improvement in the active GBA milestone and avoided GC/Wii internals entirely.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs` so desktop launch plans now emit `--visible-frame-publications 1` in their headless bridge arguments by default.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_headless_bridge.rs` exact command-line tests to match the new owner-facing visible-frame target.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command.rs` help text so the desktop launcher behavior description now explicitly says it waits for the first visible frame publication by default.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs` and `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs` so failure/reporting and preview tests assert the new visible-frame flag.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the desktop browse/open flow now targets real visible output instead of allowing the launch to stop at an early blank frame publication.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p app-desktop-deprecated --lib`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The first full-workspace run failed on one stale exact-string assertion in `app_desktop_output_formatter.rs`; I updated that test and reran both the package test and the canonical workspace test successfully.
+- `cargo test --workspace` still emits pre-existing `dead_code` warnings in `app-desktop-deprecated`, but the suite completed successfully and I did not widen this session into warning cleanup.
+
+Likely next step:
+- Push the same visible-output intent through the remaining owner-facing GBA launch/report surfaces if any still assume first-completed-frame behavior, or return to the next GBA core bootability gap once the app entry path is no longer stopping on blank startup captures.
