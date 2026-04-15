@@ -1,6 +1,636 @@
 use super::*;
 
 #[test]
+fn owner_rom_startup_entry_shared_prepare_register_restore_stack_words_already_differ_before_final_register_restore_pop() {
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS: u32 = 0x0300_1200;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS: u32 = 0x0300_1240;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS: u32 = 0x0801_9B94;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let mut staged_shared_loop_entry_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
+
+    seed_owner_rom_shared_loop_prepare_callback_node(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS,
+        OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS,
+    );
+    seed_owner_rom_shared_loop_callback_surface(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE,
+    );
+
+    let full_startup_entry_reached_register_restore_pop = step_machine_until_current_instruction_address(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS,
+        524_288,
+    );
+    let staged_shared_loop_entry_reached_register_restore_pop = step_machine_until_current_instruction_address(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS,
+        262_144,
+    );
+
+    assert!(full_startup_entry_reached_register_restore_pop);
+    assert!(staged_shared_loop_entry_reached_register_restore_pop);
+    let full_stack_pointer = full_startup_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+    let staged_stack_pointer = staged_shared_loop_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+    assert_eq!(full_stack_pointer, 0x0300_7FC8);
+    assert_eq!(staged_stack_pointer, 0x0300_7FE8);
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer), 0x081D_D7C0);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 4), 0x0000_088A);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 4), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 8), 0x0300_034C);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 8), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 12), 0x0000_0004);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 12), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 16), 0x0801_7E21);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 16), 0x0801_7E21);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 20), 0x0000_0000);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 20), 0x0300_004C);
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&staged_shared_loop_entry_machine);
+}
+
+#[test]
+fn owner_rom_startup_entry_shared_prepare_first_register_restore_pop_stack_words_already_differ_before_later_teardown_pops() {
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS: u32 = 0x0300_1200;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS: u32 = 0x0300_1240;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_FIRST_REGISTER_RESTORE_POP_ADDRESS: u32 = 0x0801_9B8C;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let mut staged_shared_loop_entry_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
+
+    seed_owner_rom_shared_loop_prepare_callback_node(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS,
+        OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS,
+    );
+    seed_owner_rom_shared_loop_callback_surface(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE,
+    );
+
+    let full_startup_entry_reached_first_register_restore_pop = step_machine_until_current_instruction_address(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_FIRST_REGISTER_RESTORE_POP_ADDRESS,
+        524_288,
+    );
+    let staged_shared_loop_entry_reached_first_register_restore_pop = step_machine_until_current_instruction_address(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_FIRST_REGISTER_RESTORE_POP_ADDRESS,
+        262_144,
+    );
+
+    assert!(full_startup_entry_reached_first_register_restore_pop);
+    assert!(staged_shared_loop_entry_reached_first_register_restore_pop);
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_FIRST_REGISTER_RESTORE_POP_ADDRESS)
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_FIRST_REGISTER_RESTORE_POP_ADDRESS)
+    );
+
+    let full_stack_pointer = full_startup_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+    let staged_stack_pointer = staged_shared_loop_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+
+    assert_eq!(full_stack_pointer, 0x0300_7FBC);
+    assert_eq!(staged_stack_pointer, 0x0300_7FDC);
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0x0000_0041
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        0x0801_B035
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        0x0000_0008
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(12)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(12)
+            .unwrap(),
+        0x0000_0001
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0x0801_7E21
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_07C4
+    );
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer), 0x0801_8B75);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 4), 0x0000_0000);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 4), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 8), 0x0000_0000);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 8), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 12), 0x081D_D7C0);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 12), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 16), 0x0000_088A);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 16), 0x0000_0000);
+    assert_eq!(read_word(&full_startup_entry_machine, full_stack_pointer + 20), 0x0300_034C);
+    assert_eq!(read_word(&staged_shared_loop_entry_machine, staged_stack_pointer + 20), 0x0000_0000);
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&staged_shared_loop_entry_machine);
+}
+
+#[test]
+fn owner_rom_startup_entry_shared_prepare_register_restore_pop_already_differs_from_the_staged_real_callback_surface_before_final_return_stack_pop() {
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS: u32 = 0x0300_1200;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS: u32 = 0x0300_1240;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS: u32 = 0x0801_9B94;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let mut staged_shared_loop_entry_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
+
+    seed_owner_rom_shared_loop_prepare_callback_node(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS,
+        OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS,
+    );
+    seed_owner_rom_shared_loop_callback_surface(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE,
+    );
+
+    let full_startup_entry_reached_register_restore_pop = step_machine_until_current_instruction_address(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS,
+        524_288,
+    );
+    let staged_shared_loop_entry_reached_register_restore_pop = step_machine_until_current_instruction_address(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS,
+        262_144,
+    );
+
+    assert!(full_startup_entry_reached_register_restore_pop);
+    assert!(staged_shared_loop_entry_reached_register_restore_pop);
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS)
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS)
+    );
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0x0000_0041
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(2)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(2)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        0x0801_8B75
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(12)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(12)
+            .unwrap(),
+        0x0000_0001
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FC8
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FE8
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0x0801_7E21
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_07C4
+    );
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        read_word(&staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1
+    );
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        read_word(
+            &staged_shared_loop_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS
+        ),
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER
+    );
+    assert_eq!(
+        read_word(
+            &full_startup_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS
+        ),
+        0x0000_0000
+    );
+    assert_eq!(
+        read_word(
+            &staged_shared_loop_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS
+        ),
+        0x0300_7FB8
+    );
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        read_word(
+            &staged_shared_loop_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS
+        ),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE
+    );
+    assert_eq!(
+        read_halfword(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS),
+        0x0000
+    );
+    assert_eq!(
+        read_halfword(
+            &staged_shared_loop_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS
+        ),
+        0x0000
+    );
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&staged_shared_loop_entry_machine);
+}
+
+#[test]
+fn owner_rom_startup_entry_shared_prepare_teardown_already_differs_from_the_staged_real_callback_surface_before_prepare_return() {
+    const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS: u32 = 0x0300_1200;
+    const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS: u32 = 0x0300_1240;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_STACK_POP_ADDRESS: u32 = 0x0801_9B96;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let mut staged_shared_loop_entry_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
+
+    seed_owner_rom_shared_loop_prepare_callback_node(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS,
+        OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS,
+    );
+    seed_owner_rom_shared_loop_callback_surface(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE,
+    );
+
+    let full_startup_entry_reached_prepare_return_stack_pop = step_machine_until_current_instruction_address(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_STACK_POP_ADDRESS,
+        524_288,
+    );
+    let staged_shared_loop_entry_reached_prepare_return_stack_pop = step_machine_until_current_instruction_address(
+        &mut staged_shared_loop_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_STACK_POP_ADDRESS,
+        262_144,
+    );
+
+    assert!(full_startup_entry_reached_prepare_return_stack_pop);
+    assert!(staged_shared_loop_entry_reached_prepare_return_stack_pop);
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_STACK_POP_ADDRESS)
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_STACK_POP_ADDRESS)
+    );
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0x0000_0041
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(2)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(2)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        0x0801_8B75
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(12)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(12)
+            .unwrap(),
+        0x0000_0001
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FD8
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FF8
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0x0801_7E21
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_07C4
+    );
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        read_word(&staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS),
+        OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1
+    );
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        read_word(
+            &staged_shared_loop_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS
+        ),
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER
+    );
+    assert_eq!(
+        read_word(
+            &full_startup_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS
+        ),
+        0x0000_0000
+    );
+    assert_eq!(
+        read_word(
+            &staged_shared_loop_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS
+        ),
+        0x0300_7FB8
+    );
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        read_word(
+            &staged_shared_loop_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS
+        ),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE
+    );
+    assert_eq!(
+        read_halfword(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS),
+        0x0000
+    );
+    assert_eq!(
+        read_halfword(
+            &staged_shared_loop_entry_machine,
+            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS
+        ),
+        0x0000
+    );
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&staged_shared_loop_entry_machine);
+}
+
+#[test]
 fn owner_rom_startup_entry_shared_prepare_return_already_differs_from_the_staged_real_callback_surface_before_callback_return() {
     const OWNER_ROM_SHARED_LOOP_PREPARE_NODE_ADDRESS: u32 = 0x0300_1200;
     const OWNER_ROM_SHARED_LOOP_PREPARE_DESCRIPTOR_ADDRESS: u32 = 0x0300_1240;

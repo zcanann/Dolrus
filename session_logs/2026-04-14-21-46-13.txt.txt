@@ -1,0 +1,74 @@
+Session: 2026-04-14 21:46:13
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-21-30-51.txt.txt`
+- `session_logs/2026-04-14-21-21-14.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression one instruction earlier inside shared-prepare teardown, by locking the saved-frame and register divergence at `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_FIRST_REGISTER_RESTORE_POP_ADDRESS` (`0x08019B8C`) before the later `pop {r4-r7}` and `pop {r0}` unwind steps.
+
+Why this task:
+- The current milestone still favors real GBA bootability and visible startup progress over more narrow launcher polish.
+- The immediately previous sessions had already localized the staged-vs-full startup-path mismatch to `0x08019B94` and `0x08019B96`.
+- The next smallest unblocker was to move the checkpoint one instruction earlier, to the first shared-prepare teardown pop, so the next session can tell whether the bad callback-return surface is already baked into the saved frame before the later unwind steps execute.
+- This stayed inside active GBA machine bring-up work and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_first_register_restore_pop_stack_words_already_differ_before_later_teardown_pops`
+
+Key finding captured by the new regression:
+- The full startup-entry path and the staged real callback path already diverge at `0x08019B8C`, before the first shared-prepare teardown `pop {r3,r4,r5}` executes.
+- At that earlier teardown instruction both paths still have `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0` and no pending DMA, so the mismatch is not caused by loop advancement or deferred DMA completion.
+- Full startup-entry path at `0x08019B8C`:
+  - `sp = 0x03007FBC`
+  - `lr = 0x08017E21`
+  - `r1 = 0x00000000`
+  - `r3 = 0x0801B035`
+  - `r12 = 0x00000000`
+  - stack words at `sp + 0x00 .. sp + 0x14` are:
+    - `0x08018B75`
+    - `0x00000000`
+    - `0x00000000`
+    - `0x081DD7C0`
+    - `0x0000088A`
+    - `0x0300034C`
+- Staged real callback path at `0x08019B8C`:
+  - `sp = 0x03007FDC`
+  - `lr = 0x080007C4`
+  - `r1 = 0x00000041`
+  - `r3 = 0x00000008`
+  - `r12 = 0x00000001`
+  - stack words at `sp + 0x00 .. sp + 0x14` are all `0x00000000`
+- This narrows the fault further:
+  - the bad startup surface is not first created by the later `pop {r4-r7}` or `pop {r0}` unwind steps,
+  - the saved frame is already wrong at the earliest shared-prepare teardown pop.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now pins the mismatch to the first shared-prepare teardown saved frame instead of only the later unwind surface.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine first_register_restore_pop_stack_words_already_differ_before_later_teardown_pops -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed. I redirected the full output to a temporary log file to avoid tool-output limits, confirmed the suite and doc-tests passed, and then removed the temporary log file.
+
+Notes:
+- The worktree was already dirty when I started with uncommitted changes in this same owner-ROM startup-path test file plus two untracked earlier session logs:
+  - `session_logs/2026-04-14-21-21-14.txt.txt`
+  - `session_logs/2026-04-14-21-30-51.txt.txt`
+- I did not see any remaining substantive diff in the earlier `emulation-gba-memory` files after verification.
+
+Likely next step:
+- Compare the staged callback seeding against the full startup-entry path before `0x08019B8C`, specifically the saved frame words that should feed `pop {r3,r4,r5}`, so the next session can identify which missing push or callback-surface restoration step leaves the staged path with an all-zero teardown frame.
