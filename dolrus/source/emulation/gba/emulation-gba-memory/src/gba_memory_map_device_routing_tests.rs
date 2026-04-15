@@ -249,6 +249,34 @@ fn bitmap_modes_treat_the_first_half_of_the_upper_vram_mirror_as_inaccessible() 
 }
 
 #[test]
+fn video_ram_helper_accesses_support_the_upper_local_window_mirror() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map.write_video_ram_halfword(0x0001_8800, 0x1234).unwrap();
+
+    assert_eq!(memory_map.read_video_ram_halfword(0x0001_8800).unwrap(), 0x1234);
+    assert_eq!(memory_map.read_video_ram_halfword(0x0001_0800).unwrap(), 0x1234);
+}
+
+#[test]
+fn video_ram_helper_reads_preserve_bitmap_mode_upper_mirror_zero_behavior() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store(0x0601_0800, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)
+        .unwrap();
+    memory_map
+        .store(
+            0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET),
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0003,
+        )
+        .unwrap();
+
+    assert_eq!(memory_map.read_video_ram_halfword(0x0001_8800).unwrap(), 0x0000);
+}
+
+#[test]
 fn routes_oam_through_the_mirrored_window_and_ignores_byte_stores() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
 

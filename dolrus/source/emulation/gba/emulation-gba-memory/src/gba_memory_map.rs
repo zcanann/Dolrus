@@ -43,7 +43,7 @@ const GBA_PALETTE_RAM_ENTRY_COUNT: usize = GBA_PALETTE_RAM_BYTE_COUNT / 2;
 
 const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
 const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
-const GBA_VRAM_BYTE_COUNT: u32 = 0x0001_8000;
+const GBA_VRAM_LOCAL_WINDOW_MASK: u32 = 0x0001_FFFF;
 
 const GBA_OAM_START_ADDRESS: u32 = 0x0700_0000;
 const GBA_OAM_END_ADDRESS: u32 = 0x07FF_FFFF;
@@ -1169,10 +1169,9 @@ fn offset_address(
 }
 
 fn video_ram_address(byte_offset: u32) -> Result<u32, DolrusError> {
-    if byte_offset >= GBA_VRAM_BYTE_COUNT {
+    if byte_offset > GBA_VRAM_LOCAL_WINDOW_MASK {
         return Err(DolrusError::new(format!(
-            "gba video RAM byte offset 0x{byte_offset:08X} is out of range; valid offsets are 0x00000000..0x{:08X}",
-            GBA_VRAM_BYTE_COUNT - 1
+            "gba video RAM byte offset 0x{byte_offset:08X} is out of range; valid offsets are 0x00000000..0x{GBA_VRAM_LOCAL_WINDOW_MASK:08X}"
         )));
     }
 
