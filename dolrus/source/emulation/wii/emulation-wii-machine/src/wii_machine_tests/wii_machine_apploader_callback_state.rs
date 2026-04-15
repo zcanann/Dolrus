@@ -1,5 +1,8 @@
 use common_errors::DolrusError;
-use emulation_common_loader::{GcWiiApploaderCallbackKind, GcWiiApploaderCallbackRegisterUpdate, gc_wii_apploader_callback_register_update};
+use emulation_common_loader::{
+    GcWiiApploaderCallbackInFlightRegisters, GcWiiApploaderCallbackKind, gc_wii_apploader_callback_register_update,
+    validate_gc_wii_apploader_callback_in_flight_registers,
+};
 use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{
@@ -70,79 +73,43 @@ impl WiiMachineApploaderCallbackState {
                 "wii machine apploader callback state {WII_MACHINE_STACK_POINTER_REGISTER_NAME} has 0x{stack_pointer_register_value:08X} instead of 0x{WII_MACHINE_APPLOADER_STACK_POINTER:08X}"
             )));
         }
-        if link_register_value != 0 {
-            return Err(DolrusError::new(format!(
-                "wii machine apploader callback state link register has 0x{link_register_value:08X} instead of 0x00000000"
-            )));
-        }
-        if call_return_value_is_available {
-            return Err(DolrusError::new(format!(
-                "wii machine apploader {} callback state must not expose a completed return value in {WII_MACHINE_FIRST_ARGUMENT_REGISTER_NAME} while the callback is still in flight",
-                apploader_phase.as_str()
-            )));
-        }
-
         let apploader_bootstrap_surface = WiiMachineApploaderBootstrapSurface::new();
         let function_table = apploader_bootstrap_state.entry_function_table();
-        let callback_register_update = gc_wii_apploader_callback_register_update(&apploader_bootstrap_surface, shared_callback_kind(apploader_phase));
-        match apploader_phase {
-            WiiMachineApploaderPhase::Entry => {
-                if program_counter == 0 {
-                    return Err(DolrusError::new(
-                        "wii machine apploader entry callback state program counter is 0x00000000 instead of a staged nonzero entry address",
-                    ));
-                }
-                validate_callback_register_update(
-                    "entry",
-                    callback_register_update,
-                    first_argument_register_value,
-                    second_argument_register_value,
-                    third_argument_register_value,
-                )?;
-            }
-            WiiMachineApploaderPhase::Init => {
-                validate_populated_callback_word(
-                    apploader_phase,
-                    apploader_bootstrap_surface.init_function_pointer_address(),
-                    function_table.init_function_address(),
-                    "init",
-                )?;
-                validate_callback_entry_point(apploader_phase, program_counter, function_table.init_function_address())?;
-                validate_callback_register_update(
-                    "init",
-                    callback_register_update,
-                    first_argument_register_value,
-                    second_argument_register_value,
-                    third_argument_register_value,
-                )?;
-            }
-            WiiMachineApploaderPhase::Main => {
-                validate_populated_callback_word(
-                    apploader_phase,
-                    apploader_bootstrap_surface.main_function_pointer_address(),
-                    function_table.main_function_address(),
-                    "main",
-                )?;
-                validate_callback_entry_point(apploader_phase, program_counter, function_table.main_function_address())?;
-                validate_callback_register_update(
-                    "main",
-                    callback_register_update,
-                    first_argument_register_value,
-                    second_argument_register_value,
-                    third_argument_register_value,
-                )?;
-            }
-            WiiMachineApploaderPhase::Close => {
-                validate_populated_callback_word(
-                    apploader_phase,
-                    apploader_bootstrap_surface.close_function_pointer_address(),
-                    function_table.close_function_address(),
-                    "close",
-                )?;
-                validate_callback_entry_point(apploader_phase, program_counter, function_table.close_function_address())?;
-            }
+        let shared_callback_kind = shared_callback_kind(apploader_phase);
+        let callback_register_update = gc_wii_apploader_callback_register_update(&apploader_bootstrap_surface, shared_callback_kind);
+        let (callback_word_address, expected_callback_entry_point_address) = match apploader_phase {
+            WiiMachineApploaderPhase::Entry => (0, 0),
+            WiiMachineApploaderPhase::Init => (
+                apploader_bootstrap_surface.init_function_pointer_address(),
+                function_table.init_function_address(),
+            ),
+            WiiMachineApploaderPhase::Main => (
+                apploader_bootstrap_surface.main_function_pointer_address(),
+                function_table.main_function_address(),
+            ),
+            WiiMachineApploaderPhase::Close => (
+                apploader_bootstrap_surface.close_function_pointer_address(),
+                function_table.close_function_address(),
+            ),
             WiiMachineApploaderPhase::NotStarted | WiiMachineApploaderPhase::BootDol | WiiMachineApploaderPhase::MainDolReady => unreachable!(),
-        }
+        };
+        validate_gc_wii_apploader_callback_in_flight_registers(GcWiiApploaderCallbackInFlightRegisters::new(
+            "wii machine",
+            shared_callback_kind,
+            "link register",
+            WII_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
+            WII_MACHINE_SECOND_ARGUMENT_REGISTER_NAME,
+            WII_MACHINE_THIRD_ARGUMENT_REGISTER_NAME,
+            first_argument_register_value,
+            second_argument_register_value,
+            third_argument_register_value,
+            call_return_value_is_available,
+            link_register_value,
+            program_counter,
+            callback_word_address,
+            expected_callback_entry_point_address,
+            callback_register_update,
+        ))?;
 
         Ok(Self::new(
             apploader_phase,
@@ -194,87 +161,6 @@ fn shared_callback_kind(apploader_phase: WiiMachineApploaderPhase) -> GcWiiApplo
             unreachable!()
         }
     }
-}
-
-fn validate_callback_register_update(
-    callback_label: &str,
-    callback_register_update: GcWiiApploaderCallbackRegisterUpdate,
-    first_argument_register_value: u32,
-    second_argument_register_value: u32,
-    third_argument_register_value: u32,
-) -> Result<(), DolrusError> {
-    if let Some(expected_register_value) = callback_register_update.first_argument_register_value() {
-        validate_argument_register_value(
-            callback_label,
-            WII_MACHINE_FIRST_ARGUMENT_REGISTER_NAME,
-            first_argument_register_value,
-            expected_register_value,
-        )?;
-    }
-    if let Some(expected_register_value) = callback_register_update.second_argument_register_value() {
-        validate_argument_register_value(
-            callback_label,
-            WII_MACHINE_SECOND_ARGUMENT_REGISTER_NAME,
-            second_argument_register_value,
-            expected_register_value,
-        )?;
-    }
-    if let Some(expected_register_value) = callback_register_update.third_argument_register_value() {
-        validate_argument_register_value(
-            callback_label,
-            WII_MACHINE_THIRD_ARGUMENT_REGISTER_NAME,
-            third_argument_register_value,
-            expected_register_value,
-        )?;
-    }
-
-    Ok(())
-}
-
-fn validate_populated_callback_word(
-    apploader_phase: WiiMachineApploaderPhase,
-    callback_word_address: u32,
-    callback_function_address: u32,
-    callback_label: &str,
-) -> Result<(), DolrusError> {
-    if callback_function_address == 0 {
-        return Err(DolrusError::new(format!(
-            "wii machine apploader {callback_label} function word at 0x{callback_word_address:08X} is still zero even though the current phase is {}",
-            apploader_phase.as_str()
-        )));
-    }
-
-    Ok(())
-}
-
-fn validate_callback_entry_point(
-    apploader_phase: WiiMachineApploaderPhase,
-    callback_entry_point_address: u32,
-    expected_callback_entry_point_address: u32,
-) -> Result<(), DolrusError> {
-    if callback_entry_point_address != expected_callback_entry_point_address {
-        return Err(DolrusError::new(format!(
-            "wii machine apploader {} callback state program counter has 0x{callback_entry_point_address:08X} but the staged callback entry point is 0x{expected_callback_entry_point_address:08X}",
-            apploader_phase.as_str()
-        )));
-    }
-
-    Ok(())
-}
-
-fn validate_argument_register_value(
-    callback_label: &str,
-    register_name: &str,
-    register_value: u32,
-    expected_register_value: u32,
-) -> Result<(), DolrusError> {
-    if register_value != expected_register_value {
-        return Err(DolrusError::new(format!(
-            "wii machine apploader {callback_label} callback state {register_name} has 0x{register_value:08X} instead of 0x{expected_register_value:08X}"
-        )));
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -376,72 +262,6 @@ mod tests {
         assert_eq!(
             callback_error.message(),
             "wii machine apploader callback state r1 has 0x816FFFE0 instead of 0x816FFFF0"
-        );
-    }
-
-    #[test]
-    fn rejects_a_drifted_main_transfer_length_pointer_argument() {
-        let callback_error = WiiMachineApploaderCallbackState::from_boot_state_values(
-            WiiMachineApploaderPhase::Main,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            0x8130_0004,
-            0x8130_0010,
-            0x8130_000C,
-            false,
-            0,
-            0x8120_0098,
-            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
-        )
-        .unwrap_err();
-
-        assert_eq!(
-            callback_error.message(),
-            "wii machine apploader main callback state r4 has 0x81300010 instead of 0x81300008"
-        );
-    }
-
-    #[test]
-    fn rejects_a_close_callback_program_counter_that_no_longer_matches_the_function_table() {
-        let callback_error = WiiMachineApploaderCallbackState::from_boot_state_values(
-            WiiMachineApploaderPhase::Close,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            0,
-            0,
-            0,
-            false,
-            0,
-            0x8120_00A4,
-            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
-        )
-        .unwrap_err();
-
-        assert_eq!(
-            callback_error.message(),
-            "wii machine apploader close callback state program counter has 0x812000A4 but the staged callback entry point is 0x812000A0"
-        );
-    }
-
-    #[test]
-    fn rejects_a_callback_state_with_an_unexpected_completed_return_value() {
-        let callback_error = WiiMachineApploaderCallbackState::from_boot_state_values(
-            WiiMachineApploaderPhase::Main,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            0x8130_0004,
-            0x8130_0008,
-            0x8130_000C,
-            true,
-            0,
-            0x8120_0098,
-            WiiMachineApploaderBootstrapState::new(0x8120_0040, 0x8120_0098, 0x8120_00A0, 0, 0, 0),
-        )
-        .unwrap_err();
-
-        assert_eq!(
-            callback_error.message(),
-            "wii machine apploader main callback state must not expose a completed return value in r3 while the callback is still in flight"
         );
     }
 }
