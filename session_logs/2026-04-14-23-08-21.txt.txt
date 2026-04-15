@@ -1,0 +1,55 @@
+Session: 2026-04-14 23:08:21
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-23-02-52.txt.txt`
+- `session_logs/2026-04-14-22-55-03.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the preserved-register source chain one step earlier at the shared-prepare preserved-frame push (`0x08019A64`), so the owner-ROM startup-entry mismatch is localized before the divergent frame is written back onto the stack.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging.
+- The previous two sessions had already proved that `0x08019B94` reloads the divergent preserved frame and that `0x08019A64` writes that bad frame back to the stack.
+- The next smallest useful unblocker was to show whether `0x08019A64` itself introduces new divergence or merely reuses already-divergent `r4-r7` values that arrived from an earlier restore chain.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_preserved_frame_push_reuses_the_already_divergent_preserved_register_sources`
+
+Key finding captured by the new regression:
+- At the shared-prepare preserved-frame push boundary (`0x08019A64`), the full startup-entry path already holds the divergent preserved registers:
+  - `r4 = 0x081DD7C0`
+  - `r5 = 0x0000088A`
+  - `r6 = 0x0300034C`
+  - `r7 = 0x00000004`
+- The clean staged second iteration reaches the same push with zeroed preserved registers:
+  - `r4-r7 = 0x00000000`
+- The value-source report proves the push is reusing existing sources rather than inventing them:
+  - full path `r4` still traces through `Thumb 0x08019B94` (`pop {r4-r7}`) loading from `0x03007FC8`
+  - that load still traces to the same self-feeding stack write at `Thumb 0x08019A64`
+  - the nested source chain for that preserved value still reaches back to `Thumb 0x08017E04`
+- The clean path still carries the clean chain into the push:
+  - preserved registers still trace through `Thumb 0x08018060`
+  - the clean stack words still trace back to `Thumb 0x08017E34`
+  - the clean source chain still bottoms out at `source register source: none`
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the owner-ROM startup-entry mismatch is now pinned to an earlier preserved-register surface that survives into `0x08019A64`, instead of only to the later push/pop stack rebuild loop.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_preserved_frame_push_reuses_the_already_divergent_preserved_register_sources -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Compare where the full startup-entry path last diverges before `0x08019B94` reestablishes `r4-r7`, so the next session can isolate the earlier restore or control-flow surface that keeps feeding the self-rebuilding preserved frame loop.
