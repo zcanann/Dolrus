@@ -1,0 +1,70 @@
+Session: 2026-04-14 21:56:59
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-21-46-13.txt.txt`
+- `session_logs/2026-04-14-21-42-03.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression inside shared-prepare reentry, by locking the saved stack words at `OWNER_ROM_SHARED_LOOP_PREPARE_BODY_ADDRESS` (`0x08019A6C`) before the later reentered teardown pushes and register-restore pops begin.
+
+Why this task:
+- The current milestone still favors real GBA bootability debugging over launcher polish.
+- The previous sessions had already moved the checkpoint backward through the shared-prepare epilogue to `0x08019B8C`.
+- The next smallest unblocker was to stop observing only the teardown pops and instead pin the preserved stack frame at shared-prepare body reentry, where the later teardown is still untouched.
+- This stayed inside active GBA machine bring-up work and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_body_stack_words_already_differ_before_reentered_teardown_pushes_begin`
+
+Key finding captured by the new regression:
+- The full startup-entry path and the staged real-callback path already disagree on the preserved stack frame immediately on reentry to shared prepare at `0x08019A6C`, before the later teardown pushes and pops run.
+- At that checkpoint both paths still have:
+  - `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0`
+  - no pending DMA
+- Full startup-entry path at `sp = 0x03007FC8`:
+  - `[sp + 0x00] = OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS` (`0x081DD7C0`)
+  - `[sp + 0x04] = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS` (`0x0000088A`)
+  - `[sp + 0x08] = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS` (`0x0300034C`)
+  - `[sp + 0x0C] = 0x00000004`
+  - `[sp + 0x10] = OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1` (`0x08017E21`)
+  - `[sp + 0x14] = 0x00000000`
+- Staged real-callback path at `sp = 0x03007FE8`:
+  - `[sp + 0x00] = 0x00000000`
+  - `[sp + 0x04] = 0x00000000`
+  - `[sp + 0x08] = 0x00000000`
+  - `[sp + 0x0C] = 0x00000000`
+  - `[sp + 0x10] = OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1` (`0x08017E21`)
+  - `[sp + 0x14] = 0x0300004C`
+- This narrows the fault further:
+  - the saved frame is already wrong at shared-prepare body reentry,
+  - the later teardown pushes/pops are consuming a mismatch that already exists,
+  - the preserved full-path frame is carrying startup descriptor/runtime-table provenance rather than arbitrary garbage.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now pins the mismatch to the preserved reentry stack frame before the shared-prepare teardown begins.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_body_stack_words_already_differ_before_reentered_teardown_pushes_begin -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed. I redirected the full output to a temporary log file to avoid Windows/tool-output issues, confirmed the suite and doc-tests passed, then removed the temporary log file.
+
+Notes:
+- The worktree was already dirty when I started with large unrelated deletions under `dolrus/source/app/app-desktop` and `dolrus/source/app/app-tas-studio`.
+- There was also a pre-existing untracked earlier session log: `session_logs/2026-04-14-21-51-21.txt.txt`.
+- I left those existing changes intact and only advanced the GBA owner-ROM startup-path regression plus this session log.
+
+Likely next step:
+- Compare one step earlier than shared-prepare body reentry, specifically the reentered body instructions that preserve or derive the descriptor/runtime-table stack frame before `0x08019A6C`, so the next session can identify which missing staged setup step fails to recreate those saved words.

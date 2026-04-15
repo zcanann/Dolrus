@@ -1,0 +1,75 @@
+Session: 2026-04-14 21:30:51
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-21-21-14.txt.txt`
+- `session_logs/2026-04-14-21-10-19.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression one shared-prepare epilogue instruction earlier, by comparing the full startup-entry path and the staged real callback path at `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS` (`0x08019B94`), immediately before the final `pop {r4-r7}` register-restore step.
+
+Why this task:
+- The current milestone still favors real GBA bootability and visible startup progress over another session of narrow launcher polish.
+- The previous owner-ROM diagnostic already proved the paths differ at `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_STACK_POP_ADDRESS` (`0x08019B96`), just before the final `pop {r0}` / `bx r0` return sequence.
+- The next smallest unblocker was to move the checkpoint one instruction earlier so the next session can tell whether the final register-restore pop itself creates the bad callback surface, or whether the bad surface already exists before that pop executes.
+- This stayed inside active GBA machine bring-up work and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_register_restore_pop_already_differs_from_the_staged_real_callback_surface_before_final_return_stack_pop`
+
+Key finding captured by the new regression:
+- The full startup-entry path and the staged real callback path already differ at `0x08019B94`, before the final `pop {r4-r7}` executes.
+- At that epilogue instruction both paths still have `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0` and no pending DMA, so the divergence is not caused by loop advancement or stray DMA completion.
+- Full startup-entry path at `0x08019B94`:
+  - `r1 = 0x00000000`
+  - `r2 = 0x00000000`
+  - `r3 = 0x08018B75`
+  - `r12 = 0x00000000`
+  - `sp = 0x03007FC8`
+  - `lr = 0x08017E21`
+  - callback pointer, callback stack, saved callback stack, and callback context are already `0`
+- Staged real callback path at `0x08019B94`:
+  - `r1 = 0x00000041`
+  - `r2 = 0x00000000`
+  - `r3 = 0x00000000`
+  - `r12 = 0x00000001`
+  - `sp = 0x03007FE8`
+  - `lr = 0x080007C4`
+  - callback pointer still holds `OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1`
+  - callback stack still holds the seeded alternate stack pointer
+  - saved callback stack still holds `0x03007FB8`
+  - callback gate byte is still closed
+- This narrows the control-flow fault further:
+  - the bad startup surface is not first created by the final `pop {r4-r7}`,
+  - it already exists one instruction earlier inside the shared-prepare epilogue.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now rules out the final `pop {r4-r7}` as the first point where the callback surface diverges.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_register_restore_pop_already_differs_from_the_staged_real_callback_surface_before_final_return_stack_pop -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: the first direct run hit tool-output timeout / broken-pipe limits, so I reran with output redirected to a temporary log file; the redirected run completed and the log showed the full workspace test suite and doc-tests passing. I removed the temporary log file after verification.
+
+Notes:
+- The worktree was already dirty when I started:
+  - pre-existing uncommitted changes in the same GBA machine test file from the immediately prior diagnostic session,
+  - unrelated uncommitted changes in `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`,
+  - unrelated uncommitted changes in `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs`,
+  - untracked prior session log `session_logs/2026-04-14-21-21-14.txt.txt`.
+- I left those existing changes intact and only advanced the shared owner-ROM startup-path regression in the machine test file.
+
+Likely next step:
+- Move one more instruction earlier to `0x08019B8C` (`pop {r3,r4,r5}`) or compare the stack contents consumed by the epilogue pops, so the next session can identify which saved frame values are already wrong before the final register-restoration sequence begins.

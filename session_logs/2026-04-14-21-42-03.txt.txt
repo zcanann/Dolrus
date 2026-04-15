@@ -1,0 +1,71 @@
+Session: 2026-04-14 21:42:03
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-21-30-51.txt.txt`
+- `session_logs/2026-04-14-21-21-14.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add the next owner-ROM startup-path regression at the shared-prepare teardown stack surface, by comparing the saved stack words consumed from `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_REGISTER_RESTORE_POP_ADDRESS` (`0x08019B94`) immediately before the final `pop {r4-r7}` executes.
+
+Why this task:
+- The current milestone still favors real GBA bootability and visible startup progress over more launcher polish.
+- The two most recent sessions already proved the full startup-entry path and the staged real callback path differ at `0x08019B96` and `0x08019B94`.
+- The next smallest unblocker was to stop only moving the checkpoint backward instruction-by-instruction and instead lock in the actual saved frame words that the remaining teardown pops are about to consume.
+- This stayed inside active GBA machine bring-up work and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_prepare_register_restore_stack_words_already_differ_before_final_register_restore_pop`
+
+Key finding captured by the new regression:
+- At `0x08019B94`, the two paths already disagree on the saved stack frame that the teardown epilogue is about to pop.
+- Full startup-entry path stack surface at `sp = 0x03007FC8`:
+  - `[sp + 0x00] = 0x081DD7C0`
+  - `[sp + 0x04] = 0x0000088A`
+  - `[sp + 0x08] = 0x0300034C`
+  - `[sp + 0x0C] = 0x00000004`
+  - `[sp + 0x10] = 0x08017E21`
+  - `[sp + 0x14] = 0x00000000`
+- Staged real callback path stack surface at `sp = 0x03007FE8`:
+  - `[sp + 0x00] = 0x00000000`
+  - `[sp + 0x04] = 0x00000000`
+  - `[sp + 0x08] = 0x00000000`
+  - `[sp + 0x0C] = 0x00000000`
+  - `[sp + 0x10] = 0x08017E21`
+  - `[sp + 0x14] = 0x0300004C`
+- Both paths still have `OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS == 0` and no pending DMA at that checkpoint, so the bad frame is not being explained by loop advancement or stray DMA completion.
+- This narrows the control-flow fault further:
+  - the final `pop {r4-r7}` is consuming a frame that is already wrong,
+  - the staged callback path is missing the nonzero saved words that the full startup-entry path preserved,
+  - the next useful comparison point is now the code that produced or failed to preserve those stack slots before `0x08019B94`.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, owner-ROM startup-path localization now pins the divergence to the saved teardown frame values themselves, not just the visible register/callback surface one instruction later.
+
+Verification:
+- From `dolrus/`: `cargo fmt -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_prepare_register_restore_stack_words_already_differ_before_final_register_restore_pop -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: the first direct run hit the same Windows broken-pipe/tool-output failure while listing tests from `emulation-gba-machine`; I reran with output redirected to a temporary log file, and the redirected run completed successfully with the workspace suite and doc-tests passing. I deleted the temporary log file afterward.
+
+Notes:
+- The worktree was already dirty when I started:
+  - pre-existing uncommitted changes in the same GBA machine callback-surface test file from the previous diagnostic sessions,
+  - unrelated uncommitted changes in `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`,
+  - unrelated uncommitted changes in `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs`,
+  - untracked prior session logs `session_logs/2026-04-14-21-21-14.txt.txt` and `session_logs/2026-04-14-21-30-51.txt.txt`.
+- I left those existing changes intact and only advanced the owner-ROM startup-path regression in the GBA machine test area plus this session log.
+
+Likely next step:
+- Compare one step earlier producer state for the teardown frame, either by locking in the stack words before the earlier epilogue pops (for example around `0x08019B8C`) or by tracing which helper/store path should have populated the now-zero staged frame slots before the final register-restore sequence begins.
