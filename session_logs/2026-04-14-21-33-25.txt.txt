@@ -1,0 +1,43 @@
+Session: 2026-04-14 21:33:25
+Runbook: EXECUTION RUNBOOK
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-14-21-10-19.txt.txt
+- session_logs/2026-04-13-23-09-46.txt.txt
+
+Selected task:
+- Fix the next GBA-visible-output blocker in current launchability milestones: mirrored VRAM helper offsets above 0x17FFF were rejected even though the VRAM bus window and VRAM device already support the upper local mirror. This surfaced during large-step visible-frame headless runs and blocked faster owner-visible launch configurations.
+
+Changes made:
+- Updated emulation-gba-memory/src/gba_memory_map.rs so `video_ram_address(byte_offset)` accepts the full 128 KB VRAM local window (`0x0000_0000..0x0001_FFFF`) instead of rejecting anything above the 96 KB backing store size. This preserves upper-window bus addresses so bitmap-mode invalid-mirror reads still return zero through existing access policy.
+- Added regression coverage in emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs:
+  - helper read/write access through the upper local-window mirror
+  - bitmap-mode helper reads from the first half of the upper mirror still resolving to zero instead of crashing
+
+Why this task:
+- Recent milestone work is centered on owner-visible GBA launch output.
+- The prior desktop-visible launch flow already switched to visible-frame publications.
+- A real headless reproduction with larger `--cycles-per-step` values was crashing on `gba video RAM byte offset 0x00018800 is out of range`, so fixing this was the smallest concrete unblocker on the GBA path without touching GC/Wii internals.
+
+Validation:
+- From `dolrus/`, ran `cargo test --workspace`
+  - First attempt hit a Windows linker lock on `target\\debug\\deps\\app_headless-...exe`
+  - Removed the locked stale test binary and reran
+  - Second run passed
+- From `dolrus/`, ran:
+  - `cargo run -q -p app-headless -- gba-linked-run --cycles-per-step 1576960 --bios-file 0=..\\game_library\\gba_bios.bin --cartridge-rom-file "0=..\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).gba" --cartridge-save-output-file "0=..\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).sav" --visible-frame-publications 1`
+  - Result: completed successfully instead of aborting on the mirrored VRAM offset
+  - Summary: `Published frames: 3`, `Session steps: 3`, `First frame index: 4`, `Last frame index: 16`
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs
+- dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs
+
+Notes:
+- I left pre-existing unrelated worktree changes untouched, including:
+  - dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs
+  - untracked session logs already present before this log write
