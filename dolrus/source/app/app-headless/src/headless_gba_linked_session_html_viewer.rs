@@ -6,6 +6,7 @@ use common_errors::DolrusError;
 
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
 use crate::headless_gba_linked_session_frame_grid::{GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, build_frame_grid_console_views};
+use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
 pub(crate) fn write_gba_linked_session_html_viewer(
@@ -38,10 +39,13 @@ fn build_gba_linked_session_html_viewer_document(
     writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
 ) -> String {
     let console_cards = build_frame_grid_console_views(run_outcome, writeback_reports);
+    let run_summary = run_outcome.summary_view();
+    let completion_target_reached = run_summary.termination() != HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached;
+    let session_activity_entries = build_html_viewer_session_activity_entries(run_outcome);
     let mut html_document = String::new();
 
     html_document.push_str(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Dolrus GBA Session Viewer</title>\n<style>\n:root {\n  color-scheme: light;\n  --page-background: #f4efe2;\n  --panel-background: rgba(255, 250, 241, 0.95);\n  --panel-border: #d7c8ad;\n  --panel-shadow: rgba(58, 41, 20, 0.14);\n  --ink-strong: #23180d;\n  --ink-soft: #6f5d49;\n  --accent: #a24b2a;\n  --accent-soft: #f0d4b6;\n}\n* {\n  box-sizing: border-box;\n}\nbody {\n  margin: 0;\n  min-height: 100vh;\n  font-family: Georgia, \"Palatino Linotype\", serif;\n  color: var(--ink-strong);\n  background:\n    radial-gradient(circle at top left, rgba(223, 182, 138, 0.55), transparent 32%),\n    radial-gradient(circle at top right, rgba(156, 83, 45, 0.2), transparent 26%),\n    linear-gradient(180deg, #fbf5e8 0%, var(--page-background) 100%);\n}\nmain {\n  width: min(1500px, calc(100vw - 32px));\n  margin: 0 auto;\n  padding: 32px 0 48px;\n}\nheader {\n  margin-bottom: 24px;\n}\nh1 {\n  margin: 0;\n  font-size: clamp(2rem, 3vw, 3.4rem);\n  line-height: 1;\n}\nheader p {\n  margin: 10px 0 0;\n  max-width: 72ch;\n  color: var(--ink-soft);\n  font-size: 1rem;\n}\n.viewer-summary {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));\n  gap: 12px;\n  margin: 24px 0;\n}\n.summary-card,\n.console-card {\n  background: var(--panel-background);\n  border: 1px solid var(--panel-border);\n  border-radius: 18px;\n  box-shadow: 0 18px 42px -28px var(--panel-shadow);\n}\n.summary-card {\n  padding: 16px 18px;\n}\n.summary-card strong {\n  display: block;\n  font-size: 1.5rem;\n}\n.summary-card span {\n  color: var(--ink-soft);\n  font-size: 0.95rem;\n}\n.console-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));\n  gap: 18px;\n}\n.console-card {\n  padding: 16px;\n}\n.console-card__header {\n  display: flex;\n  align-items: start;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 12px;\n}\n.console-card__title {\n  margin: 0;\n  font-size: 1.2rem;\n}\n.console-card__badge {\n  white-space: nowrap;\n  padding: 6px 10px;\n  border-radius: 999px;\n  background: var(--accent-soft);\n  color: var(--accent);\n  font-size: 0.82rem;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  text-transform: uppercase;\n}\n.console-card__frame {\n  width: 100%;\n  aspect-ratio: 3 / 2;\n  border-radius: 12px;\n  border: 1px solid rgba(35, 24, 13, 0.12);\n  background: linear-gradient(180deg, #1f1a16, #090807);\n  image-rendering: pixelated;\n  image-rendering: crisp-edges;\n}\n.console-card__meta {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));\n  gap: 10px;\n  margin-top: 14px;\n}\n.console-card__meta-block {\n  padding: 10px 12px;\n  border-radius: 12px;\n  background: rgba(255, 246, 232, 0.85);\n  border: 1px solid rgba(162, 75, 42, 0.12);\n}\n.console-card__meta-label {\n  display: block;\n  margin-bottom: 4px;\n  color: var(--ink-soft);\n  font-size: 0.78rem;\n  text-transform: uppercase;\n  letter-spacing: 0.06em;\n}\n.console-card__meta-value {\n  font-size: 0.95rem;\n  word-break: break-word;\n}\n.console-card__status {\n  margin: 12px 0 0;\n  color: var(--ink-soft);\n  font-size: 0.92rem;\n}\n@media (max-width: 640px) {\n  main {\n    width: min(100vw - 20px, 1500px);\n    padding-top: 20px;\n  }\n\n  .console-grid {\n    grid-template-columns: 1fr;\n  }\n}\n</style>\n</head>\n<body>\n<main>\n<header>\n<h1>Dolrus GBA Session Viewer</h1>\n<p>Rendered from actual frame publications captured by the owner-facing linked-session app path. The layout automatically expands to any configured console count so one viewer can inspect a whole lab.</p>\n</header>\n",
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Dolrus GBA Session Viewer</title>\n<style>\n:root {\n  color-scheme: light;\n  --page-background: #f4efe2;\n  --panel-background: rgba(255, 250, 241, 0.95);\n  --panel-border: #d7c8ad;\n  --panel-shadow: rgba(58, 41, 20, 0.14);\n  --ink-strong: #23180d;\n  --ink-soft: #6f5d49;\n  --accent: #a24b2a;\n  --accent-soft: #f0d4b6;\n}\n* {\n  box-sizing: border-box;\n}\nbody {\n  margin: 0;\n  min-height: 100vh;\n  font-family: Georgia, \"Palatino Linotype\", serif;\n  color: var(--ink-strong);\n  background:\n    radial-gradient(circle at top left, rgba(223, 182, 138, 0.55), transparent 32%),\n    radial-gradient(circle at top right, rgba(156, 83, 45, 0.2), transparent 26%),\n    linear-gradient(180deg, #fbf5e8 0%, var(--page-background) 100%);\n}\nmain {\n  width: min(1500px, calc(100vw - 32px));\n  margin: 0 auto;\n  padding: 32px 0 48px;\n}\nheader {\n  margin-bottom: 24px;\n}\nh1 {\n  margin: 0;\n  font-size: clamp(2rem, 3vw, 3.4rem);\n  line-height: 1;\n}\nheader p {\n  margin: 10px 0 0;\n  max-width: 72ch;\n  color: var(--ink-soft);\n  font-size: 1rem;\n}\n.section-heading {\n  margin: 28px 0 10px;\n  font-size: 1.3rem;\n}\n.section-copy {\n  margin: 0 0 14px;\n  color: var(--ink-soft);\n  font-size: 0.95rem;\n}\n.viewer-summary {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));\n  gap: 12px;\n  margin: 24px 0;\n}\n.summary-card,\n.console-card,\n.activity-entry {\n  background: var(--panel-background);\n  border: 1px solid var(--panel-border);\n  border-radius: 18px;\n  box-shadow: 0 18px 42px -28px var(--panel-shadow);\n}\n.summary-card {\n  padding: 16px 18px;\n}\n.summary-card strong {\n  display: block;\n  font-size: 1.5rem;\n}\n.summary-card span {\n  color: var(--ink-soft);\n  font-size: 0.95rem;\n}\n.console-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));\n  gap: 18px;\n}\n.console-card {\n  padding: 16px;\n}\n.console-card__header {\n  display: flex;\n  align-items: start;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 12px;\n}\n.console-card__title {\n  margin: 0;\n  font-size: 1.2rem;\n}\n.console-card__badge {\n  white-space: nowrap;\n  padding: 6px 10px;\n  border-radius: 999px;\n  background: var(--accent-soft);\n  color: var(--accent);\n  font-size: 0.82rem;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  text-transform: uppercase;\n}\n.console-card__frame {\n  width: 100%;\n  aspect-ratio: 3 / 2;\n  border-radius: 12px;\n  border: 1px solid rgba(35, 24, 13, 0.12);\n  background: linear-gradient(180deg, #1f1a16, #090807);\n  image-rendering: pixelated;\n  image-rendering: crisp-edges;\n}\n.console-card__meta,\n.activity-entry__counts {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));\n  gap: 10px;\n  margin-top: 14px;\n}\n.console-card__meta-block,\n.activity-entry__count {\n  padding: 10px 12px;\n  border-radius: 12px;\n  background: rgba(255, 246, 232, 0.85);\n  border: 1px solid rgba(162, 75, 42, 0.12);\n}\n.console-card__meta-label,\n.activity-entry__count-label {\n  display: block;\n  margin-bottom: 4px;\n  color: var(--ink-soft);\n  font-size: 0.78rem;\n  text-transform: uppercase;\n  letter-spacing: 0.06em;\n}\n.console-card__meta-value,\n.activity-entry__count-value {\n  font-size: 0.95rem;\n  word-break: break-word;\n}\n.console-card__status,\n.activity-entry__status {\n  margin: 12px 0 0;\n  color: var(--ink-soft);\n  font-size: 0.92rem;\n}\n.activity-list {\n  display: grid;\n  gap: 14px;\n}\n.activity-entry {\n  padding: 16px;\n}\n.activity-entry__header {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 12px;\n}\n.activity-entry__title {\n  margin: 0;\n  font-size: 1.08rem;\n}\n.activity-entry__tag {\n  white-space: nowrap;\n  padding: 4px 10px;\n  border-radius: 999px;\n  background: rgba(162, 75, 42, 0.1);\n  color: var(--accent);\n  font-size: 0.8rem;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  text-transform: uppercase;\n}\n@media (max-width: 640px) {\n  main {\n    width: min(100vw - 20px, 1500px);\n    padding-top: 20px;\n  }\n\n  .console-grid {\n    grid-template-columns: 1fr;\n  }\n\n  .activity-entry__header {\n    flex-direction: column;\n    align-items: start;\n  }\n}\n</style>\n</head>\n<body>\n<main>\n<header>\n<h1>Dolrus GBA Session Viewer</h1>\n<p>Rendered from actual frame publications captured by the owner-facing linked-session app path. The layout automatically expands to any configured console count so one viewer can inspect a whole lab.</p>\n</header>\n",
     );
 
     let first_frame_index = run_outcome
@@ -53,11 +57,16 @@ fn build_gba_linked_session_html_viewer_document(
 
     let _ = write!(
         html_document,
-        "<section class=\"viewer-summary\"><article class=\"summary-card\"><strong>{}</strong><span>Session id</span></article><article class=\"summary-card\"><strong>{}</strong><span>Attached consoles</span></article><article class=\"summary-card\"><strong>{}</strong><span>Published frames</span></article><article class=\"summary-card\"><strong>{}</strong><span>Session steps</span></article><article class=\"summary-card\"><strong>{}</strong><span>First frame</span></article><article class=\"summary-card\"><strong>{}</strong><span>Last frame</span></article></section>\n",
+        "<section class=\"viewer-summary\"><article class=\"summary-card\"><strong>{}</strong><span>Session id</span></article><article class=\"summary-card\"><strong>{}</strong><span>Attached consoles</span></article><article class=\"summary-card\"><strong>{}</strong><span>Published frames</span></article><article class=\"summary-card\"><strong>{}</strong><span>Session steps</span></article><article class=\"summary-card\"><strong>{}</strong><span>Blocked JoyBus waits</span></article><article class=\"summary-card\"><strong>{}</strong><span>Serviced JoyBus commands</span></article><article class=\"summary-card\"><strong>{}</strong><span>Save write-backs</span></article><article class=\"summary-card\"><strong>{}</strong><span>Completion target reached</span></article><article class=\"summary-card\"><strong>{}</strong><span>Termination</span></article><article class=\"summary-card\"><strong>{}</strong><span>First frame</span></article><article class=\"summary-card\"><strong>{}</strong><span>Last frame</span></article></section>\n",
         run_outcome.session_id().0,
-        run_outcome.attached_console_count(),
-        run_outcome.completed_frame_publication_count(),
-        run_outcome.session_step_count(),
+        run_summary.attached_console_count(),
+        run_summary.completed_frame_publication_count(),
+        run_summary.session_step_count(),
+        run_summary.blocked_joybus_wait_count(),
+        run_summary.serviced_joybus_command_count(),
+        writeback_reports.len(),
+        if completion_target_reached { "yes" } else { "no" },
+        escape_html_text(format_html_viewer_termination_label(run_summary.termination())),
         escape_html_text(&first_frame_index),
         escape_html_text(&last_frame_index),
     );
@@ -104,6 +113,47 @@ fn build_gba_linked_session_html_viewer_document(
         );
     }
 
+    if !session_activity_entries.is_empty() {
+        html_document.push_str(
+            "</section>\n<section>\n<h2 class=\"section-heading\">Session Activity</h2>\n<p class=\"section-copy\">Only steps with owner-visible activity are listed here so launches with long idle spans stay readable.</p>\n<div class=\"activity-list\">\n",
+        );
+
+        for activity_entry in &session_activity_entries {
+            let step_status = if activity_entry.completed_frame_publication_count > 0 {
+                format!(
+                    "Published {} frame{} during this step.",
+                    activity_entry.completed_frame_publication_count,
+                    plural_suffix(activity_entry.completed_frame_publication_count)
+                )
+            } else if activity_entry.blocked_joybus_wait_count > 0 {
+                format!(
+                    "Blocked on JoyBus host work {} time{} during this step.",
+                    activity_entry.blocked_joybus_wait_count,
+                    plural_suffix(activity_entry.blocked_joybus_wait_count)
+                )
+            } else {
+                "Owner-driven state changed without publishing a completed frame.".to_owned()
+            };
+
+            let _ = write!(
+                html_document,
+                "<article class=\"activity-entry\"><div class=\"activity-entry__header\"><h3 class=\"activity-entry__title\">Step {}</h3><div class=\"activity-entry__tag\">Active</div></div><p class=\"activity-entry__status\">{}</p><div class=\"activity-entry__counts\"><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Program updates</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Input updates</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus modes</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus host transfers</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus packets</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Blocked waits</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Serviced JoyBus commands</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Published frames</span><span class=\"activity-entry__count-value\">{}</span></div></div></article>\n",
+                activity_entry.session_step_index,
+                escape_html_text(&step_status),
+                activity_entry.applied_program_update_count,
+                activity_entry.applied_input_update_count,
+                activity_entry.applied_joybus_mode_update_count,
+                activity_entry.applied_joybus_host_transfer_update_count,
+                activity_entry.applied_joybus_packet_update_count,
+                activity_entry.blocked_joybus_wait_count,
+                activity_entry.serviced_joybus_command_count,
+                activity_entry.completed_frame_publication_count,
+            );
+        }
+
+        html_document.push_str("</div>\n");
+    }
+
     html_document.push_str("</section>\n<script>\nconst consoleFrames = [\n");
 
     for (console_card_index, console_card) in console_cards.iter().enumerate() {
@@ -133,6 +183,79 @@ fn build_gba_linked_session_html_viewer_document(
 
     html_document
 }
+
+#[derive(Clone, Copy)]
+struct HtmlViewerSessionActivityEntry {
+    session_step_index: usize,
+    applied_program_update_count: usize,
+    applied_input_update_count: usize,
+    applied_joybus_mode_update_count: usize,
+    applied_joybus_host_transfer_update_count: usize,
+    applied_joybus_packet_update_count: usize,
+    blocked_joybus_wait_count: usize,
+    serviced_joybus_command_count: usize,
+    completed_frame_publication_count: usize,
+}
+
+impl HtmlViewerSessionActivityEntry {
+    fn from_session_step_view(
+        session_step_index: usize,
+        session_step_view: crate::headless_gba_linked_session_session_step_view::HeadlessGbaLinkedSessionSessionStepView<'_>,
+    ) -> Self {
+        let blocked_joybus_wait_count = session_step_view.blocked_joybus_host_work_reports().len();
+        let serviced_joybus_command_count = session_step_view
+            .blocked_joybus_host_work_reports()
+            .iter()
+            .map(|blocked_joybus_host_work_report| blocked_joybus_host_work_report.serviced_joybus_commands().len())
+            .sum();
+        Self {
+            session_step_index,
+            applied_program_update_count: session_step_view.applied_program_updates().len(),
+            applied_input_update_count: session_step_view.applied_input_updates().len(),
+            applied_joybus_mode_update_count: session_step_view.applied_joybus_mode_updates().len(),
+            applied_joybus_host_transfer_update_count: session_step_view.applied_joybus_host_transfer_updates().len(),
+            applied_joybus_packet_update_count: session_step_view.applied_joybus_packet_updates().len(),
+            blocked_joybus_wait_count,
+            serviced_joybus_command_count,
+            completed_frame_publication_count: session_step_view.completed_frame_publication_count(),
+        }
+    }
+
+    const fn has_visible_activity(&self) -> bool {
+        self.applied_program_update_count > 0
+            || self.applied_input_update_count > 0
+            || self.applied_joybus_mode_update_count > 0
+            || self.applied_joybus_host_transfer_update_count > 0
+            || self.applied_joybus_packet_update_count > 0
+            || self.blocked_joybus_wait_count > 0
+            || self.serviced_joybus_command_count > 0
+            || self.completed_frame_publication_count > 0
+    }
+}
+
+fn build_html_viewer_session_activity_entries(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<HtmlViewerSessionActivityEntry> {
+    run_outcome
+        .session_step_views()
+        .enumerate()
+        .map(|(session_step_index, session_step_view)| HtmlViewerSessionActivityEntry::from_session_step_view(session_step_index, session_step_view))
+        .filter(HtmlViewerSessionActivityEntry::has_visible_activity)
+        .collect()
+}
+
+fn format_html_viewer_termination_label(termination: HeadlessGbaLinkedSessionRunTermination) -> &'static str {
+    match termination {
+        HeadlessGbaLinkedSessionRunTermination::CompletedFrameTargetReached => "Completed frame target reached",
+        HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached => "Visible frame target reached",
+        HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached => "Session step target reached",
+        HeadlessGbaLinkedSessionRunTermination::JoybusHostWorkTargetReached => "JoyBus host-work target reached",
+        HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached => "Max session step count reached",
+    }
+}
+
+const fn plural_suffix(item_count: usize) -> &'static str {
+    if item_count == 1 { "" } else { "s" }
+}
+
 fn escape_html_text(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -149,7 +272,12 @@ mod tests {
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
     use emulation_gba_loader::GbaProgramLoadReport;
     use emulation_gba_machine::GbaMachineBootPath;
+    use emulation_session_orchestrator::{
+        GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
+        GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
+    };
     use emulation_session_types::SessionId;
+    use emulation_session_types::{ConsoleHandle, ConsoleKind};
 
     use super::write_gba_linked_session_html_viewer;
     use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate;
@@ -345,6 +473,43 @@ mod tests {
         fs::remove_file(output_file_path).unwrap();
     }
 
+    #[test]
+    fn html_viewer_writer_surfaces_run_summary_and_active_session_steps() {
+        let output_file_path = create_temporary_output_file_path("session-activity-viewer");
+        let session_id = SessionId(611);
+        let run_outcome = build_test_run_outcome_with_report(
+            Some(GbaProgramLoadReport::new(GbaMachineBootPath::SkipBios, None, None)),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:/roms/history-test.gba"),
+            HeadlessGbaLinkedSessionOwnerStepResults {
+                applied_input_updates: vec![HeadlessGbaLinkedSessionAppliedInputUpdate::new(
+                    1, 0, 0x0001, false,
+                )],
+                ..HeadlessGbaLinkedSessionOwnerStepResults::default()
+            },
+            build_test_run_report_with_activity(session_id),
+            crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
+        );
+
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
+
+        let html_document = fs::read_to_string(&output_file_path).unwrap();
+        assert!(html_document.contains("Completion target reached</span>"));
+        assert!(html_document.contains(">yes<"));
+        assert!(html_document.contains("Termination</span>"));
+        assert!(html_document.contains("Session step target reached"));
+        assert!(html_document.contains("Blocked JoyBus waits</span>"));
+        assert!(html_document.contains("Serviced JoyBus commands</span>"));
+        assert!(html_document.contains("Session Activity"));
+        assert!(html_document.contains("Step 0"));
+        assert!(html_document.contains("Step 1"));
+        assert!(html_document.contains("Program updates</span><span class=\"activity-entry__count-value\">0</span>"));
+        assert!(html_document.contains("Input updates</span><span class=\"activity-entry__count-value\">1</span>"));
+        assert!(html_document.contains("Published frames</span><span class=\"activity-entry__count-value\">2</span>"));
+
+        fs::remove_file(output_file_path).unwrap();
+    }
+
     fn create_temporary_output_file_path(test_name: &str) -> PathBuf {
         let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         std::env::temp_dir().join(format!("dolrus-app-headless-{test_name}-{}-{unique_suffix}.html", std::process::id()))
@@ -370,5 +535,71 @@ mod tests {
             HeadlessGbaLinkedSessionRunReport::default(),
             HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
         )
+    }
+
+    fn build_test_run_outcome_with_report(
+        machine_load_report: Option<GbaProgramLoadReport>,
+        machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
+        cartridge_rom_source_path: Option<&str>,
+        owner_step_results: HeadlessGbaLinkedSessionOwnerStepResults,
+        run_report: HeadlessGbaLinkedSessionRunReport,
+        termination: HeadlessGbaLinkedSessionRunTermination,
+    ) -> HeadlessGbaLinkedSessionRunOutcome {
+        HeadlessGbaLinkedSessionRunOutcome::new(
+            SessionId(301),
+            1,
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default()],
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+                machine_load_report,
+                machine_media_provenance,
+                cartridge_rom_source_path.map(str::to_owned),
+            )],
+            vec![None],
+            owner_step_results,
+            run_report,
+            termination,
+        )
+    }
+
+    fn build_test_run_report_with_activity(session_id: SessionId) -> HeadlessGbaLinkedSessionRunReport {
+        let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
+        let transfer_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
+            console_handle,
+            emulation_gba_link::GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0038, 0x1122_3344),
+        );
+        let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
+        run_report.record_blocked_joybus_host_work_batch(
+            0,
+            GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
+                vec![GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request)],
+                vec![GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(
+                    transfer_request,
+                    GbaGameBoyPlayerJoybusResponse::TransferData {
+                        transmit_data: 0x1122_3344,
+                        status: 0x38,
+                    },
+                )],
+            ),
+        );
+        run_report.record_completed_frame_publication_batch(Some(0), build_completed_frame_publications(session_id, 2));
+        run_report.record_session_step();
+        run_report.record_session_step();
+        run_report
+    }
+
+    fn build_completed_frame_publications(
+        session_id: SessionId,
+        completed_frame_publication_count: usize,
+    ) -> Vec<GbaLinkedSessionCompletedFramePublication> {
+        let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
+        (0..completed_frame_publication_count)
+            .map(|frame_offset| {
+                GbaLinkedSessionCompletedFramePublication::new(
+                    console_handle,
+                    frame_offset as u32 + 1,
+                    emulation_gba_machine::GbaMachineCompletedFrame::new(Default::default(), emulation_gba_machine::GbaMachineVisibleFrame::default()),
+                )
+            })
+            .collect()
     }
 }

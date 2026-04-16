@@ -1,0 +1,52 @@
+Session: 2026-04-15 19:40:04
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-32-29.txt.txt`
+- `session_logs/2026-04-15-19-28-52.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Enrich the owner-facing headless GBA HTML viewer so exported sessions carry structured run-summary and session-activity history instead of only final console cards.
+
+Why this task:
+- The last two lane logs stayed on the GBA launch surface and made HTML output a first-class render mode, so the next high-leverage step was improving the inspectability of that output rather than starting unrelated GC/Wii work.
+- README priorities still favor a practical browse/open-to-visible-output path, and the HTML viewer is currently the fastest real-client multi-console inspection surface from app entry to visible pixels.
+- The necessary reporting data already existed in `app-headless` (`summary_view` and `session_step_views`), so this was a small enabling task that improved owner-visible debugging without inventing new runtime plumbing.
+
+Work completed:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`.
+- Added richer viewer summary cards for termination/completion status, blocked JoyBus waits, serviced JoyBus commands, and save write-back count.
+- Added a new `Session Activity` section that lists only active session steps and summarizes per-step program/input/JoyBus/frame activity.
+- Added targeted tests covering the new summary and session-activity HTML output.
+
+Behavior changes:
+- Generated GBA session HTML viewers now show more than final frame state: they also surface whether the run hit its completion target, how it terminated, how much JoyBus host-work traffic occurred, and how many save exports were produced.
+- HTML viewers now include a condensed step timeline for owner-visible activity, making it easier to inspect launches with input updates, JoyBus traffic, or frame publication bursts without reading raw headless stdout.
+- Idle steps are intentionally omitted from the new timeline so long runs remain readable.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing GBA HTML inspection path is now a stronger debugging surface for linked-session launches because the exported viewer carries structured session history instead of only the final published frame state.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p app-headless headless_gba_linked_session_html_viewer`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- While this session was in progress, additional uncommitted `app-desktop-deprecated` changes appeared in the worktree on the same HTML launch/view surface:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- I kept those changes because they are aligned with the same GBA HTML-viewer capability area and the full workspace verification passed with them present.
+
+Likely next step:
+- Surface the same structured HTML session summary more directly from the native desktop launch dock so the owner-facing app can reopen or inspect the generated HTML output without dropping back to raw stdout alone.

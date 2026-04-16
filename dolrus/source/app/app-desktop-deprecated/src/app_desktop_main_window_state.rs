@@ -22,6 +22,7 @@ use common_errors::DolrusError;
 use eframe::egui::{
     self, Align, Color32, ColorImage, CornerRadius, Frame, Id, Layout, Margin, Rect, Response, RichText, Sense, Stroke, TextureHandle, UiBuilder, pos2, vec2,
 };
+use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
 use platform_file_dialog::pick_gba_rom_file_paths;
 
 use self::app_desktop_main_window_command_preview::{
@@ -360,6 +361,49 @@ impl AppDesktopMainWindowState {
             AppDesktopGbaRenderOutputKind::BitmapCapture => build_gba_open_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, None),
             AppDesktopGbaRenderOutputKind::HtmlViewer => build_gba_open_launch_plan(&self.working_directory, selected_rom_file_paths, None),
         }
+    }
+
+    fn last_html_viewer_output_file_path(&self) -> Option<&Path> {
+        self.last_launch_result.as_ref().and_then(|last_launch_result| {
+            (last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer)
+                .then_some(last_launch_result.launch_plan.render_output_file_path())
+        })
+    }
+
+    fn reopen_last_html_viewer_output_or_record_error(&mut self) {
+        self.reopen_last_html_viewer_output_with_opener(open_html_viewer_file_path_in_default_browser);
+    }
+
+    fn reopen_last_html_viewer_output_with_opener<HtmlViewerFileOpener>(
+        &mut self,
+        html_viewer_file_opener: HtmlViewerFileOpener,
+    ) where
+        HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+    {
+        let Some(html_viewer_output_file_path) = self.last_html_viewer_output_file_path().map(Path::to_path_buf) else {
+            self.last_error_message =
+                Some("app-desktop could not reopen the HTML viewer because the most recent launch did not publish HTML output.".to_owned());
+            return;
+        };
+
+        match html_viewer_file_opener(&self.working_directory, &html_viewer_output_file_path) {
+            Ok(opened_html_viewer_file_path) => {
+                if let Some(last_launch_result) = self.last_launch_result.as_mut() {
+                    last_launch_result.opened_html_viewer_file_path = Some(opened_html_viewer_file_path);
+                    last_launch_result.html_viewer_open_error_message = None;
+                }
+                self.last_error_message = None;
+            }
+            Err(error) => {
+                if let Some(last_launch_result) = self.last_launch_result.as_mut() {
+                    last_launch_result.opened_html_viewer_file_path = None;
+                    last_launch_result.html_viewer_open_error_message = Some(error.message().to_owned());
+                }
+                self.last_error_message = None;
+            }
+        }
+
+        self.persist_current_state_or_record_error();
     }
 
     pub fn poll_pending_launch_result(
@@ -978,28 +1022,41 @@ impl AppDesktopMainWindowState {
         let Some(texture_handle) = self.texture_handle(context).cloned() else {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
             user_interface.add_space(8.0);
-            if let Some(last_launch_result) = &self.last_launch_result {
-                if last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer {
-                    user_interface.label(
-                        RichText::new(format!(
-                            "Current launch published HTML output at '{}'.",
-                            last_launch_result
-                                .launch_plan
-                                .render_output_file_path()
-                                .display()
-                        ))
+            if let Some((html_viewer_output_file_path, html_viewer_open_error_message, open_html_viewer_button_label)) =
+                self.last_launch_result.as_ref().and_then(|last_launch_result| {
+                    (last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer).then_some((
+                        last_launch_result
+                            .launch_plan
+                            .render_output_file_path()
+                            .to_path_buf(),
+                        last_launch_result.html_viewer_open_error_message.clone(),
+                        if last_launch_result.opened_html_viewer_file_path.is_some() {
+                            "Open Viewer Again"
+                        } else {
+                            "Open HTML Viewer"
+                        },
+                    ))
+                })
+            {
+                user_interface.label(
+                    RichText::new(format!("Current launch published HTML output at '{}'.", html_viewer_output_file_path.display()))
                         .color(workspace_theme.foreground_preview),
-                    );
-                    if let Some(html_viewer_open_error_message) = &last_launch_result.html_viewer_open_error_message {
-                        user_interface.label(RichText::new(format!("Browser open failed: {html_viewer_open_error_message}")).color(workspace_theme.danger));
-                    } else {
-                        user_interface.label(
-                            RichText::new("The current output mode is external HTML viewer, so this dock stays text-only.")
-                                .color(workspace_theme.foreground_preview),
-                        );
-                    }
-                    return;
+                );
+                user_interface.add_space(8.0);
+                if draw_workspace_action_button(user_interface, open_html_viewer_button_label, true, true).clicked() {
+                    self.reopen_last_html_viewer_output_or_record_error();
+                    context.request_repaint();
                 }
+                user_interface.add_space(8.0);
+                if let Some(html_viewer_open_error_message) = html_viewer_open_error_message {
+                    user_interface.label(RichText::new(format!("Browser open failed: {html_viewer_open_error_message}")).color(workspace_theme.danger));
+                } else {
+                    user_interface.label(
+                        RichText::new("The current output mode is external HTML viewer, so this dock stays text-only.")
+                            .color(workspace_theme.foreground_preview),
+                    );
+                }
+                return;
             }
             user_interface.label(RichText::new("No capture published yet.").color(workspace_theme.foreground_preview));
             return;

@@ -108,11 +108,76 @@ fn build_main_window_status_line_prefers_launching_then_error_then_capture_summa
 }
 
 #[test]
+fn build_main_window_status_line_reports_html_viewer_publication_and_reopen_failures() {
+    let launch_result = build_test_html_launch_result();
+
+    assert_eq!(
+        build_main_window_status_line(false, Some(&launch_result), None),
+        "Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html'."
+    );
+
+    let mut opened_launch_result = launch_result.clone();
+    opened_launch_result.opened_html_viewer_file_path = Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+    assert_eq!(
+        build_main_window_status_line(false, Some(&opened_launch_result), None),
+        "Opened HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html'."
+    );
+
+    let mut failed_launch_result = launch_result;
+    failed_launch_result.html_viewer_open_error_message = Some("browser unavailable".to_owned());
+    assert_eq!(
+        build_main_window_status_line(false, Some(&failed_launch_result), None),
+        "Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html', but browser open failed: browser unavailable"
+    );
+}
+
+#[test]
 fn resolve_active_staged_selection_source_prefers_the_explicit_active_source_when_both_are_staged() {
     assert_eq!(
         resolve_active_staged_selection_source(Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles), true, true),
         Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)
     );
+}
+
+#[test]
+fn reopen_last_html_viewer_output_with_opener_updates_the_last_launch_result_on_success() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_launch_result = Some(build_test_html_launch_result());
+    main_window_state.last_error_message = Some("stale error".to_owned());
+
+    main_window_state.reopen_last_html_viewer_output_with_opener(|working_directory, html_viewer_file_path| {
+        assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
+        assert_eq!(html_viewer_file_path, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+        Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"))
+    });
+
+    assert_eq!(main_window_state.last_error_message, None);
+    let last_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
+    assert_eq!(
+        last_launch_result.opened_html_viewer_file_path,
+        Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"))
+    );
+    assert_eq!(last_launch_result.html_viewer_open_error_message, None);
+}
+
+#[test]
+fn reopen_last_html_viewer_output_with_opener_records_browser_failures_without_setting_a_global_error() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_launch_result = Some(build_test_html_launch_result());
+    main_window_state.last_error_message = Some("stale error".to_owned());
+
+    main_window_state.reopen_last_html_viewer_output_with_opener(|working_directory, html_viewer_file_path| {
+        assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
+        assert_eq!(html_viewer_file_path, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+        Err(DolrusError::new("browser unavailable"))
+    });
+
+    assert_eq!(main_window_state.last_error_message, None);
+    let last_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
+    assert_eq!(last_launch_result.opened_html_viewer_file_path, None);
+    assert_eq!(last_launch_result.html_viewer_open_error_message.as_deref(), Some("browser unavailable"));
 }
 
 #[test]
@@ -1103,6 +1168,26 @@ fn build_test_launch_result() -> AppDesktopMainWindowLaunchResult {
             320,
             vec![0u8; 480 * 320 * 4],
         )),
+        opened_html_viewer_file_path: None,
+        html_viewer_open_error_message: None,
+    }
+}
+
+fn build_test_html_launch_result() -> AppDesktopMainWindowLaunchResult {
+    AppDesktopMainWindowLaunchResult {
+        launch_plan: AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
+                cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
+                cartridge_save_file_path: None,
+                cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
+            }],
+            render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+            render_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.html".into(),
+        },
+        headless_output: "Published frames: 1.".to_owned(),
+        bitmap_capture: None,
         opened_html_viewer_file_path: None,
         html_viewer_open_error_message: None,
     }
