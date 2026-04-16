@@ -72,6 +72,39 @@ fn owner_rom_startup_entry_reaches_the_first_shared_loop_iteration_return_with_r
 }
 
 #[test]
+fn owner_rom_startup_entry_reaches_the_first_iteration_return_with_the_no_bios_irq_handler_pointer_populated_but_iwram_handler_window_still_uninitialized() {
+    let mut machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+
+    let reached_startup_loop_iteration_return =
+        step_machine_until_current_instruction_address(&mut machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
+
+    assert!(reached_startup_loop_iteration_return);
+    assert_eq!(
+        read_word(&machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS),
+        OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS
+    );
+
+    let irq_handler_window_words = (0..8usize)
+        .map(|window_word_index| read_word(&machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + (window_word_index as u32 * 4)))
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        irq_handler_window_words,
+        vec![
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+        ]
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn owner_rom_startup_entry_first_shared_loop_iteration_return_surface_is_unchanged_when_real_shared_loop_prepare_producer_bytes_are_present() {
     let mut baseline_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
     let mut producer_enabled_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_producer_and_callback_helpers();
