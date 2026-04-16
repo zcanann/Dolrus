@@ -23,9 +23,13 @@ Verification:
 - Ran `cargo fmt --all` from `dolrus/`.
 - Ran `cargo test -p app-headless` from `dolrus/`.
 - Ran `cargo test --workspace` from `dolrus/`.
+- Fetched `origin/master` and merged the latest `origin/master` into `agent-loop/gc_wii`.
+- Re-ran `cargo test --workspace` from `dolrus/` on the merged tip.
+- Pushed the merged lane tip back to `origin/master` without force-push.
 
 Notes:
 - Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- Merging latest `master` pulled in unrelated GBA owner-startup test and shared `session_logs/` changes that were already on `origin/master`; they were not modified in this lane beyond revalidation on the merged tip.
 - No ADR was needed; this stayed in the app layer and reused the existing GameCube and Wii loader/machine boundaries without widening dependency direction beyond adding the already-correct machine crates to `app-headless`.
 
 Most likely next step:
