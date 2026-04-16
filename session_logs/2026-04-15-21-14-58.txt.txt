@@ -1,0 +1,56 @@
+Session: 2026-04-15 21:14:58
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-21-03-58.txt.txt`
+- `session_logs/2026-04-15-20-34-52.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM startup-path callback-return boundary coverage so the remaining first-iteration reentry split is no longer attributable to an unstaged callback-return stack or status surface.
+
+Why this task:
+- Recent GBA startup-path work had already aligned the staged second iteration through the callback-return boundary itself, but the remaining split still appeared immediately after the callback-return suffix.
+- The highest-leverage next unit was to harden that boundary coverage before chasing deeper startup-loop divergence, so future work can focus on the real reentry mismatch instead of suspected staging holes.
+- This stayed in the current GBA bootability/debugging milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`.
+
+Behavior changes:
+- Expanded the callback-return stack-surface regression to compare additional staged stack slots through `sp + 0x14`.
+- Added a new callback-return status-surface regression that compares both the current CPSR bits and optional saved program-status-register bits after callback-return resume staging.
+- Kept the existing owner-ROM startup-path focus on real behavior alignment rather than widening negative mismatch diagnostics.
+
+Important finding:
+- The staged second iteration already matches the real startup-entry path farther through the callback-return handoff than previously asserted.
+- At the callback-return boundary, the following now have explicit passing coverage:
+  - general registers used by the existing boundary test,
+  - stack window through `sp + 0x14`,
+  - current program status register bits,
+  - saved program status register bits.
+- That means the remaining divergence after the callback-return suffix is not explained by an unstaged callback-return CPSR/SPSR surface or the immediate stack handoff window covered here.
+
+Capability advanced:
+- GBA owner-ROM startup debugging/bootability.
+- More specifically, this session reduced false leads around the callback-return handoff so the next startup-path investigation can target the real post-boundary reentry split.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return_boundary_ -- --nocapture --test-threads=1`
+  - Result: passed.
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The previously reported wider `emulation-gba-machine` lib-test instability did not reproduce during this session's required full-workspace verification.
+- No GC/Wii-specific internals were modified in this unit.
+
+Likely next step:
+- Continue narrowing the owner-ROM startup reentry split after the callback-return suffix, focusing on later shared-loop/front-block behavior rather than callback-return stack or status staging.
