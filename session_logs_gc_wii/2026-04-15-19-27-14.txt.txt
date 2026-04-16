@@ -18,10 +18,13 @@ Verification:
 - Ran `cargo test --workspace` from `dolrus/`.
 - Re-ran `cargo fmt --all` from `dolrus/` after tightening the now test-only encrypted-reader seams.
 - Re-ran `cargo test --workspace` from `dolrus/` after the cleanup; the full workspace pass completed successfully in this lane worktree.
+- Merged the latest `origin/master` into `agent-loop/gc_wii` before push, per the lane runbook.
+- Re-ran `cargo test --workspace` from `dolrus/` on the merged tip; the final post-merge workspace pass also completed successfully.
 
 Notes:
 - Inherited dirty GC/Wii lane files from the prior handoff remained in place and were not reworked here: `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`, `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`, `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`, `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_synthetic_disc_fixture.rs`, and `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`.
 - Left the pre-existing unrelated dirty GBA files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- Pulling latest `master` introduced unrelated headless GBA command-runner changes that were already on `origin/master`; they were not modified in this lane, but the merged branch tip was still revalidated before push.
 - No ADR was needed; this change kept the existing dependency direction and reduced redundant Wii boot-path work without widening crate surfaces.
 
 Most likely next step:
