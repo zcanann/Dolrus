@@ -1,0 +1,46 @@
+Session: 2026-04-15 19:41:14
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-22-47.txt.txt`
+- `session_logs/2026-04-15-19-28-52.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add a recoverable HTML-viewer reopen path to the shared native desktop/TAS GBA workspace so HTML launches do not become a dead-end text state after restore or browser-open failure.
+
+Why this task:
+- The current milestone still prioritizes a practical app-entry-to-visible-output path, and the recent lane work had already added HTML-vs-bitmap launch selection to the native launcher.
+- Both `app-desktop` and `app-tas-studio` native windows reuse the shared `app-desktop-deprecated` main-window state, so one focused fix there improves both owner-facing entry points at once.
+- Persisted HTML launches and browser-open failures were leaving the docked workspace text-only with no direct recovery action, which was real launch friction rather than low-value polish.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`.
+
+Behavior changes:
+- The shared native workspace state now tracks the most recent HTML render-output path as a reopen target.
+- The capture dock now shows an `Open HTML Viewer` / `Open Viewer Again` action for HTML-mode launches instead of only passive text.
+- Reopening the HTML viewer updates the shared launch-result status so the footer/status text can move between:
+  - `Published HTML viewer ...`
+  - `Opened HTML viewer ...`
+  - `Published HTML viewer ..., but browser open failed ...`
+- Browser-open failures during manual reopen stay scoped to the HTML launch status instead of surfacing as a generic global launch error.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the shared native desktop/TAS workspace can now recover owner-visible HTML output directly from the docked UI even after persisted restore or browser-open failure.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Surface the same HTML render-output recovery controls in the docked launch-output pane itself, or continue the GBA/core milestone with the next owner-visible launch/inspection gap that is larger than narrow UI polish.
