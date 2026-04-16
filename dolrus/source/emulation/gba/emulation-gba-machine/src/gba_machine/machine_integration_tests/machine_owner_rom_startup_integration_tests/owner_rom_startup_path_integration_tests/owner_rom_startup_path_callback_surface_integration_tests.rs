@@ -1,4 +1,6 @@
 use super::*;
+use crate::gba_machine::machine_integration_tests::machine_owner_rom_startup_integration_tests::owner_rom_startup_addresses::OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS;
+use crate::gba_machine::machine_integration_tests::machine_owner_rom_startup_integration_tests::owner_rom_startup_rom_support::OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS;
 
 #[test]
 fn owner_rom_startup_entry_shared_prepare_register_restore_stack_words_already_differ_before_final_register_restore_pop() {
@@ -850,6 +852,89 @@ fn owner_rom_startup_entry_shared_prepare_return_already_differs_from_the_staged
     );
     assert_no_pending_dma(&full_startup_entry_machine);
     assert_no_pending_dma(&staged_shared_loop_entry_machine);
+}
+
+#[test]
+fn owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergent_preserved_register_chain_from_shared_prepare_restore_pop()
+{
+    const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_BRIDGE_ADDRESS: u32 = OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS + 4;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_BRIDGE_BRANCH_OPCODE: u32 = 0xEAF8_8BE2;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_RETURN_ADDRESS: u32 = 0x0800_07B8;
+    const OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET: u32 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+
+    let full_startup_entry_reached_callback_arm_return = step_machine_until_current_instruction_address(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_RETURN_ADDRESS,
+        524_288,
+    );
+
+    assert!(full_startup_entry_reached_callback_arm_return);
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_RETURN_ADDRESS)
+    );
+
+    let full_startup_entry_recent_control_transfer_report = full_startup_entry_machine.format_arm7tdmi_recent_control_transfer_report();
+
+    assert!(full_startup_entry_recent_control_transfer_report.contains("recent control transfers:"));
+    assert!(full_startup_entry_recent_control_transfer_report.contains(&format!(
+        "Thumb 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS:08X}: 0x4778 -> Arm 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_BRIDGE_ADDRESS:08X}"
+    )));
+    assert!(full_startup_entry_recent_control_transfer_report.contains(&format!(
+        "Arm 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_BRIDGE_ADDRESS:08X}: 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_BRIDGE_BRANCH_OPCODE:08X} -> Arm 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS:08X}"
+    )));
+
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(4)
+            .unwrap(),
+        OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(5)
+            .unwrap(),
+        OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(6)
+            .unwrap(),
+        OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(7)
+            .unwrap(),
+        0x0000_0004
+    );
+
+    let full_preserved_register_value_sources = full_startup_entry_machine
+        .format_arm7tdmi_register_value_sources_report("callback arm return preserved register value sources", &[4, 5, 6, 7]);
+
+    assert!(full_preserved_register_value_sources.contains("callback arm return preserved register value sources:"));
+    assert!(full_preserved_register_value_sources.contains("r4=0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("Thumb 0x08019B94: 0xBCF0 r4 0x00000000 -> 0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08019B94: load32 0x03007FC8 -> 0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("source write: Thumb 0x08019A64: store16 0x03007FC8 <- 0x0000D7C0"));
+    assert!(full_preserved_register_value_sources.contains("source register source: Thumb 0x08017E04: 0x4C09 r4 0x0203FFF8 -> 0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("r5=0x0000088A"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08019B94: load32 0x03007FCC -> 0x0000088A"));
+    assert!(full_preserved_register_value_sources.contains("r6=0x0300034C"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08019B94: load32 0x03007FD0 -> 0x0300034C"));
+    assert!(full_preserved_register_value_sources.contains("r7=0x00000004"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08019B94: load32 0x03007FD4 -> 0x00000004"));
+    assert_no_pending_dma(&full_startup_entry_machine);
 }
 
 #[test]
