@@ -1,4 +1,5 @@
 mod boot_image;
+mod gc_wii_apploader_boot_flow;
 mod gc_wii_apploader_bootstrap_surface;
 mod gc_wii_apploader_bootstrap_word_validation;
 mod gc_wii_apploader_call_completion;
@@ -22,6 +23,7 @@ mod gc_wii_phase_requirement;
 mod gc_wii_staged_entry_point;
 
 pub use boot_image::{BootImage, LoadTarget};
+pub use gc_wii_apploader_boot_flow::boot_gc_wii_main_dol_from_apploader;
 pub use gc_wii_apploader_bootstrap_surface::{GcWiiApploaderBootstrapSurface, seed_gc_wii_apploader_bootstrap_surface_words};
 pub use gc_wii_apploader_bootstrap_word_validation::{
     GcWiiApploaderRequiredCallbackFunctions, validate_gc_wii_apploader_report_stub_word, validate_gc_wii_apploader_required_callback_functions,
