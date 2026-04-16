@@ -4,7 +4,7 @@ use common_errors::DolrusError;
 
 use super::HeadlessAppCommand;
 use super::headless_app_command_gc_wii_disc_inspection_parsing::parse_wii_common_key;
-use super::headless_app_command_parsing::{parse_path_argument, parse_u64_argument};
+use super::headless_app_command_parsing::{parse_path_argument, parse_u32_numeric_argument, parse_u64_argument};
 use crate::headless_gc_wii_disc_main_dol_step::HeadlessGcWiiDiscMainDolStepRequest;
 
 pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
@@ -19,6 +19,8 @@ pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
     let mut main_dol_trace_instruction_count = None;
     let mut main_dol_read_capture_limit = None;
     let mut main_dol_write_capture_limit = None;
+    let mut main_dol_capture_address_start = None;
+    let mut main_dol_capture_address_end = None;
     let mut launch_capture_json_file_path = None;
     let mut wii_common_keys = Vec::new();
 
@@ -89,6 +91,28 @@ pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
                 )?);
                 argument_index += 2;
             }
+            "--main-dol-capture-address-start" => {
+                let raw_value = arguments
+                    .get(value_index)
+                    .ok_or_else(|| DolrusError::new("app-headless expected a main DOL capture address start after --main-dol-capture-address-start"))?;
+                main_dol_capture_address_start = Some(parse_u32_numeric_argument(
+                    raw_value,
+                    "main DOL capture address start",
+                    "--main-dol-capture-address-start",
+                )?);
+                argument_index += 2;
+            }
+            "--main-dol-capture-address-end" => {
+                let raw_value = arguments
+                    .get(value_index)
+                    .ok_or_else(|| DolrusError::new("app-headless expected a main DOL capture address end after --main-dol-capture-address-end"))?;
+                main_dol_capture_address_end = Some(parse_u32_numeric_argument(
+                    raw_value,
+                    "main DOL capture address end",
+                    "--main-dol-capture-address-end",
+                )?);
+                argument_index += 2;
+            }
             "--launch-capture-json-file" => {
                 launch_capture_json_file_path = Some(parse_path_argument(
                     arguments,
@@ -123,6 +147,23 @@ pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
     }
     if let Some(main_dol_write_capture_limit) = main_dol_write_capture_limit {
         step_request = step_request.with_main_dol_write_capture_limit(main_dol_write_capture_limit);
+    }
+    match (main_dol_capture_address_start, main_dol_capture_address_end) {
+        (Some(main_dol_capture_address_start), Some(main_dol_capture_address_end)) => {
+            if main_dol_capture_address_end <= main_dol_capture_address_start {
+                return Err(DolrusError::new(format!(
+                    "app-headless expected --main-dol-capture-address-end ({main_dol_capture_address_end:#010X}) to be greater than --main-dol-capture-address-start ({main_dol_capture_address_start:#010X})"
+                )));
+            }
+
+            step_request = step_request.with_main_dol_capture_address_range(main_dol_capture_address_start, main_dol_capture_address_end);
+        }
+        (None, None) => {}
+        _ => {
+            return Err(DolrusError::new(
+                "app-headless expected both --main-dol-capture-address-start and --main-dol-capture-address-end together for gc-wii-disc-main-dol-step",
+            ));
+        }
     }
     if let Some(launch_capture_json_file_path) = launch_capture_json_file_path {
         step_request = step_request.with_launch_capture_json_file_path(launch_capture_json_file_path);

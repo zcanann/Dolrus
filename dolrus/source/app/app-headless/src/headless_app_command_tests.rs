@@ -241,6 +241,10 @@ fn parse_gc_wii_disc_main_dol_step_command_accepts_optional_ipl_common_keys_and_
         "3".to_owned(),
         "--main-dol-write-capture-limit".to_owned(),
         "2".to_owned(),
+        "--main-dol-capture-address-start".to_owned(),
+        "0x80003204".to_owned(),
+        "--main-dol-capture-address-end".to_owned(),
+        "0x80003206".to_owned(),
         "--launch-capture-json-file".to_owned(),
         "C:\\captures\\launch.json".to_owned(),
     ])
@@ -257,8 +261,26 @@ fn parse_gc_wii_disc_main_dol_step_command_accepts_optional_ipl_common_keys_and_
                 .with_main_dol_trace_instruction_count(4)
                 .with_main_dol_read_capture_limit(3)
                 .with_main_dol_write_capture_limit(2)
+                .with_main_dol_capture_address_range(0x8000_3204, 0x8000_3206)
                 .with_launch_capture_json_file_path("C:\\captures\\launch.json".to_owned()),
         }
+    );
+}
+
+#[test]
+fn parse_gc_wii_disc_main_dol_step_command_rejects_partial_capture_address_ranges() {
+    let error = HeadlessAppCommand::parse(&[
+        "gc-wii-disc-main-dol-step".to_owned(),
+        "--disc-file".to_owned(),
+        "C:\\roms\\game.iso".to_owned(),
+        "--main-dol-capture-address-start".to_owned(),
+        "0x80003204".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected both --main-dol-capture-address-start and --main-dol-capture-address-end together for gc-wii-disc-main-dol-step"
     );
 }
 

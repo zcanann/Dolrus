@@ -310,7 +310,7 @@ fn captures_the_first_main_dol_mem1_reads_when_requested() {
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     let execution_capture = machine
-        .execute_broadway_instructions_from_main_ram_with_capture(&mut execution_state, 18, 3, 0)
+        .execute_broadway_instructions_from_main_ram_with_capture(&mut execution_state, 18, 3, 0, None)
         .unwrap();
 
     assert_eq!(
@@ -337,7 +337,7 @@ fn captures_the_first_main_dol_mem1_write_when_requested() {
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     let execution_capture = machine
-        .execute_broadway_instructions_from_main_ram_with_capture(&mut execution_state, 18, 0, 1)
+        .execute_broadway_instructions_from_main_ram_with_capture(&mut execution_state, 18, 0, 1, None)
         .unwrap();
 
     assert_eq!(

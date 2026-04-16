@@ -685,7 +685,7 @@ fn parse_u16_numeric_argument(
         .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} '{}' after {flag}: {error}", raw_value)))
 }
 
-fn parse_u32_numeric_argument(
+pub(super) fn parse_u32_numeric_argument(
     raw_value: &str,
     value_name: &str,
     flag: &str,

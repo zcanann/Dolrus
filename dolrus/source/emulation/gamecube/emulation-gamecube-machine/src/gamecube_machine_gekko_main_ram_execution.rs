@@ -1,8 +1,8 @@
 use common_errors::DolrusError;
 use emulation_powerpc_gekko::{GekkoExecutionState, GekkoMemoryAccess, execute_gekko_instructions};
 use emulation_powerpc_interpreter::{
-    InterpreterStepBudget, PowerPcCaptureMemoryAccess, PowerPcInterpreterExecutionCapture, PowerPcInterpreterRunOutcome, PowerPcMainRamCaptureBuffer,
-    execute_powerpc_instructions_with_capture,
+    InterpreterStepBudget, PowerPcCaptureMemoryAccess, PowerPcInterpreterExecutionCapture, PowerPcInterpreterRunOutcome, PowerPcMainRamCaptureAddressRange,
+    PowerPcMainRamCaptureBuffer, execute_powerpc_instructions_with_capture,
 };
 
 use crate::GameCubeMachine;
@@ -79,11 +79,12 @@ impl GameCubeMachine {
         maximum_instruction_count: u64,
         maximum_read_capture_count: usize,
         maximum_write_capture_count: usize,
+        capture_address_range: Option<PowerPcMainRamCaptureAddressRange>,
     ) -> Result<PowerPcInterpreterExecutionCapture, DolrusError> {
         execute_powerpc_instructions_with_capture(
             execution_state,
             maximum_instruction_count,
-            GameCubeMachineMainRamCaptureMemoryAccess::new(self, maximum_read_capture_count, maximum_write_capture_count),
+            GameCubeMachineMainRamCaptureMemoryAccess::new(self, maximum_read_capture_count, maximum_write_capture_count, capture_address_range),
             execute_gekko_instructions,
         )
     }
@@ -99,10 +100,11 @@ impl<'machine> GameCubeMachineMainRamCaptureMemoryAccess<'machine> {
         machine: &'machine mut GameCubeMachine,
         maximum_read_capture_count: usize,
         maximum_write_capture_count: usize,
+        capture_address_range: Option<PowerPcMainRamCaptureAddressRange>,
     ) -> Self {
         Self {
             machine,
-            capture_buffer: PowerPcMainRamCaptureBuffer::new(maximum_read_capture_count, maximum_write_capture_count),
+            capture_buffer: PowerPcMainRamCaptureBuffer::new(maximum_read_capture_count, maximum_write_capture_count, capture_address_range),
         }
     }
 }

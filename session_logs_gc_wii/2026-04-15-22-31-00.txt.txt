@@ -1,0 +1,36 @@
+Session: 2026-04-15 22:31:00
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path diagnostics and closely related shared PowerPC plumbing by adding an address-range selector for stepped main-DOL MEM1 read/write capture.
+
+Summary:
+- Added a shared `PowerPcMainRamCaptureAddressRange` filter in `emulation-powerpc-interpreter` and taught the bounded MEM1 capture buffer to keep only accesses that overlap the requested half-open address range.
+- Extended the GameCube and Wii stepped main-RAM execution adapters to accept the optional capture range without changing the plain unfiltered path.
+- Added `--main-dol-capture-address-start` and `--main-dol-capture-address-end` to `app-headless gc-wii-disc-main-dol-step`, recorded the selected range in the owner-facing text output and JSON launch artifact boot metadata, and bumped the GC/Wii launch-capture artifact format version from `2` to `3`.
+- Added parsing and end-to-end GC/Wii tests that verify filtered MEM1 capture counts, filtered entry contents, and the new launch-artifact metadata.
+
+Files changed this session:
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_main_dol_step_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_main_ram_capture_address_range.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_main_ram_capture_buffer.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the work scoped to GC/Wii and shared PowerPC capture seams; this session added no unrelated runtime or frontend behavior.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched again.
+- No ADR was needed; this was an owner-facing diagnostic-surface extension inside existing app-headless, GC machine, Wii machine, and shared PowerPC interpreter seams without changing dependency direction.
+
+Most likely next step:
+- If real-disc stepped captures are still the current GC/Wii priority, extend the same range selector to the standalone GC/Wii boot-state or future desktop launch-diagnostics surfaces so owner-visible filtering stays consistent outside the headless step command.

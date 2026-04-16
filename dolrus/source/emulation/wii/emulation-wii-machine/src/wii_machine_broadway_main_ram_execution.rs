@@ -1,8 +1,8 @@
 use common_errors::DolrusError;
 use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayMemoryAccess, execute_broadway_instructions};
 use emulation_powerpc_interpreter::{
-    InterpreterStepBudget, PowerPcCaptureMemoryAccess, PowerPcInterpreterExecutionCapture, PowerPcInterpreterRunOutcome, PowerPcMainRamCaptureBuffer,
-    execute_powerpc_instructions_with_capture,
+    InterpreterStepBudget, PowerPcCaptureMemoryAccess, PowerPcInterpreterExecutionCapture, PowerPcInterpreterRunOutcome, PowerPcMainRamCaptureAddressRange,
+    PowerPcMainRamCaptureBuffer, execute_powerpc_instructions_with_capture,
 };
 
 use crate::WiiMachine;
@@ -79,11 +79,12 @@ impl WiiMachine {
         maximum_instruction_count: u64,
         maximum_read_capture_count: usize,
         maximum_write_capture_count: usize,
+        capture_address_range: Option<PowerPcMainRamCaptureAddressRange>,
     ) -> Result<PowerPcInterpreterExecutionCapture, DolrusError> {
         execute_powerpc_instructions_with_capture(
             execution_state,
             maximum_instruction_count,
-            WiiMachineMainRamCaptureMemoryAccess::new(self, maximum_read_capture_count, maximum_write_capture_count),
+            WiiMachineMainRamCaptureMemoryAccess::new(self, maximum_read_capture_count, maximum_write_capture_count, capture_address_range),
             execute_broadway_instructions,
         )
     }
@@ -99,10 +100,11 @@ impl<'machine> WiiMachineMainRamCaptureMemoryAccess<'machine> {
         machine: &'machine mut WiiMachine,
         maximum_read_capture_count: usize,
         maximum_write_capture_count: usize,
+        capture_address_range: Option<PowerPcMainRamCaptureAddressRange>,
     ) -> Self {
         Self {
             machine,
-            capture_buffer: PowerPcMainRamCaptureBuffer::new(maximum_read_capture_count, maximum_write_capture_count),
+            capture_buffer: PowerPcMainRamCaptureBuffer::new(maximum_read_capture_count, maximum_write_capture_count, capture_address_range),
         }
     }
 }

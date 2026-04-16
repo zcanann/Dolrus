@@ -1,8 +1,9 @@
-use crate::{PowerPcMainRamReadCapture, PowerPcMainRamWriteCapture};
+use crate::{PowerPcMainRamCaptureAddressRange, PowerPcMainRamReadCapture, PowerPcMainRamWriteCapture};
 
 #[derive(Debug)]
 pub struct PowerPcMainRamCaptureBuffer {
     instruction_step_index: u64,
+    capture_address_range: Option<PowerPcMainRamCaptureAddressRange>,
     remaining_read_capture_capacity: usize,
     remaining_write_capture_capacity: usize,
     captured_reads: Vec<PowerPcMainRamReadCapture>,
@@ -13,9 +14,11 @@ impl PowerPcMainRamCaptureBuffer {
     pub fn new(
         maximum_read_capture_count: usize,
         maximum_write_capture_count: usize,
+        capture_address_range: Option<PowerPcMainRamCaptureAddressRange>,
     ) -> Self {
         Self {
             instruction_step_index: 0,
+            capture_address_range,
             remaining_read_capture_capacity: maximum_read_capture_count,
             remaining_write_capture_capacity: maximum_write_capture_count,
             captured_reads: Vec::with_capacity(maximum_read_capture_count),
@@ -40,7 +43,7 @@ impl PowerPcMainRamCaptureBuffer {
         byte_width: u8,
         value: u32,
     ) {
-        if self.remaining_read_capture_capacity == 0 {
+        if self.remaining_read_capture_capacity == 0 || !self.should_capture_access(address, byte_width) {
             return;
         }
 
@@ -55,7 +58,7 @@ impl PowerPcMainRamCaptureBuffer {
         byte_width: u8,
         value: u32,
     ) {
-        if self.remaining_write_capture_capacity == 0 {
+        if self.remaining_write_capture_capacity == 0 || !self.should_capture_access(address, byte_width) {
             return;
         }
 
@@ -66,5 +69,16 @@ impl PowerPcMainRamCaptureBuffer {
 
     pub fn finish(self) -> (Vec<PowerPcMainRamReadCapture>, Vec<PowerPcMainRamWriteCapture>) {
         (self.captured_reads, self.captured_writes)
+    }
+
+    fn should_capture_access(
+        &self,
+        address: u32,
+        byte_width: u8,
+    ) -> bool {
+        match self.capture_address_range {
+            Some(capture_address_range) => capture_address_range.overlaps(address, byte_width),
+            None => true,
+        }
     }
 }
