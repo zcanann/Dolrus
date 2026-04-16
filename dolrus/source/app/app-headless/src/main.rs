@@ -1,5 +1,6 @@
 mod headless_app_command;
 mod headless_gba_cartridge_inspection;
+mod headless_gba_keypad_text;
 mod headless_gba_linked_session_applied_input_update;
 mod headless_gba_linked_session_applied_joybus_host_transfer_update;
 mod headless_gba_linked_session_applied_joybus_mode_update;
@@ -1428,8 +1429,15 @@ mod tests {
         let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
 
         assert!(formatted_output.contains("Applied input updates: 2."));
-        assert!(formatted_output.contains("\ninput-update session=0 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false"));
-        assert!(formatted_output.contains("\ninput-update session=0 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false"));
+        assert!(
+            formatted_output
+                .contains("\ninput-update session=0 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 pressed-keys-labels=A keypad-irq-requested=false")
+        );
+        assert!(
+            formatted_output.contains(
+                "\ninput-update session=0 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 pressed-keys-labels=NONE keypad-irq-requested=false"
+            )
+        );
         assert!(formatted_output.contains("Published frames: 0."));
     }
 

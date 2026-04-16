@@ -1448,6 +1448,61 @@ fn parse_gba_linked_step_batch_command_accepts_pressed_key_steps() {
 }
 
 #[test]
+fn parse_gba_linked_step_batch_command_accepts_named_pressed_key_steps() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "2".to_owned(),
+        "--pressed-keys-step".to_owned(),
+        "0=0=A+START".to_owned(),
+        "--pressed-keys-step".to_owned(),
+        "1=1=left|up".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_machine_count(2)
+                .with_target_session_step_count(2),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default()
+                .with_pressed_keys_step(0, 0, 0x0009)
+                .unwrap()
+                .with_pressed_keys_step(1, 1, 0x0060)
+                .unwrap(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
+fn parse_rejects_pressed_key_masks_outside_the_gba_keypad_range() {
+    let error = HeadlessAppCommand::parse(&[
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--pressed-keys-step".to_owned(),
+        "0=0=0x0400".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected pressed-key step mask '0x0400' after --pressed-keys-step to stay within the 10 GBA keypad bits (0x03FF)"
+    );
+}
+
+#[test]
 fn parse_rejects_explicit_gba_count_that_is_too_small_for_input_script_flags() {
     let arguments = vec![
         "gba-linked-run".to_owned(),

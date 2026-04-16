@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 
+use crate::headless_gba_keypad_text::parse_pressed_keys_mask_text;
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
@@ -322,7 +323,7 @@ pub(super) fn parse_console_indexed_step_mask_argument(
             session_step_index_text
         ))
     })?;
-    let pressed_keys_mask = parse_u16_mask_argument(pressed_keys_mask_text, value_name, flag)?;
+    let pressed_keys_mask = parse_pressed_keys_mask_text(pressed_keys_mask_text, value_name, flag)?;
 
     Ok((console_index, session_step_index, pressed_keys_mask))
 }
@@ -646,24 +647,6 @@ pub(super) fn parse_console_indexed_step_host_transfer_argument(
         )
         .into(),
     )
-}
-
-fn parse_u16_mask_argument(
-    raw_value: &str,
-    value_name: &str,
-    flag: &str,
-) -> Result<u16, DolrusError> {
-    if let Some(hex_value) = raw_value
-        .strip_prefix("0x")
-        .or_else(|| raw_value.strip_prefix("0X"))
-    {
-        return u16::from_str_radix(hex_value, 16)
-            .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} mask '{}' after {flag}: {error}", raw_value)));
-    }
-
-    raw_value
-        .parse::<u16>()
-        .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} mask '{}' after {flag}: {error}", raw_value)))
 }
 
 fn parse_u8_numeric_argument(
