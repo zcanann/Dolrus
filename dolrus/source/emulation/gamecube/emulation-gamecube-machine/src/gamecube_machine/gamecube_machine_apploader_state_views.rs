@@ -1,8 +1,8 @@
 use common_errors::DolrusError;
-use emulation_common_loader::validate_gc_wii_phase_requirement;
+use emulation_common_loader::{read_gc_wii_apploader_bootstrap_state_from_surface, validate_gc_wii_phase_requirement};
 
 use super::GameCubeMachine;
-use crate::{GameCubeMachineApploaderBootstrapState, GameCubeMachineApploaderTransferRequest};
+use crate::GameCubeMachineApploaderBootstrapState;
 #[cfg(test)]
 use crate::{GameCubeMachineApploaderCallbackCompletionState, GameCubeMachineApploaderCallbackState};
 
@@ -59,21 +59,10 @@ impl GameCubeMachine {
             ),
         )?;
 
-        let bootstrap_state = match self.apploader_bootstrap_state {
-            Some(bootstrap_state) => GameCubeMachineApploaderBootstrapState::from_bootstrap_surface_values(
-                self.main_ram
-                    .read_u32(self.apploader_bootstrap_surface.report_stub_address())?,
-                bootstrap_state.entry_function_table(),
-                if boot_phase == crate::GameCubeMachineGekkoBootPhase::Main {
-                    self.read_apploader_transfer_request_from_main_ram()?
-                } else {
-                    bootstrap_state.transfer_request()
-                },
-            )?,
-            None => self.read_apploader_bootstrap_state_from_main_ram()?,
-        };
-        bootstrap_state.validate_required_callback_functions(
+        let bootstrap_state = read_gc_wii_apploader_bootstrap_state_from_surface(
+            self.apploader_bootstrap_state,
             boot_phase.as_str(),
+            boot_phase == crate::GameCubeMachineGekkoBootPhase::Main,
             matches!(
                 boot_phase,
                 crate::GameCubeMachineGekkoBootPhase::Init
@@ -95,50 +84,13 @@ impl GameCubeMachine {
                     | crate::GameCubeMachineGekkoBootPhase::BootDol
                     | crate::GameCubeMachineGekkoBootPhase::MainDolReady
             ),
-        )
+            |address| self.main_ram.read_u32(address),
+        )?;
+        Ok(bootstrap_state)
     }
 
     pub(crate) fn read_apploader_bootstrap_state_from_main_ram(&self) -> Result<GameCubeMachineApploaderBootstrapState, DolrusError> {
-        GameCubeMachineApploaderBootstrapState::from_surface_word_values(
-            self.main_ram
-                .read_u32(self.apploader_bootstrap_surface.report_stub_address())?,
-            self.main_ram
-                .read_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
-            self.main_ram
-                .read_u32(self.apploader_bootstrap_surface.main_function_pointer_address())?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .close_function_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_target_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_length_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_disc_offset_pointer_address(),
-            )?,
-        )
-    }
-
-    fn read_apploader_transfer_request_from_main_ram(&self) -> Result<GameCubeMachineApploaderTransferRequest, DolrusError> {
-        Ok(GameCubeMachineApploaderTransferRequest::new(
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_target_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_length_pointer_address(),
-            )?,
-            self.main_ram.read_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_disc_offset_pointer_address(),
-            )?,
-        ))
+        let boot_phase = self.gekko_boot_state.boot_phase();
+        read_gc_wii_apploader_bootstrap_state_from_surface(None, boot_phase.as_str(), false, false, false, false, |address| self.main_ram.read_u32(address))
     }
 }

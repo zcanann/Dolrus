@@ -1,8 +1,8 @@
 use common_errors::DolrusError;
-use emulation_common_loader::validate_gc_wii_phase_requirement;
+use emulation_common_loader::{read_gc_wii_apploader_bootstrap_state_from_surface, validate_gc_wii_phase_requirement};
 
 use super::WiiMachine;
-use crate::{WiiMachineApploaderBootstrapState, WiiMachineApploaderTransferRequest};
+use crate::WiiMachineApploaderBootstrapState;
 #[cfg(test)]
 use crate::{WiiMachineApploaderCallbackCompletionState, WiiMachineApploaderCallbackState};
 
@@ -55,20 +55,10 @@ impl WiiMachine {
             ),
         )?;
 
-        let bootstrap_state = match self.apploader_bootstrap_state {
-            Some(bootstrap_state) => WiiMachineApploaderBootstrapState::from_bootstrap_surface_values(
-                self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
-                bootstrap_state.entry_function_table(),
-                if apploader_phase == crate::WiiMachineApploaderPhase::Main {
-                    self.read_apploader_transfer_request_from_main_ram()?
-                } else {
-                    bootstrap_state.transfer_request()
-                },
-            )?,
-            None => self.read_apploader_bootstrap_state_from_main_ram()?,
-        };
-        bootstrap_state.validate_required_callback_functions(
+        let bootstrap_state = read_gc_wii_apploader_bootstrap_state_from_surface(
+            self.apploader_bootstrap_state,
             apploader_phase.as_str(),
+            apploader_phase == crate::WiiMachineApploaderPhase::Main,
             matches!(
                 apploader_phase,
                 crate::WiiMachineApploaderPhase::Init
@@ -88,47 +78,15 @@ impl WiiMachine {
                 apploader_phase,
                 crate::WiiMachineApploaderPhase::Close | crate::WiiMachineApploaderPhase::BootDol | crate::WiiMachineApploaderPhase::MainDolReady
             ),
-        )
+            |address| self.read_main_ram_u32(address),
+        )?;
+        Ok(bootstrap_state)
     }
 
     pub(crate) fn read_apploader_bootstrap_state_from_main_ram(&self) -> Result<WiiMachineApploaderBootstrapState, DolrusError> {
-        WiiMachineApploaderBootstrapState::from_surface_word_values(
-            self.read_main_ram_u32(self.apploader_bootstrap_surface.report_stub_address())?,
-            self.read_main_ram_u32(self.apploader_bootstrap_surface.init_function_pointer_address())?,
-            self.read_main_ram_u32(self.apploader_bootstrap_surface.main_function_pointer_address())?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .close_function_pointer_address(),
-            )?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_target_pointer_address(),
-            )?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_length_pointer_address(),
-            )?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_disc_offset_pointer_address(),
-            )?,
-        )
-    }
-
-    fn read_apploader_transfer_request_from_main_ram(&self) -> Result<WiiMachineApploaderTransferRequest, DolrusError> {
-        Ok(WiiMachineApploaderTransferRequest::from_surface_word_values(
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_target_pointer_address(),
-            )?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_length_pointer_address(),
-            )?,
-            self.read_main_ram_u32(
-                self.apploader_bootstrap_surface
-                    .transfer_disc_offset_pointer_address(),
-            )?,
-        ))
+        let apploader_phase = self.broadway_boot_state.apploader_phase();
+        read_gc_wii_apploader_bootstrap_state_from_surface(None, apploader_phase.as_str(), false, false, false, false, |address| {
+            self.read_main_ram_u32(address)
+        })
     }
 }

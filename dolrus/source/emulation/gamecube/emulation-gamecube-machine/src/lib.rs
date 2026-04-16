@@ -10,12 +10,12 @@ mod gamecube_main_ram;
 #[cfg(test)]
 mod gamecube_machine_tests;
 
+pub(crate) use emulation_gamecube_loader::GameCubeApploaderBootstrapState as GameCubeMachineApploaderBootstrapState;
 #[cfg(test)]
 pub(crate) use emulation_gamecube_loader::GameCubeApploaderEntryFunctionTable as GameCubeMachineApploaderEntryFunctionTable;
-pub(crate) use emulation_gamecube_loader::{
-    GameCubeApploaderBootstrapState as GameCubeMachineApploaderBootstrapState, GameCubeApploaderTransferRequest as GameCubeMachineApploaderTransferRequest,
-    GameCubeBootstrapApploaderSurface as GameCubeMachineApploaderBootstrapSurface,
-};
+#[cfg(test)]
+pub(crate) use emulation_gamecube_loader::GameCubeApploaderTransferRequest as GameCubeMachineApploaderTransferRequest;
+pub(crate) use emulation_gamecube_loader::GameCubeBootstrapApploaderSurface as GameCubeMachineApploaderBootstrapSurface;
 pub use gamecube_machine::GameCubeMachine;
 #[cfg(test)]
 pub(crate) use gamecube_machine::GameCubeMachineApploaderCallbackCompletionState;

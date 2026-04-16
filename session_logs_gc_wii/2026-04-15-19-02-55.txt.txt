@@ -1,0 +1,31 @@
+Session: 2026-04-15 19:02:55
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing by centralizing typed apploader bootstrap-state reconstruction from the callback surface, so GameCube and Wii now rebuild cached/live bootstrap state through one common-loader helper instead of maintaining separate machine-layer copies.
+
+Summary:
+- Added `read_gc_wii_apploader_bootstrap_state_from_surface` to `emulation-common-loader` to rebuild the shared bootstrap state from report-stub words, callback-table words, and transfer-request surface values while optionally retaining cached callback table data.
+- Added focused common-loader unit coverage for uncached reconstruction, live transfer-request refresh during the active main callback, cached transfer-request retention after the callback loop, and report-stub drift rejection.
+- Refactored both GameCube and Wii apploader state-view paths to call the shared helper for both typed bootstrap-state reads and cached-state capture from main RAM, while leaving each console's phase gating and machine-specific callback/register surfaces local.
+- Tightened the GameCube and Wii machine crate re-exports so apploader transfer-request aliases remain test-only after the shared helper removed their last non-test use.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_apploader_bootstrap_state_reader.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Re-ran `cargo fmt --all` from `dolrus/` after the re-export cleanup.
+- Re-ran `cargo test --workspace` from `dolrus/` after the re-export cleanup.
+- The full workspace test pass completed successfully in this lane worktree after the shared bootstrap-state reader extraction.
+
+Notes:
+- Left the pre-existing unrelated dirty GBA files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this continues the existing dependency direction by moving duplicated GC/Wii apploader state reconstruction deeper into `emulation-common-loader` without changing console-specific boot policy.
+
+Most likely next step:
+- Continue GC/Wii shared apploader cleanup only if another machine-layer read/validation seam still risks behavior drift; otherwise switch to the next direct GC/Wii bootability blocker rather than extracting more shared value logic for its own sake.
