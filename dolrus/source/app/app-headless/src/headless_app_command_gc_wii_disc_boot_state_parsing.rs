@@ -14,6 +14,7 @@ pub(super) fn parse_gc_wii_disc_boot_state_arguments(
     let mut argument_index = 0;
     let mut disc_file_path = None;
     let mut gamecube_ipl_file_path = None;
+    let mut launch_capture_json_file_path = None;
     let mut maximum_apploader_callback_instruction_count = None;
     let mut wii_common_keys = Vec::new();
 
@@ -48,6 +49,15 @@ pub(super) fn parse_gc_wii_disc_boot_state_arguments(
                 )?);
                 argument_index += 2;
             }
+            "--launch-capture-json-file" => {
+                launch_capture_json_file_path = Some(parse_path_argument(
+                    arguments,
+                    value_index,
+                    "GC/Wii launch capture JSON file",
+                    "--launch-capture-json-file",
+                )?);
+                argument_index += 2;
+            }
             _ => {
                 return Err(DolrusError::new(format!("app-headless does not recognize option '{}'", flag)));
             }
@@ -61,6 +71,9 @@ pub(super) fn parse_gc_wii_disc_boot_state_arguments(
     }
     if let Some(maximum_apploader_callback_instruction_count) = maximum_apploader_callback_instruction_count {
         boot_state_request = boot_state_request.with_maximum_apploader_callback_instruction_count(maximum_apploader_callback_instruction_count);
+    }
+    if let Some(launch_capture_json_file_path) = launch_capture_json_file_path {
+        boot_state_request = boot_state_request.with_launch_capture_json_file_path(launch_capture_json_file_path);
     }
     for (common_key_index, common_key_bytes) in wii_common_keys {
         boot_state_request = boot_state_request.with_wii_common_key(common_key_index, common_key_bytes);

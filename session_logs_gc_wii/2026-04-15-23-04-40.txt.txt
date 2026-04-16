@@ -1,0 +1,27 @@
+Session: 2026-04-15 23:04:40
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path diagnostics maintainability and closely related headless plumbing by splitting the stepped main-DOL command/reporting module into focused support modules.
+
+Summary:
+- Split `app-headless` GC/Wii stepped main-DOL request construction into `headless_gc_wii_disc_main_dol_step/step_request.rs` so command parsing and step execution no longer share one monolithic file for builder/default logic.
+- Split text formatting helpers into `headless_gc_wii_disc_main_dol_step/output_formatting.rs`, including the MEM1 trace/read/write capture formatting and GC/Wii display helpers.
+- Split JSON launch-capture schema plus serialization/write helpers into `headless_gc_wii_disc_main_dol_step/launch_capture_artifact.rs`.
+- Reduced `headless_gc_wii_disc_main_dol_step.rs` from 1079 lines to 598 lines while keeping the behavior-focused orchestration and capture loop in place.
+
+Files changed this session:
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/step_request.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/output_formatting.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/launch_capture_artifact.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the work scoped to the already-active GC/Wii stepped-launch surface and its closely related shared PowerPC capture/report plumbing; no emulator behavior or owner-facing output format changed.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched.
+- No ADR was needed; this was an internal module-boundary cleanup inside existing `app-headless` seams without changing dependency direction.
+
+Most likely next step:
+- If GC/Wii stepped-launch work stays active, extract the remaining per-console orchestration builders from `headless_gc_wii_disc_main_dol_step.rs` into console-specific helpers so GameCube and Wii launch assembly stop sharing one large execution file.

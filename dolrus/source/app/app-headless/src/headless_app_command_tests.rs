@@ -189,7 +189,7 @@ fn parse_gc_wii_disc_inspect_command_rejects_invalid_wii_common_key_lengths() {
 }
 
 #[test]
-fn parse_gc_wii_disc_boot_state_command_accepts_optional_ipl_common_keys_and_instruction_budget() {
+fn parse_gc_wii_disc_boot_state_command_accepts_optional_ipl_common_keys_instruction_budget_and_launch_capture_output() {
     let command = HeadlessAppCommand::parse(&[
         "gc-wii-disc-boot-state".to_owned(),
         "--disc-file".to_owned(),
@@ -200,6 +200,8 @@ fn parse_gc_wii_disc_boot_state_command_accepts_optional_ipl_common_keys_and_ins
         "1=0x42424242424242424242424242424242".to_owned(),
         "--max-apploader-callback-instructions".to_owned(),
         "512".to_owned(),
+        "--launch-capture-json-file".to_owned(),
+        "C:\\captures\\boot-launch.json".to_owned(),
     ])
     .unwrap();
 
@@ -209,7 +211,8 @@ fn parse_gc_wii_disc_boot_state_command_accepts_optional_ipl_common_keys_and_ins
             boot_state_request: HeadlessGcWiiDiscBootStateRequest::new("C:\\roms\\game.iso".to_owned())
                 .with_gamecube_ipl_file_path("C:\\roms\\gc-ipl.bin".to_owned())
                 .with_wii_common_key(1, [0x42; 16])
-                .with_maximum_apploader_callback_instruction_count(512),
+                .with_maximum_apploader_callback_instruction_count(512)
+                .with_launch_capture_json_file_path("C:\\captures\\boot-launch.json".to_owned()),
         }
     );
 }
