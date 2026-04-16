@@ -1,0 +1,62 @@
+Session: 2026-04-15 17:46:22
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-17-31-18.txt.txt`
+- `session_logs/2026-04-14-23-08-21.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the owner-ROM preserved-register provenance one step earlier inside the shared callback ARM helper by asserting the full startup path at the ARM return instruction (`0x080007B8`) still carries the divergent `r4-r7` chain coming from the shared-prepare restore path.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging.
+- The previous session proved the divergent preserved frame survives the Thumb callback-return handoff into `0x08017E24`.
+- The next smallest real unblocker was to confirm whether the ARM callback helper itself is mutating that preserved surface or whether it is already entering the helper with the bad `r4-r7` values intact.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergent_preserved_register_chain_from_shared_prepare_restore_pop`
+
+Key finding captured by the new regression:
+- At the ARM callback helper return instruction (`Arm 0x080007B8`), the full startup-entry path still carries the divergent preserved surface:
+  - `r4 = 0x081DD7C0`
+  - `r5 = 0x0000088A`
+  - `r6 = 0x0300034C`
+  - `r7 = 0x00000004`
+- The recent control-transfer report proves this path entered the helper through the expected Thumb-to-ARM bridge instead of some later accidental control-flow hop:
+  - `Thumb 0x081DD774: 0x4778 -> Arm 0x081DD778`
+  - `Arm 0x081DD778: 0xEAF88BE2 -> Arm 0x08000708`
+- The preserved-register value-source report proves the ARM helper return point is not inventing a new preserved-register producer:
+  - `r4` still traces through `Thumb 0x08019B94` (`pop {r4-r7}`)
+  - that load still traces to the self-feeding preserved-frame rebuild at `Thumb 0x08019A64`
+  - the nested `r4` source still bottoms out at `Thumb 0x08017E04`
+- This narrows the next search surface again: the divergent `r4-r7` set is already present when execution is inside the callback helper and reaches its ARM return instruction, so the callback helper body is carrying the bad preserved frame forward rather than introducing it at the last moment.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the owner-ROM startup-entry mismatch is now pinned inside the callback helper itself, one step earlier than the prior Thumb return-handoff boundary.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergent_preserved_register_chain_from_shared_prepare_restore_pop -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed in unrelated existing GC/Wii doctests, not in the GBA area touched this session.
+  - Failure surfaced under `emulation-gamecube-machine` doctests with unresolved imports from `emulation_common_loader`, including:
+    - `execute_gc_wii_apploader_callback_until_return`
+    - `validate_gc_wii_phase_requirement`
+    - `stage_gc_wii_main_dol_payload`
+    - `validate_gc_wii_staged_main_dol_payload`
+
+Notes:
+- A brief Windows linker lock on `target/debug/deps/emulation_gba_machine-5b5ba449b5759a7f.exe` blocked one targeted rerun; stopping the stale local test process cleared it and the targeted test then passed.
+- I intentionally did not chase the workspace-level doctest failure into GC/Wii internals because the user explicitly asked to avoid that area unless it was the smallest real unblocker, and this session’s coherent unit was the GBA startup provenance step above.
+
+Likely next step:
+- Compare the preserved-register provenance at callback-helper entry against the same full startup path deeper inside the helper body so the next session can identify the earliest instruction inside the callback-helper execution window where the bad `r4-r7` surface is already observable.
