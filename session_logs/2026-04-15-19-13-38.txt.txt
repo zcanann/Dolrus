@@ -1,0 +1,66 @@
+Session: 2026-04-15 19:13:38
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-04-25.txt.txt`
+- `session_logs/2026-04-15-18-59-43.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Surface each console's latest JoyBus activity in the owner-facing headless HTML viewer so linked-session captures expose final link-state context, not only media and keypad state.
+
+Why this task:
+- The README still prioritizes a practical app-entry-to-visible-output path, and the standalone HTML viewer remains the fastest real client surface for linked GBA inspection.
+- Recent lane work had already improved owner-visible media provenance and final keypad state in that same viewer, so the next highest-leverage move was to reuse already-recorded JoyBus data instead of adding more narrow launcher polish.
+- This stayed inside the active GBA/headless milestone, advanced linked-session usability, and avoided GC/Wii internals while another agent may be working there.
+
+Work completed:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_mode_update.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_host_transfer_update.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_packet_update.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`.
+
+Behavior changes:
+- `HeadlessGbaLinkedSessionRunOutcome` now exposes the latest per-console JoyBus mode update, host-transfer update, packet update, and an overall "latest JoyBus activity" view that prefers the newest step and the most specific activity type.
+- The frame-grid console view now derives:
+  - a compact final JoyBus label, and
+  - the last session step that changed JoyBus state for that console.
+- The owner-facing HTML viewer console cards now show:
+  - `JoyBus`, and
+  - `Last JoyBus Step`,
+  alongside the existing boot/media/provenance/ROM-path/keypad/scanline fields.
+- Consoles with no recorded JoyBus activity now render `JoyBus: none` and `Last JoyBus Step: none` instead of leaving final link-state implicit.
+- Updated bitmap-capture test fixture construction for the expanded console-view model.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, linked-session browser captures now surface final per-console JoyBus state, which makes Game Boy Player and other JoyBus-driven runs easier to inspect without falling back to CLI detail reports.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- Pre-existing uncommitted `app-headless` cleanup work was already present in this lane and was left in place:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_configuration.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_command_execution.rs`
+- Pre-existing untracked lane logs were also already present and were left in place:
+  - `session_logs/2026-04-15-18-59-43.txt.txt`
+  - `session_logs/2026-04-15-19-04-25.txt.txt`
+- Another lane log for the same active `app-headless` surface was present by the end of this session and was kept with the rest of the verified workspace state:
+  - `session_logs/2026-04-15-19-13-26.txt.txt`
+
+Likely next step:
+- Continue improving owner-visible linked-session inspection on the active GBA/headless path, with preference for surfacing final per-console save-writeback or media-transition state in the same viewer unless a more direct GBA bootability unblocker becomes clearly higher leverage.

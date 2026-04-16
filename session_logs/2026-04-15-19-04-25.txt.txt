@@ -1,0 +1,45 @@
+Session: 2026-04-15 19:04:25
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-18-57-04.txt.txt`
+- `session_logs/2026-04-15-18-48-17.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split active `app-headless` GBA linked-session run configuration types out of `headless_gba_linked_session_runner.rs` into a dedicated named module.
+
+Why this task:
+- The two most recent lane logs had already concentrated on owner-facing `app-headless` GBA execution and reporting, so cleanup work in that same surface was the safest high-leverage lane.
+- `headless_gba_linked_session_runner.rs` mixed two responsibilities: public run-configuration types and emulation-thread launch wrappers.
+- Separating the configuration model into its own file improves file responsibility boundaries in an actively changing milestone surface without touching GC/Wii internals.
+
+Work completed:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_configuration.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+
+Behavior changes:
+- No intended runtime behavior change.
+- `HeadlessGbaLinkedSessionRunConfiguration` and `HeadlessGbaLinkedSessionRunMode` now live in a dedicated module and are re-exported through `headless_gba_linked_session_runner.rs`, preserving existing call sites.
+- `headless_gba_linked_session_runner.rs` is now focused on thread launching and run wrapper entry points instead of also owning configuration-type definitions.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, this keeps the active owner-facing headless GBA launch path easier to extend safely by reducing one of the core runner files to a clearer single responsibility.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- A pre-existing untracked file `session_logs/2026-04-15-18-59-43.txt.txt` was already present in the worktree and was left untouched.
+
+Likely next step:
+- Continue decomposing oversized `app-headless` surfaces in the active GBA launch/report path, with preference for the next named-module split that reduces monolithic files without changing owner-visible behavior.

@@ -1,8 +1,10 @@
+use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaProgramLoadReport};
 use emulation_gba_machine::{GbaMachineBootPath, GbaMachineVisibleFrame};
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 
 use crate::headless_gba_keypad_text::format_pressed_keys_labels;
+use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionLatestJoybusActivity;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
 pub(crate) const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
@@ -19,6 +21,8 @@ pub(crate) struct HeadlessGbaLinkedSessionFrameGridConsoleView {
     pub(crate) rom_path_label: String,
     pub(crate) pressed_keys_label: String,
     pub(crate) last_input_step_label: String,
+    pub(crate) joybus_label: String,
+    pub(crate) last_joybus_step_label: String,
 }
 
 pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<HeadlessGbaLinkedSessionFrameGridConsoleView> {
@@ -41,6 +45,7 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
                 .map(build_media_labels)
                 .unwrap_or_else(|| ("None".to_owned(), "No final media snapshot.".to_owned(), "none".to_owned(), "none".to_owned()));
             let (pressed_keys_label, last_input_step_label) = build_input_labels(run_outcome.last_applied_input_update(console_index));
+            let (joybus_label, last_joybus_step_label) = build_joybus_labels(run_outcome.last_applied_joybus_activity(console_index));
 
             HeadlessGbaLinkedSessionFrameGridConsoleView {
                 console_index,
@@ -60,6 +65,8 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
                 rom_path_label,
                 pressed_keys_label,
                 last_input_step_label,
+                joybus_label,
+                last_joybus_step_label,
             }
         })
         .collect()
@@ -145,6 +152,57 @@ fn build_input_labels(
         format_pressed_keys_labels(latest_applied_input_update.pressed_keys_mask()),
         latest_applied_input_update.session_step_index().to_string(),
     )
+}
+
+fn build_joybus_labels(latest_joybus_activity: Option<HeadlessGbaLinkedSessionLatestJoybusActivity<'_>>) -> (String, String) {
+    let Some(latest_joybus_activity) = latest_joybus_activity else {
+        return ("none".to_owned(), "none".to_owned());
+    };
+
+    (
+        format_latest_joybus_activity(latest_joybus_activity),
+        latest_joybus_activity.session_step_index().to_string(),
+    )
+}
+
+fn format_latest_joybus_activity(latest_joybus_activity: HeadlessGbaLinkedSessionLatestJoybusActivity<'_>) -> String {
+    match latest_joybus_activity {
+        HeadlessGbaLinkedSessionLatestJoybusActivity::Mode(applied_joybus_mode_update) => format!(
+            "Mode ctl=0x{:04X} sts=0x{:04X}",
+            applied_joybus_mode_update.joybus_control(),
+            applied_joybus_mode_update.joybus_status(),
+        ),
+        HeadlessGbaLinkedSessionLatestJoybusActivity::HostTransfer(applied_joybus_host_transfer_update) => format!(
+            "Host xfer tx=0x{:08X} ctl=0x{:04X} sts=0x{:04X}",
+            applied_joybus_host_transfer_update.joybus_transmit_data(),
+            applied_joybus_host_transfer_update.joybus_control(),
+            applied_joybus_host_transfer_update.joybus_status(),
+        ),
+        HeadlessGbaLinkedSessionLatestJoybusActivity::Packet(applied_joybus_packet_update) => format!(
+            "{} -> {}",
+            format_game_boy_player_joybus_command(applied_joybus_packet_update.command()),
+            format_game_boy_player_joybus_response(applied_joybus_packet_update.response()),
+        ),
+    }
+}
+
+fn format_game_boy_player_joybus_command(command: GbaGameBoyPlayerJoybusCommand) -> String {
+    match command {
+        GbaGameBoyPlayerJoybusCommand::Poll => "Poll".to_owned(),
+        GbaGameBoyPlayerJoybusCommand::Reset => "Reset".to_owned(),
+        GbaGameBoyPlayerJoybusCommand::Receive { received_data } => format!("Receive(0x{received_data:08X})"),
+        GbaGameBoyPlayerJoybusCommand::Transfer => "Transfer".to_owned(),
+    }
+}
+
+fn format_game_boy_player_joybus_response(response: GbaGameBoyPlayerJoybusResponse) -> String {
+    match response {
+        GbaGameBoyPlayerJoybusResponse::Status { status } => format!("Status(0x{status:02X})"),
+        GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status } => format!("ReceiveStatus(0x{status:02X})"),
+        GbaGameBoyPlayerJoybusResponse::TransferData { transmit_data, status } => {
+            format!("TransferData(0x{transmit_data:08X},0x{status:02X})")
+        }
+    }
 }
 
 fn format_cartridge_label(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {

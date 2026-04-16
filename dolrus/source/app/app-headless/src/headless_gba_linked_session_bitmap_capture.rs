@@ -229,6 +229,8 @@ mod tests {
             rom_path_label: "none".to_owned(),
             pressed_keys_label: "NONE".to_owned(),
             last_input_step_label: "none".to_owned(),
+            joybus_label: "none".to_owned(),
+            last_joybus_step_label: "none".to_owned(),
         }
     }
 

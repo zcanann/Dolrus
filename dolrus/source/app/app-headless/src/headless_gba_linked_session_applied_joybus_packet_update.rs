@@ -57,4 +57,22 @@ impl HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate {
             Self::GameBoyPlayer(applied_joybus_packet_update) => applied_joybus_packet_update.session_step_index(),
         }
     }
+
+    pub const fn console_index(&self) -> usize {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_packet_update) => applied_joybus_packet_update.console_index(),
+        }
+    }
+
+    pub const fn command(&self) -> GbaGameBoyPlayerJoybusCommand {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_packet_update) => applied_joybus_packet_update.command(),
+        }
+    }
+
+    pub const fn response(&self) -> GbaGameBoyPlayerJoybusResponse {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_packet_update) => applied_joybus_packet_update.response(),
+        }
+    }
 }

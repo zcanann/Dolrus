@@ -1,0 +1,48 @@
+Session: 2026-04-15 19:13:26
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-04-25.txt.txt`
+- `session_logs/2026-04-15-18-59-43.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the owner-facing GBA linked-session command execution path out of `app-headless` `main.rs` into a dedicated named module.
+
+Why this task:
+- The recent lane logs were already focused on the active GBA/headless launch and reporting path, so the highest-leverage cleanup was still inside `app-headless`.
+- `main.rs` remained one of the largest files in the crate and still owned the full linked-session command execution flow instead of just binary entry responsibilities.
+- Moving that logic into a dedicated module improves file responsibility boundaries in the current milestone surface without touching GC/Wii internals.
+
+Work completed:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_command_execution.rs`.
+- Updated `dolrus/source/app/app-headless/src/main.rs` to delegate linked-session command handling to the new module.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs` test fixture to include the newer JoyBus view fields required by the current frame-grid model.
+
+Behavior changes:
+- No intended runtime behavior change.
+- `main.rs` is now thinner and focused on app entry, argument dispatch, and stdout/stderr handling.
+- The GBA linked-session command path now lives in a dedicated named module that owns timeline validation, run dispatch selection, and optional HTML/bitmap output bookkeeping.
+- Bitmap-capture tests are now aligned with the current frame-grid console-view shape that includes JoyBus summary labels.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, this keeps the active owner-facing GBA headless launch surface easier to extend safely by reducing `main.rs` to a clearer entrypoint boundary while preserving the same linked-session behavior.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained prior uncommitted `app-headless` changes from the active lane, including the earlier configuration split and JoyBus/input-viewer updates, and I worked with those changes rather than reverting them.
+- Pre-existing untracked lane logs `session_logs/2026-04-15-18-59-43.txt.txt` and `session_logs/2026-04-15-19-04-25.txt.txt` remain present.
+
+Likely next step:
+- Continue decomposing oversized `app-headless` files in the same owner-facing GBA launch/report path, with `main.rs` tests or another large linked-session command/reporting surface as the next likely split target.
