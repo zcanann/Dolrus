@@ -1,0 +1,53 @@
+Session: 2026-04-15 18:00:41
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-17-52-10.txt.txt`
+- `session_logs/2026-04-15-17-46-22.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the owner-ROM preserved-register mismatch one step earlier at the shared callback Thumb stub entry (`0x081DD774`), before the `bx` bridge into the ARM target executes.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging over polish.
+- The previous two sessions had already shown that the divergent preserved-register surface survives through the callback helper return and is already present at the ARM target entry.
+- The next smallest real unblocker was to compare the full startup-entry path against a clean staged callback-helper path at the Thumb callback stub entry itself so the remaining search surface becomes the earlier callback-entry setup or producer path, not the stub bridge or ARM body.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_callback_thumb_stub_entry_already_carries_the_divergent_preserved_register_surface_before_the_bx_bridge_runs`
+
+Key finding captured by the new regression:
+- At the shared callback Thumb stub entry (`0x081DD774`), the full startup-entry path already carries the divergent preserved-register surface:
+  - `r4 = 0x081DD7C0`
+  - `r5 = 0x0000088A`
+  - `r6 = 0x0300034C`
+  - `r7 = 0x00000004`
+- The clean staged callback-helper path reaches the same Thumb stub entry with `r4-r7` still zero and no preserved-register provenance.
+- The recent control-transfer report at this stop point shows the branch into the Thumb callback stub but not yet the Thumb-to-ARM bridge:
+  - `Thumb 0x08017E22 -> Thumb 0x081DD774`
+  - no executed `Thumb 0x081DD774 -> Arm 0x081DD778` transfer yet
+- The full-path preserved-register value-source report still traces the divergent surface back through the shared-prepare restore chain:
+  - `r4-r7` still show the `Thumb 0x08019B94` restore-pop surface
+  - `r4` still bottoms out at `Thumb 0x08017E04`
+  - `r5-r7` still retain the earlier startup producer sources already observed in the callback-entry search
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the owner-ROM startup-entry mismatch is now localized to callback-entry setup or an earlier producer surface before execution even reaches the shared callback Thumb stub body.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_callback_thumb_stub_entry_already_carries_the_divergent_preserved_register_surface_before_the_bx_bridge_runs -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Compare the full startup-entry path against the clean staged callback-helper immediately before the branch into `0x081DD774`, so the next session can identify the exact earlier callback-entry setup instruction or producer path that first injects the divergent preserved-register surface.

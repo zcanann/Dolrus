@@ -856,8 +856,7 @@ fn owner_rom_startup_entry_shared_prepare_return_already_differs_from_the_staged
 }
 
 #[test]
-fn owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergent_preserved_register_chain_from_shared_prepare_restore_pop()
-{
+fn owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergent_preserved_register_chain_from_shared_prepare_restore_pop() {
     const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_BRIDGE_ADDRESS: u32 = OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS + 4;
     const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_BRIDGE_BRANCH_OPCODE: u32 = 0xEAF8_8BE2;
     const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_RETURN_ADDRESS: u32 = 0x0800_07B8;
@@ -920,8 +919,8 @@ fn owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergen
         0x0000_0004
     );
 
-    let full_preserved_register_value_sources = full_startup_entry_machine
-        .format_arm7tdmi_register_value_sources_report("callback arm return preserved register value sources", &[4, 5, 6, 7]);
+    let full_preserved_register_value_sources =
+        full_startup_entry_machine.format_arm7tdmi_register_value_sources_report("callback arm return preserved register value sources", &[4, 5, 6, 7]);
 
     assert!(full_preserved_register_value_sources.contains("callback arm return preserved register value sources:"));
     assert!(full_preserved_register_value_sources.contains("r4=0x081DD7C0"));
@@ -939,8 +938,7 @@ fn owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergen
 }
 
 #[test]
-fn owner_rom_startup_entry_shared_callback_thumb_stub_entry_already_carries_the_divergent_preserved_register_surface_before_the_bx_bridge_runs()
-{
+fn owner_rom_startup_entry_shared_callback_thumb_stub_entry_already_carries_the_divergent_preserved_register_surface_before_the_bx_bridge_runs() {
     const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
     const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;
     const OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET: u32 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS;
@@ -955,16 +953,10 @@ fn owner_rom_startup_entry_shared_callback_thumb_stub_entry_already_carries_the_
         OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE,
     );
 
-    let full_startup_entry_reached_callback_stub_entry = step_machine_until_current_instruction_address(
-        &mut full_startup_entry_machine,
-        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS,
-        524_288,
-    );
-    let staged_callback_reached_callback_stub_entry = step_machine_until_current_instruction_address(
-        &mut staged_callback_machine,
-        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS,
-        262_144,
-    );
+    let full_startup_entry_reached_callback_stub_entry =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS, 524_288);
+    let staged_callback_reached_callback_stub_entry =
+        step_machine_until_current_instruction_address(&mut staged_callback_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS, 262_144);
 
     assert!(full_startup_entry_reached_callback_stub_entry);
     assert!(staged_callback_reached_callback_stub_entry);
@@ -1105,8 +1097,7 @@ fn owner_rom_startup_entry_shared_callback_thumb_stub_entry_already_carries_the_
 }
 
 #[test]
-fn owner_rom_startup_entry_shared_callback_arm_target_entry_already_carries_the_divergent_preserved_register_surface_before_the_arm_body_runs()
-{
+fn owner_rom_startup_entry_shared_callback_arm_target_entry_already_carries_the_divergent_preserved_register_surface_before_the_arm_body_runs() {
     const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
     const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;
     const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_BRIDGE_ADDRESS: u32 = OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS + 4;
@@ -1128,11 +1119,8 @@ fn owner_rom_startup_entry_shared_callback_arm_target_entry_already_carries_the_
         OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS,
         524_288,
     );
-    let staged_callback_reached_callback_arm_target = step_machine_until_current_instruction_address(
-        &mut staged_callback_machine,
-        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS,
-        262_144,
-    );
+    let staged_callback_reached_callback_arm_target =
+        step_machine_until_current_instruction_address(&mut staged_callback_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS, 262_144);
 
     assert!(full_startup_entry_reached_callback_arm_target);
     assert!(staged_callback_reached_callback_arm_target);
