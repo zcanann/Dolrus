@@ -976,3 +976,112 @@ fn owner_rom_startup_entry_callback_return_handoff_from_the_shared_callback_arm_
     assert_no_pending_dma(&full_startup_entry_machine);
     assert_no_pending_dma(&staged_second_iteration_machine);
 }
+
+#[test]
+fn owner_rom_startup_entry_callback_return_handoff_preserved_register_value_sources_still_point_back_to_the_shared_prepare_restore_pop() {
+    const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_RETURN_ADDRESS: u32 = 0x0800_07B8;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_END_ADDRESS: u32 = 0x0800_081C;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_RETURN_OPCODE: u32 = 0xE12F_FF1E;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let mut staged_second_iteration_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
+
+    let mut full_startup_entry_previous_instruction_address = None;
+    let mut full_startup_entry_reached_callback_return = false;
+    for _instruction_index in 0..524_288 {
+        let current_instruction_address = full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address();
+        if current_instruction_address == Some(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS) {
+            full_startup_entry_reached_callback_return = true;
+            break;
+        }
+
+        full_startup_entry_previous_instruction_address = current_instruction_address;
+        full_startup_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    let mut staged_second_iteration_reached_first_iteration_return = false;
+    for _instruction_index in 0..262_144 {
+        let current_instruction_address = staged_second_iteration_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address();
+        if current_instruction_address == Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS) {
+            staged_second_iteration_reached_first_iteration_return = true;
+            break;
+        }
+
+        staged_second_iteration_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    assert!(full_startup_entry_reached_callback_return);
+    assert!(staged_second_iteration_reached_first_iteration_return);
+    assert_eq!(
+        full_startup_entry_previous_instruction_address,
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_RETURN_ADDRESS)
+    );
+    assert!(
+        (OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_ADDRESS..OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_END_ADDRESS)
+            .contains(&full_startup_entry_previous_instruction_address.unwrap())
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS)
+    );
+    assert_eq!(
+        staged_second_iteration_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+
+    let full_startup_entry_recent_control_transfer_report = full_startup_entry_machine.format_arm7tdmi_recent_control_transfer_report();
+    let full_startup_entry_callback_return_source_address = full_startup_entry_previous_instruction_address.unwrap();
+    assert!(full_startup_entry_recent_control_transfer_report.contains("recent control transfers:"));
+    assert!(
+        full_startup_entry_recent_control_transfer_report.contains(&format!(
+            "Arm 0x{full_startup_entry_callback_return_source_address:08X}: 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_ARM_TARGET_RETURN_OPCODE:08X} -> Thumb 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS:08X}"
+        ))
+    );
+
+    let full_preserved_register_value_sources =
+        full_startup_entry_machine.format_arm7tdmi_register_value_sources_report("callback return preserved register value sources", &[4, 5, 6, 7]);
+    let staged_preserved_register_value_sources =
+        staged_second_iteration_machine.format_arm7tdmi_register_value_sources_report("callback return preserved register value sources", &[4, 5, 6, 7]);
+
+    assert!(full_preserved_register_value_sources.contains("callback return preserved register value sources:"));
+    assert!(full_preserved_register_value_sources.contains("r4=0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("Thumb 0x08019B94: 0xBCF0 r4 0x00000000 -> 0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08019B94: load32 0x03007FC8 -> 0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("source write: Thumb 0x08019A64: store16 0x03007FC8 <- 0x0000D7C0"));
+    assert!(full_preserved_register_value_sources.contains("source register source: Thumb 0x08017E04: 0x4C09 r4 0x0203FFF8 -> 0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("r5=0x0000088A"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08019B94: load32 0x03007FCC -> 0x0000088A"));
+    assert!(full_preserved_register_value_sources.contains("r6=0x0300034C"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08019B94: load32 0x03007FD0 -> 0x0300034C"));
+    assert!(full_preserved_register_value_sources.contains("r7=0x00000004"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08019B94: load32 0x03007FD4 -> 0x00000004"));
+
+    assert!(staged_preserved_register_value_sources.contains("callback return preserved register value sources:"));
+    assert!(staged_preserved_register_value_sources.contains("r4=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("Thumb 0x08018060: 0xBCF0 r4 0x00000200 -> 0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("source load: Thumb 0x08018060: load32 0x03007FE8 -> 0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("source write: Thumb 0x08017E34: store16 0x03007FE8 <- 0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("source register source: none"));
+    assert!(staged_preserved_register_value_sources.contains("r6=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("source load: Thumb 0x08018060: load32 0x03007FF0 -> 0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("r7=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("source load: Thumb 0x08018060: load32 0x03007FF4 -> 0x00000000"));
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&staged_second_iteration_machine);
+}
