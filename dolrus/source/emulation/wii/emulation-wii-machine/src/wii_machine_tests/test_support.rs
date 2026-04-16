@@ -7,6 +7,5 @@ pub(super) use self::machine_bootstrap_helpers::{
     transition_machine_to_boot_dol, transition_machine_to_main_dol_ready,
 };
 pub(super) use self::wii_load_report_fixtures::{
-    build_standard_wii_load_report, build_undecrypted_wii_load_report, build_wii_load_report_with_apploader_bootstrap_state,
-    build_wii_load_report_with_apploader_close_return_value,
+    build_standard_wii_load_report, build_undecrypted_wii_load_report, build_wii_load_report_with_apploader_close_return_value,
 };

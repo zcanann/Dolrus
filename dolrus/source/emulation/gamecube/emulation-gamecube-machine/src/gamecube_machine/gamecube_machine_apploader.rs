@@ -1,15 +1,14 @@
 use common_errors::DolrusError;
 use emulation_common_loader::{
-    GcWiiApploaderCallbackKind, GcWiiApploaderMainCallCompletion, complete_gc_wii_apploader_close_call, complete_gc_wii_apploader_main_call,
-    execute_gc_wii_apploader_callback_until_return, resolve_gc_wii_apploader_callback_start_address, validate_gc_wii_staged_mem1_reservations,
+    GcWiiApploaderCallbackKind, GcWiiApploaderMainCallCompletion, GcWiiApploaderTransferRequest, complete_gc_wii_apploader_close_call,
+    complete_gc_wii_apploader_main_call, execute_gc_wii_apploader_callback_until_return, resolve_gc_wii_apploader_callback_start_address,
+    service_gc_wii_apploader_transfer_request, validate_gc_wii_staged_mem1_reservations,
 };
 use emulation_gamecube_loader::{GameCubeProgramLoadReport, build_gamecube_bootstrap_mem1_reservations};
 use emulation_powerpc_interpreter::InterpreterStepBudget;
 
 use super::GameCubeMachine;
-use crate::{GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineApploaderTransferRequest, GameCubeMachineGekkoBootPhase};
-
-const GAMECUBE_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT: u64 = 4;
+use crate::{GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineGekkoBootPhase};
 
 impl GameCubeMachine {
     pub(crate) fn execute_current_apploader_callback_from_main_ram_until_return(
@@ -126,42 +125,36 @@ impl GameCubeMachine {
         load_report: &GameCubeProgramLoadReport,
     ) -> Result<(), DolrusError> {
         let transfer_request = self.read_apploader_bootstrap_state()?.transfer_request();
-        if transfer_request.byte_count() == 0 {
-            return Ok(());
-        }
-        validate_gamecube_apploader_transfer_target_range(self, transfer_request)?;
+        let reserved_regions = build_gamecube_bootstrap_mem1_reservations(self.retained_ipl_apploader_handoff_state.as_ref())?;
 
-        let disc_offset_bytes = u64::from(transfer_request.disc_offset_word_units())
-            .checked_mul(GAMECUBE_MACHINE_DISC_OFFSET_WORD_BYTE_COUNT)
-            .ok_or_else(|| DolrusError::new("gamecube machine apploader transfer request disc offset overflowed"))?;
-        let transfer_bytes = load_report
-            .optical_disc_image()
-            .read_bytes(disc_offset_bytes, u64::from(transfer_request.byte_count()))?;
-        self.main_ram
-            .write_bytes(transfer_request.target_address(), transfer_bytes)?;
-
-        Ok(())
+        service_gc_wii_apploader_transfer_request(
+            GcWiiApploaderTransferRequest::new(
+                transfer_request.target_address(),
+                transfer_request.byte_count(),
+                transfer_request.disc_offset_word_units(),
+            ),
+            |shared_transfer_request| {
+                validate_gc_wii_staged_mem1_reservations(
+                    "gamecube machine",
+                    "apploader transfer payload",
+                    shared_transfer_request.target_address(),
+                    shared_transfer_request.byte_count(),
+                    &reserved_regions,
+                )
+            },
+            |target_address, disc_offset_bytes, byte_count| {
+                let transfer_bytes = load_report
+                    .optical_disc_image()
+                    .read_bytes(disc_offset_bytes, byte_count)?;
+                self.main_ram.write_bytes(target_address, transfer_bytes)
+            },
+        )
     }
 
     pub(crate) fn capture_apploader_bootstrap_state_from_main_ram(&mut self) -> Result<(), DolrusError> {
         self.apploader_bootstrap_state = Some(self.read_apploader_bootstrap_state_from_main_ram()?);
         Ok(())
     }
-}
-
-fn validate_gamecube_apploader_transfer_target_range(
-    machine: &GameCubeMachine,
-    transfer_request: GameCubeMachineApploaderTransferRequest,
-) -> Result<(), DolrusError> {
-    let reserved_regions = build_gamecube_bootstrap_mem1_reservations(machine.retained_ipl_apploader_handoff_state.as_ref())?;
-
-    validate_gc_wii_staged_mem1_reservations(
-        "gamecube machine",
-        "apploader transfer payload",
-        transfer_request.target_address(),
-        transfer_request.byte_count(),
-        &reserved_regions,
-    )
 }
 
 fn shared_callback_kind_for_phase(boot_phase: GameCubeMachineGekkoBootPhase) -> Option<GcWiiApploaderCallbackKind> {

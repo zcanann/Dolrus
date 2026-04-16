@@ -1,42 +1,9 @@
-use crate::{GameCubeMachine, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineApploaderTransferRequest};
+use crate::{GameCubeMachine, GameCubeMachineApploaderTransferRequest};
 
 use super::test_support::{
-    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_gamecube_load_report_with_apploader_function_table, build_gamecube_load_report_with_ipl,
-    build_standard_gamecube_load_report, seed_apploader_transfer_request, transition_machine_to_main_dol_ready,
+    STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT, build_gamecube_load_report_with_ipl, build_standard_gamecube_load_report,
+    seed_apploader_transfer_request,
 };
-
-#[test]
-fn rejects_completing_an_apploader_main_call_result_outside_the_main_phase() {
-    let load_report = build_standard_gamecube_load_report();
-    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
-    let complete_error = machine
-        .complete_apploader_main_call_from_load_report(&load_report)
-        .unwrap_err();
-
-    assert_eq!(
-        complete_error.message(),
-        "gamecube machine can only complete an apploader main call from the main phase but the current phase is entry"
-    );
-}
-
-#[test]
-fn rejects_booting_the_main_dol_from_a_non_entry_phase() {
-    let load_report = build_standard_gamecube_load_report();
-    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
-    machine
-        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap();
-    machine.begin_apploader_init_call().unwrap();
-
-    let boot_error = machine
-        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap_err();
-
-    assert_eq!(
-        boot_error.message(),
-        "gamecube machine can only boot the main DOL from the entry phase but the current phase is init"
-    );
-}
 
 #[test]
 fn rejects_booting_the_main_dol_from_the_ipl_phase() {
@@ -69,68 +36,6 @@ fn rejects_beginning_the_apploader_entry_handoff_outside_the_ipl_phase() {
 }
 
 #[test]
-fn rejects_completing_an_apploader_close_call_result_outside_the_close_phase() {
-    let load_report = build_standard_gamecube_load_report();
-    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
-
-    let complete_error = machine.complete_apploader_close_call().unwrap_err();
-
-    assert_eq!(
-        complete_error.message(),
-        "gamecube machine can only complete an apploader close call from the close phase but the current phase is entry"
-    );
-}
-
-#[test]
-fn booting_the_main_dol_executes_the_init_callback_guard() {
-    let load_report = build_standard_gamecube_load_report();
-    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
-    machine.write_main_ram_u32(0x8120_0040, 0x4800_0000).unwrap();
-
-    let boot_error = machine
-        .boot_main_dol_from_load_report(&load_report, STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap_err();
-
-    assert_eq!(
-        boot_error.message(),
-        "gamecube machine apploader init callback did not return to 0x00000000 within 256 executed instruction(s)"
-    );
-}
-
-#[test]
-fn rejects_advancing_apploader_main_toward_close_before_the_entry_callback_populates_the_close_address() {
-    let load_report = build_gamecube_load_report_with_apploader_function_table(GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0));
-    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
-
-    machine
-        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap();
-    machine.begin_apploader_init_call().unwrap();
-    machine
-        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap();
-    machine.begin_apploader_main_call().unwrap();
-    machine
-        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap();
-    machine
-        .complete_apploader_main_call_from_load_report(&load_report)
-        .unwrap();
-    machine
-        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap();
-
-    let close_error = machine
-        .complete_apploader_main_call_from_load_report(&load_report)
-        .unwrap_err();
-
-    assert_eq!(
-        close_error.message(),
-        "gamecube machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address"
-    );
-}
-
-#[test]
 fn rejects_apploader_transfer_requests_that_extend_past_the_disc_image() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -143,39 +48,5 @@ fn rejects_apploader_transfer_requests_that_extend_past_the_disc_image() {
     assert_eq!(
         transfer_error.message(),
         "gamecube optical disc image byte range 17636..17668 exceeds the disc size 17664"
-    );
-}
-
-#[test]
-fn rejects_executing_an_apploader_callback_after_the_main_dol_is_ready() {
-    let load_report = build_standard_gamecube_load_report();
-    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
-
-    transition_machine_to_main_dol_ready(&mut machine, &load_report);
-
-    let execution_error = machine
-        .execute_current_apploader_callback_from_main_ram_until_return(STANDARD_APPLOADER_CALLBACK_MAX_INSTRUCTION_COUNT)
-        .unwrap_err();
-
-    assert_eq!(
-        execution_error.message(),
-        "gamecube machine can only execute an apploader callback from the entry, init, main, or close phases but the current phase is main-dol-ready"
-    );
-}
-
-#[test]
-fn rejects_executing_an_apploader_callback_when_it_does_not_return_before_the_guard_budget() {
-    let load_report = build_standard_gamecube_load_report();
-    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
-
-    machine.write_main_ram_u32(0x8120_0000, 0x4800_0000).unwrap();
-
-    let execution_error = machine
-        .execute_current_apploader_callback_from_main_ram_until_return(4)
-        .unwrap_err();
-
-    assert_eq!(
-        execution_error.message(),
-        "gamecube machine apploader entry callback did not return to 0x00000000 within 4 executed instruction(s)"
     );
 }

@@ -1,0 +1,28 @@
+Session: 2026-04-15 18:21:42
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing by deleting redundant console-local apploader boot-flow tests and single-use fixture helpers now that the shared behavior lives in `emulation-common-loader`.
+
+Summary:
+- Removed duplicated GameCube and Wii machine boot-flow validation tests that were only restating shared `emulation-common-loader` behavior after the recent GC/Wii apploader helper extraction.
+- Kept the console-specific coverage that still matters locally: GameCube IPL-entry rules and both consoles' transfer-range validation paths.
+- Deleted the now-unused single-purpose fixture helpers that only existed to support the removed duplicate tests.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/boot_flow_validation_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/boot_flow_validation_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/test_support/wii_load_report_fixtures.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The workspace test pass completed successfully in this lane worktree after the duplicate-test removal.
+
+Notes:
+- This was a controlled-burn cleanup rather than a behavior change. The removed coverage is still exercised in `emulation-common-loader`, which is now the owning layer for the shared apploader phase/guard/completion logic.
+- Left the pre-existing unrelated dirty GBA files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`, `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`, and `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this cleanup reinforced the existing dependency and ownership split instead of changing it.
+
+Most likely next step:
+- Continue controlled-burn cleanup in GC/Wii apploader bring-up by pruning any remaining console-local wrappers or tests that only mirror `emulation-common-loader`, but stop before removing coverage that still exercises console-specific IPL, low-memory, or media-transfer behavior.

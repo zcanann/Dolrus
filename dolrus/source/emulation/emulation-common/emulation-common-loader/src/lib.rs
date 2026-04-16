@@ -9,6 +9,7 @@ mod gc_wii_apploader_callback_execution;
 mod gc_wii_apploader_callback_expectation;
 mod gc_wii_apploader_callback_in_flight_registers;
 mod gc_wii_apploader_callback_register_update;
+mod gc_wii_apploader_transfer_service;
 mod gc_wii_boot_region_layout;
 mod gc_wii_executable_dol_image;
 mod gc_wii_file_system_table_image;
@@ -37,6 +38,7 @@ pub use gc_wii_apploader_callback_in_flight_registers::{GcWiiApploaderCallbackIn
 pub use gc_wii_apploader_callback_register_update::{
     GcWiiApploaderCallbackKind, GcWiiApploaderCallbackRegisterUpdate, gc_wii_apploader_callback_register_update,
 };
+pub use gc_wii_apploader_transfer_service::{GcWiiApploaderTransferRequest, service_gc_wii_apploader_transfer_request};
 pub use gc_wii_boot_region_layout::validate_gc_wii_boot_region_layout;
 pub use gc_wii_executable_dol_image::{GcWiiExecutableDolImage, GcWiiExecutableDolSection};
 pub use gc_wii_file_system_table_image::GcWiiFileSystemTableImage;
