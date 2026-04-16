@@ -1,0 +1,54 @@
+Session: 2026-04-15 19:50:32
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-41-14.txt.txt`
+- `session_logs/2026-04-15-19-40-04.txt.txt`
+- `session_logs/2026-04-11-22-57-56.txt.txt`
+- `session_logs/2026-04-11-23-07-10.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the current owner-ROM no-BIOS IRQ return blocker more tightly by verifying the real startup path's IWRAM handler surface at the first shared-loop iteration return.
+
+Why this task:
+- The last two sessions stayed on the HTML launch surface, and the README anti-stall guidance says not to keep sanding the same narrow UX area when a higher-leverage core seam is available.
+- Earlier GBA owner-ROM work had already narrowed the remaining startup-loop blocker to post-entry no-BIOS IRQ return.
+- The prior handoff from `2026-04-11` specifically called out two possibilities: missing copied-IWRAM IRQ thunk bytes versus a later resume mismatch.
+- The smallest real unblocker was to turn that ambiguity into a pinned regression before guessing at a larger IRQ-return implementation.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`.
+- Added a new owner-ROM startup regression:
+  - `owner_rom_startup_entry_reaches_the_first_iteration_return_with_the_no_bios_irq_handler_pointer_populated_but_iwram_handler_window_still_uninitialized`
+
+What the new regression proves:
+- The real reduced owner-ROM startup path still reaches the first shared-loop iteration return normally.
+- By that boundary, the no-BIOS IRQ handler pointer scratch word is already populated:
+  - `0x03FF_FFFC == 0x0300_004C`
+- But the IWRAM handler window starting at `0x0300_004C` is still untouched in this reduced harness:
+  - the first eight words remain `0xFFFF_FFFF`
+
+Important finding:
+- The remaining owner-ROM startup-loop IRQ blocker is now much more specifically pinned as missing copied/staged IWRAM handler bytes at the real handler entry address, not just a vague post-IRQ return failure.
+- That means the current staged `BX LR` helper used in some loop tests is still papering over a real missing prerequisite rather than only a later resume/control-flow mismatch.
+
+Capability advanced:
+- GBA bootability debugging on the owner-visible startup path.
+- More specifically, this session narrowed the real no-BIOS IRQ return blocker from a broad "IRQ return is unstable" diagnosis to a concrete missing handler-thunk surface at `0x0300_004C`.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_iteration_return_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Add the smallest defensible reduced-test-harness representation of the copied owner-ROM no-BIOS IRQ thunk at `0x0300_004C`, then rerun the stop-wake owner-ROM loop tests without the staged `BX LR` shortcut to see how much of the remaining return path is real versus still mismatched.
