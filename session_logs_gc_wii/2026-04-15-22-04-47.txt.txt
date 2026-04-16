@@ -1,0 +1,43 @@
+Session: 2026-04-15 22:04:47
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path diagnostics and closely related shared PowerPC plumbing by adding bounded MEM1 data-read capture for stepped main-DOL execution on both GameCube and Wii.
+
+Summary:
+- Split PowerPC instruction fetch from data reads in the shared Gekko/Broadway memory-access traits so owner-facing capture can record MEM1 data reads without polluting the log with every fetched opcode.
+- Replaced the write-only interpreter capture helper with a shared read/write capture seam in `emulation-powerpc-interpreter`, including new bounded MEM1 read-capture types and a combined capture buffer that still stays entirely inside the emulation -> common dependency direction.
+- Extended the GameCube and Wii main-RAM execution adapters to capture bounded MEM1 reads and writes through the same stepped execution path while keeping plain stepped execution unchanged.
+- Added `--main-dol-read-capture-limit N` to `app-headless gc-wii-disc-main-dol-step`, surfaced the captured reads in the text report and JSON launch artifact, and bumped the GC/Wii launch-capture artifact format version from `1` to `2` because the structured output now includes explicit read-capture fields.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_main_dol_step_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_memory_access.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_memory_access.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/Cargo.toml`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_capture_execution.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_interpreter_execution_capture.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_main_ram_capture_buffer.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_main_ram_read_capture.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the work scoped to GC/Wii and shared PowerPC seams; the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` were left untouched again.
+- The existing pending `emulation-powerpc-interpreter/Cargo.toml` dependency update and `Cargo.lock` churn remained part of this same shared interpreter area, so I kept them with the lane instead of trying to peel them back separately.
+- No ADR was needed; this was a diagnostic-surface extension inside existing PowerPC interpreter, GC machine, Wii machine, and app-headless seams without changing dependency direction.
+
+Most likely next step:
+- Add one or two owner-focused assertions around the new MEM1 read-capture ordering/content in the GC/Wii headless stepped-launch tests, or extend the same capture seam to optional watchpoint-style filtering if the raw bounded read log proves too noisy on real discs.

@@ -2,6 +2,13 @@ use common_errors::DolrusError;
 
 /// Reads and writes Broadway-visible big-endian values for instruction and data access.
 pub trait BroadwayMemoryAccess {
+    fn fetch_instruction_u32(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.read_u32(address)
+    }
+
     fn read_u8(
         &mut self,
         address: u32,

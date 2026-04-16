@@ -1,0 +1,31 @@
+Session: 2026-04-15 21:26:37
+Lane: gc_wii
+Capability advanced: GC/Wii boot-path diagnostics and closely related shared PowerPC plumbing by removing duplicated stepped write-capture execution control flow from the GameCube and Wii machine seams.
+
+Summary:
+- Moved the bounded PowerPC write-capture execution loop into shared `emulation-powerpc-interpreter` plumbing so GC and Wii no longer each carry their own copy of the same stepped-execution control flow.
+- Added a shared write-capture buffer/trait seam in the interpreter crate, then slimmed the GameCube and Wii MEM1 write-capturing memory adapters down to console-specific read/write forwarding only.
+- Removed the no-longer-needed plain-execution fallback branch from `app-headless` GC/Wii main-DOL diagnostics so trace-only and write-capture runs now both flow through the same captured execution seam.
+- Kept the existing public GC/Wii stepped-launch behavior intact while deleting redundant code in the recent diagnostic path instead of growing two parallel execution paths.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/Cargo.toml`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_main_ram_write_capture_buffer.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_write_capture_execution.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- The shared helper needed an explicit `common-errors` dependency in `emulation-powerpc-interpreter`; this stays within the documented emulation -> common dependency direction.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this was a cleanup inside existing shared interpreter, GC machine, Wii machine, and app-headless seams without changing dependency direction or product behavior.
+
+Most likely next step:
+- Continue the controlled burn in the same area by removing remaining GC/Wii-specific duplication around stepped-launch reporting artifacts, or extend the shared PowerPC capture seam with another bounded diagnostic surface such as reads/watchpoints if that unlocks more owner-visible boot debugging.
