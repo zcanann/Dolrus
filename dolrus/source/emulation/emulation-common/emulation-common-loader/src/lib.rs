@@ -1,6 +1,8 @@
 mod boot_image;
 mod gc_wii_apploader_bootstrap_surface;
 mod gc_wii_apploader_bootstrap_word_validation;
+mod gc_wii_apploader_call_completion;
+mod gc_wii_apploader_call_start;
 mod gc_wii_apploader_callback_completion_registers;
 mod gc_wii_apploader_callback_execution;
 mod gc_wii_apploader_callback_expectation;
@@ -24,6 +26,8 @@ pub use gc_wii_apploader_bootstrap_surface::{GcWiiApploaderBootstrapSurface, see
 pub use gc_wii_apploader_bootstrap_word_validation::{
     GcWiiApploaderRequiredCallbackFunctions, validate_gc_wii_apploader_report_stub_word, validate_gc_wii_apploader_required_callback_functions,
 };
+pub use gc_wii_apploader_call_completion::{GcWiiApploaderMainCallCompletion, complete_gc_wii_apploader_close_call, complete_gc_wii_apploader_main_call};
+pub use gc_wii_apploader_call_start::resolve_gc_wii_apploader_callback_start_address;
 pub use gc_wii_apploader_callback_completion_registers::{GcWiiApploaderCallbackCompletionRegisters, validate_gc_wii_apploader_callback_completion_registers};
 pub use gc_wii_apploader_callback_execution::{GcWiiApploaderCallbackExecutionResult, execute_gc_wii_apploader_callback_until_return};
 pub use gc_wii_apploader_callback_expectation::{GcWiiApploaderCallbackExpectation, gc_wii_apploader_callback_expectation};

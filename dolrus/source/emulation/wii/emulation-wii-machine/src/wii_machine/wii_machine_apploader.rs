@@ -1,5 +1,8 @@
 use common_errors::DolrusError;
-use emulation_common_loader::{GcWiiApploaderCallbackKind, execute_gc_wii_apploader_callback_until_return, validate_gc_wii_staged_mem1_reservations};
+use emulation_common_loader::{
+    GcWiiApploaderCallbackKind, GcWiiApploaderMainCallCompletion, complete_gc_wii_apploader_close_call, complete_gc_wii_apploader_main_call,
+    execute_gc_wii_apploader_callback_until_return, resolve_gc_wii_apploader_callback_start_address, validate_gc_wii_staged_mem1_reservations,
+};
 use emulation_powerpc_interpreter::InterpreterStepBudget;
 use emulation_wii_loader::{WiiProgramLoadReport, build_wii_bootstrap_mem1_reservations};
 
@@ -40,43 +43,39 @@ impl WiiMachine {
     }
 
     pub(crate) fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {
-        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Entry {
-            return Err(DolrusError::new(format!(
-                "wii machine can only begin the apploader init call from the entry phase but the current phase is {}",
-                self.broadway_boot_state.apploader_phase().as_str()
-            )));
-        }
-
-        let bootstrap_state = self.read_apploader_bootstrap_state()?;
-        if bootstrap_state.init_function_address() == 0 {
-            return Err(DolrusError::new(
-                "wii machine cannot begin the apploader init call before the entry callback populates the init function address",
-            ));
-        }
+        let init_function_address = resolve_gc_wii_apploader_callback_start_address(
+            "wii machine",
+            GcWiiApploaderCallbackKind::Init,
+            self.broadway_boot_state.apploader_phase().as_str(),
+            "the entry phase",
+            self.broadway_boot_state.apploader_phase() == WiiMachineApploaderPhase::Entry,
+            || {
+                self.read_apploader_bootstrap_state()
+                    .map(|bootstrap_state| bootstrap_state.init_function_address())
+            },
+        )?;
 
         self.broadway_boot_state
-            .begin_apploader_init(self.apploader_bootstrap_surface, bootstrap_state);
+            .begin_apploader_init(self.apploader_bootstrap_surface, init_function_address);
         Ok(())
     }
 
     pub(crate) fn begin_apploader_main_call(&mut self) -> Result<(), DolrusError> {
         let current_phase = self.broadway_boot_state.apploader_phase();
-        if current_phase != WiiMachineApploaderPhase::Init && current_phase != WiiMachineApploaderPhase::Main {
-            return Err(DolrusError::new(format!(
-                "wii machine can only begin the apploader main call from the init or main phase but the current phase is {}",
-                current_phase.as_str()
-            )));
-        }
-
-        let bootstrap_state = self.read_apploader_bootstrap_state()?;
-        if bootstrap_state.main_function_address() == 0 {
-            return Err(DolrusError::new(
-                "wii machine cannot begin the apploader main call before the entry callback populates the main function address",
-            ));
-        }
+        let main_function_address = resolve_gc_wii_apploader_callback_start_address(
+            "wii machine",
+            GcWiiApploaderCallbackKind::Main,
+            current_phase.as_str(),
+            "the init or main phase",
+            current_phase == WiiMachineApploaderPhase::Init || current_phase == WiiMachineApploaderPhase::Main,
+            || {
+                self.read_apploader_bootstrap_state()
+                    .map(|bootstrap_state| bootstrap_state.main_function_address())
+            },
+        )?;
 
         self.broadway_boot_state
-            .begin_apploader_main(self.apploader_bootstrap_surface, bootstrap_state);
+            .begin_apploader_main(self.apploader_bootstrap_surface, main_function_address);
         Ok(())
     }
 
@@ -84,23 +83,22 @@ impl WiiMachine {
         &mut self,
         load_report: &WiiProgramLoadReport,
     ) -> Result<WiiMachineApploaderMainLoopDisposition, DolrusError> {
-        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Main {
-            return Err(DolrusError::new(format!(
-                "wii machine can only complete an apploader main call from the main phase but the current phase is {}",
-                self.broadway_boot_state.apploader_phase().as_str()
-            )));
-        }
-
-        let should_continue_loading = self.broadway_boot_state.try_call_return_value()? != 0;
-        if !should_continue_loading {
-            let bootstrap_state = self.read_apploader_bootstrap_state()?;
-            if bootstrap_state.close_function_address() == 0 {
-                return Err(DolrusError::new(
-                    "wii machine cannot advance from the apploader main loop toward close before the entry callback populates the close function address",
-                ));
+        match complete_gc_wii_apploader_main_call(
+            "wii machine",
+            self.broadway_boot_state.apploader_phase().as_str(),
+            self.broadway_boot_state.apploader_phase() == WiiMachineApploaderPhase::Main,
+            || self.broadway_boot_state.try_call_return_value(),
+            || {
+                self.read_apploader_bootstrap_state()
+                    .map(|bootstrap_state| bootstrap_state.close_function_address())
+            },
+        )? {
+            GcWiiApploaderMainCallCompletion::Continue => {}
+            GcWiiApploaderMainCallCompletion::AdvanceToClose { close_function_address } => {
+                self.broadway_boot_state
+                    .begin_apploader_close(close_function_address);
+                return Ok(WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
             }
-            self.broadway_boot_state.begin_apploader_close(bootstrap_state);
-            return Ok(WiiMachineApploaderMainLoopDisposition::AdvanceToClose);
         }
 
         self.capture_apploader_bootstrap_state_from_main_ram()?;
@@ -111,14 +109,12 @@ impl WiiMachine {
     }
 
     pub(crate) fn complete_apploader_close_call(&mut self) -> Result<u32, DolrusError> {
-        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Close {
-            return Err(DolrusError::new(format!(
-                "wii machine can only complete an apploader close call from the close phase but the current phase is {}",
-                self.broadway_boot_state.apploader_phase().as_str()
-            )));
-        }
-
-        let main_dol_entry_point_address = self.broadway_boot_state.try_call_return_value()?;
+        let main_dol_entry_point_address = complete_gc_wii_apploader_close_call(
+            "wii machine",
+            self.broadway_boot_state.apploader_phase().as_str(),
+            self.broadway_boot_state.apploader_phase() == WiiMachineApploaderPhase::Close,
+            || self.broadway_boot_state.try_call_return_value(),
+        )?;
         self.broadway_boot_state
             .begin_main_dol(main_dol_entry_point_address);
 

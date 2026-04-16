@@ -4,7 +4,7 @@ use emulation_gamecube_loader::GameCubeIplApploaderHandoffState;
 use emulation_powerpc_core::MachineStateRegister;
 use emulation_powerpc_gekko::{GekkoExecutionState, GekkoModel};
 
-use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineGekkoBootPhase};
+use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootPhase};
 
 const GAMECUBE_MACHINE_APPLOADER_STACK_POINTER: u32 = 0x816F_FFF0;
 const GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX: usize = 1;
@@ -99,11 +99,11 @@ impl GameCubeMachineGekkoBootState {
     pub(crate) fn begin_apploader_init(
         &mut self,
         apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
-        function_table: GameCubeMachineApploaderEntryFunctionTable,
+        init_function_address: u32,
     ) {
         self.boot_phase = GameCubeMachineGekkoBootPhase::Init;
         self.call_return_value_is_available = false;
-        self.program_counter = function_table.init_function_address();
+        self.program_counter = init_function_address;
         self.link_register = 0;
         self.apply_apploader_callback_register_update(apploader_bootstrap_surface, GcWiiApploaderCallbackKind::Init);
     }
@@ -111,11 +111,11 @@ impl GameCubeMachineGekkoBootState {
     pub(crate) fn begin_apploader_main(
         &mut self,
         apploader_bootstrap_surface: GameCubeMachineApploaderBootstrapSurface,
-        function_table: GameCubeMachineApploaderEntryFunctionTable,
+        main_function_address: u32,
     ) {
         self.boot_phase = GameCubeMachineGekkoBootPhase::Main;
         self.call_return_value_is_available = false;
-        self.program_counter = function_table.main_function_address();
+        self.program_counter = main_function_address;
         self.link_register = 0;
         self.apply_apploader_callback_register_update(apploader_bootstrap_surface, GcWiiApploaderCallbackKind::Main);
     }
@@ -221,7 +221,7 @@ mod tests {
     use emulation_powerpc_gekko::GekkoExecutionState;
 
     use super::GameCubeMachineGekkoBootState;
-    use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineApploaderEntryFunctionTable, GameCubeMachineGekkoBootPhase};
+    use crate::{GameCubeMachineApploaderBootstrapSurface, GameCubeMachineGekkoBootPhase};
 
     #[test]
     fn seeds_the_gekko_for_bs2_execution() {
@@ -372,10 +372,7 @@ mod tests {
         let bootstrap_surface = GameCubeMachineApploaderBootstrapSurface::new();
 
         boot_state.begin_apploader_entry(bootstrap_surface, 0x8120_0000);
-        boot_state.begin_apploader_init(
-            bootstrap_surface,
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
-        );
+        boot_state.begin_apploader_init(bootstrap_surface, 0x8120_0040);
 
         assert_eq!(boot_state.boot_phase(), GameCubeMachineGekkoBootPhase::Init);
         assert_eq!(boot_state.program_counter(), 0x8120_0040);
@@ -392,10 +389,7 @@ mod tests {
         let bootstrap_surface = GameCubeMachineApploaderBootstrapSurface::new();
 
         boot_state.begin_apploader_entry(bootstrap_surface, 0x8120_0000);
-        boot_state.begin_apploader_main(
-            bootstrap_surface,
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
-        );
+        boot_state.begin_apploader_main(bootstrap_surface, 0x8120_0060);
 
         assert_eq!(boot_state.boot_phase(), GameCubeMachineGekkoBootPhase::Main);
         assert_eq!(boot_state.program_counter(), 0x8120_0060);
@@ -418,10 +412,7 @@ mod tests {
         let bootstrap_surface = GameCubeMachineApploaderBootstrapSurface::new();
 
         boot_state.begin_apploader_entry(bootstrap_surface, 0x8120_0000);
-        boot_state.begin_apploader_main(
-            bootstrap_surface,
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
-        );
+        boot_state.begin_apploader_main(bootstrap_surface, 0x8120_0060);
         boot_state.set_call_return_value(0);
         boot_state.begin_apploader_close(0x8120_00A0);
 
@@ -443,10 +434,7 @@ mod tests {
     #[test]
     fn rejects_reading_a_call_return_value_before_a_callback_has_completed() {
         let mut boot_state = GameCubeMachineGekkoBootState::new(emulation_powerpc_gekko::GekkoModel::new());
-        boot_state.begin_apploader_main(
-            GameCubeMachineApploaderBootstrapSurface::new(),
-            GameCubeMachineApploaderEntryFunctionTable::new(0x8120_0040, 0x8120_0060, 0x8120_00A0),
-        );
+        boot_state.begin_apploader_main(GameCubeMachineApploaderBootstrapSurface::new(), 0x8120_0060);
 
         let read_error = boot_state.try_call_return_value().unwrap_err();
 
