@@ -48,6 +48,7 @@ fn retain_selected_repo_rom_file_paths_in_catalog_drops_removed_entries_and_pres
             inspection: None,
             inspection_error_message: None,
         }],
+        unavailable_reason: None,
     };
     let mut selected_repo_rom_file_paths = vec![
         PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
@@ -241,6 +242,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
             inspection: None,
             inspection_error_message: None,
         }],
+        unavailable_reason: None,
     };
 
     fs::write(&existing_repo_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
@@ -281,6 +283,10 @@ fn refresh_browse_catalog_reloads_repo_entries_after_starting_empty() {
 
     let empty_browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
     assert!(empty_browse_catalog.rom_entries().is_empty());
+    assert_eq!(
+        empty_browse_catalog.unavailable_reason(),
+        Some("The repo `game_library/gba` directory is missing. Create or restore it, then refresh the library.")
+    );
 
     let mut main_window_state = AppDesktopMainWindowState::new(nested_working_directory.clone(), empty_browse_catalog);
     assert!(main_window_state.browse_catalog.rom_entries().is_empty());
@@ -291,12 +297,52 @@ fn refresh_browse_catalog_reloads_repo_entries_after_starting_empty() {
     main_window_state.refresh_browse_catalog().unwrap();
 
     assert_eq!(main_window_state.browse_catalog.rom_entries().len(), 1);
+    assert_eq!(main_window_state.browse_catalog.unavailable_reason(), None);
     assert_eq!(
         main_window_state.browse_catalog.rom_entries()[0].cartridge_rom_file_path(),
         rom_file_path.as_path()
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn game_library_empty_state_lines_report_repo_unavailability_when_the_catalog_fell_back_to_empty() {
+    let main_window_state = AppDesktopMainWindowState::new(
+        PathBuf::from("C:/Projects/Dolrus/dolrus"),
+        AppDesktopGbaBrowseCatalog {
+            rom_entries: Vec::new(),
+            unavailable_reason: Some("The repo `game_library/gba` directory is missing. Create or restore it, then refresh the library.".to_owned()),
+        },
+    );
+
+    assert_eq!(
+        main_window_state.game_library_empty_state_lines(),
+        vec![
+            "Repo GBA library is currently unavailable.".to_owned(),
+            "The repo `game_library/gba` directory is missing. Create or restore it, then refresh the library.".to_owned(),
+            "Use Pick ROM Files for direct ROM opens, then Refresh Library after the repo library is restored.".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn game_library_empty_state_lines_keep_the_generic_message_for_a_real_empty_repo_library() {
+    let main_window_state = AppDesktopMainWindowState::new(
+        PathBuf::from("C:/Projects/Dolrus/dolrus"),
+        AppDesktopGbaBrowseCatalog {
+            rom_entries: Vec::new(),
+            unavailable_reason: None,
+        },
+    );
+
+    assert_eq!(
+        main_window_state.game_library_empty_state_lines(),
+        vec![
+            "No repo GBA ROMs are currently available.".to_owned(),
+            "Use Pick ROM Files to open ROMs outside the game library.".to_owned(),
+        ]
+    );
 }
 
 #[test]
@@ -353,6 +399,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
             inspection: None,
             inspection_error_message: None,
         }],
+        unavailable_reason: None,
     };
 
     fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
@@ -434,6 +481,7 @@ fn app_new_upgrades_persisted_html_launch_records_to_bitmap_native_restore() {
             inspection: None,
             inspection_error_message: None,
         }],
+        unavailable_reason: None,
     };
 
     fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
@@ -982,6 +1030,7 @@ fn build_test_browse_catalog_from_paths(
                 inspection_error_message: None,
             },
         ],
+        unavailable_reason: None,
     }
 }
 

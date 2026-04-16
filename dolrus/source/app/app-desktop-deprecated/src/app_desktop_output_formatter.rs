@@ -219,6 +219,7 @@ mod tests {
                     inspection: None,
                     inspection_error_message: None,
                 }],
+                unavailable_reason: None,
             }),
         );
 

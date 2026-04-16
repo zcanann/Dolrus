@@ -6,11 +6,16 @@ use common_errors::DolrusError;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppDesktopGbaBrowseCatalog {
     pub(crate) rom_entries: Vec<AppDesktopGbaBrowseEntry>,
+    pub(crate) unavailable_reason: Option<String>,
 }
 
 impl AppDesktopGbaBrowseCatalog {
     pub fn rom_entries(&self) -> &[AppDesktopGbaBrowseEntry] {
         &self.rom_entries
+    }
+
+    pub fn unavailable_reason(&self) -> Option<&str> {
+        self.unavailable_reason.as_deref()
     }
 }
 
@@ -137,37 +142,49 @@ impl AppDesktopGbaBrowseEntry {
 }
 
 pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<AppDesktopGbaBrowseCatalog, DolrusError> {
-    let rom_entries = match list_game_library_gba_rom_entries(working_directory) {
-        Ok(rom_entries) => rom_entries,
-        Err(error) if browse_catalog_error_allows_empty_fallback(&error) => {
+    let (rom_entries, unavailable_reason) = match list_game_library_gba_rom_entries(working_directory) {
+        Ok(rom_entries) => (rom_entries, None),
+        Err(error) if browse_catalog_unavailable_reason(&error).is_some() => {
+            let unavailable_reason = browse_catalog_unavailable_reason(&error);
             log::warn!(
                 "app-desktop is opening with an empty repo GBA browse catalog because the repo library is currently unavailable from '{}': {}",
                 working_directory.display(),
                 error
             );
-            Vec::new()
+            (Vec::new(), unavailable_reason)
         }
         Err(error) => return Err(error),
-    }
-    .into_iter()
-    .map(|rom_entry| AppDesktopGbaBrowseEntry {
-        cartridge_rom_file_name: rom_entry.cartridge_rom_file_name,
-        cartridge_rom_file_path: rom_entry.cartridge_rom_file_path,
-        cartridge_save_file_path: rom_entry.cartridge_save_file_path,
-        cartridge_save_file_exists: rom_entry.cartridge_save_file_exists,
-        inspection: rom_entry.inspection,
-        inspection_error_message: rom_entry.inspection_error_message,
-    })
-    .collect();
+    };
+    let rom_entries = rom_entries
+        .into_iter()
+        .map(|rom_entry| AppDesktopGbaBrowseEntry {
+            cartridge_rom_file_name: rom_entry.cartridge_rom_file_name,
+            cartridge_rom_file_path: rom_entry.cartridge_rom_file_path,
+            cartridge_save_file_path: rom_entry.cartridge_save_file_path,
+            cartridge_save_file_exists: rom_entry.cartridge_save_file_exists,
+            inspection: rom_entry.inspection,
+            inspection_error_message: rom_entry.inspection_error_message,
+        })
+        .collect();
 
-    Ok(AppDesktopGbaBrowseCatalog { rom_entries })
+    Ok(AppDesktopGbaBrowseCatalog {
+        rom_entries,
+        unavailable_reason,
+    })
 }
 
-fn browse_catalog_error_allows_empty_fallback(error: &DolrusError) -> bool {
+fn browse_catalog_unavailable_reason(error: &DolrusError) -> Option<String> {
     let error_message = error.message();
 
-    error_message.starts_with("app-gba-game-library could not find the repo root while resolving while listing repo game-library GBA ROMs")
-        || error_message.starts_with("app-gba-game-library could not find the repo game-library GBA directory at '")
+    if error_message.starts_with("app-gba-game-library could not find the repo root while resolving while listing repo game-library GBA ROMs") {
+        return Some("Launch Dolrus from inside the repository to browse repo GBA ROMs, or use Pick ROM Files for direct opens.".to_owned());
+    }
+
+    if error_message.starts_with("app-gba-game-library could not find the repo game-library GBA directory at '") {
+        return Some("The repo `game_library/gba` directory is missing. Create or restore it, then refresh the library.".to_owned());
+    }
+
+    None
 }
 
 #[cfg(test)]
@@ -176,7 +193,9 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::load_gba_game_library_browse_catalog;
+    use common_errors::DolrusError;
+
+    use super::{browse_catalog_unavailable_reason, load_gba_game_library_browse_catalog};
 
     #[test]
     fn load_gba_game_library_browse_catalog_returns_repo_entries_with_save_metadata() {
@@ -194,6 +213,7 @@ mod tests {
         let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
 
         assert_eq!(browse_catalog.rom_entries().len(), 2);
+        assert_eq!(browse_catalog.unavailable_reason(), None);
         assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_file_name(), "Golden Sun.gba");
         assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_file_path(), first_rom_file_path.as_path());
         assert_eq!(
@@ -236,6 +256,7 @@ mod tests {
         let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
 
         assert_eq!(browse_catalog.rom_entries().len(), 1);
+        assert_eq!(browse_catalog.unavailable_reason(), None);
         assert!(browse_catalog.rom_entries()[0].inspection().is_none());
         assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "Inspect failed | Save missing");
         assert!(
@@ -255,6 +276,33 @@ mod tests {
         let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
 
         assert!(browse_catalog.rom_entries().is_empty());
+        assert_eq!(
+            browse_catalog.unavailable_reason(),
+            Some("The repo `game_library/gba` directory is missing. Create or restore it, then refresh the library.")
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn browse_catalog_unavailable_reason_reports_the_repo_root_fallback_message() {
+        assert_eq!(
+            browse_catalog_unavailable_reason(&DolrusError::new(
+                "app-gba-game-library could not find the repo root while resolving while listing repo game-library GBA ROMs"
+            )),
+            Some("Launch Dolrus from inside the repository to browse repo GBA ROMs, or use Pick ROM Files for direct opens.".to_owned())
+        );
+    }
+
+    #[test]
+    fn load_gba_game_library_browse_catalog_keeps_an_available_empty_repo_library_distinct_from_unavailable_fallbacks() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-catalog-empty-library");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+
+        let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+
+        assert!(browse_catalog.rom_entries().is_empty());
+        assert_eq!(browse_catalog.unavailable_reason(), None);
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

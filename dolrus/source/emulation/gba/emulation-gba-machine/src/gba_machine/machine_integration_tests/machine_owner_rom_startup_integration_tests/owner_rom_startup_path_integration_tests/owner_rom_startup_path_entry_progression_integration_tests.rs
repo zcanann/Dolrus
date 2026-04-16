@@ -770,9 +770,7 @@ fn owner_rom_startup_entry_shared_loop_entry_preserved_register_value_sources_al
     assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08017CCA: load32 0x08017D50 -> 0x0000088A"));
     assert!(full_preserved_register_value_sources.contains("r6=0x0300034C"));
     assert!(full_preserved_register_value_sources.contains("Thumb 0x08017BA2: 0x1C26 r6 0x03000BCC -> 0x0300034C"));
-    assert!(full_preserved_register_value_sources.contains(
-        "source register source: Thumb 0x08017B58: 0x4C7B r4 0x0300004C -> 0x0300034C"
-    ));
+    assert!(full_preserved_register_value_sources.contains("source register source: Thumb 0x08017B58: 0x4C7B r4 0x0300004C -> 0x0300034C"));
     assert!(full_preserved_register_value_sources.contains("r7=0x00000004"));
     assert!(full_preserved_register_value_sources.contains("Thumb 0x08017BA0: 0x2704 r7 0x00000002 -> 0x00000004"));
 

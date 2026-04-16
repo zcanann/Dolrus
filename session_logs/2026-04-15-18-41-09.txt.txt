@@ -1,0 +1,64 @@
+Session: 2026-04-15 18:41:09
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-18-27-19.txt.txt`
+- `session_logs/2026-04-15-18-27-23.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Surface repo-library-unavailable fallback state inside the owner-facing `app-desktop` workspace instead of only logging it when the repo GBA browse catalog falls back to empty.
+
+Why this task:
+- The most recent execution log had already made the native desktop shell tolerate a missing repo GBA library and suggested the next useful step was exposing that degraded state in the workspace itself.
+- That stayed aligned with the current milestone’s owner-visible browse/open usability goal.
+- It avoided the active GC/Wii lane and also avoided spending another session on owner-ROM startup forensic internals.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_browse_catalog.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs`.
+
+Behavior changes:
+- `AppDesktopGbaBrowseCatalog` now preserves an `unavailable_reason` when the repo browse catalog falls back to empty because:
+  - the repo root could not be resolved, or
+  - the repo `game_library/gba` directory is missing.
+- The native main window now shows distinct empty-state copy for:
+  - a genuinely empty but available repo library, versus
+  - a temporarily unavailable repo library with an explicit recovery hint.
+- Added tests covering:
+  - preserved unavailable-reason metadata for the empty fallback path
+  - distinction between a real empty repo library and an unavailable fallback
+  - native main-window empty-state messaging for both cases
+  - repo-root unavailable-reason mapping
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing desktop workspace now explains why the repo library panel is empty and how to recover, instead of forcing the owner to infer the state from logs or a generic empty-library message.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- One intermediate workspace run exposed a compile mistake in the new browse-catalog tuple handling.
+- A later run exposed a brittle new unit test that assumed repo-root resolution could not fall back through the running test binary.
+- Both were corrected and the final full workspace verification passed cleanly.
+
+Workspace note:
+- The worktree already contained unrelated pre-existing GBA test changes before this unit was complete:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs`
+- `cargo fmt` restyled those already-modified files, and I kept them rather than reverting unrelated work.
+
+Likely next step:
+- Switch back to a broader GBA core or machine bring-up task unless another desktop browse/open friction point is clearly blocking owner-visible launchability.

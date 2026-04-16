@@ -252,7 +252,9 @@ fn bitmap_modes_treat_the_first_half_of_the_upper_vram_mirror_as_inaccessible() 
 fn video_ram_helper_accesses_support_the_upper_local_window_mirror() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
 
-    memory_map.write_video_ram_halfword(0x0001_8800, 0x1234).unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_8800, 0x1234)
+        .unwrap();
 
     assert_eq!(memory_map.read_video_ram_halfword(0x0001_8800).unwrap(), 0x1234);
     assert_eq!(memory_map.read_video_ram_halfword(0x0001_0800).unwrap(), 0x1234);

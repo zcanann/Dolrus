@@ -408,6 +408,21 @@ impl AppDesktopMainWindowState {
         }
     }
 
+    pub(crate) fn game_library_empty_state_lines(&self) -> Vec<String> {
+        if let Some(unavailable_reason) = self.browse_catalog.unavailable_reason() {
+            return vec![
+                "Repo GBA library is currently unavailable.".to_owned(),
+                unavailable_reason.to_owned(),
+                "Use Pick ROM Files for direct ROM opens, then Refresh Library after the repo library is restored.".to_owned(),
+            ];
+        }
+
+        vec![
+            "No repo GBA ROMs are currently available.".to_owned(),
+            "Use Pick ROM Files to open ROMs outside the game library.".to_owned(),
+        ]
+    }
+
     fn staged_selection_activity_lines(
         &self,
         active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
@@ -652,14 +667,7 @@ impl AppDesktopMainWindowState {
                 self.launch_active_staged_selection();
             }
 
-            if draw_workspace_action_button(
-                user_interface,
-                "Refresh Library",
-                !launch_in_progress,
-                false,
-            )
-            .clicked()
-            {
+            if draw_workspace_action_button(user_interface, "Refresh Library", !launch_in_progress, false).clicked() {
                 if let Err(error) = self.refresh_browse_catalog() {
                     self.last_error_message = Some(error.message().to_owned());
                 }
@@ -770,8 +778,9 @@ impl AppDesktopMainWindowState {
     ) {
         if self.browse_catalog.rom_entries().is_empty() {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
-            user_interface.label(RichText::new("No repo GBA ROMs are currently available.").color(workspace_theme.foreground_preview));
-            user_interface.label(RichText::new("Use Pick ROM Files to open ROMs outside the game library.").color(workspace_theme.foreground_preview));
+            for empty_state_line in self.game_library_empty_state_lines() {
+                user_interface.label(RichText::new(empty_state_line).color(workspace_theme.foreground_preview));
+            }
             return;
         }
 
