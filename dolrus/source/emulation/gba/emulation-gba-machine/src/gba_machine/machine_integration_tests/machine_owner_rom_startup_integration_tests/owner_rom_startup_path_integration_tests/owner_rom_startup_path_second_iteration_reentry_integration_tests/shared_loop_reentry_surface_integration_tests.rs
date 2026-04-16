@@ -163,10 +163,14 @@ fn owner_rom_startup_entry_second_iteration_shared_loop_reentry_surface_is_uncha
 }
 
 #[test]
-fn owner_rom_startup_entry_and_the_staged_second_iteration_report_the_first_post_callback_return_reentry_divergence() {
+fn owner_rom_startup_entry_shared_loop_reentry_matches_the_staged_second_iteration_through_the_callback_return_suffix_before_diverging_at_the_loop_front_stack_handoff()
+ {
+    const OWNER_ROM_CALLBACK_RETURN_SUFFIX_STEP_ADDRESSES: [u32; 3] = [0x0801_7E24, 0x0801_7E26, 0x0801_7E34];
+    const OWNER_ROM_STARTUP_ENTRY_REENTRY_FALLTHROUGH_ADDRESS: u32 = 0x0801_7E28;
+    const OWNER_ROM_STAGED_SECOND_ITERATION_REENTRY_BRANCH_TARGET_ADDRESS: u32 = 0x0801_7E36;
+
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
     let mut staged_second_iteration_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
-    let mut aligned_history = Vec::new();
 
     let full_startup_entry_reached_callback_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 524_288);
@@ -181,48 +185,34 @@ fn owner_rom_startup_entry_and_the_staged_second_iteration_report_the_first_post
 
     stage_owner_rom_startup_entry_callback_return_surface(&mut staged_second_iteration_machine);
 
-    for step_index in 0..64usize {
-        let full_instruction_address = full_startup_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address();
-        let staged_instruction_address = staged_second_iteration_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address();
-        let full_stack_pointer = full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-            .unwrap();
-        let staged_stack_pointer = staged_second_iteration_machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-            .unwrap();
-        let full_registers = (0..16usize)
-            .map(|register_index| {
+    for expected_instruction_address in OWNER_ROM_CALLBACK_RETURN_SUFFIX_STEP_ADDRESSES {
+        assert_eq!(
+            full_startup_entry_machine
+                .runtime_state()
+                .unwrap()
+                .current_instruction_address(),
+            Some(expected_instruction_address)
+        );
+        assert_eq!(
+            staged_second_iteration_machine
+                .runtime_state()
+                .unwrap()
+                .current_instruction_address(),
+            Some(expected_instruction_address)
+        );
+        for register_index in 0..16usize {
+            assert_eq!(
                 full_startup_entry_machine
                     .arm7tdmi_register_file()
                     .read_register(register_index)
-                    .unwrap()
-            })
-            .collect::<Vec<_>>();
-        let staged_registers = (0..16usize)
-            .map(|register_index| {
+                    .unwrap(),
                 staged_second_iteration_machine
                     .arm7tdmi_register_file()
                     .read_register(register_index)
-                    .unwrap()
-            })
-            .collect::<Vec<_>>();
-
-        if full_instruction_address != staged_instruction_address || full_registers != staged_registers {
-            panic!(
-                "aligned_history={aligned_history:?}\nfirst divergence at step {step_index}: full={full_instruction_address:?} staged={staged_instruction_address:?}\nfull_sp=0x{full_stack_pointer:08X} staged_sp=0x{staged_stack_pointer:08X}\nfull={full_registers:08X?}\nstaged={staged_registers:08X?}"
+                    .unwrap(),
+                "register r{register_index} diverged before the loop-front stack handoff"
             );
         }
-
-        aligned_history.push((step_index, full_instruction_address, full_stack_pointer));
-
         full_startup_entry_machine
             .execute_next_arm7tdmi_instruction()
             .unwrap();
@@ -231,5 +221,64 @@ fn owner_rom_startup_entry_and_the_staged_second_iteration_report_the_first_post
             .unwrap();
     }
 
-    panic!("no divergence observed within 64 instructions after callback return staging");
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_ENTRY_REENTRY_FALLTHROUGH_ADDRESS)
+    );
+    assert_eq!(
+        staged_second_iteration_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STAGED_SECOND_ITERATION_REENTRY_BRANCH_TARGET_ADDRESS)
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FDC
+    );
+    assert_eq!(
+        staged_second_iteration_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FC8
+    );
+    for register_index in [
+        0usize,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        ARM_LINK_REGISTER_INDEX,
+    ] {
+        assert_eq!(
+            full_startup_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            staged_second_iteration_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            "register r{register_index} diverged before the loop-front control-flow split"
+        );
+    }
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(read_word(&staged_second_iteration_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&staged_second_iteration_machine);
 }
