@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_common_loader::validate_gc_wii_staged_mem1_reservations;
+use emulation_common_loader::{GcWiiApploaderCallbackKind, execute_gc_wii_apploader_callback_until_return, validate_gc_wii_staged_mem1_reservations};
 use emulation_gamecube_loader::{GameCubeProgramLoadReport, build_gamecube_bootstrap_mem1_reservations};
 use emulation_powerpc_interpreter::InterpreterStepBudget;
 
@@ -14,43 +14,29 @@ impl GameCubeMachine {
         maximum_instruction_count: u64,
     ) -> Result<u64, DolrusError> {
         let current_phase = self.gekko_boot_state.boot_phase();
-        if !matches!(
-            current_phase,
-            GameCubeMachineGekkoBootPhase::Entry
-                | GameCubeMachineGekkoBootPhase::Init
-                | GameCubeMachineGekkoBootPhase::Main
-                | GameCubeMachineGekkoBootPhase::Close
-        ) {
-            return Err(DolrusError::new(format!(
-                "gamecube machine can only execute an apploader callback from the entry, init, main, or close phases but the current phase is {}",
-                current_phase.as_str()
-            )));
-        }
-
         let expected_return_address = self.gekko_boot_state.link_register() & !0x3;
         let mut execution_state = self.read_gekko_boot_execution_state()?;
-        let mut executed_instruction_count = 0;
+        let callback_execution = execute_gc_wii_apploader_callback_until_return(
+            "gamecube machine",
+            shared_callback_kind_for_phase(current_phase),
+            current_phase.as_str(),
+            expected_return_address,
+            maximum_instruction_count,
+            &mut execution_state,
+            |execution_state| {
+                self.execute_gekko_instructions_from_main_ram(execution_state, InterpreterStepBudget::new(1))?;
+                Ok(())
+            },
+            |execution_state| execution_state.program_counter(),
+        )?;
 
-        while executed_instruction_count < maximum_instruction_count {
-            self.execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))?;
-            executed_instruction_count += 1;
-
-            if execution_state.program_counter() == expected_return_address {
-                if matches!(current_phase, GameCubeMachineGekkoBootPhase::Entry | GameCubeMachineGekkoBootPhase::Init) {
-                    self.capture_apploader_bootstrap_state_from_main_ram()?;
-                }
-                self.gekko_boot_state.capture_execution_state(
-                    &execution_state,
-                    matches!(current_phase, GameCubeMachineGekkoBootPhase::Main | GameCubeMachineGekkoBootPhase::Close),
-                );
-                return Ok(executed_instruction_count);
-            }
+        if callback_execution.should_capture_bootstrap_state() {
+            self.capture_apploader_bootstrap_state_from_main_ram()?;
         }
+        self.gekko_boot_state
+            .capture_execution_state(&execution_state, callback_execution.call_return_value_is_available());
 
-        Err(DolrusError::new(format!(
-            "gamecube machine apploader {} callback did not return to 0x{expected_return_address:08X} within {maximum_instruction_count} executed instruction(s)",
-            current_phase.as_str()
-        )))
+        Ok(callback_execution.executed_instruction_count())
     }
 
     pub(crate) fn begin_apploader_init_call(&mut self) -> Result<(), DolrusError> {
@@ -182,4 +168,17 @@ fn validate_gamecube_apploader_transfer_target_range(
         transfer_request.byte_count(),
         &reserved_regions,
     )
+}
+
+fn shared_callback_kind_for_phase(boot_phase: GameCubeMachineGekkoBootPhase) -> Option<GcWiiApploaderCallbackKind> {
+    match boot_phase {
+        GameCubeMachineGekkoBootPhase::Entry => Some(GcWiiApploaderCallbackKind::Entry),
+        GameCubeMachineGekkoBootPhase::Init => Some(GcWiiApploaderCallbackKind::Init),
+        GameCubeMachineGekkoBootPhase::Main => Some(GcWiiApploaderCallbackKind::Main),
+        GameCubeMachineGekkoBootPhase::Close => Some(GcWiiApploaderCallbackKind::Close),
+        GameCubeMachineGekkoBootPhase::NotStarted
+        | GameCubeMachineGekkoBootPhase::Ipl
+        | GameCubeMachineGekkoBootPhase::BootDol
+        | GameCubeMachineGekkoBootPhase::MainDolReady => None,
+    }
 }

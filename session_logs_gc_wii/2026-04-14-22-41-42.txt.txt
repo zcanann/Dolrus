@@ -1,0 +1,27 @@
+Session: 2026-04-14 22:41:42
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing by centralizing the shared main-DOL payload staging and staged-byte validation seam so both console machine paths reuse one helper for entry-point matching, section writes, BSS zeroing, and staged payload drift checks.
+
+Summary:
+- Added `gc_wii_main_dol_payload.rs` to `emulation-common-loader` with `stage_gc_wii_main_dol_payload` and `validate_gc_wii_staged_main_dol_payload`, plus focused unit coverage for successful staging, entry-point drift rejection, section-byte drift rejection, and BSS drift rejection.
+- Exported the new shared main-DOL payload helper from `emulation-common-loader` for console machine reuse.
+- Refactored GameCube machine main-DOL staging and staged-payload validation to delegate the shared section-copy and BSS-validation behavior to the new helper while preserving GameCube-specific phase gating and boot-state completion.
+- Refactored Wii machine main-DOL staging and staged-payload validation to delegate the same shared payload behavior while preserving Wii-specific typed-image presence checks, phase gating, and boot-state completion.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_main_dol_payload.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- `cargo test --workspace` passed in this lane worktree.
+
+Notes:
+- Left the pre-existing unrelated dirty file `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this was a narrow shared main-DOL payload cleanup inside the existing emulation-common and console-machine layers.
+
+Most likely next step:
+- Continue lifting the remaining duplicated GC/Wii apploader-machine seams, likely the shared callback execution and close/main-loop plumbing in `gamecube_machine_apploader.rs` and `wii_machine_apploader.rs`, unless a more direct GC/Wii bootability blocker overtakes cleanup work.
