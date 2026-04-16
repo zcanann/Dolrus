@@ -1,0 +1,34 @@
+Session: 2026-04-15 21:13:19
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path diagnostics by extending `app-headless gc-wii-disc-main-dol-step` with bounded MEM1 write capture for stepped main-DOL execution on both GameCube and Wii.
+
+Summary:
+- Added shared PowerPC execution-capture types so stepped GC/Wii launch diagnostics can report bounded MEM1 writes without hard-coding app-specific formatting into the interpreter entry points.
+- Extended the GameCube and Wii machine stepped-execution seams with owner-facing write-capture helpers that preserve normal execution while recording the first N main-RAM writes produced by the interpreted main-DOL run.
+- Added a repeatable-owner-friendly `--main-dol-write-capture-limit N` flag to `gc-wii-disc-main-dol-step`, appended bounded write-capture lines to the existing text report, and serialized the same data into the existing JSON launch-capture artifact.
+- Added parser, output, and machine coverage for the new write-capture path while keeping the prior trace-only and no-capture stepped-launch flows intact.
+
+Files changed this session:
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_main_dol_step_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_interpreter_execution_capture.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_main_ram_write_capture.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this stayed inside the existing shared PowerPC interpreter, GC/Wii machine execution, and app-headless diagnostic seams without changing dependency direction.
+
+Most likely next step:
+- Reuse the richer stepped-launch JSON artifact plus bounded write capture from `app-desktop`, or extend the same seam with bounded read/watch reporting so GC/Wii boot diagnostics can surface both the writes a stub performed and the bootstrap surfaces it consumed.

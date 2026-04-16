@@ -17,6 +17,7 @@ pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
     let mut maximum_apploader_callback_instruction_count = None;
     let mut main_dol_instruction_count = None;
     let mut main_dol_trace_instruction_count = None;
+    let mut main_dol_write_capture_limit = None;
     let mut launch_capture_json_file_path = None;
     let mut wii_common_keys = Vec::new();
 
@@ -69,6 +70,15 @@ pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
                 )?);
                 argument_index += 2;
             }
+            "--main-dol-write-capture-limit" => {
+                main_dol_write_capture_limit = Some(parse_u64_argument(
+                    arguments,
+                    value_index,
+                    "main DOL write capture limit",
+                    "--main-dol-write-capture-limit",
+                )?);
+                argument_index += 2;
+            }
             "--launch-capture-json-file" => {
                 launch_capture_json_file_path = Some(parse_path_argument(
                     arguments,
@@ -97,6 +107,9 @@ pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
     }
     if let Some(main_dol_trace_instruction_count) = main_dol_trace_instruction_count {
         step_request = step_request.with_main_dol_trace_instruction_count(main_dol_trace_instruction_count);
+    }
+    if let Some(main_dol_write_capture_limit) = main_dol_write_capture_limit {
+        step_request = step_request.with_main_dol_write_capture_limit(main_dol_write_capture_limit);
     }
     if let Some(launch_capture_json_file_path) = launch_capture_json_file_path {
         step_request = step_request.with_launch_capture_json_file_path(launch_capture_json_file_path);

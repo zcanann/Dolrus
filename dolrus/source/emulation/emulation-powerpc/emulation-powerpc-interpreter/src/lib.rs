@@ -1,5 +1,9 @@
 mod interpreter_stop;
+mod powerpc_interpreter_execution_capture;
 mod powerpc_interpreter_run_outcome;
+mod powerpc_main_ram_write_capture;
 
 pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};
+pub use powerpc_interpreter_execution_capture::PowerPcInterpreterExecutionCapture;
 pub use powerpc_interpreter_run_outcome::PowerPcInterpreterRunOutcome;
+pub use powerpc_main_ram_write_capture::PowerPcMainRamWriteCapture;

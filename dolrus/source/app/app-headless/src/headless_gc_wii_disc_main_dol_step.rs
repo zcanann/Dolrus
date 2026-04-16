@@ -6,7 +6,7 @@ use common_filesystem::VirtualPath;
 use emulation_common_disc::{DiscFormat, DiscHeader};
 use emulation_gamecube_loader::{GameCubeBootPath, GameCubeProgramLoadRequest, GameCubeProgramLoader};
 use emulation_gamecube_machine::GameCubeMachine;
-use emulation_powerpc_interpreter::{InterpreterStopReason, PowerPcInterpreterRunOutcome};
+use emulation_powerpc_interpreter::{InterpreterStopReason, PowerPcInterpreterExecutionCapture, PowerPcInterpreterRunOutcome, PowerPcMainRamWriteCapture};
 use emulation_wii_loader::{WiiPartitionDecryptionKeys, WiiProgramLoadRequest, WiiProgramLoader};
 use emulation_wii_machine::WiiMachine;
 use serde::Serialize;
@@ -14,6 +14,7 @@ use serde::Serialize;
 const DEFAULT_MAX_APPLOADER_CALLBACK_INSTRUCTION_COUNT: u64 = 0x100;
 const DEFAULT_MAIN_DOL_INSTRUCTION_COUNT: u64 = 1;
 const DEFAULT_MAIN_DOL_TRACE_INSTRUCTION_COUNT: u64 = 0;
+const DEFAULT_MAIN_DOL_WRITE_CAPTURE_LIMIT: u64 = 0;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct HeadlessGcWiiDiscMainDolStepRequest {
@@ -22,6 +23,7 @@ pub(crate) struct HeadlessGcWiiDiscMainDolStepRequest {
     maximum_apploader_callback_instruction_count: u64,
     main_dol_instruction_count: u64,
     main_dol_trace_instruction_count: u64,
+    main_dol_write_capture_limit: u64,
     launch_capture_json_file_path: Option<String>,
     wii_partition_decryption_keys: WiiPartitionDecryptionKeys,
 }
@@ -34,6 +36,7 @@ impl HeadlessGcWiiDiscMainDolStepRequest {
             maximum_apploader_callback_instruction_count: DEFAULT_MAX_APPLOADER_CALLBACK_INSTRUCTION_COUNT,
             main_dol_instruction_count: DEFAULT_MAIN_DOL_INSTRUCTION_COUNT,
             main_dol_trace_instruction_count: DEFAULT_MAIN_DOL_TRACE_INSTRUCTION_COUNT,
+            main_dol_write_capture_limit: DEFAULT_MAIN_DOL_WRITE_CAPTURE_LIMIT,
             launch_capture_json_file_path: None,
             wii_partition_decryption_keys: WiiPartitionDecryptionKeys::new(),
         }
@@ -68,6 +71,14 @@ impl HeadlessGcWiiDiscMainDolStepRequest {
         main_dol_trace_instruction_count: u64,
     ) -> Self {
         self.main_dol_trace_instruction_count = main_dol_trace_instruction_count;
+        self
+    }
+
+    pub(crate) fn with_main_dol_write_capture_limit(
+        mut self,
+        main_dol_write_capture_limit: u64,
+    ) -> Self {
+        self.main_dol_write_capture_limit = main_dol_write_capture_limit;
         self
     }
 
@@ -111,6 +122,10 @@ impl HeadlessGcWiiDiscMainDolStepRequest {
         self.main_dol_trace_instruction_count
     }
 
+    pub(crate) const fn main_dol_write_capture_limit(&self) -> u64 {
+        self.main_dol_write_capture_limit
+    }
+
     pub(crate) fn launch_capture_json_file_path(&self) -> Option<&str> {
         self.launch_capture_json_file_path.as_deref()
     }
@@ -148,17 +163,47 @@ impl HeadlessPowerPcInstructionTraceLine {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct HeadlessPowerPcExecutionTraceCapture {
-    run_outcome: PowerPcInterpreterRunOutcome,
-    trace_lines: Vec<HeadlessPowerPcInstructionTraceLine>,
+struct HeadlessPowerPcMainRamWriteCaptureLine {
+    step_index: u64,
+    address: u32,
+    byte_width: u8,
+    value: u32,
 }
 
-impl HeadlessPowerPcExecutionTraceCapture {
+impl HeadlessPowerPcMainRamWriteCaptureLine {
+    const fn new(
+        step_index: u64,
+        address: u32,
+        byte_width: u8,
+        value: u32,
+    ) -> Self {
+        Self {
+            step_index,
+            address,
+            byte_width,
+            value,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct HeadlessPowerPcExecutionDiagnosticCapture {
+    run_outcome: PowerPcInterpreterRunOutcome,
+    trace_lines: Vec<HeadlessPowerPcInstructionTraceLine>,
+    main_ram_write_captures: Vec<HeadlessPowerPcMainRamWriteCaptureLine>,
+}
+
+impl HeadlessPowerPcExecutionDiagnosticCapture {
     fn new(
         run_outcome: PowerPcInterpreterRunOutcome,
         trace_lines: Vec<HeadlessPowerPcInstructionTraceLine>,
+        main_ram_write_captures: Vec<HeadlessPowerPcMainRamWriteCaptureLine>,
     ) -> Self {
-        Self { run_outcome, trace_lines }
+        Self {
+            run_outcome,
+            trace_lines,
+            main_ram_write_captures,
+        }
     }
 }
 
@@ -195,6 +240,7 @@ struct HeadlessGcWiiMainDolBootLaunchCaptureArtifact {
     maximum_apploader_callback_instruction_count: u64,
     main_dol_instruction_count: u64,
     main_dol_trace_instruction_count: u64,
+    main_dol_write_capture_limit: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -207,6 +253,9 @@ struct HeadlessPowerPcMainDolLaunchCaptureArtifact {
     instruction_trace_requested_count: u64,
     instruction_trace_captured_count: usize,
     instruction_trace: Vec<HeadlessPowerPcInstructionTraceLaunchCaptureArtifact>,
+    main_ram_write_capture_requested_count: u64,
+    main_ram_write_capture_captured_count: usize,
+    main_ram_write_capture: Vec<HeadlessPowerPcMainRamWriteCaptureLaunchCaptureArtifact>,
 }
 
 #[derive(Debug, Serialize)]
@@ -248,6 +297,15 @@ struct HeadlessPowerPcInstructionTraceLaunchCaptureArtifact {
     instruction_word_hex: String,
     next_program_counter_hex: String,
     link_register_hex: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessPowerPcMainRamWriteCaptureLaunchCaptureArtifact {
+    step_index: u64,
+    address_hex: String,
+    byte_width: u8,
+    value_hex: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -317,20 +375,28 @@ fn step_gamecube_disc_main_dol(
     let mut execution_state =
         machine.boot_main_dol_execution_state_from_load_report(&load_report, step_request.maximum_apploader_callback_instruction_count())?;
     let launch_program_counter = execution_state.program_counter();
-    let trace_capture = trace_powerpc_main_dol_execution(
+    let diagnostic_capture = capture_powerpc_main_dol_execution_diagnostics(
         &mut machine,
         &mut execution_state,
         step_request.main_dol_instruction_count(),
         step_request.main_dol_trace_instruction_count(),
+        step_request.main_dol_write_capture_limit(),
         GameCubeMachine::read_gekko_instruction_word_from_main_ram,
         GameCubeMachine::execute_gekko_instructions_from_main_ram,
+        GameCubeMachine::execute_gekko_instructions_from_main_ram_with_write_capture,
         |execution_state| execution_state.program_counter(),
         |execution_state| execution_state.link_register(),
     )?;
     let machine_state_register = execution_state.machine_state_register();
     let main_dol_image = load_report.main_dol_image();
-    let instruction_trace_output = format_instruction_trace_output("gamecube", step_request.main_dol_trace_instruction_count(), &trace_capture.trace_lines);
-    let stop_reason = format_stop_reason(trace_capture.run_outcome);
+    let instruction_trace_output =
+        format_instruction_trace_output("gamecube", step_request.main_dol_trace_instruction_count(), &diagnostic_capture.trace_lines);
+    let main_ram_write_capture_output = format_main_ram_write_capture_output(
+        "gamecube",
+        step_request.main_dol_write_capture_limit(),
+        &diagnostic_capture.main_ram_write_captures,
+    );
+    let stop_reason = format_stop_reason(diagnostic_capture.run_outcome);
     let launch_capture_artifact = HeadlessGcWiiMainDolLaunchCaptureArtifact {
         capture_format_version: 1,
         console_name: "GameCube",
@@ -348,13 +414,16 @@ fn step_gamecube_disc_main_dol(
             maximum_apploader_callback_instruction_count: step_request.maximum_apploader_callback_instruction_count(),
             main_dol_instruction_count: step_request.main_dol_instruction_count(),
             main_dol_trace_instruction_count: step_request.main_dol_trace_instruction_count(),
+            main_dol_write_capture_limit: step_request.main_dol_write_capture_limit(),
         },
         launch: build_powerpc_launch_capture_artifact(
             main_dol_image.entry_point_address(),
             launch_program_counter,
-            trace_capture.run_outcome,
-            &trace_capture.trace_lines,
+            diagnostic_capture.run_outcome,
+            &diagnostic_capture.trace_lines,
             step_request.main_dol_trace_instruction_count(),
+            &diagnostic_capture.main_ram_write_captures,
+            step_request.main_dol_write_capture_limit(),
             execution_state.program_counter(),
             execution_state.link_register(),
             &[
@@ -380,7 +449,7 @@ fn step_gamecube_disc_main_dol(
     let launch_capture_output = maybe_write_launch_capture_json_artifact(step_request.launch_capture_json_file_path(), &launch_capture_artifact)?;
 
     Ok(format!(
-        "Dolrus headless GC/Wii disc main-DOL step completed.\ndisc path={}\nformat={} bytes={}\nheader id={} title={} disc-number={} version={}\ngamecube boot={:?} max-apploader-callback-instructions={} main-dol-instructions={} main-dol-trace-instructions={}\ngamecube ipl provided={} path={}\ngamecube main-dol entry={} launch-pc={} executed-instructions={} stop-reason={}{}\ngamecube final pc={} lr={}\ngamecube registers r1={} r2={} r3={} r4={} r6={} r12={}\ngamecube machine-state privilege={} instruction-relocation={} data-relocation={}{}",
+        "Dolrus headless GC/Wii disc main-DOL step completed.\ndisc path={}\nformat={} bytes={}\nheader id={} title={} disc-number={} version={}\ngamecube boot={:?} max-apploader-callback-instructions={} main-dol-instructions={} main-dol-trace-instructions={} main-dol-write-capture-limit={}\ngamecube ipl provided={} path={}\ngamecube main-dol entry={} launch-pc={} executed-instructions={} stop-reason={}{}{}\ngamecube final pc={} lr={}\ngamecube registers r1={} r2={} r3={} r4={} r6={} r12={}\ngamecube machine-state privilege={} instruction-relocation={} data-relocation={}{}",
         step_request.disc_file_path(),
         format_disc_format(disc_header.format()),
         disc_bytes.len(),
@@ -392,15 +461,17 @@ fn step_gamecube_disc_main_dol(
         step_request.maximum_apploader_callback_instruction_count(),
         step_request.main_dol_instruction_count(),
         step_request.main_dol_trace_instruction_count(),
+        step_request.main_dol_write_capture_limit(),
         format_yes_no(load_report.ipl_image().is_some()),
         load_report
             .ipl_metadata()
             .map_or("none", |ipl_metadata| ipl_metadata.source_path().as_str()),
         format_hex_u32(main_dol_image.entry_point_address()),
         format_hex_u32(launch_program_counter),
-        trace_capture.run_outcome.executed_instruction_count(),
+        diagnostic_capture.run_outcome.executed_instruction_count(),
         stop_reason,
         instruction_trace_output,
+        main_ram_write_capture_output,
         format_hex_u32(execution_state.program_counter()),
         format_hex_u32(execution_state.link_register()),
         format_hex_u32(execution_state.general_purpose_register(1)?),
@@ -439,13 +510,15 @@ fn step_wii_disc_main_dol(
     let mut execution_state =
         machine.boot_main_dol_execution_state_from_load_report(&load_report, step_request.maximum_apploader_callback_instruction_count())?;
     let launch_program_counter = execution_state.program_counter();
-    let trace_capture = trace_powerpc_main_dol_execution(
+    let diagnostic_capture = capture_powerpc_main_dol_execution_diagnostics(
         &mut machine,
         &mut execution_state,
         step_request.main_dol_instruction_count(),
         step_request.main_dol_trace_instruction_count(),
+        step_request.main_dol_write_capture_limit(),
         WiiMachine::read_broadway_instruction_word_from_main_ram,
         WiiMachine::execute_broadway_instructions_from_main_ram,
+        WiiMachine::execute_broadway_instructions_from_main_ram_with_write_capture,
         |execution_state| execution_state.program_counter(),
         |execution_state| execution_state.link_register(),
     )?;
@@ -455,8 +528,10 @@ fn step_wii_disc_main_dol(
     let main_dol_image = load_report
         .main_dol_image()
         .ok_or_else(|| DolrusError::new("app-headless expected a typed Wii main DOL image before reporting stepped execution state"))?;
-    let instruction_trace_output = format_instruction_trace_output("wii", step_request.main_dol_trace_instruction_count(), &trace_capture.trace_lines);
-    let stop_reason = format_stop_reason(trace_capture.run_outcome);
+    let instruction_trace_output = format_instruction_trace_output("wii", step_request.main_dol_trace_instruction_count(), &diagnostic_capture.trace_lines);
+    let main_ram_write_capture_output =
+        format_main_ram_write_capture_output("wii", step_request.main_dol_write_capture_limit(), &diagnostic_capture.main_ram_write_captures);
+    let stop_reason = format_stop_reason(diagnostic_capture.run_outcome);
     let launch_capture_artifact = HeadlessGcWiiMainDolLaunchCaptureArtifact {
         capture_format_version: 1,
         console_name: "Wii",
@@ -474,13 +549,16 @@ fn step_wii_disc_main_dol(
             maximum_apploader_callback_instruction_count: step_request.maximum_apploader_callback_instruction_count(),
             main_dol_instruction_count: step_request.main_dol_instruction_count(),
             main_dol_trace_instruction_count: step_request.main_dol_trace_instruction_count(),
+            main_dol_write_capture_limit: step_request.main_dol_write_capture_limit(),
         },
         launch: build_powerpc_launch_capture_artifact(
             main_dol_image.entry_point_address(),
             launch_program_counter,
-            trace_capture.run_outcome,
-            &trace_capture.trace_lines,
+            diagnostic_capture.run_outcome,
+            &diagnostic_capture.trace_lines,
             step_request.main_dol_trace_instruction_count(),
+            &diagnostic_capture.main_ram_write_captures,
+            step_request.main_dol_write_capture_limit(),
             execution_state.program_counter(),
             execution_state.link_register(),
             &[
@@ -515,7 +593,7 @@ fn step_wii_disc_main_dol(
     let launch_capture_output = maybe_write_launch_capture_json_artifact(step_request.launch_capture_json_file_path(), &launch_capture_artifact)?;
 
     Ok(format!(
-        "Dolrus headless GC/Wii disc main-DOL step completed.\ndisc path={}\nformat={} bytes={}\nheader id={} title={} disc-number={} version={}\nwii boot={:?} max-apploader-callback-instructions={} main-dol-instructions={} main-dol-trace-instructions={}\nwii decrypted-data available={} common-key-indexes={}\nwii data-partition group={} index={} partition-offset={} title-id={} common-key-index={}\nwii main-dol entry={} launch-pc={} executed-instructions={} stop-reason={}{}\nwii final pc={} lr={}\nwii registers r1={} r3={} r4={} r6={} r12={}\nwii machine-state privilege={} instruction-relocation={} data-relocation={}{}",
+        "Dolrus headless GC/Wii disc main-DOL step completed.\ndisc path={}\nformat={} bytes={}\nheader id={} title={} disc-number={} version={}\nwii boot={:?} max-apploader-callback-instructions={} main-dol-instructions={} main-dol-trace-instructions={} main-dol-write-capture-limit={}\nwii decrypted-data available={} common-key-indexes={}\nwii data-partition group={} index={} partition-offset={} title-id={} common-key-index={}\nwii main-dol entry={} launch-pc={} executed-instructions={} stop-reason={}{}{}\nwii final pc={} lr={}\nwii registers r1={} r3={} r4={} r6={} r12={}\nwii machine-state privilege={} instruction-relocation={} data-relocation={}{}",
         step_request.disc_file_path(),
         format_disc_format(disc_header.format()),
         disc_bytes.len(),
@@ -527,6 +605,7 @@ fn step_wii_disc_main_dol(
         step_request.maximum_apploader_callback_instruction_count(),
         step_request.main_dol_instruction_count(),
         step_request.main_dol_trace_instruction_count(),
+        step_request.main_dol_write_capture_limit(),
         format_yes_no(load_report.decrypted_partition_boot_metadata().is_some()),
         format_common_key_indexes(step_request.wii_partition_decryption_keys()),
         data_partition_metadata.partition_group_index(),
@@ -536,9 +615,10 @@ fn step_wii_disc_main_dol(
         title_ticket.common_key_index(),
         format_hex_u32(main_dol_image.entry_point_address()),
         format_hex_u32(launch_program_counter),
-        trace_capture.run_outcome.executed_instruction_count(),
+        diagnostic_capture.run_outcome.executed_instruction_count(),
         stop_reason,
         instruction_trace_output,
+        main_ram_write_capture_output,
         format_hex_u32(execution_state.program_counter()),
         format_hex_u32(execution_state.link_register()),
         format_hex_u32(execution_state.general_purpose_register(1)?),
@@ -560,61 +640,121 @@ fn read_binary_file(
     fs::read(Path::new(file_path)).map_err(|error| DolrusError::new(format!("app-headless could not read {file_description} '{file_path}': {error}")))
 }
 
-fn trace_powerpc_main_dol_execution<Machine, ExecutionState, ReadInstructionWord, ExecuteInstructions, ReadProgramCounter, ReadLinkRegister>(
+fn capture_powerpc_main_dol_execution_diagnostics<
+    Machine,
+    ExecutionState,
+    ReadInstructionWord,
+    ExecuteInstructions,
+    ExecuteInstructionsWithWriteCapture,
+    ReadProgramCounter,
+    ReadLinkRegister,
+>(
     machine: &mut Machine,
     execution_state: &mut ExecutionState,
     maximum_instruction_count: u64,
     trace_instruction_count: u64,
+    write_capture_limit: u64,
     read_instruction_word: ReadInstructionWord,
     execute_instructions: ExecuteInstructions,
+    execute_instructions_with_write_capture: ExecuteInstructionsWithWriteCapture,
     read_program_counter: ReadProgramCounter,
     read_link_register: ReadLinkRegister,
-) -> Result<HeadlessPowerPcExecutionTraceCapture, DolrusError>
+) -> Result<HeadlessPowerPcExecutionDiagnosticCapture, DolrusError>
 where
     ReadInstructionWord: Fn(&Machine, u32) -> Result<u32, DolrusError>,
     ExecuteInstructions: Fn(&mut Machine, &mut ExecutionState, u64) -> Result<PowerPcInterpreterRunOutcome, DolrusError>,
+    ExecuteInstructionsWithWriteCapture: Fn(&mut Machine, &mut ExecutionState, u64, usize) -> Result<PowerPcInterpreterExecutionCapture, DolrusError>,
     ReadProgramCounter: Fn(&ExecutionState) -> u32,
     ReadLinkRegister: Fn(&ExecutionState) -> u32,
 {
     let mut trace_lines = Vec::new();
+    let mut main_ram_write_captures = Vec::new();
     let mut executed_instruction_count = 0;
     let mut final_stop_reason = InterpreterStopReason::BudgetExhausted;
     let trace_budget = maximum_instruction_count.min(trace_instruction_count);
+    let requested_write_capture_count = usize::try_from(write_capture_limit).map_err(|_| {
+        DolrusError::new(format!(
+            "app-headless main DOL write capture limit {write_capture_limit} exceeds this host's supported usize range"
+        ))
+    })?;
 
-    for trace_step_index in 0..trace_budget {
+    while executed_instruction_count < maximum_instruction_count
+        && ((trace_lines.len() as u64) < trace_budget || main_ram_write_captures.len() < requested_write_capture_count)
+    {
+        let trace_step_index = executed_instruction_count;
+        let should_trace_instruction = trace_step_index < trace_budget;
         let program_counter = read_program_counter(execution_state);
-        let instruction_word = read_instruction_word(machine, program_counter)?;
-        let step_outcome = execute_instructions(machine, execution_state, 1)?;
+        let instruction_word = if should_trace_instruction {
+            Some(read_instruction_word(machine, program_counter)?)
+        } else {
+            None
+        };
+        let remaining_write_capture_budget = requested_write_capture_count.saturating_sub(main_ram_write_captures.len());
+        let step_capture = execute_instructions_with_write_capture(machine, execution_state, 1, remaining_write_capture_budget)?;
 
-        executed_instruction_count += step_outcome.executed_instruction_count();
-        final_stop_reason = step_outcome.stop_reason();
-        trace_lines.push(HeadlessPowerPcInstructionTraceLine::new(
-            trace_step_index,
-            program_counter,
-            instruction_word,
-            read_program_counter(execution_state),
-            read_link_register(execution_state),
-        ));
+        executed_instruction_count += step_capture.run_outcome().executed_instruction_count();
+        final_stop_reason = step_capture.run_outcome().stop_reason();
+        append_main_ram_write_captures(&mut main_ram_write_captures, trace_step_index, step_capture.main_ram_write_captures());
 
-        if step_outcome.executed_instruction_count() == 0 || step_outcome.stop_reason() != InterpreterStopReason::BudgetExhausted {
-            return Ok(HeadlessPowerPcExecutionTraceCapture::new(
+        if let Some(instruction_word) = instruction_word {
+            trace_lines.push(HeadlessPowerPcInstructionTraceLine::new(
+                trace_step_index,
+                program_counter,
+                instruction_word,
+                read_program_counter(execution_state),
+                read_link_register(execution_state),
+            ));
+        }
+
+        if step_capture.run_outcome().executed_instruction_count() == 0 || step_capture.run_outcome().stop_reason() != InterpreterStopReason::BudgetExhausted {
+            return Ok(HeadlessPowerPcExecutionDiagnosticCapture::new(
                 PowerPcInterpreterRunOutcome::new(executed_instruction_count, final_stop_reason),
                 trace_lines,
+                main_ram_write_captures,
             ));
         }
     }
 
     let remaining_instruction_count = maximum_instruction_count.saturating_sub(executed_instruction_count);
     if remaining_instruction_count > 0 {
-        let remaining_outcome = execute_instructions(machine, execution_state, remaining_instruction_count)?;
-        executed_instruction_count += remaining_outcome.executed_instruction_count();
-        final_stop_reason = remaining_outcome.stop_reason();
+        let remaining_write_capture_budget = requested_write_capture_count.saturating_sub(main_ram_write_captures.len());
+        if remaining_write_capture_budget > 0 {
+            let remaining_capture =
+                execute_instructions_with_write_capture(machine, execution_state, remaining_instruction_count, remaining_write_capture_budget)?;
+            append_main_ram_write_captures(
+                &mut main_ram_write_captures,
+                executed_instruction_count,
+                remaining_capture.main_ram_write_captures(),
+            );
+            executed_instruction_count += remaining_capture.run_outcome().executed_instruction_count();
+            final_stop_reason = remaining_capture.run_outcome().stop_reason();
+        } else {
+            let remaining_outcome = execute_instructions(machine, execution_state, remaining_instruction_count)?;
+            executed_instruction_count += remaining_outcome.executed_instruction_count();
+            final_stop_reason = remaining_outcome.stop_reason();
+        }
     }
 
-    Ok(HeadlessPowerPcExecutionTraceCapture::new(
+    Ok(HeadlessPowerPcExecutionDiagnosticCapture::new(
         PowerPcInterpreterRunOutcome::new(executed_instruction_count, final_stop_reason),
         trace_lines,
+        main_ram_write_captures,
     ))
+}
+
+fn append_main_ram_write_captures(
+    destination: &mut Vec<HeadlessPowerPcMainRamWriteCaptureLine>,
+    instruction_step_index_offset: u64,
+    source: &[PowerPcMainRamWriteCapture],
+) {
+    for source_capture in source {
+        destination.push(HeadlessPowerPcMainRamWriteCaptureLine::new(
+            instruction_step_index_offset + source_capture.instruction_step_index(),
+            source_capture.address(),
+            source_capture.byte_width(),
+            source_capture.value(),
+        ));
+    }
 }
 
 fn build_powerpc_launch_capture_artifact(
@@ -623,6 +763,8 @@ fn build_powerpc_launch_capture_artifact(
     run_outcome: PowerPcInterpreterRunOutcome,
     trace_lines: &[HeadlessPowerPcInstructionTraceLine],
     requested_trace_instruction_count: u64,
+    main_ram_write_captures: &[HeadlessPowerPcMainRamWriteCaptureLine],
+    requested_write_capture_count: u64,
     final_program_counter: u32,
     final_link_register: u32,
     register_values: &[(&'static str, u32)],
@@ -663,6 +805,17 @@ fn build_powerpc_launch_capture_artifact(
                 instruction_word_hex: format_hex_u32(trace_line.instruction_word),
                 next_program_counter_hex: format_hex_u32(trace_line.next_program_counter),
                 link_register_hex: format_hex_u32(trace_line.link_register),
+            })
+            .collect(),
+        main_ram_write_capture_requested_count: requested_write_capture_count,
+        main_ram_write_capture_captured_count: main_ram_write_captures.len(),
+        main_ram_write_capture: main_ram_write_captures
+            .iter()
+            .map(|write_capture| HeadlessPowerPcMainRamWriteCaptureLaunchCaptureArtifact {
+                step_index: write_capture.step_index,
+                address_hex: format_hex_u32(write_capture.address),
+                byte_width: write_capture.byte_width,
+                value_hex: format_hex_u32_with_byte_width(write_capture.value, write_capture.byte_width),
             })
             .collect(),
     }
@@ -758,8 +911,47 @@ fn format_instruction_trace_output(
     formatted_output
 }
 
+fn format_main_ram_write_capture_output(
+    console_name: &str,
+    requested_write_capture_count: u64,
+    main_ram_write_captures: &[HeadlessPowerPcMainRamWriteCaptureLine],
+) -> String {
+    if requested_write_capture_count == 0 {
+        return String::new();
+    }
+
+    let mut formatted_output = format!(
+        "\n{console_name} main-ram-write-capture requested={} captured={}",
+        requested_write_capture_count,
+        main_ram_write_captures.len()
+    );
+
+    for write_capture in main_ram_write_captures {
+        formatted_output.push_str(&format!(
+            "\n{console_name} main-ram-write step={} address={} width-bytes={} value={}",
+            write_capture.step_index,
+            format_hex_u32(write_capture.address),
+            write_capture.byte_width,
+            format_hex_u32_with_byte_width(write_capture.value, write_capture.byte_width),
+        ));
+    }
+
+    formatted_output
+}
+
 fn format_hex_u32(value: u32) -> String {
     format!("0x{value:08X}")
+}
+
+fn format_hex_u32_with_byte_width(
+    value: u32,
+    byte_width: u8,
+) -> String {
+    match byte_width {
+        1 => format!("0x{value:02X}"),
+        2 => format!("0x{value:04X}"),
+        _ => format_hex_u32(value),
+    }
 }
 
 fn format_hex_u64(value: u64) -> String {

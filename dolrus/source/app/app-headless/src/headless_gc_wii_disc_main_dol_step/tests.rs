@@ -22,7 +22,9 @@ fn steps_gamecube_direct_disc_media_through_the_staged_main_dol_entry_path() {
     assert!(formatted_output.contains("Dolrus headless GC/Wii disc main-DOL step completed."));
     assert!(formatted_output.contains("format=GameCubeOpticalDisc"));
     assert!(
-        formatted_output.contains("gamecube boot=OpticalDisc max-apploader-callback-instructions=256 main-dol-instructions=18 main-dol-trace-instructions=0")
+        formatted_output.contains(
+            "gamecube boot=OpticalDisc max-apploader-callback-instructions=256 main-dol-instructions=18 main-dol-trace-instructions=0 main-dol-write-capture-limit=0"
+        )
     );
     assert!(formatted_output.contains("gamecube main-dol entry=0x80003100 launch-pc=0x80003100 executed-instructions=18 stop-reason=budget-exhausted"));
     assert!(formatted_output.contains("gamecube final pc=0x00000000 lr=0x00000000"));
@@ -58,7 +60,9 @@ fn steps_wii_disc_media_through_the_staged_main_dol_entry_path_when_common_keys_
     .unwrap();
 
     assert!(formatted_output.contains("format=WiiOpticalDisc"));
-    assert!(formatted_output.contains("wii boot=OpticalDisc max-apploader-callback-instructions=256 main-dol-instructions=18 main-dol-trace-instructions=0"));
+    assert!(formatted_output.contains(
+        "wii boot=OpticalDisc max-apploader-callback-instructions=256 main-dol-instructions=18 main-dol-trace-instructions=0 main-dol-write-capture-limit=0"
+    ));
     assert!(formatted_output.contains("wii decrypted-data available=yes common-key-indexes=1"));
     assert!(formatted_output.contains("wii main-dol entry=0x80003100 launch-pc=0x80003100 executed-instructions=18 stop-reason=budget-exhausted"));
     assert!(formatted_output.contains("wii final pc=0x00000000 lr=0x00000000"));
@@ -80,9 +84,9 @@ fn traces_the_first_gamecube_main_dol_instructions_when_requested() {
     )
     .unwrap();
 
-    assert!(
-        formatted_output.contains("gamecube boot=OpticalDisc max-apploader-callback-instructions=256 main-dol-instructions=5 main-dol-trace-instructions=3")
-    );
+    assert!(formatted_output.contains(
+        "gamecube boot=OpticalDisc max-apploader-callback-instructions=256 main-dol-instructions=5 main-dol-trace-instructions=3 main-dol-write-capture-limit=0"
+    ));
     assert!(formatted_output.contains("gamecube instruction-trace requested=3 captured=3"));
     assert!(formatted_output.contains("gamecube instruction-trace step=0 pc=0x80003100 instruction=0x7D8802A6 next-pc=0x80003104 lr=0x00000000"));
     assert!(formatted_output.contains("gamecube instruction-trace step=1 pc=0x80003104 instruction=0x3C20816F next-pc=0x80003108 lr=0x00000000"));
@@ -118,10 +122,66 @@ fn traces_the_first_wii_main_dol_instructions_when_requested() {
     )
     .unwrap();
 
-    assert!(formatted_output.contains("wii boot=OpticalDisc max-apploader-callback-instructions=256 main-dol-instructions=4 main-dol-trace-instructions=2"));
+    assert!(formatted_output.contains(
+        "wii boot=OpticalDisc max-apploader-callback-instructions=256 main-dol-instructions=4 main-dol-trace-instructions=2 main-dol-write-capture-limit=0"
+    ));
     assert!(formatted_output.contains("wii instruction-trace requested=2 captured=2"));
     assert!(formatted_output.contains("wii instruction-trace step=0 pc=0x80003100 instruction=0x7D8802A6 next-pc=0x80003104 lr=0x00000000"));
     assert!(formatted_output.contains("wii instruction-trace step=1 pc=0x80003104 instruction=0x3C20816F next-pc=0x80003108 lr=0x00000000"));
+
+    fs::remove_dir_all(&temporary_directory).unwrap();
+}
+
+#[test]
+fn captures_the_first_gamecube_main_dol_mem1_writes_when_requested() {
+    let temporary_directory = create_temporary_media_directory("gc-main-dol-write-capture");
+    let disc_file_path = temporary_directory.join("writes.gcm");
+    fs::write(&disc_file_path, build_gamecube_disc_bytes(*b"GZLE01", "The Wind Waker")).unwrap();
+
+    let formatted_output = step_gc_wii_disc_main_dol_and_format_output(
+        &HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string())
+            .with_main_dol_instruction_count(18)
+            .with_main_dol_write_capture_limit(2),
+    )
+    .unwrap();
+
+    assert!(formatted_output.contains("gamecube main-ram-write-capture requested=2 captured=2"));
+    assert!(formatted_output.contains("gamecube main-ram-write step=8 address=0x80003200 width-bytes=4 value=0x81712345"));
+    assert!(formatted_output.contains("gamecube main-ram-write step=13 address=0x80003205 width-bytes=1 value=0x24"));
+
+    fs::remove_dir_all(&temporary_directory).unwrap();
+}
+
+#[test]
+fn captures_the_first_wii_main_dol_mem1_writes_when_requested() {
+    let temporary_directory = create_temporary_media_directory("wii-main-dol-write-capture");
+    let disc_file_path = temporary_directory.join("writes.iso");
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(WiiEncryptedPartitionBootMetadataFixture::new(
+            common_key_bytes,
+            title_key_bytes,
+            0x0001_0000_524D_4745,
+            1,
+        )),
+    );
+    fs::write(&disc_file_path, disc_bytes).unwrap();
+
+    let formatted_output = step_gc_wii_disc_main_dol_and_format_output(
+        &HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string())
+            .with_wii_common_key(1, common_key_bytes)
+            .with_main_dol_instruction_count(18)
+            .with_main_dol_write_capture_limit(2),
+    )
+    .unwrap();
+
+    assert!(formatted_output.contains("wii main-ram-write-capture requested=2 captured=2"));
+    assert!(formatted_output.contains("wii main-ram-write step=8 address=0x80003200 width-bytes=4 value=0x81712345"));
+    assert!(formatted_output.contains("wii main-ram-write step=13 address=0x80003205 width-bytes=1 value=0x24"));
 
     fs::remove_dir_all(&temporary_directory).unwrap();
 }
@@ -147,8 +207,11 @@ fn writes_a_gamecube_launch_capture_json_artifact_when_requested() {
     assert_eq!(launch_capture_json["consoleName"], "GameCube");
     assert_eq!(launch_capture_json["discFilePath"], disc_file_path.display().to_string());
     assert_eq!(launch_capture_json["boot"]["mainDolInstructionCount"], 5);
+    assert_eq!(launch_capture_json["boot"]["mainDolWriteCaptureLimit"], 0);
     assert_eq!(launch_capture_json["launch"]["instructionTraceRequestedCount"], 2);
     assert_eq!(launch_capture_json["launch"]["instructionTraceCapturedCount"], 2);
+    assert_eq!(launch_capture_json["launch"]["mainRamWriteCaptureRequestedCount"], 0);
+    assert_eq!(launch_capture_json["launch"]["mainRamWriteCaptureCapturedCount"], 0);
     assert_eq!(launch_capture_json["launch"]["instructionTrace"][0]["programCounterHex"], "0x80003100");
     assert_eq!(launch_capture_json["launch"]["finalState"]["registers"][0]["name"], "r1");
     assert_eq!(launch_capture_json["gamecube"]["iplProvided"], false);
@@ -193,6 +256,9 @@ fn writes_a_wii_launch_capture_json_artifact_when_requested() {
     assert_eq!(launch_capture_json["wii"]["dataPartition"]["partitionOffsetHex"], "0x00050000");
     assert_eq!(launch_capture_json["wii"]["dataPartition"]["titleIdHex"], "0x10000524D4745");
     assert_eq!(launch_capture_json["launch"]["runOutcome"]["executedInstructionCount"], 4);
+    assert_eq!(launch_capture_json["boot"]["mainDolWriteCaptureLimit"], 0);
+    assert_eq!(launch_capture_json["launch"]["mainRamWriteCaptureRequestedCount"], 0);
+    assert_eq!(launch_capture_json["launch"]["mainRamWriteCaptureCapturedCount"], 0);
     assert_eq!(launch_capture_json["launch"]["finalState"]["machineState"]["privilegeLevel"], "supervisor");
     assert!(launch_capture_json.get("gamecube").is_none());
 
