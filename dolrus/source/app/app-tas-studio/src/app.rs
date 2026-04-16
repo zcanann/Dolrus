@@ -90,7 +90,7 @@ pub fn create_native_options() -> NativeOptions {
     }
 }
 
-pub fn show_app_desktop_main_window_in_native_window(working_directory: &Path) -> Result<(), DolrusError> {
+pub fn show_app_tas_studio_main_window_in_native_window(working_directory: &Path) -> Result<(), DolrusError> {
     let browse_catalog = load_gba_game_library_browse_catalog(working_directory)?;
     let working_directory_for_app = working_directory.to_path_buf();
     let working_directory_for_error = working_directory_for_app.clone();
