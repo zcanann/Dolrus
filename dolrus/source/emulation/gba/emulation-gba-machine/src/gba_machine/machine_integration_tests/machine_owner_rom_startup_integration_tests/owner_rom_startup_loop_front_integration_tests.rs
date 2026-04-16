@@ -37,7 +37,7 @@ use super::owner_rom_startup_loop_test_support::{
     seed_owner_rom_shared_loop_prepare_callback_node,
 };
 use super::owner_rom_startup_machine_state_support::{
-    stage_owner_rom_no_bios_irq_handler_return_stub, step_machine_until_current_instruction_address,
+    stage_owner_rom_no_bios_irq_handler_callback_thunk, step_machine_until_current_instruction_address,
     step_machine_until_current_instruction_address_with_machine_steps,
 };
 
@@ -499,7 +499,7 @@ fn owner_rom_startup_loop_flag_service_enters_the_no_bios_irq_entry_path_after_s
 #[test]
 fn owner_rom_startup_loop_flag_service_returns_from_the_staged_no_bios_irq_handler_back_into_owner_rom_resume_code() {
     let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, false, true);
-    stage_owner_rom_no_bios_irq_handler_return_stub(&mut machine);
+    stage_owner_rom_no_bios_irq_handler_callback_thunk(&mut machine);
     machine
         .memory_map
         .write_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, 0x70)
@@ -554,27 +554,12 @@ fn owner_rom_startup_loop_flag_service_returns_from_the_staged_no_bios_irq_handl
 
     write_halfword(&mut machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
 
-    let mut returned_from_irq_handler = false;
-    for _step_index in 0..32 {
-        let step_outcome = machine.step(1).unwrap();
-        if step_outcome.executed_arm7tdmi_instruction_count() == 0 {
-            continue;
-        }
+    let reached_flag_service_resume_boundary =
+        step_machine_until_current_instruction_address_with_machine_steps(&mut machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2, 262_144, 1);
 
-        if machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .try_privilege_mode()
-            .unwrap()
-            != ArmPrivilegeMode::Irq
-        {
-            returned_from_irq_handler = true;
-            break;
-        }
-    }
-
-    assert!(returned_from_irq_handler);
+    assert!(reached_flag_service_resume_boundary);
     assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
@@ -600,7 +585,7 @@ fn owner_rom_startup_loop_flag_service_returns_from_the_staged_no_bios_irq_handl
 #[test]
 fn owner_rom_startup_loop_flag_service_reaches_the_loop_front_boundary_after_the_staged_no_bios_irq_handler_returns() {
     let mut machine = build_initialized_owner_rom_startup_loop_front_machine(false, false, false, true);
-    stage_owner_rom_no_bios_irq_handler_return_stub(&mut machine);
+    stage_owner_rom_no_bios_irq_handler_callback_thunk(&mut machine);
     machine
         .memory_map
         .write_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, 0x70)

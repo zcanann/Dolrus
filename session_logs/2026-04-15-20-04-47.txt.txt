@@ -1,0 +1,60 @@
+Session: 2026-04-15 20:04:47
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-50-32.txt.txt`
+- `session_logs/2026-04-15-19-41-14.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Replace the owner-ROM startup harness's staged `BX LR` no-BIOS IRQ shortcut with the smallest more-real reduced IWRAM callback thunk, then re-verify the stop-wake loop regressions that were depending on the shortcut.
+
+Why this task:
+- The previous session had already pinned the remaining owner-ROM startup-loop blocker more tightly: by the first real iteration return, the handler pointer scratch word was populated but the IWRAM handler window at `0x0300_004C` was still untouched.
+- That made a broad new startup feature or more UI work lower leverage than tightening the test harness seam that was still papering over missing handler bytes.
+- The smallest real unblocker was to stage a reduced copied-handler surface that exercises a guest callback round-trip before returning to the existing HLE IRQ return path, instead of continuing to use a one-instruction direct return.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`.
+
+Behavior changes:
+- Replaced the old staged no-BIOS IRQ helper that wrote only `BX LR` at `0x0300_004C`.
+- The new staged reduced handler surface now writes a minimal ARM callback thunk into IWRAM:
+  - pushes `lr`,
+  - links back to a post-callback return site,
+  - loads a callback target literal,
+  - branches to the existing owner-ROM first-service Thumb return stub in ROM,
+  - pops `lr`,
+  - and then returns through the existing no-BIOS HLE IRQ return path.
+- Switched the owner-ROM stop-wake loop-front and loop-tail regressions over to that thunk helper.
+- Increased the early loop-front IRQ-return detection window from `32` to `128` machine steps because the added guest callback round-trip is real extra work before privilege mode leaves IRQ.
+
+Important finding:
+- The reduced callback thunk is still small enough to be harness-local, but it no longer lies about the handler surface as aggressively as the old one-word shortcut.
+- The stop-wake owner-ROM regressions still pass with that thunk in place, which means the already-pinned resume path through loop front and iteration return survives more realistic guest-side IRQ handler work than a bare immediate return.
+
+Capability advanced:
+- GBA bootability debugging on the owner-visible owner-ROM startup path.
+- More specifically, this session advanced the owner-ROM no-BIOS IRQ return investigation from "a staged handler can return somehow" to "the startup harness survives a reduced guest callback thunk before rejoining the real owner-ROM resume path."
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_loop_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- An earlier `cargo test --workspace` attempt exited abnormally once inside `emulation-gba-machine` without a stable failing test name. Targeted crate isolation and a later full rerun both passed, so the final workspace verification for this session is green.
+
+Likely next step:
+- Continue the owner-ROM startup path from this tighter reduced-handler harness and compare the real startup-entry path against the staged second-iteration path again now that the IRQ callback surface is less synthetic.
+- In practice, the next highest-leverage unit is to determine whether the remaining mismatch is now a later preserved-register/resume-surface difference rather than a missing no-BIOS handler prerequisite at `0x0300_004C`.

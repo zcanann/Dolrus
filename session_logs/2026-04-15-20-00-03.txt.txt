@@ -1,0 +1,56 @@
+Session: 2026-04-15 20:00:03
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-50-32.txt.txt`
+- `session_logs/2026-04-15-19-41-14.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Finish the staged owner-ROM no-BIOS IRQ callback-thunk test seam and stabilize the front-side resume regression so the thunked return path is exercised against the real owner-ROM resume boundary instead of the old direct `BX LR` timing assumption.
+
+Why this task:
+- The latest session narrowed the remaining owner-ROM startup blocker to the missing copied/staged IWRAM no-BIOS IRQ handler window at `0x0300_004C`.
+- Current repo state already had in-flight changes replacing the old one-instruction return stub with a staged callback thunk in the owner-ROM startup harness.
+- One loop-front regression still polled for “leave IRQ mode soon” behavior that matched the old direct-return stub more than the new thunked path, so the smallest coherent unblocker was to finish that adoption and verify it cleanly.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_tail_integration_tests.rs`.
+
+Behavior changes:
+- The staged owner-ROM no-BIOS IRQ handler seam now models a callback thunk at `0x0300_004C` instead of a single `BX LR` placeholder.
+- The staged thunk writes this reduced IWRAM sequence:
+  - push `{lr}`
+  - synthesize the callback-return `lr`
+  - load the callback pointer literal
+  - branch/exchange to the callback target
+  - pop `{lr}`
+  - return with `BX LR`
+- The thunk’s callback literal now points at the owner-ROM first-service stub entry, which gives the loop-front/tail tests a more faithful reduced harness for the copied no-BIOS IRQ handler surface.
+- The loop-front and loop-tail stop-wake regressions now stage this thunk instead of the old direct-return stub.
+- The loop-front resume regression now waits for the real owner-ROM resume boundary at `OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2` and asserts that IRQ delay state is fully cleared there, rather than using a short privilege-mode polling loop that was coupled to the older stub timing.
+
+Capability advanced:
+- GBA bootability debugging on the owner-visible owner-ROM startup path.
+- More specifically, the no-BIOS IRQ return harness now exercises a callback-thunk shape closer to the real copied IWRAM handler surface, and the front-side regression validates resumption at the actual owner-ROM boundary after that thunk returns.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_loop_flag_service -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- An initial parallel `fmt` + `cargo test` retry hit a Windows linker file-lock on the `emulation_gba_machine` test binary. Rerunning verification sequentially resolved it and the workspace tests completed cleanly.
+
+Likely next step:
+- Use this thunked seam to compare the owner-ROM startup entry path against the staged loop harness at the next post-IRQ-return boundary, so the remaining divergence can be narrowed from “thunk shape” to the next concrete resume-state mismatch.

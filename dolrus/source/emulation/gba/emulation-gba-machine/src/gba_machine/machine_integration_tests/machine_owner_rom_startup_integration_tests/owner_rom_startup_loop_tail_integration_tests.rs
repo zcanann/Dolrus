@@ -30,7 +30,7 @@ use super::owner_rom_startup_loop_test_support::{
     seed_owner_rom_shared_loop_prepare_callback_node, seed_owner_rom_tail_prepare_context_and_output,
 };
 use super::owner_rom_startup_machine_state_support::{
-    stage_owner_rom_no_bios_irq_handler_return_stub, step_machine_until_current_instruction_address,
+    stage_owner_rom_no_bios_irq_handler_callback_thunk, step_machine_until_current_instruction_address,
     step_machine_until_current_instruction_address_with_machine_steps,
 };
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX};
@@ -411,7 +411,7 @@ fn owner_rom_startup_loop_tail_machine_with_real_shared_loop_producer_and_callba
 #[test]
 fn owner_rom_startup_loop_flag_service_reaches_the_iteration_return_boundary_after_the_staged_no_bios_irq_handler_returns() {
     let mut machine = build_initialized_owner_rom_startup_loop_flag_service_to_tail_machine();
-    stage_owner_rom_no_bios_irq_handler_return_stub(&mut machine);
+    stage_owner_rom_no_bios_irq_handler_callback_thunk(&mut machine);
     machine
         .memory_map
         .write_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, 0x70)
