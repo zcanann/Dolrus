@@ -1,0 +1,60 @@
+Session: 2026-04-15 20:16:26
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-20-04-47.txt.txt`
+- `session_logs/2026-04-15-20-00-03.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the staged owner-ROM second-iteration harness so it carries the real startup-entry preserved-register and shallower-stack surface into the shared-loop iteration-return comparison, then verify whether the remaining mismatch moved past that carryover surface.
+
+Why this task:
+- The last two sessions had already replaced the old staged no-BIOS IRQ shortcut with a reduced callback thunk and re-verified the stop-wake regressions.
+- The next highest-leverage question in repo state was whether the remaining startup-entry versus staged-second-iteration mismatch was still just missing carryover surface, or whether the divergence had moved later into the resume path.
+- The smallest coherent unblocker was to improve the staged harness itself instead of changing emulator behavior blindly.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`.
+
+Behavior changes:
+- Added a staged loop-tail builder that seeds the startup-entry shared-loop carryover surface on top of the real shared-loop helpers.
+- Added a helper that stages the real startup-entry preserved-register surface into the staged machine:
+  - `r4 = OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS`
+  - `r5 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS`
+  - `r6 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS`
+  - `r7 = 0x0000_0004`
+  - `sp = OWNER_ROM_STARTUP_STACK_POINTER - 0x20` (`0x0300_7FDC`)
+  - a cleared word at the shallower stack top
+- Added a regression proving what this tighter harness does and does not fix:
+  - the staged machine now carries the same preserved-register and stack surface (`r4`-`r7`, `sp`, shared callback slots) through the first iteration return boundary,
+  - but `r0`, `r3`, and `lr` still do not match the real startup-entry path there.
+
+Important finding:
+- Seeding the staged second-iteration harness with the real startup-entry carryover surface is not sufficient to converge the first iteration return boundary.
+- That means the remaining mismatch has moved past preserved-register/stack carryover and into a later resume-state path, rather than still being explained by the staged harness starting too shallow.
+
+Capability advanced:
+- GBA bootability debugging on the owner-visible owner-ROM startup path.
+- More specifically, this session narrowed the remaining owner-ROM startup divergence from "maybe the staged loop entry is still missing startup carryover surface" to "the preserved surface can be aligned, and the later resume path still differs."
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The workspace run reported transient package/artifact cache lock waits on Windows, but the final `cargo test --workspace` completed cleanly.
+
+Likely next step:
+- Continue from the newly aligned staged harness and compare the later resume-state handoff after preserved carryover is already matched, focusing on the volatile return-state path (`r0`/`r3`/`lr` and related resume flow) rather than on `r4`-`r7` or the shallow-stack setup.
