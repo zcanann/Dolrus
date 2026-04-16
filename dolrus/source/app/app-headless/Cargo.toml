@@ -23,6 +23,8 @@ emulation-session-types.workspace = true
 emulation-wii-loader.workspace = true
 emulation-wii-machine.workspace = true
 platform-browser-launch.workspace = true
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 [dev-dependencies]
 emulation-arm-core.workspace = true

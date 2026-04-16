@@ -261,6 +261,8 @@ dependencies = [
  "emulation-wii-loader",
  "emulation-wii-machine",
  "platform-browser-launch",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

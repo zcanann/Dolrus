@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use emulation_common_disc::DISC_HEADER_REQUIRED_BYTE_COUNT;
 use emulation_wii_loader::wii_synthetic_disc_fixture::{WiiEncryptedPartitionBootMetadataFixture, build_wii_disc_bytes};
+use serde_json::Value;
 
 use super::{HeadlessGcWiiDiscMainDolStepRequest, step_gc_wii_disc_main_dol_and_format_output};
 
@@ -121,6 +122,79 @@ fn traces_the_first_wii_main_dol_instructions_when_requested() {
     assert!(formatted_output.contains("wii instruction-trace requested=2 captured=2"));
     assert!(formatted_output.contains("wii instruction-trace step=0 pc=0x80003100 instruction=0x7D8802A6 next-pc=0x80003104 lr=0x00000000"));
     assert!(formatted_output.contains("wii instruction-trace step=1 pc=0x80003104 instruction=0x3C20816F next-pc=0x80003108 lr=0x00000000"));
+
+    fs::remove_dir_all(&temporary_directory).unwrap();
+}
+
+#[test]
+fn writes_a_gamecube_launch_capture_json_artifact_when_requested() {
+    let temporary_directory = create_temporary_media_directory("gc-main-dol-capture");
+    let disc_file_path = temporary_directory.join("capture.gcm");
+    let launch_capture_file_path = temporary_directory.join("captures").join("launch.json");
+    fs::write(&disc_file_path, build_gamecube_disc_bytes(*b"GZLE01", "The Wind Waker")).unwrap();
+
+    let formatted_output = step_gc_wii_disc_main_dol_and_format_output(
+        &HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string())
+            .with_main_dol_instruction_count(5)
+            .with_main_dol_trace_instruction_count(2)
+            .with_launch_capture_json_file_path(launch_capture_file_path.display().to_string()),
+    )
+    .unwrap();
+    let launch_capture_json: Value = serde_json::from_str(&fs::read_to_string(&launch_capture_file_path).unwrap()).unwrap();
+
+    assert!(formatted_output.contains(&format!("\nlaunch-capture-output path={} format=json", launch_capture_file_path.display())));
+    assert_eq!(launch_capture_json["captureFormatVersion"], 1);
+    assert_eq!(launch_capture_json["consoleName"], "GameCube");
+    assert_eq!(launch_capture_json["discFilePath"], disc_file_path.display().to_string());
+    assert_eq!(launch_capture_json["boot"]["mainDolInstructionCount"], 5);
+    assert_eq!(launch_capture_json["launch"]["instructionTraceRequestedCount"], 2);
+    assert_eq!(launch_capture_json["launch"]["instructionTraceCapturedCount"], 2);
+    assert_eq!(launch_capture_json["launch"]["instructionTrace"][0]["programCounterHex"], "0x80003100");
+    assert_eq!(launch_capture_json["launch"]["finalState"]["registers"][0]["name"], "r1");
+    assert_eq!(launch_capture_json["gamecube"]["iplProvided"], false);
+    assert!(launch_capture_json.get("wii").is_none());
+
+    fs::remove_dir_all(&temporary_directory).unwrap();
+}
+
+#[test]
+fn writes_a_wii_launch_capture_json_artifact_when_requested() {
+    let temporary_directory = create_temporary_media_directory("wii-main-dol-capture");
+    let disc_file_path = temporary_directory.join("capture.iso");
+    let launch_capture_file_path = temporary_directory.join("captures").join("launch.json");
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(WiiEncryptedPartitionBootMetadataFixture::new(
+            common_key_bytes,
+            title_key_bytes,
+            0x0001_0000_524D_4745,
+            1,
+        )),
+    );
+    fs::write(&disc_file_path, disc_bytes).unwrap();
+
+    let formatted_output = step_gc_wii_disc_main_dol_and_format_output(
+        &HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string())
+            .with_wii_common_key(1, common_key_bytes)
+            .with_main_dol_instruction_count(4)
+            .with_launch_capture_json_file_path(launch_capture_file_path.display().to_string()),
+    )
+    .unwrap();
+    let launch_capture_json: Value = serde_json::from_str(&fs::read_to_string(&launch_capture_file_path).unwrap()).unwrap();
+
+    assert!(formatted_output.contains(&format!("\nlaunch-capture-output path={} format=json", launch_capture_file_path.display())));
+    assert_eq!(launch_capture_json["consoleName"], "Wii");
+    assert_eq!(launch_capture_json["wii"]["decryptedDataAvailable"], true);
+    assert_eq!(launch_capture_json["wii"]["commonKeyIndexes"][0], 1);
+    assert_eq!(launch_capture_json["wii"]["dataPartition"]["partitionOffsetHex"], "0x00050000");
+    assert_eq!(launch_capture_json["wii"]["dataPartition"]["titleIdHex"], "0x10000524D4745");
+    assert_eq!(launch_capture_json["launch"]["runOutcome"]["executedInstructionCount"], 4);
+    assert_eq!(launch_capture_json["launch"]["finalState"]["machineState"]["privilegeLevel"], "supervisor");
+    assert!(launch_capture_json.get("gamecube").is_none());
 
     fs::remove_dir_all(&temporary_directory).unwrap();
 }

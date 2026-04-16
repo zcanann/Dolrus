@@ -1,0 +1,29 @@
+Session: 2026-04-15 20:56:11
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path diagnostics by teaching `app-headless gc-wii-disc-main-dol-step` to emit a structured JSON launch-capture artifact alongside the existing stepped text report.
+
+Summary:
+- Added an optional repeatable-owner-friendly `--launch-capture-json-file PATH` flag to `gc-wii-disc-main-dol-step` so GameCube and Wii stepped-launch runs can persist machine-readable diagnostics without changing the existing stdout summary.
+- Built a structured JSON artifact for both GameCube and Wii stepped-launch runs that records disc/header metadata, boot configuration, main-DOL launch state, run outcome, final selected registers, machine-state flags, and any captured instruction-trace lines.
+- Appended an explicit `launch-capture-output path=... format=json` line to the existing stepped report when an artifact is written so owner-facing runs still surface the generated file path directly.
+- Added parser coverage plus GameCube and Wii artifact-writing tests to keep the new capture path exercised through the real stepped-launch seam.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_main_dol_step_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this stayed inside the existing app-layer command/reporting seam and did not widen dependency direction beyond adding `serde`/`serde_json` to `app-headless` for artifact serialization.
+
+Most likely next step:
+- Reuse the new JSON launch-capture artifact from `app-desktop` or extend the same stepped-launch seam with bounded memory-write reporting so structured GC/Wii boot diagnostics become more actionable than register snapshots plus instruction traces alone.

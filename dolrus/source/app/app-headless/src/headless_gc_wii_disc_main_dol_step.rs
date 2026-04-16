@@ -9,6 +9,7 @@ use emulation_gamecube_machine::GameCubeMachine;
 use emulation_powerpc_interpreter::{InterpreterStopReason, PowerPcInterpreterRunOutcome};
 use emulation_wii_loader::{WiiPartitionDecryptionKeys, WiiProgramLoadRequest, WiiProgramLoader};
 use emulation_wii_machine::WiiMachine;
+use serde::Serialize;
 
 const DEFAULT_MAX_APPLOADER_CALLBACK_INSTRUCTION_COUNT: u64 = 0x100;
 const DEFAULT_MAIN_DOL_INSTRUCTION_COUNT: u64 = 1;
@@ -21,6 +22,7 @@ pub(crate) struct HeadlessGcWiiDiscMainDolStepRequest {
     maximum_apploader_callback_instruction_count: u64,
     main_dol_instruction_count: u64,
     main_dol_trace_instruction_count: u64,
+    launch_capture_json_file_path: Option<String>,
     wii_partition_decryption_keys: WiiPartitionDecryptionKeys,
 }
 
@@ -32,6 +34,7 @@ impl HeadlessGcWiiDiscMainDolStepRequest {
             maximum_apploader_callback_instruction_count: DEFAULT_MAX_APPLOADER_CALLBACK_INSTRUCTION_COUNT,
             main_dol_instruction_count: DEFAULT_MAIN_DOL_INSTRUCTION_COUNT,
             main_dol_trace_instruction_count: DEFAULT_MAIN_DOL_TRACE_INSTRUCTION_COUNT,
+            launch_capture_json_file_path: None,
             wii_partition_decryption_keys: WiiPartitionDecryptionKeys::new(),
         }
     }
@@ -68,6 +71,14 @@ impl HeadlessGcWiiDiscMainDolStepRequest {
         self
     }
 
+    pub(crate) fn with_launch_capture_json_file_path(
+        mut self,
+        launch_capture_json_file_path: String,
+    ) -> Self {
+        self.launch_capture_json_file_path = Some(launch_capture_json_file_path);
+        self
+    }
+
     pub(crate) fn with_wii_common_key(
         mut self,
         common_key_index: u8,
@@ -98,6 +109,10 @@ impl HeadlessGcWiiDiscMainDolStepRequest {
 
     pub(crate) const fn main_dol_trace_instruction_count(&self) -> u64 {
         self.main_dol_trace_instruction_count
+    }
+
+    pub(crate) fn launch_capture_json_file_path(&self) -> Option<&str> {
+        self.launch_capture_json_file_path.as_deref()
     }
 
     pub(crate) fn wii_partition_decryption_keys(&self) -> &WiiPartitionDecryptionKeys {
@@ -145,6 +160,120 @@ impl HeadlessPowerPcExecutionTraceCapture {
     ) -> Self {
         Self { run_outcome, trace_lines }
     }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessGcWiiMainDolLaunchCaptureArtifact {
+    capture_format_version: u32,
+    console_name: &'static str,
+    disc_file_path: String,
+    disc_format: &'static str,
+    disc_byte_count: usize,
+    header: HeadlessGcWiiDiscHeaderLaunchCaptureArtifact,
+    boot: HeadlessGcWiiMainDolBootLaunchCaptureArtifact,
+    launch: HeadlessPowerPcMainDolLaunchCaptureArtifact,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gamecube: Option<HeadlessGameCubeMainDolLaunchCaptureArtifact>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wii: Option<HeadlessWiiMainDolLaunchCaptureArtifact>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessGcWiiDiscHeaderLaunchCaptureArtifact {
+    disc_id: String,
+    game_title: String,
+    disc_number: u8,
+    disc_version: u8,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessGcWiiMainDolBootLaunchCaptureArtifact {
+    boot_path: String,
+    maximum_apploader_callback_instruction_count: u64,
+    main_dol_instruction_count: u64,
+    main_dol_trace_instruction_count: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessPowerPcMainDolLaunchCaptureArtifact {
+    entry_point_address_hex: String,
+    launch_program_counter_hex: String,
+    run_outcome: HeadlessPowerPcRunOutcomeLaunchCaptureArtifact,
+    final_state: HeadlessPowerPcFinalStateLaunchCaptureArtifact,
+    instruction_trace_requested_count: u64,
+    instruction_trace_captured_count: usize,
+    instruction_trace: Vec<HeadlessPowerPcInstructionTraceLaunchCaptureArtifact>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessPowerPcRunOutcomeLaunchCaptureArtifact {
+    executed_instruction_count: u64,
+    stop_reason: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessPowerPcFinalStateLaunchCaptureArtifact {
+    program_counter_hex: String,
+    link_register_hex: String,
+    registers: Vec<HeadlessPowerPcRegisterLaunchCaptureArtifact>,
+    machine_state: HeadlessPowerPcMachineStateLaunchCaptureArtifact,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessPowerPcRegisterLaunchCaptureArtifact {
+    name: &'static str,
+    value_hex: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessPowerPcMachineStateLaunchCaptureArtifact {
+    privilege_level: String,
+    instruction_relocation_enabled: bool,
+    data_relocation_enabled: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessPowerPcInstructionTraceLaunchCaptureArtifact {
+    step_index: u64,
+    program_counter_hex: String,
+    instruction_word_hex: String,
+    next_program_counter_hex: String,
+    link_register_hex: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessGameCubeMainDolLaunchCaptureArtifact {
+    ipl_provided: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ipl_path: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessWiiMainDolLaunchCaptureArtifact {
+    decrypted_data_available: bool,
+    common_key_indexes: Vec<u8>,
+    data_partition: HeadlessWiiDataPartitionLaunchCaptureArtifact,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadlessWiiDataPartitionLaunchCaptureArtifact {
+    partition_group_index: usize,
+    partition_index_within_group: usize,
+    partition_offset_hex: String,
+    title_id_hex: String,
+    common_key_index: u8,
 }
 
 pub(crate) fn step_gc_wii_disc_main_dol_and_format_output(step_request: &HeadlessGcWiiDiscMainDolStepRequest) -> Result<String, DolrusError> {
@@ -201,9 +330,57 @@ fn step_gamecube_disc_main_dol(
     let machine_state_register = execution_state.machine_state_register();
     let main_dol_image = load_report.main_dol_image();
     let instruction_trace_output = format_instruction_trace_output("gamecube", step_request.main_dol_trace_instruction_count(), &trace_capture.trace_lines);
+    let stop_reason = format_stop_reason(trace_capture.run_outcome);
+    let launch_capture_artifact = HeadlessGcWiiMainDolLaunchCaptureArtifact {
+        capture_format_version: 1,
+        console_name: "GameCube",
+        disc_file_path: step_request.disc_file_path().to_owned(),
+        disc_format: format_disc_format(disc_header.format()),
+        disc_byte_count: disc_bytes.len(),
+        header: HeadlessGcWiiDiscHeaderLaunchCaptureArtifact {
+            disc_id: disc_header.disc_id_text().to_owned(),
+            game_title: disc_header.game_title_text().to_owned(),
+            disc_number: disc_header.disc_number(),
+            disc_version: disc_header.disc_version(),
+        },
+        boot: HeadlessGcWiiMainDolBootLaunchCaptureArtifact {
+            boot_path: format!("{:?}", load_report.boot_path()),
+            maximum_apploader_callback_instruction_count: step_request.maximum_apploader_callback_instruction_count(),
+            main_dol_instruction_count: step_request.main_dol_instruction_count(),
+            main_dol_trace_instruction_count: step_request.main_dol_trace_instruction_count(),
+        },
+        launch: build_powerpc_launch_capture_artifact(
+            main_dol_image.entry_point_address(),
+            launch_program_counter,
+            trace_capture.run_outcome,
+            &trace_capture.trace_lines,
+            step_request.main_dol_trace_instruction_count(),
+            execution_state.program_counter(),
+            execution_state.link_register(),
+            &[
+                ("r1", execution_state.general_purpose_register(1)?),
+                ("r2", execution_state.general_purpose_register(2)?),
+                ("r3", execution_state.general_purpose_register(3)?),
+                ("r4", execution_state.general_purpose_register(4)?),
+                ("r6", execution_state.general_purpose_register(6)?),
+                ("r12", execution_state.general_purpose_register(12)?),
+            ],
+            format!("{:?}", machine_state_register.privilege_level).to_ascii_lowercase(),
+            machine_state_register.instruction_relocation_enabled,
+            machine_state_register.data_relocation_enabled,
+        ),
+        gamecube: Some(HeadlessGameCubeMainDolLaunchCaptureArtifact {
+            ipl_provided: load_report.ipl_image().is_some(),
+            ipl_path: load_report
+                .ipl_metadata()
+                .map(|ipl_metadata| ipl_metadata.source_path().as_str().to_owned()),
+        }),
+        wii: None,
+    };
+    let launch_capture_output = maybe_write_launch_capture_json_artifact(step_request.launch_capture_json_file_path(), &launch_capture_artifact)?;
 
     Ok(format!(
-        "Dolrus headless GC/Wii disc main-DOL step completed.\ndisc path={}\nformat={} bytes={}\nheader id={} title={} disc-number={} version={}\ngamecube boot={:?} max-apploader-callback-instructions={} main-dol-instructions={} main-dol-trace-instructions={}\ngamecube ipl provided={} path={}\ngamecube main-dol entry={} launch-pc={} executed-instructions={} stop-reason={}{}\ngamecube final pc={} lr={}\ngamecube registers r1={} r2={} r3={} r4={} r6={} r12={}\ngamecube machine-state privilege={} instruction-relocation={} data-relocation={}",
+        "Dolrus headless GC/Wii disc main-DOL step completed.\ndisc path={}\nformat={} bytes={}\nheader id={} title={} disc-number={} version={}\ngamecube boot={:?} max-apploader-callback-instructions={} main-dol-instructions={} main-dol-trace-instructions={}\ngamecube ipl provided={} path={}\ngamecube main-dol entry={} launch-pc={} executed-instructions={} stop-reason={}{}\ngamecube final pc={} lr={}\ngamecube registers r1={} r2={} r3={} r4={} r6={} r12={}\ngamecube machine-state privilege={} instruction-relocation={} data-relocation={}{}",
         step_request.disc_file_path(),
         format_disc_format(disc_header.format()),
         disc_bytes.len(),
@@ -222,7 +399,7 @@ fn step_gamecube_disc_main_dol(
         format_hex_u32(main_dol_image.entry_point_address()),
         format_hex_u32(launch_program_counter),
         trace_capture.run_outcome.executed_instruction_count(),
-        format_stop_reason(trace_capture.run_outcome),
+        stop_reason,
         instruction_trace_output,
         format_hex_u32(execution_state.program_counter()),
         format_hex_u32(execution_state.link_register()),
@@ -235,6 +412,7 @@ fn step_gamecube_disc_main_dol(
         format!("{:?}", machine_state_register.privilege_level).to_ascii_lowercase(),
         format_yes_no(machine_state_register.instruction_relocation_enabled),
         format_yes_no(machine_state_register.data_relocation_enabled),
+        launch_capture_output,
     ))
 }
 
@@ -278,9 +456,66 @@ fn step_wii_disc_main_dol(
         .main_dol_image()
         .ok_or_else(|| DolrusError::new("app-headless expected a typed Wii main DOL image before reporting stepped execution state"))?;
     let instruction_trace_output = format_instruction_trace_output("wii", step_request.main_dol_trace_instruction_count(), &trace_capture.trace_lines);
+    let stop_reason = format_stop_reason(trace_capture.run_outcome);
+    let launch_capture_artifact = HeadlessGcWiiMainDolLaunchCaptureArtifact {
+        capture_format_version: 1,
+        console_name: "Wii",
+        disc_file_path: step_request.disc_file_path().to_owned(),
+        disc_format: format_disc_format(disc_header.format()),
+        disc_byte_count: disc_bytes.len(),
+        header: HeadlessGcWiiDiscHeaderLaunchCaptureArtifact {
+            disc_id: disc_header.disc_id_text().to_owned(),
+            game_title: disc_header.game_title_text().to_owned(),
+            disc_number: disc_header.disc_number(),
+            disc_version: disc_header.disc_version(),
+        },
+        boot: HeadlessGcWiiMainDolBootLaunchCaptureArtifact {
+            boot_path: format!("{:?}", load_report.boot_path()),
+            maximum_apploader_callback_instruction_count: step_request.maximum_apploader_callback_instruction_count(),
+            main_dol_instruction_count: step_request.main_dol_instruction_count(),
+            main_dol_trace_instruction_count: step_request.main_dol_trace_instruction_count(),
+        },
+        launch: build_powerpc_launch_capture_artifact(
+            main_dol_image.entry_point_address(),
+            launch_program_counter,
+            trace_capture.run_outcome,
+            &trace_capture.trace_lines,
+            step_request.main_dol_trace_instruction_count(),
+            execution_state.program_counter(),
+            execution_state.link_register(),
+            &[
+                ("r1", execution_state.general_purpose_register(1)?),
+                ("r3", execution_state.general_purpose_register(3)?),
+                ("r4", execution_state.general_purpose_register(4)?),
+                ("r6", execution_state.general_purpose_register(6)?),
+                ("r12", execution_state.general_purpose_register(12)?),
+            ],
+            format!("{:?}", machine_state_register.privilege_level).to_ascii_lowercase(),
+            machine_state_register.instruction_relocation_enabled,
+            machine_state_register.data_relocation_enabled,
+        ),
+        gamecube: None,
+        wii: Some(HeadlessWiiMainDolLaunchCaptureArtifact {
+            decrypted_data_available: load_report.decrypted_partition_boot_metadata().is_some(),
+            common_key_indexes: step_request
+                .wii_partition_decryption_keys()
+                .common_keys()
+                .iter()
+                .map(|common_key| common_key.index())
+                .collect(),
+            data_partition: HeadlessWiiDataPartitionLaunchCaptureArtifact {
+                partition_group_index: data_partition_metadata.partition_group_index(),
+                partition_index_within_group: data_partition_metadata.partition_index_within_group(),
+                partition_offset_hex: format_hex_u64(data_partition_metadata.partition_offset_bytes()),
+                title_id_hex: format_hex_u64(title_ticket.title_id()),
+                common_key_index: title_ticket.common_key_index(),
+            },
+        }),
+    };
+    let launch_capture_output = maybe_write_launch_capture_json_artifact(step_request.launch_capture_json_file_path(), &launch_capture_artifact)?;
 
     Ok(format!(
-        "Dolrus headless GC/Wii disc main-DOL step completed.\ndisc path={}\nformat={} bytes={}\nheader id={} title={} disc-number={} version={}\nwii boot={:?} max-apploader-callback-instructions={} main-dol-instructions={} main-dol-trace-instructions={}\nwii decrypted-data available={} common-key-indexes={}\nwii data-partition group={} index={} partition-offset={} title-id={} common-key-index={}\nwii main-dol entry={} launch-pc={} executed-instructions={} stop-reason={}{}\nwii final pc={} lr={}\nwii registers r1={} r3={} r4={} r6={} r12={}\nwii machine-state privilege={} instruction-relocation={} data-relocation={}",
+        "Dolrus headless GC/Wii disc main-DOL step completed.\ndisc path={}\nformat={} bytes={}\nheader id={} title={} disc-number={} version={}\nwii boot={:?} max-apploader-callback-instructions={} main-dol-instructions={} main-dol-trace-instructions={}\nwii decrypted-data available={} common-key-indexes={}\nwii data-partition group={} index={} partition-offset={} title-id={} common-key-index={}\nwii main-dol entry={} launch-pc={} executed-instructions={} stop-reason={}{}\nwii final pc={} lr={}\nwii registers r1={} r3={} r4={} r6={} r12={}\nwii machine-state privilege={} instruction-relocation={} data-relocation={}{}",
         step_request.disc_file_path(),
         format_disc_format(disc_header.format()),
         disc_bytes.len(),
@@ -302,7 +537,7 @@ fn step_wii_disc_main_dol(
         format_hex_u32(main_dol_image.entry_point_address()),
         format_hex_u32(launch_program_counter),
         trace_capture.run_outcome.executed_instruction_count(),
-        format_stop_reason(trace_capture.run_outcome),
+        stop_reason,
         instruction_trace_output,
         format_hex_u32(execution_state.program_counter()),
         format_hex_u32(execution_state.link_register()),
@@ -314,6 +549,7 @@ fn step_wii_disc_main_dol(
         format!("{:?}", machine_state_register.privilege_level).to_ascii_lowercase(),
         format_yes_no(machine_state_register.instruction_relocation_enabled),
         format_yes_no(machine_state_register.data_relocation_enabled),
+        launch_capture_output,
     ))
 }
 
@@ -379,6 +615,89 @@ where
         PowerPcInterpreterRunOutcome::new(executed_instruction_count, final_stop_reason),
         trace_lines,
     ))
+}
+
+fn build_powerpc_launch_capture_artifact(
+    entry_point_address: u32,
+    launch_program_counter: u32,
+    run_outcome: PowerPcInterpreterRunOutcome,
+    trace_lines: &[HeadlessPowerPcInstructionTraceLine],
+    requested_trace_instruction_count: u64,
+    final_program_counter: u32,
+    final_link_register: u32,
+    register_values: &[(&'static str, u32)],
+    privilege_level: String,
+    instruction_relocation_enabled: bool,
+    data_relocation_enabled: bool,
+) -> HeadlessPowerPcMainDolLaunchCaptureArtifact {
+    HeadlessPowerPcMainDolLaunchCaptureArtifact {
+        entry_point_address_hex: format_hex_u32(entry_point_address),
+        launch_program_counter_hex: format_hex_u32(launch_program_counter),
+        run_outcome: HeadlessPowerPcRunOutcomeLaunchCaptureArtifact {
+            executed_instruction_count: run_outcome.executed_instruction_count(),
+            stop_reason: format_stop_reason(run_outcome),
+        },
+        final_state: HeadlessPowerPcFinalStateLaunchCaptureArtifact {
+            program_counter_hex: format_hex_u32(final_program_counter),
+            link_register_hex: format_hex_u32(final_link_register),
+            registers: register_values
+                .iter()
+                .map(|(register_name, register_value)| HeadlessPowerPcRegisterLaunchCaptureArtifact {
+                    name: register_name,
+                    value_hex: format_hex_u32(*register_value),
+                })
+                .collect(),
+            machine_state: HeadlessPowerPcMachineStateLaunchCaptureArtifact {
+                privilege_level,
+                instruction_relocation_enabled,
+                data_relocation_enabled,
+            },
+        },
+        instruction_trace_requested_count: requested_trace_instruction_count,
+        instruction_trace_captured_count: trace_lines.len(),
+        instruction_trace: trace_lines
+            .iter()
+            .map(|trace_line| HeadlessPowerPcInstructionTraceLaunchCaptureArtifact {
+                step_index: trace_line.step_index,
+                program_counter_hex: format_hex_u32(trace_line.program_counter),
+                instruction_word_hex: format_hex_u32(trace_line.instruction_word),
+                next_program_counter_hex: format_hex_u32(trace_line.next_program_counter),
+                link_register_hex: format_hex_u32(trace_line.link_register),
+            })
+            .collect(),
+    }
+}
+
+fn maybe_write_launch_capture_json_artifact(
+    launch_capture_json_file_path: Option<&str>,
+    launch_capture_artifact: &HeadlessGcWiiMainDolLaunchCaptureArtifact,
+) -> Result<String, DolrusError> {
+    let Some(launch_capture_json_file_path) = launch_capture_json_file_path else {
+        return Ok(String::new());
+    };
+
+    let launch_capture_output_path = Path::new(launch_capture_json_file_path);
+    if let Some(parent_directory) = launch_capture_output_path.parent()
+        && !parent_directory.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent_directory).map_err(|error| {
+            DolrusError::new(format!(
+                "app-headless could not create GC/Wii launch capture directory '{}': {error}",
+                parent_directory.display()
+            ))
+        })?;
+    }
+
+    let launch_capture_json = serde_json::to_string_pretty(launch_capture_artifact)
+        .map_err(|error| DolrusError::new(format!("app-headless could not serialize GC/Wii launch capture JSON: {error}")))?;
+    fs::write(launch_capture_output_path, launch_capture_json).map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not write GC/Wii launch capture JSON file '{}': {error}",
+            launch_capture_json_file_path
+        ))
+    })?;
+
+    Ok(format!("\nlaunch-capture-output path={} format=json", launch_capture_output_path.display()))
 }
 
 fn format_common_key_indexes(wii_partition_decryption_keys: &WiiPartitionDecryptionKeys) -> String {

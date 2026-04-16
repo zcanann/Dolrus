@@ -237,6 +237,8 @@ fn parse_gc_wii_disc_main_dol_step_command_accepts_optional_ipl_common_keys_and_
         "18".to_owned(),
         "--main-dol-trace-instructions".to_owned(),
         "4".to_owned(),
+        "--launch-capture-json-file".to_owned(),
+        "C:\\captures\\launch.json".to_owned(),
     ])
     .unwrap();
 
@@ -248,7 +250,8 @@ fn parse_gc_wii_disc_main_dol_step_command_accepts_optional_ipl_common_keys_and_
                 .with_wii_common_key(1, [0x42; 16])
                 .with_maximum_apploader_callback_instruction_count(512)
                 .with_main_dol_instruction_count(18)
-                .with_main_dol_trace_instruction_count(4),
+                .with_main_dol_trace_instruction_count(4)
+                .with_launch_capture_json_file_path("C:\\captures\\launch.json".to_owned()),
         }
     );
 }
