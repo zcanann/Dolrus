@@ -1,9 +1,10 @@
 use common_errors::DolrusError;
+use emulation_common_loader::boot_gc_wii_main_dol_from_apploader;
 use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayLaunchState};
 use emulation_wii_loader::WiiProgramLoadReport;
 
 use super::WiiMachine;
-use crate::{WiiMachineApploaderMainLoopDisposition, WiiMachineApploaderPhase};
+use crate::WiiMachineApploaderPhase;
 
 impl WiiMachine {
     /// Executes the staged apploader callbacks through close and stages the typed main DOL into MEM1.
@@ -12,30 +13,26 @@ impl WiiMachine {
         load_report: &WiiProgramLoadReport,
         maximum_instruction_count: u64,
     ) -> Result<(), DolrusError> {
-        if self.broadway_boot_state.apploader_phase() != WiiMachineApploaderPhase::Entry {
-            return Err(DolrusError::new(format!(
-                "wii machine can only boot the main DOL from the entry phase but the current phase is {}",
-                self.broadway_boot_state.apploader_phase().as_str()
-            )));
-        }
-
-        self.execute_current_apploader_callback_from_main_ram_until_return(maximum_instruction_count)?;
-        self.begin_apploader_init_call()?;
-        self.execute_current_apploader_callback_from_main_ram_until_return(maximum_instruction_count)?;
-        self.begin_apploader_main_call()?;
-
-        loop {
-            self.execute_current_apploader_callback_from_main_ram_until_return(maximum_instruction_count)?;
-            if self.complete_apploader_main_call_from_load_report(load_report)? == WiiMachineApploaderMainLoopDisposition::AdvanceToClose {
-                break;
-            }
-        }
-
-        self.execute_current_apploader_callback_from_main_ram_until_return(maximum_instruction_count)?;
-        self.complete_apploader_close_call()?;
-        self.stage_main_dol_from_load_report(load_report)?;
-
-        Ok(())
+        let current_phase = self.broadway_boot_state.apploader_phase();
+        boot_gc_wii_main_dol_from_apploader(
+            "wii machine",
+            current_phase.as_str(),
+            current_phase == WiiMachineApploaderPhase::Entry,
+            maximum_instruction_count,
+            self,
+            |machine, instruction_count| {
+                machine.execute_current_apploader_callback_from_main_ram_until_return(instruction_count)?;
+                Ok(())
+            },
+            |machine| machine.begin_apploader_init_call(),
+            |machine| machine.begin_apploader_main_call(),
+            |machine| Ok(machine.complete_apploader_main_call_from_load_report(load_report)? == crate::WiiMachineApploaderMainLoopDisposition::AdvanceToClose),
+            |machine| {
+                machine.complete_apploader_close_call()?;
+                Ok(())
+            },
+            |machine| machine.stage_main_dol_from_load_report(load_report),
+        )
     }
 
     /// Executes the staged apploader boot flow and returns the typed Broadway launch state at the main-DOL-ready boundary.

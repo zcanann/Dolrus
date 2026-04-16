@@ -1,0 +1,30 @@
+Session: 2026-04-15 18:09:41
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing by centralizing the shared apploader boot-flow sequencing so both console machine paths reuse one helper for entry-phase validation, init/main/close callback ordering, main-loop close advancement, and final main-DOL staging.
+
+Summary:
+- Added `gc_wii_apploader_boot_flow.rs` to `emulation-common-loader` with `boot_gc_wii_main_dol_from_apploader` plus focused unit coverage for non-entry rejection, successful multi-iteration main-loop sequencing, and close-completion error propagation.
+- Exported the new shared boot-flow helper from `emulation-common-loader`.
+- Refactored GameCube main-DOL boot flow to delegate the shared helper while preserving GameCube-specific callback execution, main-loop completion handling, and payload staging.
+- Refactored Wii main-DOL boot flow to delegate the same shared helper while preserving Wii-specific callback execution, main-loop completion handling, and payload staging.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_apploader_boot_flow.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_boot_flow.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_boot_flow.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-common-loader` from `dolrus/`.
+- Ran `cargo test -p emulation-gamecube-machine` from `dolrus/`.
+- Ran `cargo test -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The final `cargo test --workspace` pass completed successfully in this lane worktree.
+
+Notes:
+- Left the pre-existing unrelated dirty GBA files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`, `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`, and `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this remained a narrow shared apploader orchestration cleanup inside the existing emulation-common and console-machine layers.
+
+Most likely next step:
+- Continue lifting the remaining GC/Wii shared apploader execution-state or transfer-servicing seams if they still offer the smallest real bring-up unblocker, otherwise switch to the next direct GC/Wii bootability blocker with owner-visible leverage.
