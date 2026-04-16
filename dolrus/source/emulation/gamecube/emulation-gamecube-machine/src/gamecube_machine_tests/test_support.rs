@@ -15,12 +15,6 @@ pub(super) fn build_gamecube_load_report_with_apploader_close_return_value(applo
     build_gamecube_load_report_with_apploader_function_table_and_close_return_value(standard_apploader_function_table(), apploader_close_return_value)
 }
 
-pub(super) fn build_gamecube_load_report_with_apploader_function_table(
-    apploader_function_table: GameCubeMachineApploaderEntryFunctionTable
-) -> GameCubeProgramLoadReport {
-    build_gamecube_load_report_with_apploader_function_table_and_close_return_value(apploader_function_table, STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS)
-}
-
 pub(super) fn build_gamecube_load_report_with_ipl() -> GameCubeProgramLoadReport {
     build_gamecube_load_report(
         Some(build_sample_ipl_dump_bytes()),

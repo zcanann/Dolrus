@@ -4,8 +4,6 @@ use emulation_wii_loader::wii_synthetic_disc_fixture::{
 };
 use emulation_wii_loader::{WiiPartitionDecryptionKeys, WiiProgramLoadReport, WiiProgramLoadRequest, WiiProgramLoader};
 
-use crate::WiiMachineApploaderBootstrapState;
-
 use super::machine_bootstrap_helpers::standard_entry_populated_apploader_bootstrap_state;
 
 const COMMON_KEY_BYTES: [u8; 16] = [0x42; 16];
@@ -23,12 +21,8 @@ pub(crate) fn build_wii_load_report_with_apploader_close_return_value(apploader_
     )
 }
 
-pub(crate) fn build_wii_load_report_with_apploader_bootstrap_state(apploader_bootstrap_state: WiiMachineApploaderBootstrapState) -> WiiProgramLoadReport {
-    build_wii_load_report_with_apploader_bootstrap_state_and_close_return_value(apploader_bootstrap_state, STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS)
-}
-
 fn build_wii_load_report_with_apploader_bootstrap_state_and_close_return_value(
-    apploader_bootstrap_state: WiiMachineApploaderBootstrapState,
+    apploader_bootstrap_state: crate::WiiMachineApploaderBootstrapState,
     apploader_close_return_value: u32,
 ) -> WiiProgramLoadReport {
     let synthetic_apploader_program_descriptor =
