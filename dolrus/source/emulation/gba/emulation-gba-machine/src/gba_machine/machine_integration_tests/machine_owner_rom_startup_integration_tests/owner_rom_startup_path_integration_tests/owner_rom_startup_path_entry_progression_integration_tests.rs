@@ -1,4 +1,45 @@
+use super::super::owner_rom_startup_loop_test_support::build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers;
+use super::super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address_with_previous_address;
+use super::super::owner_rom_startup_rom_support::{OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS};
 use super::*;
+
+fn assert_owner_rom_no_bios_irq_handler_window_matches_staged_callback_thunk(machine: &GbaMachine) {
+    let actual_window_words = (0..7usize)
+        .map(|window_word_index| read_word(machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + (window_word_index as u32 * 4)))
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        actual_window_words,
+        vec![
+            0xE92D_4000,
+            0xE28F_E004,
+            0xE59F_0008,
+            0xE12F_FF10,
+            0xE8BD_4000,
+            0xE12F_FF1E,
+            OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1,
+        ]
+    );
+}
+
+fn owner_rom_no_bios_irq_handler_window_matches_staged_callback_thunk(machine: &GbaMachine) -> bool {
+    let expected_window_words = [
+        0xE92D_4000,
+        0xE28F_E004,
+        0xE59F_0008,
+        0xE12F_FF10,
+        0xE8BD_4000,
+        0xE12F_FF1E,
+        OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS | 1,
+    ];
+
+    expected_window_words
+        .iter()
+        .enumerate()
+        .all(|(window_word_index, expected_window_word)| {
+            read_word(machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + (window_word_index as u32 * 4)) == *expected_window_word
+        })
+}
 
 #[test]
 fn owner_rom_startup_entry_callback_return_surface_is_unchanged_when_real_shared_loop_prepare_producer_bytes_are_present() {
@@ -340,6 +381,149 @@ fn owner_rom_non_mode_two_startup_branch_allocates_primary_state_and_reaches_sha
         OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS
     );
     assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn owner_rom_startup_entry_first_internal_cpu_set_zero_fill_is_the_boundary_that_clears_a_preseeded_no_bios_irq_handler_window() {
+    let mut machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_staged_no_bios_irq_handler();
+
+    let reached_register_ram_reset_call =
+        step_machine_until_current_instruction_address_with_previous_address(&mut machine, OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS, 262_144);
+
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS)
+    );
+    assert!(reached_register_ram_reset_call.is_some());
+    assert_owner_rom_no_bios_irq_handler_window_matches_staged_callback_thunk(&machine);
+
+    machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS + 2)
+    );
+    assert!(owner_rom_no_bios_irq_handler_window_matches_staged_callback_thunk(&machine));
+    assert!(
+        machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| {
+                entry.instruction_address() == OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS
+                    && entry.software_interrupt_summary() == "RegisterRamReset(flags=0xFC)"
+            })
+    );
+
+    let reached_first_internal_cpu_set_call =
+        step_machine_until_current_instruction_address_with_previous_address(&mut machine, OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, 262_144);
+
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS)
+    );
+    assert!(reached_first_internal_cpu_set_call.is_some());
+    assert_owner_rom_no_bios_irq_handler_window_matches_staged_callback_thunk(&machine);
+
+    machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(
+        machine.runtime_state().unwrap().current_instruction_address(),
+        Some(OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS + 2)
+    );
+    for window_word_index in 0..7usize {
+        assert_eq!(
+            read_word(&machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + (window_word_index as u32 * 4)),
+            0x0000_0000
+        );
+    }
+    assert!(
+        machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| {
+                entry.instruction_address() == OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS
+                    && entry.software_interrupt_summary() == "CpuSet(src=0x03007FDC,dst=0x03000000,ctrl=0x05001E00)"
+            })
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn isolated_shared_loop_entry_builder_matches_the_real_startup_entry_stack_surface_at_first_shared_loop_entry() {
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let isolated_shared_loop_entry_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, false);
+
+    let reached_shared_startup_loop_entry =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
+
+    assert!(reached_shared_startup_loop_entry);
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    assert_eq!(
+        isolated_shared_loop_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    for register_index in [0usize, 1, 2, 3, ARM_STACK_POINTER_REGISTER_INDEX] {
+        assert_eq!(
+            full_startup_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            isolated_shared_loop_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            "register r{register_index} diverged from the real first shared-loop-entry surface"
+        );
+    }
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS),
+        read_word(&isolated_shared_loop_entry_machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS)
+    );
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS),
+        read_word(&isolated_shared_loop_entry_machine, OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS)
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        isolated_shared_loop_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap()
+    );
+    assert_eq!(
+        read_word(
+            &full_startup_entry_machine,
+            full_startup_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+        ),
+        read_word(
+            &isolated_shared_loop_entry_machine,
+            isolated_shared_loop_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+        )
+    );
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&isolated_shared_loop_entry_machine);
 }
 
 #[test]

@@ -1,0 +1,54 @@
+Session: 2026-04-15 22:59:21
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-22-50-52.txt.txt`
+- `session_logs/2026-04-15-22-34-10.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Correct the isolated owner-ROM shared-loop entry harness so it starts from the same shallow startup stack surface as the real startup path, then pin that alignment with a direct regression.
+
+Why this task:
+- The recent handoff already proved the full startup-entry second iteration still bypasses the real stop path, but the next blocker was still ambiguous because the smaller shared-loop harness was not guaranteed to match the real startup-entry surface at `0x0801_7E1C`.
+- Before spending another session chasing stop/IRQ behavior from a possibly mismatched harness, the highest-leverage enabling task was to make the isolated loop-entry builders faithfully mirror the real first shared-loop entry stack surface.
+- This stayed in the active GBA bootability track and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`.
+  - Adjusted `initialize_owner_rom_shared_startup_loop_entry_state` so shared-loop test builders now start from the shallow startup stack frame (`OWNER_ROM_STARTUP_STACK_POINTER - 0x20`) instead of the untouched startup entry stack.
+  - Seeded the top word of that shallow frame so the harness exposes a minimal concrete stack surface instead of an uninitialized deep-entry frame.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`.
+  - Added `isolated_shared_loop_entry_builder_matches_the_real_startup_entry_stack_surface_at_first_shared_loop_entry`.
+  - The regression drives the full startup path to the first real shared-loop entry and proves the isolated loop-front builder now matches that owner-ROM surface for the key entry registers, no-BIOS IRQ pointer state, allocator pointer, status flag, and top stack word.
+
+Important finding:
+- The shared-loop entry harness was previously starting from a deeper startup-entry stack than the real owner-ROM path keeps by the time it first reaches `0x0801_7E1C`.
+- After correcting that harness entry surface, both the new alignment regression and the existing real flag-service loop-front stop setup test still pass.
+- This means future stop-path debugging can rely on a more faithful isolated shared-loop harness instead of comparing against a known stack-surface mismatch.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the isolated owner-ROM shared-loop bring-up harness now matches the real startup-entry stack surface at first shared-loop entry, reducing diagnostic drift for follow-up stop/IRQ work.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine isolated_shared_loop_entry_builder_matches_the_real_startup_entry_stack_surface_at_first_shared_loop_entry -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_loop_flag_service_executes_real_stop_setup_inside_loop_front -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated dirty and untracked changes before this session, including desktop files, other GBA machine and GBA memory files, prior session logs, and verification directories.
+- I left those concurrent changes in place.
+
+Likely next step:
+- Re-run the full startup-entry second-iteration stop-path comparison against the now-faithful shared-loop harness and pin the next concrete state difference that still keeps the real reentry path from entering the loop-front flag-service stop boundary.

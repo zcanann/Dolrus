@@ -1,0 +1,55 @@
+Session: 2026-04-15 21:55:48
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-21-33-22.txt.txt`
+- `session_logs/2026-04-15-21-26-30.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Push the owner-ROM startup-entry no-BIOS IRQ seam one step deeper by extending the full startup-path harness with the same staged callback thunk surface the loop harness already uses, then pin what survives to second iteration return.
+
+Why this task:
+- Recent sessions had already tightened the staged loop harness and split the iteration-return coverage, but they still left the real startup-entry path ambiguous after first iteration return.
+- A live no-BIOS `007 - Everything or Nothing` repro now fails later on an IRQ thunk path that loads from BIOS address `0x14` and branches to `0xE55EC002`, so the highest-leverage bounded step was to determine whether pre-seeding the reduced IWRAM handler thunk actually survives the real startup-entry path.
+- Another agent may be on GC/Wii, so I stayed inside GBA owner-ROM startup tests.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+  - Added `build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_staged_no_bios_irq_handler()`.
+  - Refactored the startup-entry builder so the baseline and staged variants share the same ROM assembly path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests/shared_loop_iteration_return_surface_integration_tests.rs`
+  - Added a helper for asserting that the owner-ROM no-BIOS IRQ handler window at `0x0300_004C` is still the uninitialized all-`0xFFFF_FFFF` surface.
+  - Added a new regression:
+    - `owner_rom_startup_entry_second_shared_loop_iteration_return_surface_clears_a_preseeded_no_bios_irq_handler_thunk_back_to_the_uninitialized_iwram_window`
+
+Important finding:
+- Pre-seeding the full startup-entry harness with the staged owner-ROM no-BIOS IRQ callback thunk does not survive to second iteration return.
+- By that boundary, both the baseline machine and the thunk-seeded machine have the same visible startup surface, and the IWRAM handler window at `0x0300_004C` has been scrubbed back to the uninitialized `0xFFFF_FFFF` pattern.
+- That narrows the remaining owner-ROM blocker further:
+  - it is not only “the handler thunk was never staged,”
+  - it is now specifically “the startup-entry path actively clears or fails to repopulate that IWRAM handler window before later no-BIOS IRQ use.”
+
+Why this helps:
+- The repo now has a direct regression proving the real reduced startup path erases a preseeded handler-thunk surface before second iteration return.
+- The next step can focus on the startup-side scrub/copy path for the handler window instead of continuing to guess whether later IRQ resume behavior alone is responsible.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_iteration_return_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained prior uncommitted changes in `arm7tdmi_sequential_fetch_queue.rs`, the split iteration-return test files, and recent session logs before this session.
+- I left those in place and did not attempt to commit or push on top of the existing dirty state.
+
+Likely next step:
+- Inspect and pin the startup-entry code path that clears the `0x0300_004C` handler window between the staged thunk surface and second iteration return, because that is now the concrete remaining no-BIOS owner-ROM bring-up seam.

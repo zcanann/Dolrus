@@ -1,0 +1,59 @@
+Session: 2026-04-15 22:08:15
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-21-55-48.txt.txt`
+- `session_logs/2026-04-15-21-51-32.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the exact owner-ROM startup-entry boundary that destroys a preseeded no-BIOS IRQ handler thunk in low IWRAM.
+
+Why this task:
+- The most recent GBA startup-path work had already shown that the real owner-ROM startup entry path reaches first and second shared-loop iteration return with the no-BIOS IRQ handler pointer populated while the handler window at `0x0300_004C` ends up scrubbed back to the uninitialized surface.
+- That left the highest-leverage next step as narrowing the wipe to a specific startup boundary instead of continuing to speculate about later IRQ resume logic.
+- Another agent may be on GC/Wii, so I stayed inside the active GBA owner-ROM startup seam.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`.
+- Added a staged-thunk assertion helper for the owner-ROM no-BIOS IRQ handler window at `0x0300_004C`.
+- Added a new regression:
+  - `owner_rom_startup_entry_first_internal_cpu_set_zero_fill_is_the_boundary_that_clears_a_preseeded_no_bios_irq_handler_window`
+
+Important findings:
+- The owner-ROM startup-entry path does **not** lose the staged low-IWRAM IRQ thunk during the startup `RegisterRamReset` HLE call.
+- The thunk survives through:
+  - `RegisterRamReset(flags=0xFC)` at `0x081D_A6AC`
+- The thunk is cleared by the next internal startup HLE call:
+  - `CpuSet(src=0x03007FDC,dst=0x03000000,ctrl=0x05001E00)` at `0x081D_A69C`
+- That `CpuSet` zero-fill covers low IWRAM starting at `0x0300_0000`, so the preseeded handler window at `0x0300_004C` is zeroed immediately at that boundary.
+- This narrows the remaining owner-ROM blocker further:
+  - it is not `RegisterRamReset`,
+  - it is specifically the first internal startup `CpuSet` zero-fill over low IWRAM,
+  - so any future owner-ROM-compatible thunk surface must be repopulated after that fill or modeled through a different post-fill path.
+
+Capability advanced:
+- GBA bootability/debugging.
+- More specifically, the owner-ROM startup-path regression surface now pins the exact low-IWRAM wipe boundary that sits between startup entry and the later no-BIOS IRQ use.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_first_internal_cpu_set_zero_fill_is_the_boundary_that_clears_a_preseeded_no_bios_irq_handler_window -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated dirty changes before this session in deprecated desktop files, `arm7tdmi_sequential_fetch_queue.rs`, split startup-path iteration-return files, and prior session logs.
+- I left those changes in place and did not attempt to commit or push on top of the concurrent dirty state.
+
+Likely next step:
+- Follow the owner-ROM startup path immediately after the low-IWRAM `CpuSet(src=0x03007FDC,dst=0x03000000,ctrl=0x05001E00)` zero-fill to identify whether the real startup later repopulates the no-BIOS IRQ handler window or whether Dolrus needs a post-fill owner-ROM-specific seam to model that callback thunk surface.

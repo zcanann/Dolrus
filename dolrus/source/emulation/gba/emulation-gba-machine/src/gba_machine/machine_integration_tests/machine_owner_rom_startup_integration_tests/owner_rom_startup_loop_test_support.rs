@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
 
 use super::super::super::GbaMachine;
 use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, write_halfword, write_word};
@@ -555,6 +555,29 @@ pub(super) fn stage_owner_rom_startup_entry_callback_return_surface(machine: &mu
             register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS | 1)
         })
         .unwrap();
+}
+
+pub(super) fn stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(machine: &mut GbaMachine) {
+    const OWNER_ROM_STARTUP_ENTRY_REENTRY_FALLTHROUGH_ADDRESS: u32 = 0x0801_7E28;
+    const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
+
+    stage_owner_rom_startup_entry_callback_return_surface(machine);
+    machine.execute_next_arm7tdmi_instruction().unwrap();
+    machine.execute_next_arm7tdmi_instruction().unwrap();
+    machine.execute_next_arm7tdmi_instruction().unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_STARTUP_ENTRY_REENTRY_FALLTHROUGH_ADDRESS + 4)
+        })
+        .unwrap();
+    write_word(
+        machine,
+        OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x04,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1,
+    );
+    machine.arm7tdmi_sequential_fetch_queue.clear();
+    machine.arm7tdmi_next_instruction_fetch_is_sequential = false;
 }
 
 fn seed_owner_rom_startup_entry_shared_loop_carryover_surface(machine: &mut GbaMachine) {

@@ -1,0 +1,58 @@
+Session: 2026-04-15 22:34:10
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-22-23-13.txt.txt`
+- `session_logs/2026-04-15-22-21-34.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add a narrow no-BIOS IRQ compatibility path so the canonical blank IWRAM handler window can still unwind back to mainline, then prove that the owner-ROM stop-wake path can resume without manually restaging a thunk body.
+
+Why this task:
+- The recent handoff had already shown that the owner-ROM startup path reaches the first real stop/IRQ boundary with `0x03FF_FFFC` pointing at `0x0300_004C` while the IWRAM handler window is still blank.
+- In the current tree, `cargo test --workspace` was already green again, so the highest-leverage remaining GBA task was to turn that no-BIOS IRQ seam into working bootability progress rather than spending another session only extending diagnostics.
+- The narrowest defensible fix was to synthesize a return-only handler when the canonical no-BIOS IRQ target window is still fully blank, instead of guessing at owner-ROM-specific callback bytes.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Added a small compatibility check for the canonical no-BIOS IRQ handler entry at `0x0300_004C`.
+  - When BIOS is absent, the handler pointer still targets that canonical entry, and the whole handler window is either all `0x00000000` or all `0xFFFFFFFF`, the machine now executes a synthetic ARM `bx lr` opcode for that surface instead of trying to decode blank memory.
+  - The compatibility path does not mutate the IWRAM window contents.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`.
+  - Added `pending_irqs_without_a_loaded_bios_can_return_through_the_blank_canonical_iwram_irq_handler_window`.
+  - The regression proves a blank canonical window can unwind through the no-BIOS IRQ path and return to ARM mainline without writing synthetic bytes into IWRAM.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`.
+  - Added `owner_rom_startup_loop_flag_service_reaches_the_loop_front_boundary_through_the_synthetic_no_bios_irq_return_when_the_iwram_handler_window_is_cleared`.
+  - The regression proves the owner-ROM stop-wake path now resumes back through the real post-stop restore path and reaches the loop-front boundary even though the IWRAM handler window stays cleared.
+
+Behavior change:
+- A blank canonical no-BIOS IRQ handler surface is now treated as a return-only compatibility seam instead of a hard execution dead-end.
+- This specifically advances the owner-ROM stop-wake path from "reaches IRQ entry with no handler body" to "returns through IRQ and continues owner-ROM resume code" without baking owner-ROM-specific callback bytes into the core.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, the owner-ROM startup loop can now survive the first reachable stop-wake IRQ path even when the canonical no-BIOS handler window was wiped and never repopulated.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine pending_irqs_without_a_loaded_bios_can_return_through_the_blank_canonical_iwram_irq_handler_window -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_loop_flag_service_reaches_the_loop_front_boundary_through_the_synthetic_no_bios_irq_return_when_the_iwram_handler_window_is_cleared -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated dirty and untracked changes before this session, including deprecated desktop files, other GBA machine files, and prior session logs.
+- I left those concurrent changes in place.
+- I did not commit or push because the shared worktree is already carrying unrelated in-flight changes from other work in overlapping areas, and folding this session into that mixed state blindly would be unsafe.
+
+Likely next step:
+- Push the owner-ROM startup path past the next real IRQ-dependent boundary and confirm whether the synthetic return-only seam is sufficient for the remaining startup loop work, or whether a later boundary truly requires a richer no-BIOS callback surface.

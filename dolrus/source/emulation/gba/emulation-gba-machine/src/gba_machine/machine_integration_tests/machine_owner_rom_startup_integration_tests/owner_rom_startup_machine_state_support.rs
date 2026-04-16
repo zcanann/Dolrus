@@ -97,6 +97,8 @@ pub(super) fn initialize_owner_rom_hardware_setup_startup_state(machine: &mut Gb
 }
 
 pub(super) fn initialize_owner_rom_shared_startup_loop_entry_state(machine: &mut GbaMachine) {
+    const OWNER_ROM_SHARED_LOOP_ENTRY_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
+
     initialize_owner_rom_hardware_setup_startup_state(machine);
     write_word(
         machine,
@@ -122,9 +124,11 @@ pub(super) fn initialize_owner_rom_shared_startup_loop_entry_state(machine: &mut
             register_file.write_register(1, 0x0000_0001)?;
             register_file.write_register(2, OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS)?;
             register_file.write_register(3, OWNER_ROM_NON_MODE_TWO_STARTUP_TEMPLATE_ADDRESS)?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_SHARED_LOOP_ENTRY_STACK_POINTER)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS + 4)
         })
         .unwrap();
+    write_word(machine, OWNER_ROM_SHARED_LOOP_ENTRY_STACK_POINTER, 0x0000_0000);
 }
 
 pub(super) fn stage_owner_rom_no_bios_irq_handler_callback_thunk(machine: &mut GbaMachine) {

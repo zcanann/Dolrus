@@ -1,0 +1,57 @@
+Session: 2026-04-15 22:23:13
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-22-08-15.txt.txt`
+- `session_logs/2026-04-15-21-58-44.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM startup regression surface to the first reachable stop-service IRQ boundary and pin whether the no-BIOS handler body is still missing there.
+
+Why this task:
+- The previous session had already narrowed the wipe to the first internal startup `CpuSet` zero-fill, but the remaining open question was whether later reachable owner-ROM loop work repopulates the low-IWRAM no-BIOS IRQ thunk before the first meaningful stop/IRQ boundary.
+- A generic runtime fix is still underconstrained because the thunk body contains owner-ROM-specific callback bytes, so the next highest-leverage step was to prove the later boundary behavior instead of guessing at a machine-side rewrite.
+- This stayed inside the active GBA owner-ROM seam and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`.
+- Added a helper that asserts the owner-ROM no-BIOS IRQ handler window at `0x0300_004C` is still fully cleared.
+- Added a new regression:
+  - `owner_rom_startup_loop_flag_service_reaches_the_stop_boundary_with_the_no_bios_irq_handler_pointer_populated_but_the_iwram_handler_window_still_cleared`
+
+Important findings:
+- In the reachable loop-front stop-service path, the owner-ROM still reaches `0x0801_8AB2` with:
+  - `0x03FF_FFFC == 0x0300_004C`, and
+  - the `0x0300_004C` handler window still zeroed word-for-word.
+- This pushes the previously identified startup `CpuSet` wipe forward into the first real stop-service IRQ boundary:
+  - the pointer is live,
+  - the thunk body is still absent,
+  - so the later loop-front work exercised here does not repair that surface before the first owner-ROM stop/IRQ path.
+
+Capability advanced:
+- GBA bootability/debugging.
+- More specifically, the owner-ROM regression surface now proves that the missing no-BIOS IRQ thunk is still missing at the first reachable stop-service boundary, not just immediately after startup zero-fill or at early shared-loop returns.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_loop_flag_service_reaches_the_stop_boundary_with_the_no_bios_irq_handler_pointer_populated_but_the_iwram_handler_window_still_cleared -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated dirty changes before this session in deprecated desktop files, `arm7tdmi_sequential_fetch_queue.rs`, interrupt tests, split owner-ROM path files, and prior session logs.
+- I left those concurrent changes in place.
+- I did not commit or push because the workspace was already carrying unrelated concurrent changes in the same broader GBA/test area and I did not want to fold this handoff into that mixed state blindly.
+
+Likely next step:
+- Decide whether the eventual fix should be:
+  - an owner-ROM-specific post-wipe/post-pointer seam that restages the callback thunk bytes, or
+  - a narrower machine-side no-BIOS IRQ compatibility path that can safely synthesize the canonical thunk only when the callback target is actually known.

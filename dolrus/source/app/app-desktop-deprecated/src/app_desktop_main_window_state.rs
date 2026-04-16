@@ -36,9 +36,9 @@ use self::app_desktop_main_window_persistence::{
     save_persisted_main_window_state,
 };
 use self::app_desktop_main_window_selection_state::{
-    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_launch_button_label, build_main_window_status_line,
-    plural_suffix, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog,
-    should_show_make_active_button,
+    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details,
+    build_launch_button_label, build_main_window_status_line, plural_suffix, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
+    retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
 use self::app_desktop_main_window_workspace_theme::AppDesktopWorkspaceTheme;
 use self::app_desktop_main_window_workspace_widgets::{
@@ -989,18 +989,16 @@ impl AppDesktopMainWindowState {
             user_interface.spacing_mut().item_spacing.y = 6.0;
 
             for rom_file_path in &self.selected_direct_rom_file_paths {
+                let direct_rom_selection_details = build_direct_rom_file_selection_details(rom_file_path);
                 let actions = [WorkspaceActionButton::new("Remove", true, true)];
                 let row_response = draw_workspace_detail_row(
                     user_interface,
-                    rom_file_path
-                        .file_name()
-                        .and_then(|file_name| file_name.to_str())
-                        .unwrap_or("Unnamed ROM"),
-                    &format!("ROM: {}", rom_file_path.display()),
-                    Some(&format!("Save output: {}", rom_file_path.with_extension("sav").display())),
-                    "Picked",
+                    &direct_rom_selection_details.display_title,
+                    &direct_rom_selection_details.primary_detail,
+                    Some(&direct_rom_selection_details.secondary_detail),
+                    &direct_rom_selection_details.trailing_text,
                     false,
-                    true,
+                    direct_rom_selection_details.save_file_exists,
                     &actions,
                 );
 

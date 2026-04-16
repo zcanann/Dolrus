@@ -1,0 +1,62 @@
+Session: 2026-04-15 21:58:44
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-21-51-32.txt.txt`
+- `session_logs/2026-04-15-21-33-22.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Make the `app-desktop` picked-file Selection dock report real sibling save presence instead of treating every direct ROM pick as implicitly healthy.
+
+Why this task:
+- The README priority is still owner-visible browse/open usability through an app entry path, not more narrow cleanup in the owner-ROM startup test seam.
+- The current `app-desktop` workspace already supports direct ROM picking as the fallback path when the repo game library is unavailable, but its Selection dock hardcoded picked files as `"Picked"` with an always-healthy status.
+- That hid whether a direct ROM would launch with an existing sibling `.sav`, which is practical launch/debug friction in the current milestone.
+- This stays out of the concurrently dirty GBA startup/prefetch internals and improves the active desktop launch surface instead.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_selection_state.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`.
+- Added a pure helper that derives direct-picked ROM row details from the ROM path plus sibling `.sav` presence.
+- Wired the Selection dock's Picked Files rows to use:
+  - accurate trailing status text (`Save present` / `Save missing`),
+  - an explicit save detail line (`Save: ... (present|missing)`),
+  - the real health coloring instead of always marking the row OK.
+- Added focused tests for both missing-save and present-save direct-pick cases.
+
+Behavior changes:
+- Direct ROM picks in the `app-desktop` Selection dock now surface actual sibling save presence.
+- Picked-file rows no longer always appear healthy by default.
+- No emulator-core runtime behavior changed.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the fallback direct-ROM browse/open path in `app-desktop` now gives the owner accurate save-state context before launch, which reduces ambiguity when opening media outside the repo library.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- Pre-existing concurrent changes were already present and were left intact:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests/`
+  - `session_logs/2026-04-15-21-26-30.txt.txt`
+  - `session_logs/2026-04-15-21-33-22.txt.txt`
+  - `session_logs/2026-04-15-21-51-32.txt.txt`
+  - `session_logs/2026-04-15-21-55-48.txt.txt`
+- Those changes were not modified by this session.
+
+Likely next step:
+- Continue improving the owner-facing `app-desktop` launch surface by bringing direct-picked ROM rows closer to repo-library fidelity beyond save presence, but only if that remains the best browse/open usability move versus the next concrete GBA bootability seam.

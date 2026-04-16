@@ -15,9 +15,9 @@ use super::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, save_persisted_main_window_state,
 };
 use super::app_desktop_main_window_selection_state::{
-    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_launch_button_label, build_main_window_status_line,
-    build_selected_repo_rom_queries, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
-    retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
+    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details,
+    build_launch_button_label, build_main_window_status_line, build_selected_repo_rom_queries, resolve_active_staged_selection_source,
+    retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
 };
 use crate::{
     AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan,
@@ -85,6 +85,55 @@ fn retain_existing_direct_rom_file_paths_drops_missing_entries() {
     retain_existing_direct_rom_file_paths(&mut selected_direct_rom_file_paths);
 
     assert_eq!(selected_direct_rom_file_paths, vec![existing_direct_rom_file_path]);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_direct_rom_file_selection_details_reports_a_missing_sibling_save() {
+    let temporary_repository_root = create_temporary_repository_layout("direct-selection-details-missing-save");
+    let rom_file_path = temporary_repository_root
+        .join("external-roms")
+        .join("Golden Sun.gba");
+
+    fs::create_dir_all(rom_file_path.parent().unwrap()).unwrap();
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let direct_rom_selection_details = build_direct_rom_file_selection_details(&rom_file_path);
+
+    assert_eq!(direct_rom_selection_details.display_title, "Golden Sun.gba");
+    assert_eq!(direct_rom_selection_details.primary_detail, format!("ROM: {}", rom_file_path.display()));
+    assert_eq!(
+        direct_rom_selection_details.secondary_detail,
+        format!("Save: {} (missing)", rom_file_path.with_extension("sav").display())
+    );
+    assert_eq!(direct_rom_selection_details.trailing_text, "Save missing");
+    assert!(!direct_rom_selection_details.save_file_exists);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_direct_rom_file_selection_details_reports_a_present_sibling_save() {
+    let temporary_repository_root = create_temporary_repository_layout("direct-selection-details-present-save");
+    let rom_file_path = temporary_repository_root
+        .join("external-roms")
+        .join("Metroid Fusion.gba");
+    let save_file_path = rom_file_path.with_extension("sav");
+
+    fs::create_dir_all(rom_file_path.parent().unwrap()).unwrap();
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&save_file_path, [0x5A; 32]).unwrap();
+
+    let direct_rom_selection_details = build_direct_rom_file_selection_details(&rom_file_path);
+
+    assert_eq!(direct_rom_selection_details.display_title, "Metroid Fusion.gba");
+    assert_eq!(
+        direct_rom_selection_details.secondary_detail,
+        format!("Save: {} (present)", save_file_path.display())
+    );
+    assert_eq!(direct_rom_selection_details.trailing_text, "Save present");
+    assert!(direct_rom_selection_details.save_file_exists);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
