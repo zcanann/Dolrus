@@ -1,0 +1,33 @@
+Session: 2026-04-15 19:51:58
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible browse/open usability by surfacing existing GameCube and Wii loader metadata through a real `app-headless` inspection command, so this lane's boot-path work is no longer trapped entirely inside crate tests.
+
+Summary:
+- Added a new `app-headless gc-wii-disc-inspect` command that reads one GameCube or Wii disc image without booting a machine and reports shared disc-header fields plus console-specific boot metadata derived from the existing loader seams.
+- Wired optional `--gamecube-ipl-file` support into the GameCube inspection path and repeatable `--wii-common-key INDEX=HEXKEY` support into the Wii inspection path, while explicitly rejecting cross-console misuse of those flags at runtime.
+- Added focused parser and inspection tests, including synthetic end-to-end GameCube and Wii media coverage that exercises the new owner-facing output without widening the machine layer.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_app_command.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_inspection_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_inspection.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Fetched `origin/master`, fast-forward merged the latest `origin/master` into `agent-loop/gc_wii`, then re-applied this session's app-headless changes on top of the merged tip.
+- Re-ran `cargo fmt --all` from `dolrus/` after the master merge.
+- Re-ran `cargo test --workspace` from `dolrus/` on the merged tip; the full workspace pass completed successfully.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- Pulling latest `master` introduced unrelated desktop and headless GBA viewer changes that were already on `origin/master`; they were not modified in this lane beyond revalidation on the merged tip.
+- No ADR was needed; this change stayed inside app-layer command plumbing and reused the existing GC/Wii loader boundaries without widening the emulation dependency direction.
+
+Most likely next step:
+- Reuse this new inspection seam to expose a first owner-facing GC/Wii launch or boot-state capture path from `app-headless`, instead of continuing to add capability that only exists behind unit-test fixtures.

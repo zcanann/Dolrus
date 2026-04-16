@@ -245,14 +245,18 @@ version = "0.1.0"
 dependencies = [
  "app-gba-game-library",
  "common-errors",
+ "common-filesystem",
  "common-logging",
  "emulation-arm-core",
+ "emulation-common-disc",
+ "emulation-gamecube-loader",
  "emulation-gba-input",
  "emulation-gba-link",
  "emulation-gba-loader",
  "emulation-gba-machine",
  "emulation-session-orchestrator",
  "emulation-session-types",
+ "emulation-wii-loader",
  "platform-browser-launch",
 ]
 

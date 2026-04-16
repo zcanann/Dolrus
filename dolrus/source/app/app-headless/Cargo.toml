@@ -8,13 +8,17 @@ rust-version.workspace = true
 [dependencies]
 app-gba-game-library.workspace = true
 common-errors.workspace = true
+common-filesystem.workspace = true
 common-logging.workspace = true
+emulation-common-disc.workspace = true
 emulation-gba-input.workspace = true
 emulation-gba-machine.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-link.workspace = true
+emulation-gamecube-loader.workspace = true
 emulation-session-orchestrator.workspace = true
 emulation-session-types.workspace = true
+emulation-wii-loader.workspace = true
 platform-browser-launch.workspace = true
 
 [dev-dependencies]

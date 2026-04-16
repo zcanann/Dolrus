@@ -46,6 +46,7 @@ mod headless_gba_linked_session_runner;
 mod headless_gba_linked_session_session_step_view;
 #[cfg(test)]
 mod headless_gba_test_media;
+mod headless_gc_wii_disc_inspection;
 
 use common_errors::DolrusError;
 use common_logging::initialize_logging;
@@ -56,6 +57,7 @@ use std::path::{Path, PathBuf};
 use crate::headless_app_command::HeadlessAppCommand;
 use crate::headless_gba_cartridge_inspection::inspect_gba_cartridge_and_format_output;
 use crate::headless_gba_linked_session_command_execution::run_gba_linked_session_command;
+use crate::headless_gc_wii_disc_inspection::inspect_gc_wii_disc_and_format_output;
 
 fn main() {
     let _logging_was_initialized = initialize_logging();
@@ -106,6 +108,7 @@ where
             let _stdout_was_written = write_stdout_text(&format!("{}\n", HeadlessAppCommand::help_text()))?;
             Ok(None)
         }
+        HeadlessAppCommand::InspectGcWiiDisc { inspection_request } => Ok(Some(inspect_gc_wii_disc_and_format_output(&inspection_request)?)),
         HeadlessAppCommand::InspectGbaCartridge { inspection_request } => Ok(Some(inspect_gba_cartridge_and_format_output(&inspection_request)?)),
         HeadlessAppCommand::RunGbaLinkedSession {
             configuration,
