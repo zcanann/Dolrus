@@ -9,6 +9,7 @@ rust-version.workspace = true
 app-gba-game-library.workspace = true
 common-errors.workspace = true
 common-logging.workspace = true
+emulation-gba-input.workspace = true
 emulation-gba-machine.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-link.workspace = true

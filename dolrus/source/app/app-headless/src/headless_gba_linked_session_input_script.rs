@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_gba_input::GBA_KEY_MASK;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionPressedKeysStep {
@@ -45,6 +46,12 @@ impl HeadlessGbaLinkedSessionInputScript {
         session_step_index: usize,
         pressed_keys_mask: u16,
     ) -> Result<Self, DolrusError> {
+        if pressed_keys_mask & !GBA_KEY_MASK != 0 {
+            return Err(DolrusError::new(format!(
+                "app-headless expected the pressed-key update for GBA console {console_index} at session step {session_step_index} to stay within the 10 GBA keypad bits (0x{GBA_KEY_MASK:04X})"
+            )));
+        }
+
         if self
             .pressed_keys_steps
             .iter()
@@ -119,6 +126,18 @@ mod tests {
         assert_eq!(
             error.message(),
             "app-headless already has a pressed-key update for GBA console 0 at session step 1"
+        );
+    }
+
+    #[test]
+    fn with_pressed_keys_step_rejects_masks_outside_the_gba_keypad_range() {
+        let error = HeadlessGbaLinkedSessionInputScript::default()
+            .with_pressed_keys_step(0, 1, 0x0400)
+            .unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-headless expected the pressed-key update for GBA console 0 at session step 1 to stay within the 10 GBA keypad bits (0x03FF)"
         );
     }
 }

@@ -501,8 +501,13 @@ mod tests {
 
         assert!(formatted_output.contains("Applied input updates: 2."));
         assert!(formatted_output.contains("Applied JoyBus packet updates: 0."));
-        assert!(formatted_output.contains("\ninput-update session=92 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=true"));
-        assert!(formatted_output.contains("\ninput-update session=92 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false"));
+        assert!(
+            formatted_output
+                .contains("\ninput-update session=92 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 pressed-keys-labels=A keypad-irq-requested=true")
+        );
+        assert!(formatted_output.contains(
+            "\ninput-update session=92 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 pressed-keys-labels=NONE keypad-irq-requested=false"
+        ));
     }
 
     #[test]
@@ -1159,7 +1164,9 @@ mod tests {
                     .find("\nload-report session=98 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none")
                     .unwrap();
                 let input_line_index = formatted_output
-                    .find("\ninput-update session=98 step=0 console=1 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false")
+                    .find(
+                        "\ninput-update session=98 step=0 console=1 kind=GameBoyAdvance pressed-keys=0x0001 pressed-keys-labels=A keypad-irq-requested=false"
+                    )
                     .unwrap();
                 let packet_batch_line_index = formatted_output
                     .find("\njoybus-packet-batch session=98 step=0 packet-updates=1 consoles=1 digest=0x")

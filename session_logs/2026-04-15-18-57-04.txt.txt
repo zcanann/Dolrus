@@ -1,0 +1,70 @@
+Session: 2026-04-15 18:57:04
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-18-41-09.txt.txt`
+- `session_logs/2026-04-15-18-27-19.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Improve owner-facing GBA keypad scripting and reporting in `app-headless` so linked-session runs can accept readable key names, reject invalid keypad masks, and surface the final applied keypad state per console.
+
+Why this task:
+- The two most recent logs had both stayed in the desktop browse/open lane.
+- The current milestone still prioritizes real GBA launch/input/output capability, and another agent may be working on GC/Wii internals.
+- `app-headless` already supported scripted keypad updates, but the interface was still numeric-only and permissive in a way that made owner-authored step batches harder to write and debug.
+- Tightening that seam was a compact, owner-visible GBA/input improvement that fit the architecture without depending on GC/Wii work.
+
+Work completed:
+- Updated `dolrus/source/app/app-headless/Cargo.toml`.
+- Added `dolrus/source/app/app-headless/src/headless_gba_keypad_text.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_help.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_parsing.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_input_output_formatter.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_input_script.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+
+Behavior changes:
+- `--pressed-keys-step` now accepts either:
+  - numeric masks such as `0x0009`, or
+  - readable key-name sets such as `A+START`, `LEFT|UP`, or `NONE`.
+- Key-name parsing is case-insensitive and supports `+`, `,`, or `|` separators.
+- `app-headless` now rejects pressed-key masks that set bits outside the 10 GBA keypad bits instead of silently truncating them.
+- Detailed `input-update` report lines now include decoded key labels alongside the raw hex mask.
+- The linked-session run outcome now exposes each console’s last applied input update.
+- The HTML viewer and frame-grid-backed surfaces now show the final pressed keys and last input step per console, improving post-run inspection.
+- Added tests covering:
+  - named-key parsing
+  - out-of-range keypad-mask rejection
+  - unknown key-name rejection
+  - keypad label formatting
+  - script-level invalid mask rejection
+  - run-outcome lookup of the latest console-specific input update
+  - HTML viewer rendering of final pressed-key state
+
+Capability advanced:
+- Input.
+- More specifically, owner-authored linked-session scripts are now easier to write and safer to debug, and post-run output now exposes the effective final keypad state per console instead of leaving that state implicit in raw masks.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- This unit updated `dolrus/Cargo.lock` because `app-headless` now depends on the existing workspace `emulation-gba-input` crate for authoritative keypad-mask definitions.
+
+Likely next step:
+- Keep pushing owner-visible GBA execution utility in `app-headless` or the docked workspace, with preference for the next smallest task that improves real boot/input/render/debug flow rather than returning to another narrow launcher-empty-state iteration.

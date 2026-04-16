@@ -168,6 +168,16 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.applied_input_updates.len()
     }
 
+    pub(crate) fn last_applied_input_update(
+        &self,
+        console_index: usize,
+    ) -> Option<&HeadlessGbaLinkedSessionAppliedInputUpdate> {
+        self.applied_input_updates
+            .iter()
+            .rev()
+            .find(|applied_input_update| applied_input_update.console_index() == console_index)
+    }
+
     #[cfg(test)]
     pub fn applied_input_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedInputUpdate] {
         &self.applied_input_updates
@@ -312,6 +322,7 @@ mod tests {
     use emulation_session_types::SessionId;
 
     use super::{HeadlessGbaLinkedSessionRunOutcome, HeadlessGbaLinkedSessionRunTermination};
+    use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate;
     use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
     use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
@@ -368,5 +379,36 @@ mod tests {
         assert_eq!(run_outcome.initial_machine_cartridge_rom_source_path(0), Some("C:/roms/initial.gba"));
         assert_eq!(run_outcome.final_machine_media_views()[0].machine_media_provenance(), None);
         assert_eq!(run_outcome.final_machine_media_views()[0].cartridge_rom_source_path(), None);
+    }
+
+    #[test]
+    fn last_applied_input_update_surfaces_the_latest_console_specific_keypad_state() {
+        let run_outcome = HeadlessGbaLinkedSessionRunOutcome::new(
+            SessionId(108),
+            2,
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default(); 2],
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default(); 2],
+            vec![None, None],
+            HeadlessGbaLinkedSessionOwnerStepResults {
+                applied_input_updates: vec![
+                    HeadlessGbaLinkedSessionAppliedInputUpdate::new(0, 0, 0x0001, false),
+                    HeadlessGbaLinkedSessionAppliedInputUpdate::new(1, 1, 0x0002, false),
+                    HeadlessGbaLinkedSessionAppliedInputUpdate::new(3, 0, 0x0009, true),
+                ],
+                ..HeadlessGbaLinkedSessionOwnerStepResults::default()
+            },
+            HeadlessGbaLinkedSessionRunReport::default(),
+            HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
+        );
+
+        assert_eq!(
+            run_outcome.last_applied_input_update(0),
+            Some(&HeadlessGbaLinkedSessionAppliedInputUpdate::new(3, 0, 0x0009, true))
+        );
+        assert_eq!(
+            run_outcome.last_applied_input_update(1),
+            Some(&HeadlessGbaLinkedSessionAppliedInputUpdate::new(1, 1, 0x0002, false))
+        );
+        assert_eq!(run_outcome.last_applied_input_update(2), None);
     }
 }

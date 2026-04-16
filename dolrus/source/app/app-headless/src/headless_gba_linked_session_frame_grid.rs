@@ -2,6 +2,7 @@ use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaProgramLoadReport};
 use emulation_gba_machine::{GbaMachineBootPath, GbaMachineVisibleFrame};
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 
+use crate::headless_gba_keypad_text::format_pressed_keys_labels;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
 pub(crate) const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
@@ -16,6 +17,8 @@ pub(crate) struct HeadlessGbaLinkedSessionFrameGridConsoleView {
     pub(crate) media_label: String,
     pub(crate) provenance_label: String,
     pub(crate) rom_path_label: String,
+    pub(crate) pressed_keys_label: String,
+    pub(crate) last_input_step_label: String,
 }
 
 pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<HeadlessGbaLinkedSessionFrameGridConsoleView> {
@@ -37,6 +40,7 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
             let (boot_label, media_label, provenance_label, rom_path_label) = final_machine_media_view
                 .map(build_media_labels)
                 .unwrap_or_else(|| ("None".to_owned(), "No final media snapshot.".to_owned(), "none".to_owned(), "none".to_owned()));
+            let (pressed_keys_label, last_input_step_label) = build_input_labels(run_outcome.last_applied_input_update(console_index));
 
             HeadlessGbaLinkedSessionFrameGridConsoleView {
                 console_index,
@@ -54,6 +58,8 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
                 media_label,
                 provenance_label,
                 rom_path_label,
+                pressed_keys_label,
+                last_input_step_label,
             }
         })
         .collect()
@@ -126,6 +132,19 @@ fn format_media_provenance_label(
 
 fn format_rom_source_path_label(cartridge_rom_source_path: Option<&str>) -> String {
     cartridge_rom_source_path.unwrap_or("none").to_owned()
+}
+
+fn build_input_labels(
+    latest_applied_input_update: Option<&crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate>
+) -> (String, String) {
+    let Some(latest_applied_input_update) = latest_applied_input_update else {
+        return ("NONE".to_owned(), "none".to_owned());
+    };
+
+    (
+        format_pressed_keys_labels(latest_applied_input_update.pressed_keys_mask()),
+        latest_applied_input_update.session_step_index().to_string(),
+    )
 }
 
 fn format_cartridge_label(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
