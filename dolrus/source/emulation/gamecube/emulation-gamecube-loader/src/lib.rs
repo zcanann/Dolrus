@@ -19,9 +19,6 @@ mod gamecube_program_load_report;
 mod gamecube_program_load_request;
 mod gamecube_program_loader;
 
-pub use emulation_common_loader::{
-    GcWiiApploaderEntryFunctionTable as GameCubeApploaderEntryFunctionTable, GcWiiApploaderTransferRequest as GameCubeApploaderTransferRequest,
-};
 pub use gamecube_apploader_bootstrap_context::GameCubeApploaderBootstrapState;
 pub use gamecube_apploader_bootstrap_image::GameCubeApploaderBootstrapImage;
 pub use gamecube_apploader_image::GameCubeApploaderImage;

@@ -1,0 +1,27 @@
+Session: 2026-04-15 19:10:44
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing cleanup by tightening console loader crate surfaces, so the shared apploader entry-table and transfer-request types now stay owned by `emulation-common-loader` instead of leaking through the GameCube and Wii loader public APIs.
+
+Summary:
+- Removed the public `GameCubeApploaderEntryFunctionTable` / `GameCubeApploaderTransferRequest` and `WiiApploaderEntryFunctionTable` / `WiiApploaderTransferRequest` aliases from the console loader crate roots because they no longer had meaningful cross-crate consumers after the shared apploader extraction.
+- Updated the Wii synthetic disc fixture to use `GcWiiApploaderEntryFunctionTable` directly from `emulation-common-loader`, keeping its local helper surface intact without re-widening the Wii loader API.
+- Retargeted the GameCube and Wii machine test-only aliases to `emulation-common-loader`, so existing GC/Wii machine tests still read naturally while the console loader crates expose less incidental shared plumbing.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_synthetic_disc_fixture.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The full workspace test pass completed successfully in this lane worktree after the GC/Wii loader surface tightening.
+
+Notes:
+- Left the pre-existing unrelated dirty GBA files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane remained scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this cleanup reduced unnecessary public API surface while preserving the existing dependency direction and the recent shared apploader ownership move into `emulation-common-loader`.
+
+Most likely next step:
+- Inspect the remaining GC/Wii loader and machine public re-exports for other shared helper aliases that are only serving internal tests, then stop if the remaining surface is already aligned and move to the next direct GC/Wii bootability blocker.

@@ -3,29 +3,22 @@ use std::convert::TryFrom;
 use aes::Aes128;
 use aes::cipher::{BlockDecrypt, KeyInit, generic_array::GenericArray};
 use common_errors::DolrusError;
-use emulation_common_loader::validate_gc_wii_boot_region_layout;
 
+#[cfg(test)]
 use crate::{
-    WiiApploaderImage, WiiApploaderLoadMetadata, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiPartitionDataImage,
-    WiiPartitionDecryptionKeys,
+    WiiApploaderImage, WiiApploaderLoadMetadata, WiiDecryptedPartitionBootMetadata,
+    wii_decrypted_partition_boot_metadata::parse_wii_decrypted_partition_boot_metadata,
 };
+use crate::{WiiDataPartitionLoadMetadata, WiiPartitionDataImage, WiiPartitionDecryptionKeys};
 
 const WII_AES_BLOCK_BYTE_COUNT: usize = 16;
 const WII_PARTITION_DATA_CLUSTER_BYTE_COUNT: usize = 0x8000;
 const WII_PARTITION_DATA_CLUSTER_HASH_BYTE_COUNT: usize = 0x0400;
 const WII_PARTITION_DATA_CLUSTER_USER_DATA_BYTE_COUNT: usize = 0x7C00;
 const WII_PARTITION_DATA_CLUSTER_USER_DATA_IV_OFFSET: usize = 0x03D0;
-const WII_BOOT_HEADER_MAIN_DOL_OFFSET_OFFSET: usize = 0x0420;
-const WII_BOOT_HEADER_FST_OFFSET_OFFSET: usize = 0x0424;
-const WII_BOOT_HEADER_FST_SIZE_OFFSET: usize = 0x0428;
-const WII_BOOT_HEADER_FST_MAXIMUM_SIZE_OFFSET: usize = 0x042C;
-const WII_BOOT_METADATA_REQUIRED_BYTE_COUNT: usize = 0x245C;
+#[cfg(test)]
 const WII_APPLOADER_OFFSET_BYTES: u64 = 0x2440;
-const WII_APPLOADER_BUILD_DATE_OFFSET: usize = WII_APPLOADER_OFFSET_BYTES as usize;
-const WII_APPLOADER_BUILD_DATE_BYTE_COUNT: usize = 16;
-const WII_APPLOADER_ENTRY_POINT_OFFSET: usize = 0x2450;
-const WII_APPLOADER_CODE_SIZE_OFFSET: usize = 0x2454;
-const WII_APPLOADER_TRAILER_SIZE_OFFSET: usize = 0x2458;
+#[cfg(test)]
 const WII_APPLOADER_HEADER_BYTE_COUNT: u64 = 0x20;
 
 #[derive(Debug, Default)]
@@ -33,77 +26,23 @@ pub(crate) struct WiiEncryptedPartitionDataReader;
 
 impl WiiEncryptedPartitionDataReader {
     /// Decrypts the first Wii data cluster and extracts the boot DOL, FST, and apploader coordinates.
+    #[cfg(test)]
     pub(crate) fn read_boot_metadata(
         disc_bytes: &[u8],
         partition_metadata: WiiDataPartitionLoadMetadata,
         decryption_keys: &WiiPartitionDecryptionKeys,
     ) -> Result<WiiDecryptedPartitionBootMetadata, DolrusError> {
-        if partition_metadata.partition_header().data_size_bytes() < WII_BOOT_METADATA_REQUIRED_BYTE_COUNT as u64 {
-            return Err(DolrusError::new(format!(
-                "wii encrypted partition data reader requires at least {WII_BOOT_METADATA_REQUIRED_BYTE_COUNT} bytes of partition data to inspect boot metadata but partition only declares {}",
-                partition_metadata.partition_header().data_size_bytes()
-            )));
-        }
-
         let first_cluster_user_data = read_cluster_user_data(disc_bytes, partition_metadata, decryption_keys, 0)?;
-        let main_dol_offset_bytes = u64::from(read_big_endian_u32(&first_cluster_user_data, WII_BOOT_HEADER_MAIN_DOL_OFFSET_OFFSET)?);
-        let fst_offset_bytes = u64::from(read_big_endian_u32(&first_cluster_user_data, WII_BOOT_HEADER_FST_OFFSET_OFFSET)?);
-        let fst_size_bytes = read_big_endian_u32(&first_cluster_user_data, WII_BOOT_HEADER_FST_SIZE_OFFSET)?;
-        let fst_maximum_size_bytes = read_big_endian_u32(&first_cluster_user_data, WII_BOOT_HEADER_FST_MAXIMUM_SIZE_OFFSET)?;
-        let apploader_build_date_bytes =
-            read_fixed_byte_array::<WII_APPLOADER_BUILD_DATE_BYTE_COUNT>(&first_cluster_user_data, WII_APPLOADER_BUILD_DATE_OFFSET, "apploader build date")?;
-        let apploader_entry_point_address = read_big_endian_u32(&first_cluster_user_data, WII_APPLOADER_ENTRY_POINT_OFFSET)?;
-        let apploader_code_size_bytes = read_big_endian_u32(&first_cluster_user_data, WII_APPLOADER_CODE_SIZE_OFFSET)?;
-        let apploader_trailer_size_bytes = read_big_endian_u32(&first_cluster_user_data, WII_APPLOADER_TRAILER_SIZE_OFFSET)?;
-        let apploader_total_byte_count = WII_APPLOADER_HEADER_BYTE_COUNT + u64::from(apploader_code_size_bytes) + u64::from(apploader_trailer_size_bytes);
-
-        validate_partition_data_region(partition_metadata.partition_header().data_size_bytes(), main_dol_offset_bytes, 1, "main dol")?;
-        validate_partition_data_region(
-            partition_metadata.partition_header().data_size_bytes(),
-            fst_offset_bytes,
-            u64::from(fst_size_bytes),
-            "fst",
-        )?;
-        validate_partition_data_region(
-            partition_metadata.partition_header().data_size_bytes(),
-            WII_APPLOADER_OFFSET_BYTES,
-            apploader_total_byte_count,
-            "apploader",
-        )?;
-        validate_gc_wii_boot_region_layout(
+        parse_wii_decrypted_partition_boot_metadata(
             "wii encrypted partition data reader",
-            main_dol_offset_bytes,
-            None,
-            fst_offset_bytes,
-            fst_size_bytes,
-            fst_maximum_size_bytes,
-            WII_APPLOADER_OFFSET_BYTES,
-            apploader_total_byte_count,
-        )?;
-
-        let partition_data_absolute_offset_bytes = partition_metadata.partition_data_absolute_offset_bytes();
-        let apploader_absolute_offset_bytes = checked_add_u64(partition_data_absolute_offset_bytes, WII_APPLOADER_OFFSET_BYTES, "apploader absolute offset")?;
-        let apploader = WiiApploaderLoadMetadata::new(
-            WII_APPLOADER_OFFSET_BYTES,
-            apploader_absolute_offset_bytes,
-            apploader_build_date_bytes,
-            apploader_entry_point_address,
-            apploader_code_size_bytes,
-            apploader_trailer_size_bytes,
-            apploader_total_byte_count,
-        );
-        Ok(WiiDecryptedPartitionBootMetadata::new(
-            main_dol_offset_bytes,
-            checked_add_u64(partition_data_absolute_offset_bytes, main_dol_offset_bytes, "main dol absolute offset")?,
-            fst_offset_bytes,
-            checked_add_u64(partition_data_absolute_offset_bytes, fst_offset_bytes, "fst absolute offset")?,
-            fst_size_bytes,
-            fst_maximum_size_bytes,
-            apploader,
-        ))
+            &first_cluster_user_data,
+            partition_metadata.partition_header().data_size_bytes(),
+            partition_metadata.partition_data_absolute_offset_bytes(),
+        )
     }
 
     /// Decrypts the Wii apploader header/body/trailer bytes from the logical partition-data stream.
+    #[cfg(test)]
     pub(crate) fn read_apploader_image(
         disc_bytes: &[u8],
         partition_metadata: WiiDataPartitionLoadMetadata,
@@ -299,28 +238,6 @@ fn aes128_cbc_decrypt_no_padding(
     }
 
     Ok(decrypted_bytes)
-}
-
-fn read_big_endian_u32(
-    bytes: &[u8],
-    byte_offset: usize,
-) -> Result<u32, DolrusError> {
-    let required_byte_count = byte_offset
-        .checked_add(4)
-        .ok_or_else(|| DolrusError::new("wii encrypted partition data reader byte offset overflowed"))?;
-    if bytes.len() < required_byte_count {
-        return Err(DolrusError::new(format!(
-            "wii encrypted partition data reader requires at least {required_byte_count} bytes but only received {}",
-            bytes.len()
-        )));
-    }
-
-    Ok(u32::from_be_bytes([
-        bytes[byte_offset],
-        bytes[byte_offset + 1],
-        bytes[byte_offset + 2],
-        bytes[byte_offset + 3],
-    ]))
 }
 
 fn read_fixed_byte_array<const BYTE_COUNT: usize>(

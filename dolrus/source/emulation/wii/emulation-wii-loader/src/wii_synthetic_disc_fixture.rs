@@ -1,7 +1,8 @@
 use aes::cipher::{BlockEncrypt, KeyInit};
 use emulation_common_disc::{DISC_HEADER_REQUIRED_BYTE_COUNT, DiscFormat};
+use emulation_common_loader::GcWiiApploaderEntryFunctionTable;
 
-use crate::{WiiApploaderBootstrapState, WiiApploaderEntryFunctionTable, WiiApploaderLoadMetadata};
+use crate::{WiiApploaderBootstrapState, WiiApploaderLoadMetadata};
 
 pub const STANDARD_SYNTHETIC_MAIN_DOL_ENTRY_POINT_ADDRESS: u32 = 0x8000_3100;
 pub const STANDARD_SYNTHETIC_APPLOADER_OFFSET_BYTES: u64 = 0x2440;
@@ -44,7 +45,7 @@ impl WiiSyntheticApploaderProgramDescriptor {
         self
     }
 
-    const fn entry_function_table(self) -> WiiApploaderEntryFunctionTable {
+    const fn entry_function_table(self) -> GcWiiApploaderEntryFunctionTable {
         self.staged_entry_bootstrap_state.entry_function_table()
     }
 
@@ -541,7 +542,7 @@ fn write_synthetic_apploader_body_bytes(
     apploader_code_offset: usize,
     apploader_code_size_bytes: usize,
     apploader_trailer_size_bytes: usize,
-    apploader_function_table: WiiApploaderEntryFunctionTable,
+    apploader_function_table: GcWiiApploaderEntryFunctionTable,
     close_return_value: u32,
 ) {
     for apploader_code_byte_index in 0..apploader_code_size_bytes {

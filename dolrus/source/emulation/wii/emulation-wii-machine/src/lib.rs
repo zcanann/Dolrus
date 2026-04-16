@@ -8,9 +8,9 @@ mod wii_main_ram;
 #[cfg(test)]
 mod wii_machine_tests;
 
-pub(crate) use emulation_wii_loader::WiiApploaderBootstrapState as WiiMachineApploaderBootstrapState;
 #[cfg(test)]
-pub(crate) use emulation_wii_loader::WiiApploaderTransferRequest as WiiMachineApploaderTransferRequest;
+pub(crate) use emulation_common_loader::GcWiiApploaderTransferRequest as WiiMachineApploaderTransferRequest;
+pub(crate) use emulation_wii_loader::WiiApploaderBootstrapState as WiiMachineApploaderBootstrapState;
 pub(crate) use emulation_wii_loader::{WiiBootstrapApploaderSurface as WiiMachineApploaderBootstrapSurface, WiiBootstrapFileSystemTableLayout};
 pub use wii_machine::WiiMachine;
 pub(crate) use wii_machine::WiiMachineMainDolHandoffState;

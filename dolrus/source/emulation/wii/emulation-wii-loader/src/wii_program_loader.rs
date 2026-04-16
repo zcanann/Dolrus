@@ -7,8 +7,9 @@ use emulation_common_loader::{
 use emulation_powerpc_broadway::BroadwayModel;
 
 use crate::{
-    WiiApploaderBootstrapImage, WiiBootPath, WiiDataPartitionLoadMetadata, WiiDiscIdentity, WiiPartitionTicket, WiiProgramLoadReport, WiiProgramLoadRequest,
-    build_wii_bootstrap_mem1_reservations, wii_encrypted_partition_data_reader::WiiEncryptedPartitionDataReader,
+    WiiApploaderBootstrapImage, WiiApploaderImage, WiiBootPath, WiiDataPartitionLoadMetadata, WiiDecryptedPartitionBootMetadata, WiiDiscIdentity,
+    WiiPartitionTicket, WiiProgramLoadReport, WiiProgramLoadRequest, build_wii_bootstrap_mem1_reservations,
+    wii_encrypted_partition_data_reader::WiiEncryptedPartitionDataReader,
 };
 
 #[derive(Debug, Default)]
@@ -41,21 +42,17 @@ impl WiiProgramLoader {
             )?),
             None => None,
         };
-        let decrypted_partition_boot_metadata = match load_request.partition_decryption_keys() {
-            Some(partition_decryption_keys) => Some(WiiEncryptedPartitionDataReader::read_boot_metadata(
-                load_request.disc_bytes(),
+        let decrypted_partition_boot_metadata = match data_partition_image.as_ref() {
+            Some(partition_data_image) => Some(WiiDecryptedPartitionBootMetadata::from_partition_data_image(
+                partition_data_image,
                 data_partition_metadata,
-                partition_decryption_keys,
             )?),
             None => None,
         };
-        let apploader_image = match (load_request.partition_decryption_keys(), decrypted_partition_boot_metadata) {
-            (Some(partition_decryption_keys), Some(boot_metadata)) => Some(WiiEncryptedPartitionDataReader::read_apploader_image(
-                load_request.disc_bytes(),
-                data_partition_metadata,
-                partition_decryption_keys,
-                boot_metadata.apploader(),
-            )?),
+        let apploader_image = match (data_partition_image.as_ref(), decrypted_partition_boot_metadata) {
+            (Some(partition_data_image), Some(boot_metadata)) => {
+                Some(WiiApploaderImage::from_partition_data_image(partition_data_image, boot_metadata.apploader())?)
+            }
             _ => None,
         };
         let apploader_bootstrap_image = match apploader_image.as_ref() {

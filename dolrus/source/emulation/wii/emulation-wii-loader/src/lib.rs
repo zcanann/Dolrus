@@ -20,9 +20,6 @@ mod wii_program_load_request;
 mod wii_program_loader;
 pub mod wii_synthetic_disc_fixture;
 
-pub use emulation_common_loader::{
-    GcWiiApploaderEntryFunctionTable as WiiApploaderEntryFunctionTable, GcWiiApploaderTransferRequest as WiiApploaderTransferRequest,
-};
 pub use wii_apploader_bootstrap_context::WiiApploaderBootstrapState;
 pub use wii_apploader_bootstrap_image::WiiApploaderBootstrapImage;
 pub use wii_apploader_image::WiiApploaderImage;

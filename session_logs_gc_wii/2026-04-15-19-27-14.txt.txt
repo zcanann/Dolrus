@@ -1,0 +1,28 @@
+Session: 2026-04-15 19:27:14
+Lane: gc_wii
+Capability advanced: Wii optical-disc boot-path efficiency and shared loader correctness by making the decrypted logical partition image the single source for early boot metadata and apploader reconstruction during load-report assembly, removing redundant region re-decryption from the GC/Wii-adjacent Wii bring-up path.
+
+Summary:
+- Added Wii loader helpers that reconstruct decrypted partition boot metadata and apploader bytes directly from a `WiiPartitionDataImage`, with focused unit coverage for both boot metadata extraction and apploader image recovery from the logical partition stream.
+- Updated `WiiProgramLoader::build_load_report` to reuse the already decrypted partition image for boot metadata, apploader image, main DOL, and FST extraction instead of decrypting the full partition and then separately decrypting the first cluster and apploader region again.
+- Retained the old encrypted-reader partial helpers as test-only seams so the cluster-level decryption behavior still has direct coverage, while the runtime load-report path now goes through the new decrypted-image reconstruction flow.
+
+Files changed this session:
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_image.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_decrypted_partition_boot_metadata.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_encrypted_partition_data_reader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_program_loader.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Re-ran `cargo fmt --all` from `dolrus/` after tightening the now test-only encrypted-reader seams.
+- Re-ran `cargo test --workspace` from `dolrus/` after the cleanup; the full workspace pass completed successfully in this lane worktree.
+
+Notes:
+- Inherited dirty GC/Wii lane files from the prior handoff remained in place and were not reworked here: `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`, `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/lib.rs`, `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`, `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_synthetic_disc_fixture.rs`, and `dolrus/source/emulation/wii/emulation-wii-machine/src/lib.rs`.
+- Left the pre-existing unrelated dirty GBA files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this change kept the existing dependency direction and reduced redundant Wii boot-path work without widening crate surfaces.
+
+Most likely next step:
+- Fold the inherited GC/Wii lane cleanup changes into a commit with this session's Wii loader path improvement, then move to the next direct GC/Wii bootability seam instead of doing another round of narrow public-surface cleanup.

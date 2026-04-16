@@ -1,4 +1,6 @@
-use crate::WiiApploaderLoadMetadata;
+use common_errors::DolrusError;
+
+use crate::{WiiApploaderLoadMetadata, WiiPartitionDataImage};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WiiApploaderImage {
@@ -25,12 +27,27 @@ impl WiiApploaderImage {
     pub fn byte_count(&self) -> usize {
         self.bytes.len()
     }
+
+    pub(crate) fn from_partition_data_image(
+        partition_data_image: &WiiPartitionDataImage,
+        load_metadata: WiiApploaderLoadMetadata,
+    ) -> Result<Self, DolrusError> {
+        Ok(Self::new(
+            load_metadata,
+            partition_data_image
+                .read_bytes(load_metadata.offset_bytes(), load_metadata.total_byte_count())?
+                .to_vec(),
+        ))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::WiiApploaderImage;
-    use crate::wii_synthetic_disc_fixture::{build_standard_apploader_disc_image_bytes, build_standard_apploader_load_metadata};
+    use crate::WiiPartitionDataImage;
+    use crate::wii_synthetic_disc_fixture::{
+        WiiEncryptedPartitionBootMetadataFixture, build_standard_apploader_disc_image_bytes, build_standard_apploader_load_metadata,
+    };
 
     #[test]
     fn reports_loaded_apploader_byte_count() {
@@ -45,5 +62,17 @@ mod tests {
             ]
         );
         assert_eq!(image.load_metadata().entry_point_address(), 0x8120_0000);
+    }
+
+    #[test]
+    fn reads_an_apploader_image_back_from_a_decrypted_partition_image() {
+        let partition_data_image = WiiPartitionDataImage::new(
+            WiiEncryptedPartitionBootMetadataFixture::new([0x42; 16], [0x24; 16], 0x0001_0000_524D_4745, 1).build_partition_user_data_bytes(),
+        );
+
+        let image = WiiApploaderImage::from_partition_data_image(&partition_data_image, build_standard_apploader_load_metadata()).unwrap();
+
+        assert_eq!(image.byte_count(), 0x18A0);
+        assert_eq!(image.bytes(), &build_standard_apploader_disc_image_bytes());
     }
 }
