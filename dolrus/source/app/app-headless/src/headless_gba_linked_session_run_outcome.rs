@@ -26,6 +26,31 @@ pub(crate) enum HeadlessGbaLinkedSessionRunTermination {
     MaxSessionStepCountReached,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum HeadlessGbaLinkedSessionLatestJoybusActivity<'a> {
+    Mode(&'a HeadlessGbaLinkedSessionAppliedJoybusModeUpdate),
+    HostTransfer(&'a HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate),
+    Packet(&'a HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate),
+}
+
+impl HeadlessGbaLinkedSessionLatestJoybusActivity<'_> {
+    pub(crate) const fn session_step_index(&self) -> usize {
+        match self {
+            Self::Mode(applied_joybus_mode_update) => applied_joybus_mode_update.session_step_index(),
+            Self::HostTransfer(applied_joybus_host_transfer_update) => applied_joybus_host_transfer_update.session_step_index(),
+            Self::Packet(applied_joybus_packet_update) => applied_joybus_packet_update.session_step_index(),
+        }
+    }
+
+    const fn activity_priority(&self) -> u8 {
+        match self {
+            Self::Mode(_) => 0,
+            Self::HostTransfer(_) => 1,
+            Self::Packet(_) => 2,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionRunOutcome {
     session_id: SessionId,
@@ -187,6 +212,16 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.applied_joybus_mode_updates.len()
     }
 
+    pub(crate) fn last_applied_joybus_mode_update(
+        &self,
+        console_index: usize,
+    ) -> Option<&HeadlessGbaLinkedSessionAppliedJoybusModeUpdate> {
+        self.applied_joybus_mode_updates
+            .iter()
+            .rev()
+            .find(|applied_joybus_mode_update| applied_joybus_mode_update.console_index() == console_index)
+    }
+
     #[cfg(test)]
     pub fn applied_joybus_mode_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate] {
         &self.applied_joybus_mode_updates
@@ -196,6 +231,16 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.applied_joybus_host_transfer_updates.len()
     }
 
+    pub(crate) fn last_applied_joybus_host_transfer_update(
+        &self,
+        console_index: usize,
+    ) -> Option<&HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate> {
+        self.applied_joybus_host_transfer_updates
+            .iter()
+            .rev()
+            .find(|applied_joybus_host_transfer_update| applied_joybus_host_transfer_update.console_index() == console_index)
+    }
+
     #[cfg(test)]
     pub fn applied_joybus_host_transfer_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate] {
         &self.applied_joybus_host_transfer_updates
@@ -203,6 +248,37 @@ impl HeadlessGbaLinkedSessionRunOutcome {
 
     pub fn applied_joybus_packet_update_count(&self) -> usize {
         self.applied_joybus_packet_updates.len()
+    }
+
+    pub(crate) fn last_applied_joybus_packet_update(
+        &self,
+        console_index: usize,
+    ) -> Option<&HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate> {
+        self.applied_joybus_packet_updates
+            .iter()
+            .rev()
+            .find(|applied_joybus_packet_update| applied_joybus_packet_update.console_index() == console_index)
+    }
+
+    pub(crate) fn last_applied_joybus_activity(
+        &self,
+        console_index: usize,
+    ) -> Option<HeadlessGbaLinkedSessionLatestJoybusActivity<'_>> {
+        let mut latest_joybus_activity = self
+            .last_applied_joybus_mode_update(console_index)
+            .map(HeadlessGbaLinkedSessionLatestJoybusActivity::Mode);
+        update_latest_joybus_activity(
+            &mut latest_joybus_activity,
+            self.last_applied_joybus_host_transfer_update(console_index)
+                .map(HeadlessGbaLinkedSessionLatestJoybusActivity::HostTransfer),
+        );
+        update_latest_joybus_activity(
+            &mut latest_joybus_activity,
+            self.last_applied_joybus_packet_update(console_index)
+                .map(HeadlessGbaLinkedSessionLatestJoybusActivity::Packet),
+        );
+
+        latest_joybus_activity
     }
 
     #[cfg(test)]
@@ -315,14 +391,41 @@ impl HeadlessGbaLinkedSessionRunOutcome {
     }
 }
 
+fn update_latest_joybus_activity<'a>(
+    latest_joybus_activity: &mut Option<HeadlessGbaLinkedSessionLatestJoybusActivity<'a>>,
+    candidate_joybus_activity: Option<HeadlessGbaLinkedSessionLatestJoybusActivity<'a>>,
+) {
+    let Some(candidate_joybus_activity) = candidate_joybus_activity else {
+        return;
+    };
+    let should_replace_current_activity = latest_joybus_activity.is_none_or(|current_joybus_activity| {
+        (candidate_joybus_activity.session_step_index(), candidate_joybus_activity.activity_priority())
+            > (current_joybus_activity.session_step_index(), current_joybus_activity.activity_priority())
+    });
+
+    if should_replace_current_activity {
+        *latest_joybus_activity = Some(candidate_joybus_activity);
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
     use emulation_gba_loader::GbaProgramLoadReport;
     use emulation_gba_machine::GbaMachineBootPath;
     use emulation_session_types::SessionId;
 
-    use super::{HeadlessGbaLinkedSessionRunOutcome, HeadlessGbaLinkedSessionRunTermination};
+    use super::{HeadlessGbaLinkedSessionLatestJoybusActivity, HeadlessGbaLinkedSessionRunOutcome, HeadlessGbaLinkedSessionRunTermination};
     use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate;
+    use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::{
+        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
+    };
+    use crate::headless_gba_linked_session_applied_joybus_mode_update::{
+        HeadlessGbaLinkedSessionAppliedJoybusModeUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
+    };
+    use crate::headless_gba_linked_session_applied_joybus_packet_update::{
+        HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
+    };
     use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
     use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
@@ -410,5 +513,67 @@ mod tests {
             Some(&HeadlessGbaLinkedSessionAppliedInputUpdate::new(1, 1, 0x0002, false))
         );
         assert_eq!(run_outcome.last_applied_input_update(2), None);
+    }
+
+    #[test]
+    fn last_applied_joybus_activity_prefers_the_newest_console_specific_packet_state() {
+        let run_outcome = HeadlessGbaLinkedSessionRunOutcome::new(
+            SessionId(109),
+            2,
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default(); 2],
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default(); 2],
+            vec![None, None],
+            HeadlessGbaLinkedSessionOwnerStepResults {
+                applied_joybus_mode_updates: vec![
+                    HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate::new(
+                        1, 0, 0x0040, 0x0030,
+                    )),
+                    HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate::new(
+                        5, 1, 0x0000, 0x0008,
+                    )),
+                ],
+                applied_joybus_host_transfer_updates: vec![HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::from(
+                    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate::new(3, 0, 0x0040, 0x0038, 0x1122_3344),
+                )],
+                applied_joybus_packet_updates: vec![HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::from(
+                    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
+                        4,
+                        0,
+                        GbaGameBoyPlayerJoybusCommand::Transfer,
+                        GbaGameBoyPlayerJoybusResponse::TransferData {
+                            transmit_data: 0x1122_3344,
+                            status: 0x38,
+                        },
+                    ),
+                )],
+                ..HeadlessGbaLinkedSessionOwnerStepResults::default()
+            },
+            HeadlessGbaLinkedSessionRunReport::default(),
+            HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
+        );
+
+        assert_eq!(
+            run_outcome.last_applied_joybus_activity(0),
+            Some(HeadlessGbaLinkedSessionLatestJoybusActivity::Packet(
+                &HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
+                    4,
+                    0,
+                    GbaGameBoyPlayerJoybusCommand::Transfer,
+                    GbaGameBoyPlayerJoybusResponse::TransferData {
+                        transmit_data: 0x1122_3344,
+                        status: 0x38,
+                    },
+                ))
+            ))
+        );
+        assert_eq!(
+            run_outcome.last_applied_joybus_activity(1),
+            Some(HeadlessGbaLinkedSessionLatestJoybusActivity::Mode(
+                &HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::from(
+                    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate::new(5, 1, 0x0000, 0x0008,)
+                )
+            ))
+        );
+        assert_eq!(run_outcome.last_applied_joybus_activity(2), None);
     }
 }

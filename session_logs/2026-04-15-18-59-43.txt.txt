@@ -1,0 +1,70 @@
+Session: 2026-04-15 18:59:43
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-18-48-17.txt.txt`
+- `session_logs/2026-04-15-18-41-09.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Surface each console's final keypad state in the owner-facing headless HTML viewer so linked-session captures show not only what media was loaded, but also which buttons ended up held on each GBA.
+
+Why this task:
+- Recent sessions had already improved browse/open resilience and media provenance in the headless viewer, and the current repo state was already moving `app-headless` keypad scripting toward owner-friendly named key input.
+- The README still prioritizes a practical owner-visible launch/debug path, and the standalone HTML viewer remains the fastest real client surface for linked GBA sessions.
+- This stayed inside the GBA/headless milestone, avoided GC/Wii internals, and turned existing recorded runtime data into a more useful inspection surface instead of adding more narrow launcher polish.
+
+Work completed:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`.
+
+Behavior changes:
+- `HeadlessGbaLinkedSessionRunOutcome` now exposes the latest applied input update for a specific console.
+- The frame-grid console view now derives:
+  - final pressed-key labels, and
+  - the last session step that changed keypad state for that console.
+- The owner-facing HTML viewer console cards now show:
+  - `Pressed Keys`, and
+  - `Last Input Step`,
+  alongside the existing boot/media/provenance/ROM-path/scanline metadata.
+- Consoles that never received an owner keypad update now render `Pressed Keys: NONE` and `Last Input Step: none` instead of leaving that state implicit.
+- Added tests covering:
+  - latest console-specific input-state selection in the run outcome,
+  - HTML viewer rendering of final pressed keys and the last input step,
+  - updated frame-grid fixture construction for bitmap capture tests.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the browser-based linked-session viewer now exposes final per-console input state, which makes scripted input runs easier to inspect without dropping back to CLI report lines.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p app-headless headless_gba_linked_session_html_viewer -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed due an unrelated existing doctest/import blocker outside this session's GBA viewer work.
+
+Verification blocker:
+- `cargo test --workspace` reached `emulation-gamecube-loader` doctests and failed on unresolved imports from `emulation_common_loader`:
+  - `GcWiiApploaderBootstrapContext`
+  - `GcWiiApploaderBootstrapState`
+  - `GcWiiApploaderEntryFunctionTable`
+- Reported files:
+  - `source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_bootstrap_context.rs`
+  - `source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- This sits in the GC/Wii lane the run request warned may be concurrently active, so I recorded the blocker instead of guessing at that subsystem as part of this GBA/headless unit.
+
+Workspace note:
+- I did not intentionally change GC/Wii internals for this unit.
+- The required workspace verification is currently blocked by the unrelated `emulation-gamecube-loader` doctest surface above.
+
+Likely next step:
+- Keep improving owner-visible inspection on the GBA headless/desktop path unless the next session is explicitly directed to clear the GC/Wii doctest blocker to restore full workspace-green verification.

@@ -55,4 +55,22 @@ impl HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
             Self::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.session_step_index(),
         }
     }
+
+    pub const fn console_index(&self) -> usize {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.console_index(),
+        }
+    }
+
+    pub const fn joybus_control(&self) -> u16 {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.joybus_control(),
+        }
+    }
+
+    pub const fn joybus_status(&self) -> u16 {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.joybus_status(),
+        }
+    }
 }

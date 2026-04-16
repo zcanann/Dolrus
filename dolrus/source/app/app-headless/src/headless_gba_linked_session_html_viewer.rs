@@ -78,7 +78,7 @@ fn build_gba_linked_session_html_viewer_document(run_outcome: &HeadlessGbaLinked
 
         let _ = write!(
             html_document,
-            "<article class=\"console-card\"><div class=\"console-card__header\"><div><h2 class=\"console-card__title\">Console {}</h2><div class=\"console-card__status\">{}</div></div><div class=\"console-card__badge\">{}</div></div><canvas class=\"console-card__frame\" id=\"console-canvas-{}\" width=\"{}\" height=\"{}\"></canvas><div class=\"console-card__meta\"><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Boot</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Media</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Pressed Keys</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Input Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Captured Scanlines</span><span class=\"console-card__meta-value\">{}</span></div></div></article>\n",
+            "<article class=\"console-card\"><div class=\"console-card__header\"><div><h2 class=\"console-card__title\">Console {}</h2><div class=\"console-card__status\">{}</div></div><div class=\"console-card__badge\">{}</div></div><canvas class=\"console-card__frame\" id=\"console-canvas-{}\" width=\"{}\" height=\"{}\"></canvas><div class=\"console-card__meta\"><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Boot</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Media</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Pressed Keys</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Input Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">JoyBus</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last JoyBus Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Captured Scanlines</span><span class=\"console-card__meta-value\">{}</span></div></div></article>\n",
             console_card.console_index,
             escape_html_text(&publication_status),
             escape_html_text(&frame_badge),
@@ -91,6 +91,8 @@ fn build_gba_linked_session_html_viewer_document(run_outcome: &HeadlessGbaLinked
             escape_html_text(&console_card.rom_path_label),
             escape_html_text(&console_card.pressed_keys_label),
             escape_html_text(&console_card.last_input_step_label),
+            escape_html_text(&console_card.joybus_label),
+            escape_html_text(&console_card.last_joybus_step_label),
             console_card.captured_scanline_count,
         );
     }
@@ -137,12 +139,19 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
     use emulation_gba_loader::GbaProgramLoadReport;
     use emulation_gba_machine::GbaMachineBootPath;
     use emulation_session_types::SessionId;
 
     use super::write_gba_linked_session_html_viewer;
     use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate;
+    use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::{
+        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
+    };
+    use crate::headless_gba_linked_session_applied_joybus_packet_update::{
+        HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
+    };
     use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
     use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
@@ -194,7 +203,7 @@ mod tests {
             Some(GbaProgramLoadReport::new(GbaMachineBootPath::SkipBios, None, None)),
             Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
             Some("C:/roms/owner-test.gba"),
-            vec![],
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
         );
 
         write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
@@ -213,7 +222,7 @@ mod tests {
             Some(GbaProgramLoadReport::new(GbaMachineBootPath::Multiboot, None, None)),
             Some(HeadlessGbaLinkedSessionProgramMediaProvenance::SynthesizedGameBoyPlayerJoybusBootstrap),
             None,
-            vec![],
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
         );
 
         write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
@@ -235,10 +244,13 @@ mod tests {
             Some(GbaProgramLoadReport::new(GbaMachineBootPath::SkipBios, None, None)),
             Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
             Some("C:/roms/input-test.gba"),
-            vec![
-                HeadlessGbaLinkedSessionAppliedInputUpdate::new(0, 0, 0x0001, false),
-                HeadlessGbaLinkedSessionAppliedInputUpdate::new(4, 0, 0x0009, true),
-            ],
+            HeadlessGbaLinkedSessionOwnerStepResults {
+                applied_input_updates: vec![
+                    HeadlessGbaLinkedSessionAppliedInputUpdate::new(0, 0, 0x0001, false),
+                    HeadlessGbaLinkedSessionAppliedInputUpdate::new(4, 0, 0x0009, true),
+                ],
+                ..HeadlessGbaLinkedSessionOwnerStepResults::default()
+            },
         );
 
         write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
@@ -246,6 +258,45 @@ mod tests {
         let html_document = fs::read_to_string(&output_file_path).unwrap();
         assert!(html_document.contains("console-card__meta-label\">Pressed Keys</span><span class=\"console-card__meta-value\">A+START</span>"));
         assert!(html_document.contains("console-card__meta-label\">Last Input Step</span><span class=\"console-card__meta-value\">4</span>"));
+
+        fs::remove_file(output_file_path).unwrap();
+    }
+
+    #[test]
+    fn html_viewer_writer_surfaces_final_joybus_activity_and_last_joybus_step_per_console() {
+        let output_file_path = create_temporary_output_file_path("final-joybus-state-viewer");
+        let run_outcome = build_test_run_outcome(
+            Some(GbaProgramLoadReport::new(GbaMachineBootPath::Multiboot, None, None)),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::SynthesizedGameBoyPlayerJoybusBootstrap),
+            None,
+            HeadlessGbaLinkedSessionOwnerStepResults {
+                applied_joybus_host_transfer_updates: vec![HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::from(
+                    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate::new(2, 0, 0x0040, 0x0038, 0x1122_3344),
+                )],
+                applied_joybus_packet_updates: vec![HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::from(
+                    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
+                        5,
+                        0,
+                        GbaGameBoyPlayerJoybusCommand::Transfer,
+                        GbaGameBoyPlayerJoybusResponse::TransferData {
+                            transmit_data: 0x5566_7788,
+                            status: 0x38,
+                        },
+                    ),
+                )],
+                ..HeadlessGbaLinkedSessionOwnerStepResults::default()
+            },
+        );
+
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+
+        let html_document = fs::read_to_string(&output_file_path).unwrap();
+        assert!(
+            html_document.contains(
+                "console-card__meta-label\">JoyBus</span><span class=\"console-card__meta-value\">Transfer -&gt; TransferData(0x55667788,0x38)</span>"
+            )
+        );
+        assert!(html_document.contains("console-card__meta-label\">Last JoyBus Step</span><span class=\"console-card__meta-value\">5</span>"));
 
         fs::remove_file(output_file_path).unwrap();
     }
@@ -259,7 +310,7 @@ mod tests {
         machine_load_report: Option<GbaProgramLoadReport>,
         machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
         cartridge_rom_source_path: Option<&str>,
-        applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+        owner_step_results: HeadlessGbaLinkedSessionOwnerStepResults,
     ) -> HeadlessGbaLinkedSessionRunOutcome {
         HeadlessGbaLinkedSessionRunOutcome::new(
             SessionId(301),
@@ -271,10 +322,7 @@ mod tests {
                 cartridge_rom_source_path.map(str::to_owned),
             )],
             vec![None],
-            HeadlessGbaLinkedSessionOwnerStepResults {
-                applied_input_updates,
-                ..HeadlessGbaLinkedSessionOwnerStepResults::default()
-            },
+            owner_step_results,
             HeadlessGbaLinkedSessionRunReport::default(),
             HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
         )
