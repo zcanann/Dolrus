@@ -1,4 +1,4 @@
-use emulation_arm_core::ARM_STACK_POINTER_REGISTER_INDEX;
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
 
 use super::super::super::GbaMachine;
 use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, write_halfword, write_word};
@@ -11,7 +11,8 @@ use super::owner_rom_startup_addresses::{
     OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_PROGRAM_STATUS_REGISTER_WORD_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_NEXT_POINTER_SLOT_ADDRESS,
-    OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS,
+    OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS,
+    OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
     OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS,
@@ -222,22 +223,6 @@ pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine_with_real_sh
         true,
         false,
     )
-}
-
-pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers_and_startup_entry_carryover_surface(
-    include_tail_prepare_bytes: bool,
-    include_mode_two_entry_bytes: bool,
-    include_tail_final_service_bytes: bool,
-) -> GbaMachine {
-    let mut machine = build_initialized_owner_rom_startup_loop_tail_machine_internal(
-        include_tail_prepare_bytes,
-        include_mode_two_entry_bytes,
-        include_tail_final_service_bytes,
-        true,
-        false,
-    );
-    seed_owner_rom_startup_entry_shared_loop_carryover_surface(&mut machine);
-    machine
 }
 
 pub(super) fn build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_producer_and_callback_helpers(
@@ -554,7 +539,25 @@ pub(super) fn seed_owner_rom_shared_loop_callback_saved_context_surface(
     );
 }
 
-pub(super) fn seed_owner_rom_startup_entry_shared_loop_carryover_surface(machine: &mut GbaMachine) {
+pub(super) fn stage_owner_rom_startup_entry_callback_return_surface(machine: &mut GbaMachine) {
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_COUNTER_VALUE: u32 = 0x0000_0096;
+    const OWNER_ROM_BLANK_SAVE_RETURN_HELPER_POINTER: u32 = 0x0801_8B75;
+
+    seed_owner_rom_startup_entry_shared_loop_carryover_surface(machine);
+    seed_owner_rom_startup_entry_callback_return_restore_surface(machine);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, OWNER_ROM_SHARED_LOOP_CALLBACK_COUNTER_VALUE)?;
+            register_file.write_register(1, 0x0000_0000)?;
+            register_file.write_register(2, 0x0000_0000)?;
+            register_file.write_register(3, OWNER_ROM_BLANK_SAVE_RETURN_HELPER_POINTER)?;
+            register_file.write_register(8, OWNER_ROM_BLANK_SAVE_RETURN_HELPER_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS | 1)
+        })
+        .unwrap();
+}
+
+fn seed_owner_rom_startup_entry_shared_loop_carryover_surface(machine: &mut GbaMachine) {
     const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
     const OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET: u32 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS;
 
@@ -569,5 +572,41 @@ pub(super) fn seed_owner_rom_startup_entry_shared_loop_carryover_surface(machine
         })
         .unwrap();
 
+    write_word(machine, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER, 0x0000_0000);
+}
+
+fn seed_owner_rom_startup_entry_callback_return_restore_surface(machine: &mut GbaMachine) {
+    const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
+    const OWNER_ROM_BLANK_SAVE_RETURN_HELPER_POINTER: u32 = 0x0801_8B75;
+    const OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET: u32 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS;
+
+    write_word(
+        machine,
+        OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x20,
+        OWNER_ROM_BLANK_SAVE_RETURN_HELPER_POINTER,
+    );
+    write_word(machine, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x1C, 0x0000_0000);
+    write_word(machine, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x18, 0x0000_0000);
+    write_word(
+        machine,
+        OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x14,
+        OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS,
+    );
+    write_word(
+        machine,
+        OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x10,
+        OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET,
+    );
+    write_word(
+        machine,
+        OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x0C,
+        OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS,
+    );
+    write_word(machine, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x08, 0x0000_0004);
+    write_word(
+        machine,
+        OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x04,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1,
+    );
     write_word(machine, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER, 0x0000_0000);
 }

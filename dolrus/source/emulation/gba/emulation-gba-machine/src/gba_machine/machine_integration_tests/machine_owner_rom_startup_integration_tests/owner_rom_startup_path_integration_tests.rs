@@ -26,11 +26,6 @@ use super::owner_rom_startup_addresses::{
     OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS, OWNER_ROM_STARTUP_MODE_FLAG_ADDRESS, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS,
     OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS, OWNER_ROM_THIRD_FOLLOW_ON_ALLOCATION_POINTER, OWNER_ROM_THIRD_FOLLOW_ON_POINTER_SLOT_ADDRESS,
 };
-use super::owner_rom_startup_loop_test_support::{
-    build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers,
-    build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers,
-    build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers_and_startup_entry_carryover_surface,
-};
 use super::owner_rom_startup_machine_state_support::{
     initialize_owner_rom_follow_on_startup_state, initialize_owner_rom_hardware_setup_startup_state, step_machine_until_current_instruction_address,
 };
