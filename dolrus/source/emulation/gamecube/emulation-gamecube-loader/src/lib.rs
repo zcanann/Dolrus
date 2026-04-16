@@ -1,9 +1,7 @@
+mod gamecube_apploader_bootstrap_context;
 mod gamecube_apploader_bootstrap_image;
-mod gamecube_apploader_bootstrap_state;
-mod gamecube_apploader_entry_function_table;
 mod gamecube_apploader_image;
 mod gamecube_apploader_load_metadata;
-mod gamecube_apploader_transfer_request;
 mod gamecube_boot_path;
 mod gamecube_bootstrap_apploader_surface;
 mod gamecube_bootstrap_mem1_reservations;
@@ -21,12 +19,13 @@ mod gamecube_program_load_report;
 mod gamecube_program_load_request;
 mod gamecube_program_loader;
 
+pub use emulation_common_loader::{
+    GcWiiApploaderEntryFunctionTable as GameCubeApploaderEntryFunctionTable, GcWiiApploaderTransferRequest as GameCubeApploaderTransferRequest,
+};
+pub use gamecube_apploader_bootstrap_context::GameCubeApploaderBootstrapState;
 pub use gamecube_apploader_bootstrap_image::GameCubeApploaderBootstrapImage;
-pub use gamecube_apploader_bootstrap_state::GameCubeApploaderBootstrapState;
-pub use gamecube_apploader_entry_function_table::GameCubeApploaderEntryFunctionTable;
 pub use gamecube_apploader_image::GameCubeApploaderImage;
 pub use gamecube_apploader_load_metadata::GameCubeApploaderLoadMetadata;
-pub use gamecube_apploader_transfer_request::GameCubeApploaderTransferRequest;
 pub use gamecube_boot_path::GameCubeBootPath;
 pub use gamecube_bootstrap_apploader_surface::GameCubeBootstrapApploaderSurface;
 pub use gamecube_bootstrap_mem1_reservations::build_gamecube_bootstrap_mem1_reservations;

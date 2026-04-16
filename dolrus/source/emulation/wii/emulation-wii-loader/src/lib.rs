@@ -1,9 +1,7 @@
+mod wii_apploader_bootstrap_context;
 mod wii_apploader_bootstrap_image;
-mod wii_apploader_bootstrap_state;
-mod wii_apploader_entry_function_table;
 mod wii_apploader_image;
 mod wii_apploader_load_metadata;
-mod wii_apploader_transfer_request;
 mod wii_boot_path;
 mod wii_bootstrap_apploader_surface;
 mod wii_bootstrap_disc_partition_handoff;
@@ -22,12 +20,13 @@ mod wii_program_load_request;
 mod wii_program_loader;
 pub mod wii_synthetic_disc_fixture;
 
+pub use emulation_common_loader::{
+    GcWiiApploaderEntryFunctionTable as WiiApploaderEntryFunctionTable, GcWiiApploaderTransferRequest as WiiApploaderTransferRequest,
+};
+pub use wii_apploader_bootstrap_context::WiiApploaderBootstrapState;
 pub use wii_apploader_bootstrap_image::WiiApploaderBootstrapImage;
-pub use wii_apploader_bootstrap_state::WiiApploaderBootstrapState;
-pub use wii_apploader_entry_function_table::WiiApploaderEntryFunctionTable;
 pub use wii_apploader_image::WiiApploaderImage;
 pub use wii_apploader_load_metadata::WiiApploaderLoadMetadata;
-pub use wii_apploader_transfer_request::WiiApploaderTransferRequest;
 pub use wii_boot_path::WiiBootPath;
 pub use wii_bootstrap_apploader_surface::WiiBootstrapApploaderSurface;
 pub use wii_bootstrap_disc_partition_handoff::WiiBootstrapDiscPartitionHandoff;

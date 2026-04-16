@@ -1,0 +1,36 @@
+Session: 2026-04-15 18:49:51
+Lane: gc_wii
+Capability advanced: GC/Wii bootstrap shared plumbing by moving the remaining duplicated apploader bootstrap value types into `emulation-common-loader`, so GameCube and Wii now share one entry-function-table/bootstrap-state definition while keeping console-specific bootstrap surfaces local.
+
+Summary:
+- Added shared `GcWiiApploaderEntryFunctionTable` and generic `GcWiiApploaderBootstrapState` plus `GcWiiApploaderBootstrapContext` in `emulation-common-loader`, and extended the shared transfer-request type with `from_surface_word_values`.
+- Replaced the duplicated GameCube and Wii loader-local apploader entry-table, transfer-request, and bootstrap-state implementations with thin console-specific bootstrap-context adapters that alias the shared common-loader types.
+- Kept the existing GameCube and Wii machine/test surfaces stable through loader re-exports, so the GC/Wii boot-path code continues to read the same typed states while the ownership moves to the shared layer.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_apploader_bootstrap_state.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_apploader_entry_function_table.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/gc_wii_apploader_transfer_service.rs`
+- `dolrus/source/emulation/emulation-common/emulation-common-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_bootstrap_context.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/lib.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_bootstrap_state.rs` (deleted)
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_entry_function_table.rs` (deleted)
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_apploader_transfer_request.rs` (deleted)
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_context.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/lib.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_bootstrap_state.rs` (deleted)
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_entry_function_table.rs` (deleted)
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_apploader_transfer_request.rs` (deleted)
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- The full workspace test pass completed successfully in this lane worktree after the shared apploader bootstrap type extraction.
+
+Notes:
+- Left the pre-existing unrelated dirty GBA files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`, `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`, and `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this change reinforced the existing dependency split by moving duplicated GC/Wii apploader value logic down into `emulation-common-loader` while leaving console-specific bootstrap surfaces and boot policy in the console loader crates.
+
+Most likely next step:
+- Continue shared GC/Wii apploader cleanup only if another remaining machine-level seam still risks behavior drift; otherwise switch to the next direct GC/Wii bootability blocker rather than continuing value-type consolidation for its own sake.

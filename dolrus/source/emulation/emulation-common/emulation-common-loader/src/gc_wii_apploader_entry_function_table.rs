@@ -1,11 +1,11 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WiiApploaderEntryFunctionTable {
+pub struct GcWiiApploaderEntryFunctionTable {
     init_function_address: u32,
     main_function_address: u32,
     close_function_address: u32,
 }
 
-impl WiiApploaderEntryFunctionTable {
+impl GcWiiApploaderEntryFunctionTable {
     pub const fn from_surface_word_values(
         init_function_address: u32,
         main_function_address: u32,
@@ -41,11 +41,11 @@ impl WiiApploaderEntryFunctionTable {
 
 #[cfg(test)]
 mod tests {
-    use super::WiiApploaderEntryFunctionTable;
+    use super::GcWiiApploaderEntryFunctionTable;
 
     #[test]
     fn reports_each_apploader_entry_callback_address() {
-        let function_table = WiiApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000);
+        let function_table = GcWiiApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000);
 
         assert_eq!(function_table.init_function_address(), 0x8123_1000);
         assert_eq!(function_table.main_function_address(), 0x8123_2000);
@@ -54,8 +54,8 @@ mod tests {
 
     #[test]
     fn reconstructs_the_entry_function_table_from_staged_surface_words() {
-        let function_table = WiiApploaderEntryFunctionTable::from_surface_word_values(0x8123_1000, 0x8123_2000, 0x8123_3000);
+        let function_table = GcWiiApploaderEntryFunctionTable::from_surface_word_values(0x8123_1000, 0x8123_2000, 0x8123_3000);
 
-        assert_eq!(function_table, WiiApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000));
+        assert_eq!(function_table, GcWiiApploaderEntryFunctionTable::new(0x8123_1000, 0x8123_2000, 0x8123_3000));
     }
 }
