@@ -1,0 +1,32 @@
+Session: 2026-04-15 20:12:48
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path usability by adding a real `app-headless` command that boots GameCube and Wii disc media through the existing loader and machine seams up to the main-DOL-ready launch boundary and reports the resulting launch registers without running the main executable body.
+
+Summary:
+- Added a new `app-headless gc-wii-disc-boot-state` command that accepts the same disc-path, optional GameCube IPL path, and repeatable Wii common-key inputs as the earlier inspection command, plus an optional per-callback apploader instruction budget override.
+- Wired the new command through `app-headless` so GameCube direct-disc and IPL-backed load reports now seed a `GameCubeMachine`, and Wii decrypted-disc load reports now seed a `WiiMachine`, then both paths drive the existing apploader boot flow to the typed main-DOL-ready launch boundary.
+- Added focused parser and app-headless tests that cover GameCube direct-disc boot-state capture, GameCube IPL-backed handoff boot-state capture, and Wii boot-state capture with decrypted partition metadata.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_app_command.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_boot_state_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_inspection_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_boot_state.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_boot_state/tests.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-headless` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this stayed in the app layer and reused the existing GameCube and Wii loader/machine boundaries without widening dependency direction beyond adding the already-correct machine crates to `app-headless`.
+
+Most likely next step:
+- Reuse this new owner-facing boot-state seam to add a first GC/Wii launch artifact or step-bounded execution capture path, so the next visible milestone is not limited to static launch-register reporting.

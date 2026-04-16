@@ -16,9 +16,11 @@ emulation-gba-machine.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-link.workspace = true
 emulation-gamecube-loader.workspace = true
+emulation-gamecube-machine.workspace = true
 emulation-session-orchestrator.workspace = true
 emulation-session-types.workspace = true
 emulation-wii-loader.workspace = true
+emulation-wii-machine.workspace = true
 platform-browser-launch.workspace = true
 
 [dev-dependencies]

@@ -55,7 +55,7 @@ pub(super) fn parse_gc_wii_disc_inspect_arguments(
     Ok(HeadlessAppCommand::InspectGcWiiDisc { inspection_request })
 }
 
-fn parse_wii_common_key(raw_value: &str) -> Result<(u8, [u8; 16]), DolrusError> {
+pub(super) fn parse_wii_common_key(raw_value: &str) -> Result<(u8, [u8; 16]), DolrusError> {
     let Some((common_key_index_text, common_key_hex_text)) = raw_value.split_once('=') else {
         return Err(DolrusError::new(format!(
             "app-headless expected --wii-common-key in INDEX=HEXKEY form, but received '{}'",

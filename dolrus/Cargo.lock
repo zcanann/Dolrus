@@ -250,6 +250,7 @@ dependencies = [
  "emulation-arm-core",
  "emulation-common-disc",
  "emulation-gamecube-loader",
+ "emulation-gamecube-machine",
  "emulation-gba-input",
  "emulation-gba-link",
  "emulation-gba-loader",
@@ -257,6 +258,7 @@ dependencies = [
  "emulation-session-orchestrator",
  "emulation-session-types",
  "emulation-wii-loader",
+ "emulation-wii-machine",
  "platform-browser-launch",
 ]
 

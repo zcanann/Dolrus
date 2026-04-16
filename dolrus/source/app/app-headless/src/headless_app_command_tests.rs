@@ -25,6 +25,7 @@ use crate::headless_gba_linked_session_joybus_packet_script::{
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
+use crate::headless_gc_wii_disc_boot_state::HeadlessGcWiiDiscBootStateRequest;
 use crate::headless_gc_wii_disc_inspection::HeadlessGcWiiDiscInspectionRequest;
 
 #[test]
@@ -184,6 +185,39 @@ fn parse_gc_wii_disc_inspect_command_rejects_invalid_wii_common_key_lengths() {
         error.message(),
         "app-headless expected exactly 32 hex digits for --wii-common-key, but received '1234'"
     );
+}
+
+#[test]
+fn parse_gc_wii_disc_boot_state_command_accepts_optional_ipl_common_keys_and_instruction_budget() {
+    let command = HeadlessAppCommand::parse(&[
+        "gc-wii-disc-boot-state".to_owned(),
+        "--disc-file".to_owned(),
+        "C:\\roms\\game.iso".to_owned(),
+        "--gamecube-ipl-file".to_owned(),
+        "C:\\roms\\gc-ipl.bin".to_owned(),
+        "--wii-common-key".to_owned(),
+        "1=0x42424242424242424242424242424242".to_owned(),
+        "--max-apploader-callback-instructions".to_owned(),
+        "512".to_owned(),
+    ])
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::BootGcWiiDiscState {
+            boot_state_request: HeadlessGcWiiDiscBootStateRequest::new("C:\\roms\\game.iso".to_owned())
+                .with_gamecube_ipl_file_path("C:\\roms\\gc-ipl.bin".to_owned())
+                .with_wii_common_key(1, [0x42; 16])
+                .with_maximum_apploader_callback_instruction_count(512),
+        }
+    );
+}
+
+#[test]
+fn parse_gc_wii_disc_boot_state_command_rejects_missing_disc_media() {
+    let error = HeadlessAppCommand::parse(&["gc-wii-disc-boot-state".to_owned()]).unwrap_err();
+
+    assert_eq!(error.message(), "app-headless expected --disc-file PATH for gc-wii-disc-boot-state");
 }
 
 #[test]
