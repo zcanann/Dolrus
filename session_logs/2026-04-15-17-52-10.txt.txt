@@ -1,0 +1,55 @@
+Session: 2026-04-15 17:52:10
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-17-45-00.txt.txt`
+- `session_logs/2026-04-15-17-31-18.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the owner-ROM divergent preserved-register surface one step earlier at the shared callback ARM target entry boundary, before the ARM callback body executes.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging over polish.
+- The previous two sessions had already shown that the bad preserved-register chain survives through the callback return handoff at `0x080007B8`.
+- The next smallest useful unblocker was to compare the full startup-entry path against a clean staged callback-helper path at the ARM target entry itself (`0x08000708`) so the remaining search surface is either callback entry setup or the earlier path that feeds it, not the ARM body.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_callback_arm_target_entry_already_carries_the_divergent_preserved_register_surface_before_the_arm_body_runs`
+
+Key finding captured by the new regression:
+- At the shared callback ARM target entry (`0x08000708`), the full startup-entry path already arrives with the divergent preserved-register surface:
+  - `r4 = 0x081DD7C0`
+  - `r5 = 0x0000088A`
+  - `r6 = 0x0300034C`
+  - `r7 = 0x00000004`
+- The clean staged callback-helper path reaches the same ARM target entry with `r4-r7` still zero and no recorded value-source chain.
+- The full-path recent control-transfer report still shows the real callback bridge into the ARM target:
+  - `Thumb 0x081DD774 -> Arm 0x081DD778`
+  - `Arm 0x081DD778 -> Arm 0x08000708`
+- The full-path preserved-register value-source report proves the ARM target entry is already reusing the earlier divergent restore chain:
+  - `r4-r7` still trace through `Thumb 0x08019B94`
+  - the stacked values still trace back to the self-feeding rebuild at `Thumb 0x08019A64`
+  - `r4` still bottoms out at `Thumb 0x08017E04`
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the owner-ROM startup-entry mismatch is now localized to callback-entry setup or an earlier producer surface, not the ARM callback body itself.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_callback_arm_target_entry_already_carries_the_divergent_preserved_register_surface_before_the_arm_body_runs -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_callback_arm -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Compare the full startup-entry path against the clean staged callback helper immediately before the branch into `0x081DD774` or at the Thumb callback stub entry itself, so the next session can identify which earlier setup surface first injects the divergent preserved registers.

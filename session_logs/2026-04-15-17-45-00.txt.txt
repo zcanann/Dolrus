@@ -1,0 +1,60 @@
+Session: 2026-04-15 17:45:00
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-14-23-08-21.txt.txt`
+- `session_logs/2026-04-14-23-02-52.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the owner-ROM divergent preserved-register chain one step earlier at the shared callback ARM return handoff, so the mismatch is localized before the Thumb callback return and shared-loop reentry surfaces.
+
+Why this task:
+- The current milestone still favors GBA bootability debugging over polish.
+- The previous two sessions had already shown that shared-loop reentry and shared-prepare push/pop surfaces are reusing a bad preserved frame sourced from `0x08019B94` and fed back through `0x08019A64`.
+- The next smallest useful unblocker was to prove whether that same preserved-register chain is already intact at the callback helper’s ARM return handoff (`0x080007B8`), rather than only after the later Thumb callback return and shared-loop reentry.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergent_preserved_register_chain_from_shared_prepare_restore_pop`
+
+Key finding captured by the new regression:
+- At the shared callback ARM return handoff (`0x080007B8`), the full startup-entry path already still carries the divergent preserved registers:
+  - `r4 = 0x081DD7C0`
+  - `r5 = 0x0000088A`
+  - `r6 = 0x0300034C`
+  - `r7 = 0x00000004`
+- The recent control-transfer report proves that this surface arrived through the real callback bridge path:
+  - `Thumb 0x081DD774 -> Arm 0x081DD778`
+  - `Arm 0x081DD778 -> Arm 0x08000704`
+- The preserved-register value-source report proves the ARM callback handoff is still reusing the earlier divergent restore chain instead of introducing a new one:
+  - `r4` still points at `Thumb 0x08019B94`
+  - that load still points at the stack word written by `Thumb 0x08019A64`
+  - that self-feeding preserved frame still bottoms out at `Thumb 0x08017E04`
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the owner-ROM startup-entry mismatch is now localized to an earlier callback-helper handoff surface, not just the later Thumb callback return and shared-prepare reentry surfaces.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergent_preserved_register_chain_from_shared_prepare_restore_pop -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_callback_return -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed.
+  - Blocker: the run terminates with an abnormal `0xffffffff` process exit from `emulation_gba_machine-5b5ba449b5759a7f.exe` late in the broad `emulation-gba-machine` suite instead of a normal Rust assertion failure.
+- From `dolrus/`: `cargo test -p emulation-gba-machine -- --test-threads=1`
+  - Result: failed with the same abnormal `0xffffffff` process exit, reproducing the broader suite blocker outside the new targeted regression.
+
+Notes:
+- During the session an overlapping owner-ROM callback-surface test change appeared in the working tree. I kept the work within that same GBA startup-debugging lane and verified the narrowed callback-arm-return regression rather than reverting the overlap.
+
+Likely next step:
+- Compare the callback helper’s ARM target body against the clean staged callback-helper path closely enough to explain why the full startup-entry handoff reaches `0x080007B8` with the already-divergent `r4-r7` surface while the clean callback helper does not inherit that preserved-register chain.
