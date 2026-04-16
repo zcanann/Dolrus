@@ -938,6 +938,165 @@ fn owner_rom_startup_entry_shared_callback_arm_return_still_carries_the_divergen
 }
 
 #[test]
+fn owner_rom_startup_entry_shared_callback_branch_source_already_carries_the_divergent_preserved_register_surface_before_the_thumb_branch_executes(
+) {
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
+    const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_SOURCE_ADDRESS: u32 = 0x0801_7E22;
+    const OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_OPCODE: u16 = 0xFCA8;
+    const OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET: u32 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let mut staged_callback_machine = build_initialized_owner_rom_shared_loop_callback_machine();
+
+    seed_owner_rom_shared_loop_callback_surface(
+        &mut staged_callback_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS | 1,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER,
+        OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE,
+    );
+
+    let full_startup_entry_reached_callback_branch_source = step_machine_until_current_instruction_address(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_SOURCE_ADDRESS,
+        524_288,
+    );
+    let staged_callback_reached_callback_branch_source = step_machine_until_current_instruction_address(
+        &mut staged_callback_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_SOURCE_ADDRESS,
+        262_144,
+    );
+
+    assert!(full_startup_entry_reached_callback_branch_source);
+    assert!(staged_callback_reached_callback_branch_source);
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_SOURCE_ADDRESS)
+    );
+    assert_eq!(
+        staged_callback_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_SOURCE_ADDRESS)
+    );
+
+    let full_recent_control_transfer_report = full_startup_entry_machine.format_arm7tdmi_recent_control_transfer_report();
+    let staged_recent_control_transfer_report = staged_callback_machine.format_arm7tdmi_recent_control_transfer_report();
+    let full_preserved_register_value_sources =
+        full_startup_entry_machine.format_arm7tdmi_register_value_sources_report("full callback branch source", &[4, 5, 6, 7]);
+    let staged_preserved_register_value_sources =
+        staged_callback_machine.format_arm7tdmi_register_value_sources_report("staged callback branch source", &[4, 5, 6, 7]);
+
+    assert!(full_recent_control_transfer_report.contains("recent control transfers:"));
+    assert!(!full_recent_control_transfer_report.contains(&format!(
+        "Thumb 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_SOURCE_ADDRESS:08X}: 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_OPCODE:04X} -> Thumb 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS:08X}"
+    )));
+    assert!(staged_recent_control_transfer_report.contains("recent control transfers:"));
+    assert!(!staged_recent_control_transfer_report.contains(&format!(
+        "Thumb 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_SOURCE_ADDRESS:08X}: 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_BRANCH_OPCODE:04X} -> Thumb 0x{OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_STUB_ADDRESS:08X}"
+    )));
+
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(read_word(&staged_callback_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(4)
+            .unwrap(),
+        OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(5)
+            .unwrap(),
+        OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(6)
+            .unwrap(),
+        OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(7)
+            .unwrap(),
+        0x0000_0004
+    );
+    assert_eq!(
+        staged_callback_machine
+            .arm7tdmi_register_file()
+            .read_register(4)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_callback_machine
+            .arm7tdmi_register_file()
+            .read_register(5)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_callback_machine
+            .arm7tdmi_register_file()
+            .read_register(6)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_callback_machine
+            .arm7tdmi_register_file()
+            .read_register(7)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FDC
+    );
+    assert_eq!(
+        staged_callback_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FFC
+    );
+
+    assert!(full_preserved_register_value_sources.contains("full callback branch source:"));
+    assert!(full_preserved_register_value_sources.contains("r4=0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("source register source: Thumb 0x08017E04: 0x4C09 r4 0x0203FFF8 -> 0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("r5=0x0000088A"));
+    assert!(full_preserved_register_value_sources.contains("source register source: Thumb 0x08017CCA: 0x4D21 r5 0x0000007F -> 0x0000088A"));
+    assert!(full_preserved_register_value_sources.contains("r6=0x0300034C"));
+    assert!(full_preserved_register_value_sources.contains("source register source: Thumb 0x08017BA2: 0x1C26 r6 0x03000BCC -> 0x0300034C"));
+    assert!(full_preserved_register_value_sources.contains("r7=0x00000004"));
+    assert!(full_preserved_register_value_sources.contains("source register source: Thumb 0x08017BA0: 0x2704 r7 0x00000002 -> 0x00000004"));
+
+    assert!(staged_preserved_register_value_sources.contains("staged callback branch source:"));
+    assert!(staged_preserved_register_value_sources.contains("r4=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("r5=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("r6=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("r7=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("  r4=0x00000000\n    none"));
+    assert!(staged_preserved_register_value_sources.contains("  r5=0x00000000\n    none"));
+    assert!(staged_preserved_register_value_sources.contains("  r6=0x00000000\n    none"));
+    assert!(staged_preserved_register_value_sources.contains("  r7=0x00000000\n    none"));
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&staged_callback_machine);
+}
+
+#[test]
 fn owner_rom_startup_entry_shared_callback_thumb_stub_entry_already_carries_the_divergent_preserved_register_surface_before_the_bx_bridge_runs() {
     const OWNER_ROM_SHARED_LOOP_CALLBACK_ALTERNATE_STACK_POINTER: u32 = 0x0200_3F00;
     const OWNER_ROM_SHARED_LOOP_CALLBACK_GATE_CLOSED_BYTE: u8 = 0x00;

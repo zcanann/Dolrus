@@ -656,6 +656,143 @@ fn owner_rom_startup_entry_already_differs_from_the_staged_shared_loop_entry_sta
 }
 
 #[test]
+fn owner_rom_startup_entry_shared_loop_entry_preserved_register_value_sources_already_differ_before_the_first_iteration_runs() {
+    const OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET: u32 = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let staged_shared_loop_entry_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, false);
+
+    let full_startup_entry_reached_shared_loop_entry =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
+
+    assert!(full_startup_entry_reached_shared_loop_entry);
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(4)
+            .unwrap(),
+        OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(5)
+            .unwrap(),
+        OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_OFFSET
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(6)
+            .unwrap(),
+        OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(7)
+            .unwrap(),
+        0x0000_0004
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(4)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(5)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(6)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(7)
+            .unwrap(),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FDC
+    );
+    assert_eq!(
+        staged_shared_loop_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7FFC
+    );
+
+    let full_preserved_register_value_sources =
+        full_startup_entry_machine.format_arm7tdmi_register_value_sources_report("shared loop entry preserved register value sources", &[4, 5, 6, 7]);
+    let staged_preserved_register_value_sources =
+        staged_shared_loop_entry_machine.format_arm7tdmi_register_value_sources_report("shared loop entry preserved register value sources", &[4, 5, 6, 7]);
+
+    assert!(full_preserved_register_value_sources.contains("shared loop entry preserved register value sources:"));
+    assert!(full_preserved_register_value_sources.contains("r4=0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains(
+        "source register source: Thumb 0x08017E04: 0x4C09 r4 0x0203FFF8 -> 0x081DD7C0"
+    ));
+    assert!(full_preserved_register_value_sources.contains("r5=0x0000088A"));
+    assert!(full_preserved_register_value_sources.contains(
+        "source register source: Thumb 0x08017CCA: 0x4D21 r5 0x0000007F -> 0x0000088A"
+    ));
+    assert!(full_preserved_register_value_sources.contains("r6=0x0300034C"));
+    assert!(full_preserved_register_value_sources.contains(
+        "source register source: Thumb 0x08017BA2: 0x1C26 r6 0x03000BCC -> 0x0300034C"
+    ));
+    assert!(full_preserved_register_value_sources.contains("r7=0x00000004"));
+    assert!(full_preserved_register_value_sources.contains(
+        "source register source: Thumb 0x08017BA0: 0x2704 r7 0x00000002 -> 0x00000004"
+    ));
+
+    assert!(staged_preserved_register_value_sources.contains("shared loop entry preserved register value sources:"));
+    assert!(staged_preserved_register_value_sources.contains("r4=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("r5=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("r6=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("r7=0x00000000"));
+    assert!(staged_preserved_register_value_sources.contains("  r4=0x00000000\n    none"));
+    assert!(staged_preserved_register_value_sources.contains("  r5=0x00000000\n    none"));
+    assert!(staged_preserved_register_value_sources.contains("  r6=0x00000000\n    none"));
+    assert!(staged_preserved_register_value_sources.contains("  r7=0x00000000\n    none"));
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&staged_shared_loop_entry_machine);
+}
+
+#[test]
 fn owner_rom_startup_entry_has_already_dropped_to_the_shallower_stack_by_blank_save_return_and_retains_it_in_the_immediate_post_return_continuation() {
     let mut machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
 
