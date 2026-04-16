@@ -4,12 +4,14 @@ use std::path::Path;
 
 use common_errors::DolrusError;
 
+use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
 use crate::headless_gba_linked_session_frame_grid::{GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, build_frame_grid_console_views};
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
 pub(crate) fn write_gba_linked_session_html_viewer(
     output_file_path: &Path,
     run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
+    writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
 ) -> Result<(), DolrusError> {
     if let Some(parent_directory) = output_file_path.parent() {
         if !parent_directory.as_os_str().is_empty() {
@@ -22,7 +24,7 @@ pub(crate) fn write_gba_linked_session_html_viewer(
         }
     }
 
-    let html_document = build_gba_linked_session_html_viewer_document(run_outcome);
+    let html_document = build_gba_linked_session_html_viewer_document(run_outcome, writeback_reports);
     fs::write(output_file_path, html_document).map_err(|error| {
         DolrusError::new(format!(
             "app-headless could not write the HTML viewer output file '{}': {error}",
@@ -31,8 +33,11 @@ pub(crate) fn write_gba_linked_session_html_viewer(
     })
 }
 
-fn build_gba_linked_session_html_viewer_document(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> String {
-    let console_cards = build_frame_grid_console_views(run_outcome);
+fn build_gba_linked_session_html_viewer_document(
+    run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
+    writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
+) -> String {
+    let console_cards = build_frame_grid_console_views(run_outcome, writeback_reports);
     let mut html_document = String::new();
 
     html_document.push_str(
@@ -78,7 +83,7 @@ fn build_gba_linked_session_html_viewer_document(run_outcome: &HeadlessGbaLinked
 
         let _ = write!(
             html_document,
-            "<article class=\"console-card\"><div class=\"console-card__header\"><div><h2 class=\"console-card__title\">Console {}</h2><div class=\"console-card__status\">{}</div></div><div class=\"console-card__badge\">{}</div></div><canvas class=\"console-card__frame\" id=\"console-canvas-{}\" width=\"{}\" height=\"{}\"></canvas><div class=\"console-card__meta\"><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Boot</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Media</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Pressed Keys</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Input Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">JoyBus</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last JoyBus Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Captured Scanlines</span><span class=\"console-card__meta-value\">{}</span></div></div></article>\n",
+            "<article class=\"console-card\"><div class=\"console-card__header\"><div><h2 class=\"console-card__title\">Console {}</h2><div class=\"console-card__status\">{}</div></div><div class=\"console-card__badge\">{}</div></div><canvas class=\"console-card__frame\" id=\"console-canvas-{}\" width=\"{}\" height=\"{}\"></canvas><div class=\"console-card__meta\"><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Boot</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Media</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Pressed Keys</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Input Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">JoyBus</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last JoyBus Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Save Writeback</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Save Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Captured Scanlines</span><span class=\"console-card__meta-value\">{}</span></div></div></article>\n",
             console_card.console_index,
             escape_html_text(&publication_status),
             escape_html_text(&frame_badge),
@@ -93,6 +98,8 @@ fn build_gba_linked_session_html_viewer_document(run_outcome: &HeadlessGbaLinked
             escape_html_text(&console_card.last_input_step_label),
             escape_html_text(&console_card.joybus_label),
             escape_html_text(&console_card.last_joybus_step_label),
+            escape_html_text(&console_card.save_writeback_label),
+            escape_html_text(&console_card.last_save_writeback_step_label),
             console_card.captured_scanline_count,
         );
     }
@@ -165,7 +172,7 @@ mod tests {
         let run_outcome = run_gba_linked_session_on_emulation_thread(HeadlessGbaLinkedSessionRunConfiguration::default().with_machine_count(2)).unwrap();
         let output_file_path = create_temporary_output_file_path("multi-console-viewer");
 
-        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
 
         let html_document = fs::read_to_string(&output_file_path).unwrap();
         assert!(html_document.contains("data-console-count=\"2\""));
@@ -186,7 +193,7 @@ mod tests {
         .unwrap();
         let output_file_path = create_temporary_output_file_path("blank-console-viewer");
 
-        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
 
         let html_document = fs::read_to_string(&output_file_path).unwrap();
         assert!(html_document.contains("data-console-count=\"3\""));
@@ -206,7 +213,7 @@ mod tests {
             HeadlessGbaLinkedSessionOwnerStepResults::default(),
         );
 
-        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
 
         let html_document = fs::read_to_string(&output_file_path).unwrap();
         assert!(html_document.contains("console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">Owner provided</span>"));
@@ -225,7 +232,7 @@ mod tests {
             HeadlessGbaLinkedSessionOwnerStepResults::default(),
         );
 
-        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
 
         let html_document = fs::read_to_string(&output_file_path).unwrap();
         assert!(
@@ -253,7 +260,7 @@ mod tests {
             },
         );
 
-        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
 
         let html_document = fs::read_to_string(&output_file_path).unwrap();
         assert!(html_document.contains("console-card__meta-label\">Pressed Keys</span><span class=\"console-card__meta-value\">A+START</span>"));
@@ -288,7 +295,7 @@ mod tests {
             },
         );
 
-        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
 
         let html_document = fs::read_to_string(&output_file_path).unwrap();
         assert!(
@@ -297,6 +304,43 @@ mod tests {
             )
         );
         assert!(html_document.contains("console-card__meta-label\">Last JoyBus Step</span><span class=\"console-card__meta-value\">5</span>"));
+
+        fs::remove_file(output_file_path).unwrap();
+    }
+
+    #[test]
+    fn html_viewer_writer_surfaces_latest_save_writeback_per_console_and_prefers_final_exports() {
+        let output_file_path = create_temporary_output_file_path("final-save-writeback-viewer");
+        let run_outcome = build_test_run_outcome(
+            Some(GbaProgramLoadReport::new(GbaMachineBootPath::SkipBios, None, None)),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:/roms/save-test.gba"),
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
+        );
+        let writeback_reports = vec![
+            crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
+                0,
+                Some(3),
+                HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+                "C:/captures/before-replace.sav".to_owned(),
+                0x8000,
+            ),
+            crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
+                0,
+                None,
+                HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+                "C:/captures/final-export.sav".to_owned(),
+                0x8010,
+            ),
+        ];
+
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &writeback_reports).unwrap();
+
+        let html_document = fs::read_to_string(&output_file_path).unwrap();
+        assert!(html_document.contains(
+            "console-card__meta-label\">Save Writeback</span><span class=\"console-card__meta-value\">32784 bytes -&gt; C:/captures/final-export.sav</span>"
+        ));
+        assert!(html_document.contains("console-card__meta-label\">Last Save Step</span><span class=\"console-card__meta-value\">final</span>"));
 
         fs::remove_file(output_file_path).unwrap();
     }

@@ -58,11 +58,36 @@ pub(crate) fn build_main_window_status_line(
     }
 
     if let Some(last_launch_result) = last_launch_result {
+        if let Some(bitmap_capture) = &last_launch_result.bitmap_capture {
+            return format!(
+                "Showing {} x {} pixels from '{}'.",
+                bitmap_capture.width(),
+                bitmap_capture.height(),
+                bitmap_capture.file_path().display()
+            );
+        }
+
+        if let Some(opened_html_viewer_file_path) = &last_launch_result.opened_html_viewer_file_path {
+            return format!("Opened HTML viewer '{}'.", opened_html_viewer_file_path.display());
+        }
+
+        if let Some(html_viewer_open_error_message) = &last_launch_result.html_viewer_open_error_message {
+            return format!(
+                "Published HTML viewer '{}', but browser open failed: {}",
+                last_launch_result
+                    .launch_plan
+                    .render_output_file_path()
+                    .display(),
+                html_viewer_open_error_message,
+            );
+        }
+
         return format!(
-            "Showing {} x {} pixels from '{}'.",
-            last_launch_result.bitmap_capture.width(),
-            last_launch_result.bitmap_capture.height(),
-            last_launch_result.bitmap_capture.file_path().display()
+            "Published HTML viewer '{}'.",
+            last_launch_result
+                .launch_plan
+                .render_output_file_path()
+                .display()
         );
     }
 

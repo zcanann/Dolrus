@@ -1,0 +1,57 @@
+Session: 2026-04-15 19:22:47
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-13-26.txt.txt`
+- `session_logs/2026-04-15-19-13-38.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Surface each console's latest cartridge save writeback state in the owner-facing headless HTML viewer.
+
+Why this task:
+- The README still prioritizes a practical app-entry-to-visible-output path, and the standalone HTML viewer remains the fastest real client surface for linked GBA inspection.
+- Recent sessions had already surfaced final media provenance, keypad state, and JoyBus activity in that same viewer, so the next highest-leverage step was to expose save round-trip results that the run path already captures.
+- This stayed inside the active GBA/headless milestone, improved real inspection usability for owner-driven cartridge workflows, and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_command_execution.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`.
+
+Behavior changes:
+- The HTML viewer now consumes the already-generated cartridge save writeback reports instead of only the bare run outcome.
+- Each console card now shows:
+  - `Save Writeback`
+  - `Last Save Step`
+- The frame-grid model now derives the latest save writeback per console and prefers final writeback exports over earlier step-scoped captures when both exist.
+- Consoles without any recorded writeback now render `Save Writeback: none` and `Last Save Step: none`.
+- Bitmap capture stayed behaviorally unchanged; its fixture setup was only updated for the expanded frame-grid console-view shape.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, owner-facing HTML captures now expose where cartridge-backed save data was written and whether that export happened during a step or at finalization, which makes round-trip save workflows inspectable from the same real-client surface as frame output.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p app-headless`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed due an unrelated existing doctest/import problem in `app-desktop-deprecated`, not in the touched `app-headless` files.
+  - Failure:
+    - `source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs:31`
+    - unresolved import `self::app_desktop_main_window_launch_execution::execute_gba_launch_plan_and_load_bitmap_capture`
+
+Workspace note:
+- While this session was in progress, unrelated uncommitted changes appeared in `dolrus/source/app/app-desktop-deprecated/` plus `dolrus/Cargo.lock`. I left those edits in place and did not fold them into this task.
+- Because of those concurrent unrelated edits and the unrelated `app-desktop-deprecated` workspace verification failure, I stopped after the requested coherent unit and did not attempt a broader cleanup outside the active headless GBA surface.
+
+Likely next step:
+- Continue the owner-facing GBA/headless inspection track by surfacing latest per-console media-transition history in the same HTML viewer, unless the unrelated workspace verification blocker in `app-desktop-deprecated` is chosen as the next enabling task instead.

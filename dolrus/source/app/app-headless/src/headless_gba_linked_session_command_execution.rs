@@ -126,7 +126,7 @@ where
     let mut opened_html_viewer_file_path = None;
     if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
         let html_viewer_output_path = Path::new(html_viewer_output_file_path);
-        write_gba_linked_session_html_viewer(html_viewer_output_path, &run_outcome)?;
+        write_gba_linked_session_html_viewer(html_viewer_output_path, &run_outcome, &writeback_reports)?;
         if open_html_viewer_after_render {
             opened_html_viewer_file_path = Some(html_viewer_opener(working_directory, html_viewer_output_path)?);
         }

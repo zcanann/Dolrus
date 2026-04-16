@@ -28,7 +28,7 @@ use self::app_desktop_main_window_command_preview::{
     build_main_window_command_lines, show_active_main_window_command_preview_section, show_main_window_command_line, show_main_window_selection_summary,
 };
 use self::app_desktop_main_window_launch_execution::{
-    AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_and_load_bitmap_capture, restore_gba_launch_result_with_bitmap_fallback,
+    AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
 };
 use self::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, build_main_window_state_file_path, load_persisted_main_window_state,
@@ -44,7 +44,10 @@ use self::app_desktop_main_window_workspace_widgets::{
     WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, draw_workspace_list_row, fit_bitmap_into_available_space,
     show_workspace_section_header,
 };
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, build_gba_open_bitmap_launch_plan, load_gba_game_library_browse_catalog};
+use crate::{
+    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan,
+    load_gba_game_library_browse_catalog,
+};
 
 const MAIN_WINDOW_TITLE_BAR_HEIGHT: f32 = 34.0;
 const MAIN_WINDOW_TOOLBAR_HEIGHT: f32 = 114.0;
@@ -75,6 +78,7 @@ pub struct AppDesktopMainWindowState {
     last_copied_command_label: Option<&'static str>,
     pending_launch_receiver: Option<Receiver<Result<AppDesktopMainWindowLaunchResult, DolrusError>>>,
     texture: Option<TextureHandle>,
+    preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
     active_left_dock_tab: AppDesktopMainWindowLeftDockTab,
     active_bottom_dock_tab: AppDesktopMainWindowBottomDockTab,
 }
@@ -98,6 +102,7 @@ impl AppDesktopMainWindowState {
             last_copied_command_label: None,
             pending_launch_receiver: None,
             texture: None,
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             active_left_dock_tab: AppDesktopMainWindowLeftDockTab::GameLibrary,
             active_bottom_dock_tab: AppDesktopMainWindowBottomDockTab::LaunchPlan,
         };
@@ -130,6 +135,7 @@ impl AppDesktopMainWindowState {
             !self.selected_repo_rom_file_paths.is_empty(),
             !self.selected_direct_rom_file_paths.is_empty(),
         );
+        self.preferred_render_output_kind = persisted_state.preferred_render_output_kind;
         if let Some(last_successful_launch_record) = persisted_state.last_successful_launch_record {
             self.restore_last_successful_launch_record(last_successful_launch_record);
         }
@@ -140,6 +146,7 @@ impl AppDesktopMainWindowState {
             selected_repo_rom_file_paths: self.selected_repo_rom_file_paths.clone(),
             selected_direct_rom_file_paths: self.selected_direct_rom_file_paths.clone(),
             active_staged_selection_source: self.active_staged_selection_source(),
+            preferred_render_output_kind: self.preferred_render_output_kind,
             last_successful_launch_record: self
                 .last_launch_result
                 .as_ref()
@@ -290,6 +297,19 @@ impl AppDesktopMainWindowState {
         self.start_launch_for_selected_rom_file_paths(selected_rom_file_paths);
     }
 
+    fn set_preferred_render_output_kind(
+        &mut self,
+        preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
+    ) {
+        if self.preferred_render_output_kind == preferred_render_output_kind {
+            return;
+        }
+
+        self.preferred_render_output_kind = preferred_render_output_kind;
+        self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
+    }
+
     fn remove_selected_direct_rom_file_path(
         &mut self,
         removed_rom_file_path: &Path,
@@ -310,7 +330,7 @@ impl AppDesktopMainWindowState {
             return;
         }
 
-        let launch_plan = match build_gba_open_bitmap_launch_plan(&self.working_directory, &selected_rom_file_paths, None) {
+        let launch_plan = match self.build_launch_plan_for_selected_rom_file_paths(&selected_rom_file_paths) {
             Ok(launch_plan) => launch_plan,
             Err(error) => {
                 self.last_error_message = Some(error.message().to_owned());
@@ -325,11 +345,21 @@ impl AppDesktopMainWindowState {
         let working_directory = self.working_directory.clone();
         let (launch_result_sender, launch_result_receiver) = mpsc::channel();
         std::thread::spawn(move || {
-            let launch_result = execute_gba_launch_plan_and_load_bitmap_capture(&working_directory, launch_plan);
+            let launch_result = execute_gba_launch_plan_for_native_main_window(&working_directory, launch_plan);
             let _ = launch_result_sender.send(launch_result);
         });
         self.pending_launch_receiver = Some(launch_result_receiver);
         self.persist_current_state_or_record_error();
+    }
+
+    fn build_launch_plan_for_selected_rom_file_paths(
+        &self,
+        selected_rom_file_paths: &[PathBuf],
+    ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+        match self.preferred_render_output_kind {
+            AppDesktopGbaRenderOutputKind::BitmapCapture => build_gba_open_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, None),
+            AppDesktopGbaRenderOutputKind::HtmlViewer => build_gba_open_launch_plan(&self.working_directory, selected_rom_file_paths, None),
+        }
     }
 
     pub fn poll_pending_launch_result(
@@ -545,7 +575,7 @@ impl AppDesktopMainWindowState {
             let bitmap_capture = self
                 .last_launch_result
                 .as_ref()
-                .map(|launch_result| &launch_result.bitmap_capture)?;
+                .and_then(|launch_result| launch_result.bitmap_capture.as_ref())?;
             let color_image = ColorImage::from_rgba_unmultiplied([bitmap_capture.width(), bitmap_capture.height()], bitmap_capture.rgba_bytes());
             self.texture = Some(context.load_texture("app-desktop-main-window-bitmap-capture", color_image, egui::TextureOptions::NEAREST));
         }
@@ -758,9 +788,32 @@ impl AppDesktopMainWindowState {
             {
                 self.launch_selected_direct_rom_files();
             }
+
+            if draw_workspace_action_button(
+                user_interface,
+                "Docked Capture",
+                !launch_in_progress,
+                self.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::BitmapCapture,
+            )
+            .clicked()
+            {
+                self.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::BitmapCapture);
+            }
+
+            if draw_workspace_action_button(
+                user_interface,
+                "HTML Viewer",
+                !launch_in_progress,
+                self.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::HtmlViewer,
+            )
+            .clicked()
+            {
+                self.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewer);
+            }
         });
 
         user_interface.small(RichText::new(self.active_staged_selection_summary_line(active_staged_selection_source)).color(workspace_theme.foreground));
+        user_interface.small(RichText::new(format!("Output mode: {}.", self.preferred_render_output_kind.label())).color(workspace_theme.foreground_preview));
         user_interface.small(RichText::new(self.status_line()).color(workspace_theme.foreground_preview));
     }
 
@@ -925,6 +978,29 @@ impl AppDesktopMainWindowState {
         let Some(texture_handle) = self.texture_handle(context).cloned() else {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
             user_interface.add_space(8.0);
+            if let Some(last_launch_result) = &self.last_launch_result {
+                if last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer {
+                    user_interface.label(
+                        RichText::new(format!(
+                            "Current launch published HTML output at '{}'.",
+                            last_launch_result
+                                .launch_plan
+                                .render_output_file_path()
+                                .display()
+                        ))
+                        .color(workspace_theme.foreground_preview),
+                    );
+                    if let Some(html_viewer_open_error_message) = &last_launch_result.html_viewer_open_error_message {
+                        user_interface.label(RichText::new(format!("Browser open failed: {html_viewer_open_error_message}")).color(workspace_theme.danger));
+                    } else {
+                        user_interface.label(
+                            RichText::new("The current output mode is external HTML viewer, so this dock stays text-only.")
+                                .color(workspace_theme.foreground_preview),
+                        );
+                    }
+                    return;
+                }
+            }
             user_interface.label(RichText::new("No capture published yet.").color(workspace_theme.foreground_preview));
             return;
         };
@@ -934,6 +1010,9 @@ impl AppDesktopMainWindowState {
             .as_ref()
             .expect("bitmap texture should only exist when a launch result exists")
             .bitmap_capture;
+        let bitmap_capture = bitmap_capture
+            .as_ref()
+            .expect("bitmap texture should only exist when a bitmap capture is loaded");
         let available_size = user_interface.available_size();
         let bitmap_size = fit_bitmap_into_available_space(available_size, bitmap_capture.width(), bitmap_capture.height());
         let sized_texture = egui::load::SizedTexture::from_handle(&texture_handle);
@@ -982,6 +1061,7 @@ impl AppDesktopMainWindowState {
                 &self.browse_catalog,
                 &self.selected_repo_rom_file_paths,
                 &self.selected_direct_rom_file_paths,
+                self.preferred_render_output_kind,
                 &mut self.last_copied_command_label,
             );
 

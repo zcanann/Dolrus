@@ -1,0 +1,60 @@
+Session: 2026-04-15 19:32:29
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-22-47.txt.txt`
+- `session_logs/2026-04-15-19-13-26.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Restore canonical Rust workspace verification for the active owner-facing GBA launch path after the recent `app-headless` HTML-viewer and `app-desktop-deprecated` render-output changes.
+
+Why this task:
+- The README still ranks workspace health first, and the most recent session log explicitly called out `cargo test --workspace` failing in `app-desktop-deprecated`.
+- That failure was the smallest real unblocker in the current milestone because it blocked confidence in the same owner-facing GBA launch and inspection surface that recent sessions were extending.
+- Fixing the verification break stayed inside the active GBA launch path, avoided GC/Wii internals, and unblocked follow-on launch-path work without starting a new feature on top of a red workspace.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs`.
+- Kept the already-present active workspace changes in:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_selection_state.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_command_execution.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+  - `dolrus/source/app/app-desktop-deprecated/Cargo.toml`
+  - `dolrus/Cargo.lock`
+
+Behavior changes:
+- `app-desktop-deprecated` test coverage now matches the current launch surface:
+  - persisted main-window state includes render-output persistence,
+  - command-preview builders require explicit render-output selection,
+  - native launch execution supports both bitmap and HTML outputs,
+  - persisted HTML launches restore as HTML instead of being force-upgraded to bitmap.
+- The launch-plan fallback test no longer fails on cleanup when the sibling temporary directory is already absent.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing GBA desktop/headless launch surface is back under canonical workspace verification, so the recent HTML-viewer and render-output work is now protected by the repo’s required `cargo test --workspace` check.
+
+Verification:
+- From `dolrus/`: `cargo test -p app-desktop-deprecated`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained active uncommitted changes in both `app-headless` and `app-desktop-deprecated` when this session started. I kept those changes because they are part of the same current GBA launch-path effort and now verify cleanly together under the full workspace test.
+
+Likely next step:
+- Continue the owner-facing GBA launch-path track by exercising the new HTML render-output mode through `app-desktop-deprecated` persistence and preview flows, or move the same surface forward by exposing more per-console run history in the HTML viewer now that canonical verification is green again.

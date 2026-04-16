@@ -10,7 +10,7 @@ use super::app_desktop_main_window_command_preview::{
     build_launch_plan_selection_summary_lines, build_main_window_command_lines, build_selected_direct_rom_file_command_preview,
     build_selected_repo_command_preview, build_selection_source_summary_lines,
 };
-use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_and_load_bitmap_capture_with_executor};
+use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
 use super::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, save_persisted_main_window_state,
 };
@@ -257,6 +257,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
                 existing_direct_rom_file_path.clone(),
             ],
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             last_successful_launch_record: None,
         },
     )
@@ -415,6 +416,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
             selected_repo_rom_file_paths: vec![rom_file_path.clone()],
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: expected_launch_plan.clone(),
                 headless_output: "Published frames: 1.".to_owned(),
@@ -428,16 +430,23 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
 
     assert_eq!(main_window_state.last_attempted_launch_plan, Some(expected_launch_plan));
     assert_eq!(restored_launch_result.headless_output, "Published frames: 1.");
-    assert_eq!(restored_launch_result.bitmap_capture.file_path(), bitmap_file_path.as_path());
-    assert_eq!(restored_launch_result.bitmap_capture.width(), 2);
-    assert_eq!(restored_launch_result.bitmap_capture.height(), 1);
+    assert_eq!(
+        restored_launch_result
+            .bitmap_capture
+            .as_ref()
+            .unwrap()
+            .file_path(),
+        bitmap_file_path.as_path()
+    );
+    assert_eq!(restored_launch_result.bitmap_capture.as_ref().unwrap().width(), 2);
+    assert_eq!(restored_launch_result.bitmap_capture.as_ref().unwrap().height(), 1);
     assert_eq!(main_window_state.last_error_message, None);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]
-fn app_new_upgrades_persisted_html_launch_records_to_bitmap_native_restore() {
+fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade() {
     let temporary_repository_root = create_temporary_repository_layout("restore-html-launch-result");
     let nested_working_directory = temporary_repository_root.join("dolrus");
     let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
@@ -445,9 +454,6 @@ fn app_new_upgrades_persisted_html_launch_records_to_bitmap_native_restore() {
     let persisted_html_file_path = temporary_repository_root
         .join("captures")
         .join("app-desktop-gba-session.html");
-    let upgraded_bitmap_file_path = temporary_repository_root
-        .join("captures")
-        .join("app-desktop-gba-session.bmp");
     let persisted_html_launch_plan = AppDesktopGbaLaunchPlan {
         console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
             console_index: 0,
@@ -462,11 +468,6 @@ fn app_new_upgrades_persisted_html_launch_records_to_bitmap_native_restore() {
         }],
         render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
         render_output_file_path: persisted_html_file_path,
-    };
-    let expected_upgraded_launch_plan = AppDesktopGbaLaunchPlan {
-        render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
-        render_output_file_path: upgraded_bitmap_file_path.clone(),
-        ..persisted_html_launch_plan.clone()
     };
     let state_file_path = temporary_repository_root
         .join("dolrus")
@@ -485,10 +486,12 @@ fn app_new_upgrades_persisted_html_launch_records_to_bitmap_native_restore() {
     };
 
     fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
-    fs::create_dir_all(upgraded_bitmap_file_path.parent().unwrap()).unwrap();
+    fs::create_dir_all(temporary_repository_root.join("captures")).unwrap();
     fs::write(
-        &upgraded_bitmap_file_path,
-        build_test_bitmap_bytes(2, 1, true, &[[0x0A, 0x0B, 0x0C, 0xFF], [0x0D, 0x0E, 0x0F, 0xFF]]),
+        temporary_repository_root
+            .join("captures")
+            .join("app-desktop-gba-session.html"),
+        "<html></html>",
     )
     .unwrap();
     save_persisted_main_window_state(
@@ -497,6 +500,7 @@ fn app_new_upgrades_persisted_html_launch_records_to_bitmap_native_restore() {
             selected_repo_rom_file_paths: vec![rom_file_path.clone()],
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: persisted_html_launch_plan,
                 headless_output: "Published frames: 1.".to_owned(),
@@ -508,14 +512,13 @@ fn app_new_upgrades_persisted_html_launch_records_to_bitmap_native_restore() {
     let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
     let restored_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
 
-    assert_eq!(main_window_state.last_attempted_launch_plan, Some(expected_upgraded_launch_plan));
+    assert_eq!(main_window_state.last_attempted_launch_plan, Some(restored_launch_result.launch_plan.clone()));
     assert_eq!(
         restored_launch_result.launch_plan.render_output_kind(),
-        AppDesktopGbaRenderOutputKind::BitmapCapture
+        AppDesktopGbaRenderOutputKind::HtmlViewer
     );
-    assert_eq!(restored_launch_result.bitmap_capture.file_path(), upgraded_bitmap_file_path.as_path());
-    assert_eq!(restored_launch_result.bitmap_capture.width(), 2);
-    assert_eq!(restored_launch_result.bitmap_capture.height(), 1);
+    assert_eq!(restored_launch_result.bitmap_capture, None);
+    assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
     assert_eq!(main_window_state.last_error_message, None);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -623,6 +626,7 @@ fn build_active_staged_selection_command_preview_returns_only_the_active_source_
         &browse_catalog,
         &selected_repo_rom_file_paths,
         &selected_direct_rom_file_paths,
+        AppDesktopGbaRenderOutputKind::BitmapCapture,
     )
     .unwrap();
 
@@ -653,7 +657,12 @@ fn build_selected_repo_command_preview_returns_desktop_and_headless_commands_for
     let browse_catalog = build_test_browse_catalog_from_paths(&first_rom_file_path, &second_rom_file_path);
     let selected_repo_rom_file_paths = vec![second_rom_file_path.clone(), first_rom_file_path.clone()];
 
-    let command_preview = build_selected_repo_command_preview(&nested_working_directory, &browse_catalog, &selected_repo_rom_file_paths);
+    let command_preview = build_selected_repo_command_preview(
+        &nested_working_directory,
+        &browse_catalog,
+        &selected_repo_rom_file_paths,
+        AppDesktopGbaRenderOutputKind::BitmapCapture,
+    );
 
     assert_eq!(
         command_preview.selection_summary_lines,
@@ -662,7 +671,7 @@ fn build_selected_repo_command_preview_returns_desktop_and_headless_commands_for
             second_rom_file_path.display().to_string(),
             first_rom_file_path.display().to_string(),
             format!(
-                "Bitmap: {}",
+                "Render output (bitmap): {}",
                 temporary_repository_root
                     .join("captures")
                     .join("app-desktop-gba-session.bmp")
@@ -703,14 +712,19 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
         .join("captures")
         .join("app-desktop-gba-session.bmp");
 
-    let command_preview = build_selected_repo_command_preview(&isolated_working_directory, &browse_catalog, &selected_repo_rom_file_paths);
+    let command_preview = build_selected_repo_command_preview(
+        &isolated_working_directory,
+        &browse_catalog,
+        &selected_repo_rom_file_paths,
+        AppDesktopGbaRenderOutputKind::BitmapCapture,
+    );
 
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
             "Game Library Selection: 1 game.".to_owned(),
             "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
-            format!("Bitmap: {}", expected_bitmap_file_path.display()),
+            format!("Render output (bitmap): {}", expected_bitmap_file_path.display()),
         ]
     );
     assert_eq!(command_preview.command_lines.len(), 3);
@@ -755,7 +769,12 @@ fn build_selected_repo_command_preview_includes_repo_save_inspection_for_single_
         "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba",
     )];
 
-    let command_preview = build_selected_repo_command_preview(Path::new("C:/Projects/Dolrus/dolrus"), &browse_catalog, &selected_repo_rom_file_paths);
+    let command_preview = build_selected_repo_command_preview(
+        Path::new("C:/Projects/Dolrus/dolrus"),
+        &browse_catalog,
+        &selected_repo_rom_file_paths,
+        AppDesktopGbaRenderOutputKind::BitmapCapture,
+    );
 
     assert_eq!(command_preview.command_lines.len(), 3);
     assert_eq!(command_preview.command_lines[2].label, "headless-inspect");
@@ -777,8 +796,11 @@ fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_c
     fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
     fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
-    let command_preview =
-        build_selected_direct_rom_file_command_preview(&nested_working_directory, &[first_rom_file_path.clone(), second_rom_file_path.clone()]);
+    let command_preview = build_selected_direct_rom_file_command_preview(
+        &nested_working_directory,
+        &[first_rom_file_path.clone(), second_rom_file_path.clone()],
+        AppDesktopGbaRenderOutputKind::BitmapCapture,
+    );
 
     assert_eq!(
         command_preview.selection_summary_lines,
@@ -787,7 +809,7 @@ fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_c
             first_rom_file_path.display().to_string(),
             second_rom_file_path.display().to_string(),
             format!(
-                "Bitmap: {}",
+                "Render output (bitmap): {}",
                 temporary_repository_root
                     .join("captures")
                     .join("app-desktop-gba-session.bmp")
@@ -833,7 +855,11 @@ fn build_selected_direct_rom_file_command_preview_includes_existing_sibling_save
     fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
     fs::write(&save_file_path, [0x5A; 16]).unwrap();
 
-    let command_preview = build_selected_direct_rom_file_command_preview(&nested_working_directory, std::slice::from_ref(&rom_file_path));
+    let command_preview = build_selected_direct_rom_file_command_preview(
+        &nested_working_directory,
+        std::slice::from_ref(&rom_file_path),
+        AppDesktopGbaRenderOutputKind::BitmapCapture,
+    );
 
     assert_eq!(command_preview.command_lines.len(), 3);
     assert_eq!(command_preview.command_lines[2].label, "headless-inspect");
@@ -857,14 +883,18 @@ fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_previ
         .join("captures")
         .join("app-desktop-gba-session.bmp");
 
-    let command_preview = build_selected_direct_rom_file_command_preview(&isolated_working_directory, &selected_direct_rom_file_paths);
+    let command_preview = build_selected_direct_rom_file_command_preview(
+        &isolated_working_directory,
+        &selected_direct_rom_file_paths,
+        AppDesktopGbaRenderOutputKind::BitmapCapture,
+    );
 
     assert_eq!(
         command_preview.selection_summary_lines,
         vec![
             "Picked Files: 1 game.".to_owned(),
             "C:/Projects/Dolrus/external-roms/Golden Sun.gba".to_owned(),
-            format!("Bitmap: {}", expected_bitmap_file_path.display()),
+            format!("Render output (bitmap): {}", expected_bitmap_file_path.display()),
         ]
     );
     assert_eq!(command_preview.command_lines.len(), 3);
@@ -944,7 +974,7 @@ fn build_selection_source_summary_lines_use_console_ordered_source_entries() {
 }
 
 #[test]
-fn build_launch_plan_selection_summary_lines_include_save_and_bitmap_outputs() {
+fn build_launch_plan_selection_summary_lines_include_save_and_render_outputs() {
     let selection_summary_lines = build_launch_plan_selection_summary_lines("Current picked-file selection", &build_test_launch_plan());
 
     assert_eq!(
@@ -953,15 +983,15 @@ fn build_launch_plan_selection_summary_lines_include_save_and_bitmap_outputs() {
             "Current picked-file selection: 2 games.".to_owned(),
             "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
             "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
-            "Bitmap: C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+            "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
         ]
     );
 }
 
 #[test]
-fn execute_gba_launch_plan_and_load_bitmap_capture_runs_the_headless_bridge_before_loading_the_bitmap_capture() {
+fn execute_gba_launch_plan_for_native_main_window_runs_the_headless_bridge_before_loading_the_bitmap_capture() {
     let launch_plan = build_test_launch_plan();
-    let launch_result = execute_gba_launch_plan_and_load_bitmap_capture_with_executor(
+    let launch_result = execute_gba_launch_plan_for_native_main_window_with_executor(
         Path::new("C:/Projects/Dolrus/dolrus"),
         launch_plan.clone(),
         |working_directory, received_launch_plan| {
@@ -978,22 +1008,28 @@ fn execute_gba_launch_plan_and_load_bitmap_capture_runs_the_headless_bridge_befo
                 vec![0u8; 480 * 320 * 4],
             ))
         },
+        |_working_directory, _html_viewer_file_path| {
+            panic!("bitmap launches should not open an HTML viewer");
+        },
     )
     .unwrap();
 
     assert_eq!(launch_result.launch_plan, launch_plan);
     assert_eq!(launch_result.headless_output, "Published frames: 2.");
-    assert_eq!(launch_result.bitmap_capture.width(), 480);
-    assert_eq!(launch_result.bitmap_capture.height(), 320);
+    assert_eq!(launch_result.bitmap_capture.as_ref().unwrap().width(), 480);
+    assert_eq!(launch_result.bitmap_capture.as_ref().unwrap().height(), 320);
 }
 
 #[test]
-fn execute_gba_launch_plan_and_load_bitmap_capture_propagates_bitmap_load_failures() {
-    let error = execute_gba_launch_plan_and_load_bitmap_capture_with_executor(
+fn execute_gba_launch_plan_for_native_main_window_propagates_bitmap_load_failures() {
+    let error = execute_gba_launch_plan_for_native_main_window_with_executor(
         Path::new("C:/Projects/Dolrus/dolrus"),
         build_test_launch_plan(),
         |_working_directory, _received_launch_plan| Ok("Published frames: 1.".to_owned()),
         |_bitmap_file_path| Err(DolrusError::new("bitmap load failed")),
+        |_working_directory, _html_viewer_file_path| {
+            panic!("bitmap launch failure test should not open an HTML viewer");
+        },
     )
     .unwrap_err();
 
@@ -1061,12 +1097,14 @@ fn build_test_launch_result() -> AppDesktopMainWindowLaunchResult {
     AppDesktopMainWindowLaunchResult {
         launch_plan: build_test_launch_plan(),
         headless_output: "Published frames: 2.".to_owned(),
-        bitmap_capture: AppDesktopGbaBitmapCapture::new_for_tests(
+        bitmap_capture: Some(AppDesktopGbaBitmapCapture::new_for_tests(
             "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into(),
             480,
             320,
             vec![0u8; 480 * 320 * 4],
-        ),
+        )),
+        opened_html_viewer_file_path: None,
+        html_viewer_open_error_message: None,
     }
 }
 

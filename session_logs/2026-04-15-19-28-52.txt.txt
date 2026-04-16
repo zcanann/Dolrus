@@ -1,0 +1,53 @@
+Session: 2026-04-15 19:28:52
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-19-13-26.txt.txt`
+- `session_logs/2026-04-15-19-04-25.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add a persisted render-output mode to the native desktop GBA launcher so the owner-facing workspace can launch through either docked bitmap capture or the existing HTML/browser path from the same UI surface.
+
+Why this task:
+- The two recent lane logs were both narrow `app-headless` cleanup passes, and continuing another cleanup-only session in that same area would have violated the README anti-stall guidance.
+- The current milestone still prioritizes a practical browse/open-to-visible-output path, and the native desktop launcher already had the right owner-facing shell but was hardcoded to one render mode.
+- Extending that launcher to drive the existing HTML output path was a smaller real capability step than switching into GC/Wii internals or starting a larger new frontend shell change.
+
+Work completed:
+- Added `platform-browser-launch` to `app-desktop-deprecated` and extended the shared GBA launch-plan helpers with an HTML search-root builder.
+- Added a persisted native main-window render-output preference using the existing `AppDesktopGbaRenderOutputKind`.
+- Updated the native desktop launch worker so bitmap launches still load a docked capture, while HTML launches now run the headless bridge and open the generated HTML viewer in the default browser.
+- Updated persisted launch restore behavior so prior HTML launches stay HTML instead of being force-upgraded to bitmap-only restore behavior.
+- Updated native status/capture handling so HTML launches surface meaningful status text instead of assuming a bitmap always exists.
+- Updated command preview generation so preview summaries and headless commands follow the selected render mode instead of hardcoding bitmap output.
+- Updated tests across the shared desktop launcher modules for the new render-mode state and HTML native-launch behavior.
+- `dolrus/Cargo.lock` changed as part of the new `platform-browser-launch` dependency.
+
+Behavior changes:
+- The native `app-desktop` workspace now exposes two launch modes: docked bitmap capture and HTML viewer.
+- The chosen output mode persists across sessions.
+- HTML launches from the native workspace now use the existing browser-viewer path directly instead of forcing the user back through a separate CLI flow.
+- Restoring a previous native launch no longer rewrites persisted HTML launch records into bitmap launch records.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing desktop browse/open surface can now choose between the docked bitmap path and the existing HTML/browser path without leaving the native workspace.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated in-progress `app-headless` changes and an untracked `session_logs/2026-04-15-19-22-47.txt.txt`; I left those intact.
+- I did not commit or push because the worktree was already carrying concurrent unrelated changes that would have been bundled into the same commit.
+
+Likely next step:
+- Surface the same render-output choice and richer HTML-launch status controls in the remaining desktop/TAS launcher surfaces so the owner-facing launch behavior stays consistent across app entry points.

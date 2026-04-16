@@ -4,6 +4,7 @@ use emulation_gba_machine::{GbaMachineBootPath, GbaMachineVisibleFrame};
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 
 use crate::headless_gba_keypad_text::format_pressed_keys_labels;
+use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
 use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionLatestJoybusActivity;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
@@ -23,9 +24,14 @@ pub(crate) struct HeadlessGbaLinkedSessionFrameGridConsoleView {
     pub(crate) last_input_step_label: String,
     pub(crate) joybus_label: String,
     pub(crate) last_joybus_step_label: String,
+    pub(crate) save_writeback_label: String,
+    pub(crate) last_save_writeback_step_label: String,
 }
 
-pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<HeadlessGbaLinkedSessionFrameGridConsoleView> {
+pub(crate) fn build_frame_grid_console_views(
+    run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
+    writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
+) -> Vec<HeadlessGbaLinkedSessionFrameGridConsoleView> {
     let mut latest_publications_by_console_index: Vec<Option<&GbaLinkedSessionCompletedFramePublication>> = vec![None; run_outcome.attached_console_count()];
     for completed_frame_publication in run_outcome.completed_frame_publications() {
         let console_index = completed_frame_publication.console_index();
@@ -46,6 +52,8 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
                 .unwrap_or_else(|| ("None".to_owned(), "No final media snapshot.".to_owned(), "none".to_owned(), "none".to_owned()));
             let (pressed_keys_label, last_input_step_label) = build_input_labels(run_outcome.last_applied_input_update(console_index));
             let (joybus_label, last_joybus_step_label) = build_joybus_labels(run_outcome.last_applied_joybus_activity(console_index));
+            let (save_writeback_label, last_save_writeback_step_label) =
+                build_save_writeback_labels(latest_writeback_report_for_console(writeback_reports, console_index));
 
             HeadlessGbaLinkedSessionFrameGridConsoleView {
                 console_index,
@@ -67,6 +75,8 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
                 last_input_step_label,
                 joybus_label,
                 last_joybus_step_label,
+                save_writeback_label,
+                last_save_writeback_step_label,
             }
         })
         .collect()
@@ -162,6 +172,38 @@ fn build_joybus_labels(latest_joybus_activity: Option<HeadlessGbaLinkedSessionLa
     (
         format_latest_joybus_activity(latest_joybus_activity),
         latest_joybus_activity.session_step_index().to_string(),
+    )
+}
+
+fn latest_writeback_report_for_console<'a>(
+    writeback_reports: &'a [HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
+    console_index: usize,
+) -> Option<&'a HeadlessGbaLinkedSessionCartridgeSaveWritebackReport> {
+    writeback_reports
+        .iter()
+        .filter(|writeback_report| writeback_report.console_index() == console_index)
+        .max_by_key(|writeback_report| {
+            (
+                writeback_report.session_step_index().unwrap_or(usize::MAX),
+                writeback_report.session_step_index().is_none(),
+            )
+        })
+}
+
+fn build_save_writeback_labels(latest_writeback_report: Option<&HeadlessGbaLinkedSessionCartridgeSaveWritebackReport>) -> (String, String) {
+    let Some(latest_writeback_report) = latest_writeback_report else {
+        return ("none".to_owned(), "none".to_owned());
+    };
+
+    (
+        format!(
+            "{} bytes -> {}",
+            latest_writeback_report.written_byte_count(),
+            latest_writeback_report.output_file_path()
+        ),
+        latest_writeback_report
+            .session_step_index()
+            .map_or_else(|| "final".to_owned(), |session_step_index| session_step_index.to_string()),
     )
 }
 

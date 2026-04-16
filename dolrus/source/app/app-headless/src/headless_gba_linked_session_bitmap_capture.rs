@@ -28,7 +28,7 @@ pub(crate) fn write_gba_linked_session_frame_grid_bitmap(
         }
     }
 
-    let console_views = build_frame_grid_console_views(run_outcome);
+    let console_views = build_frame_grid_console_views(run_outcome, &[]);
     let bitmap_bytes = build_gba_linked_session_frame_grid_bitmap_bytes(&console_views)?;
     fs::write(output_file_path, bitmap_bytes).map_err(|error| {
         DolrusError::new(format!(
@@ -231,6 +231,8 @@ mod tests {
             last_input_step_label: "none".to_owned(),
             joybus_label: "none".to_owned(),
             last_joybus_step_label: "none".to_owned(),
+            save_writeback_label: "none".to_owned(),
+            last_save_writeback_step_label: "none".to_owned(),
         }
     }
 

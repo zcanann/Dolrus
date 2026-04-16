@@ -141,12 +141,26 @@ pub fn build_gba_open_launch_plan(
     selected_cartridge_rom_file_paths: &[PathBuf],
     html_viewer_output_file_path: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+    build_gba_open_launch_plan_with_search_root(
+        working_directory,
+        selected_cartridge_rom_file_paths,
+        html_viewer_output_file_path,
+        current_executable_directory().as_deref(),
+    )
+}
+
+pub(crate) fn build_gba_open_launch_plan_with_search_root(
+    working_directory: &Path,
+    selected_cartridge_rom_file_paths: &[PathBuf],
+    html_viewer_output_file_path: Option<&Path>,
+    additional_search_root: Option<&Path>,
+) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     build_gba_open_launch_plan_with_render_output(
         working_directory,
         selected_cartridge_rom_file_paths,
         AppDesktopGbaRenderOutputKind::HtmlViewer,
         html_viewer_output_file_path,
-        current_executable_directory().as_deref(),
+        additional_search_root,
     )
 }
 
@@ -407,7 +421,9 @@ mod tests {
                 .join("app-desktop-gba-session.bmp")
         );
 
-        fs::remove_dir_all(&isolated_working_directory).unwrap();
+        if isolated_working_directory.exists() {
+            fs::remove_dir_all(&isolated_working_directory).unwrap();
+        }
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 

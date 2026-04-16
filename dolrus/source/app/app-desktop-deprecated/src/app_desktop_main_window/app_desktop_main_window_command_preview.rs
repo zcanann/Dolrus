@@ -8,9 +8,9 @@ use crate::app_desktop_gba_cli_command::{
     build_direct_gba_cartridge_inspect_command_line, build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line,
     build_repo_gba_cartridge_inspect_command_line, build_repo_gba_multi_open_command_line,
 };
-use crate::app_desktop_gba_launch_plan::build_gba_open_bitmap_launch_plan_with_search_root;
+use crate::app_desktop_gba_launch_plan::{build_gba_open_bitmap_launch_plan_with_search_root, build_gba_open_launch_plan_with_search_root};
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan};
+use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppDesktopMainWindowCommandLine {
@@ -29,6 +29,7 @@ pub(crate) fn build_selected_repo_command_preview(
     working_directory: &Path,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: &[PathBuf],
+    render_output_kind: AppDesktopGbaRenderOutputKind,
 ) -> AppDesktopMainWindowCommandPreview {
     let selected_repo_rom_queries = build_selected_repo_rom_queries(browse_catalog, selected_repo_rom_file_paths);
     if selected_repo_rom_queries.is_empty() {
@@ -51,7 +52,7 @@ pub(crate) fn build_selected_repo_command_preview(
         command_line: build_repo_gba_multi_open_command_line(&selected_repo_rom_queries),
     }];
     let selected_repo_rom_paths = selected_repo_rom_file_paths.to_vec();
-    let preview_message = match build_gba_open_bitmap_launch_plan_with_search_root(working_directory, &selected_repo_rom_paths, None, None) {
+    let preview_message = match build_launch_plan_for_preview(working_directory, &selected_repo_rom_paths, render_output_kind) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Game Library Selection", &launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
@@ -81,6 +82,7 @@ pub(crate) fn build_selected_repo_command_preview(
 pub(crate) fn build_selected_direct_rom_file_command_preview(
     working_directory: &Path,
     selected_direct_rom_file_paths: &[PathBuf],
+    render_output_kind: AppDesktopGbaRenderOutputKind,
 ) -> AppDesktopMainWindowCommandPreview {
     if selected_direct_rom_file_paths.is_empty() {
         return AppDesktopMainWindowCommandPreview {
@@ -101,7 +103,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
         label: "desktop-picked-files",
         command_line: build_direct_gba_multi_open_command_line(selected_direct_rom_file_paths),
     }];
-    let preview_message = match build_gba_open_bitmap_launch_plan_with_search_root(working_directory, selected_direct_rom_file_paths, None, None) {
+    let preview_message = match build_launch_plan_for_preview(working_directory, selected_direct_rom_file_paths, render_output_kind) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Picked Files", &launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
@@ -164,7 +166,11 @@ pub(crate) fn build_launch_plan_selection_summary_lines(
                     .to_string()
             }),
     );
-    selection_summary_lines.push(format!("Bitmap: {}", launch_plan.bitmap_output_file_path().display()));
+    selection_summary_lines.push(format!(
+        "Render output ({}): {}",
+        launch_plan.render_output_kind().label(),
+        launch_plan.render_output_file_path().display()
+    ));
 
     selection_summary_lines
 }
@@ -175,16 +181,19 @@ pub(crate) fn build_active_staged_selection_command_preview(
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: &[PathBuf],
     selected_direct_rom_file_paths: &[PathBuf],
+    render_output_kind: AppDesktopGbaRenderOutputKind,
 ) -> Option<AppDesktopMainWindowCommandPreview> {
     match active_staged_selection_source {
         Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => Some(build_selected_repo_command_preview(
             working_directory,
             browse_catalog,
             selected_repo_rom_file_paths,
+            render_output_kind,
         )),
         Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => Some(build_selected_direct_rom_file_command_preview(
             working_directory,
             selected_direct_rom_file_paths,
+            render_output_kind,
         )),
         None => None,
     }
@@ -313,6 +322,7 @@ pub(crate) fn show_active_main_window_command_preview_section(
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: &[PathBuf],
     selected_direct_rom_file_paths: &[PathBuf],
+    render_output_kind: AppDesktopGbaRenderOutputKind,
     last_copied_command_label: &mut Option<&'static str>,
 ) -> bool {
     let Some(active_staged_selection_source) = active_staged_selection_source else {
@@ -324,6 +334,7 @@ pub(crate) fn show_active_main_window_command_preview_section(
         browse_catalog,
         selected_repo_rom_file_paths,
         selected_direct_rom_file_paths,
+        render_output_kind,
     ) else {
         return false;
     };
@@ -347,4 +358,17 @@ pub(crate) fn show_active_main_window_command_preview_section(
     }
 
     true
+}
+
+fn build_launch_plan_for_preview(
+    working_directory: &Path,
+    selected_rom_file_paths: &[PathBuf],
+    render_output_kind: AppDesktopGbaRenderOutputKind,
+) -> Result<AppDesktopGbaLaunchPlan, common_errors::DolrusError> {
+    match render_output_kind {
+        AppDesktopGbaRenderOutputKind::BitmapCapture => {
+            build_gba_open_bitmap_launch_plan_with_search_root(working_directory, selected_rom_file_paths, None, None)
+        }
+        AppDesktopGbaRenderOutputKind::HtmlViewer => build_gba_open_launch_plan_with_search_root(working_directory, selected_rom_file_paths, None, None),
+    }
 }

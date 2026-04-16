@@ -225,6 +225,7 @@ dependencies = [
  "epaint",
  "image",
  "log",
+ "platform-browser-launch",
  "platform-file-dialog",
  "serde",
  "serde_json",
