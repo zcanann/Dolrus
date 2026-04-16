@@ -255,6 +255,7 @@ dependencies = [
  "emulation-gba-link",
  "emulation-gba-loader",
  "emulation-gba-machine",
+ "emulation-powerpc-interpreter",
  "emulation-session-orchestrator",
  "emulation-session-types",
  "emulation-wii-loader",

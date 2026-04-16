@@ -1,0 +1,39 @@
+Session: 2026-04-15 20:33:39
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path usability by exposing a real `app-headless` command that boots a GameCube or Wii disc to the main-DOL-ready boundary, executes a bounded slice of main-DOL code through the existing machine fetch surface, and reports the stepped CPU state.
+
+Summary:
+- Added a new `app-headless gc-wii-disc-main-dol-step` command with the existing disc-path, optional GameCube IPL path, repeatable Wii common-key inputs, optional apploader callback budget override, and a new bounded `--main-dol-instructions` override for owner-facing stepped execution capture.
+- Wired the new command through `app-headless` so GameCube and Wii media both reuse the existing typed loader and machine boot seams up through apploader completion, then step main-DOL execution through the existing MEM1-backed PowerPC fetch surfaces and report the resulting stop reason plus stepped register state.
+- Simplified the GC and Wii machine public execution seams so callers can request a bounded instruction count directly without depending on interpreter budget types, and updated the existing machine tests to cover the same behavior through that narrower surface.
+- Added focused parser tests and headless stepped-execution tests for both GameCube and Wii synthetic media so the new owner-facing seam is exercised outside crate-internal machine tests.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_app_command.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_main_dol_step_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/tests.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-headless --bin app-headless` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this stayed inside the existing app and machine layer boundaries and did not widen dependency direction beyond adding an already-correct interpreter dependency to `app-headless` for stop-reason formatting.
+- The stepped synthetic-main-DOL tests intentionally validate the real launch-boundary semantics where LR starts at `0`, so the bounded owner-facing step reports a return to `0x00000000` after the synthetic stub finishes instead of the manually seeded LR used in some lower-level machine tests.
+
+Most likely next step:
+- Reuse this new stepped main-DOL seam to expose a first GC/Wii launch artifact beyond register text alone, such as bounded memory-write reporting, a small instruction trace window, or a serializable launch/step capture that `app-desktop` can surface directly.

@@ -52,12 +52,20 @@ impl BroadwayMemoryAccess for WiiMachine {
 }
 
 impl WiiMachine {
+    /// Reads one big-endian instruction word from Wii MEM1 for owner-visible stepped execution tracing.
+    pub fn read_broadway_instruction_word_from_main_ram(
+        &self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.read_main_ram_u32(address)
+    }
+
     /// Executes Broadway instructions by fetching big-endian instruction words from Wii MEM1.
-    pub(crate) fn execute_broadway_instructions_from_main_ram(
+    pub fn execute_broadway_instructions_from_main_ram(
         &mut self,
         execution_state: &mut BroadwayExecutionState,
-        step_budget: InterpreterStepBudget,
+        maximum_instruction_count: u64,
     ) -> Result<PowerPcInterpreterRunOutcome, DolrusError> {
-        execute_broadway_instructions(execution_state, step_budget, self)
+        execute_broadway_instructions(execution_state, InterpreterStepBudget::new(maximum_instruction_count), self)
     }
 }

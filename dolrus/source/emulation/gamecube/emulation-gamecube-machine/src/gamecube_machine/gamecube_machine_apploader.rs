@@ -1,3 +1,5 @@
+use super::GameCubeMachine;
+use crate::{GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineGekkoBootPhase};
 use common_errors::DolrusError;
 use emulation_common_loader::{
     GcWiiApploaderCallbackKind, GcWiiApploaderMainCallCompletion, GcWiiApploaderTransferRequest, complete_gc_wii_apploader_close_call,
@@ -5,10 +7,6 @@ use emulation_common_loader::{
     service_gc_wii_apploader_transfer_request, validate_gc_wii_staged_mem1_reservations,
 };
 use emulation_gamecube_loader::{GameCubeProgramLoadReport, build_gamecube_bootstrap_mem1_reservations};
-use emulation_powerpc_interpreter::InterpreterStepBudget;
-
-use super::GameCubeMachine;
-use crate::{GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineGekkoBootPhase};
 
 impl GameCubeMachine {
     pub(crate) fn execute_current_apploader_callback_from_main_ram_until_return(
@@ -26,7 +24,7 @@ impl GameCubeMachine {
             maximum_instruction_count,
             &mut execution_state,
             |execution_state| {
-                self.execute_gekko_instructions_from_main_ram(execution_state, InterpreterStepBudget::new(1))?;
+                self.execute_gekko_instructions_from_main_ram(execution_state, 1)?;
                 Ok(())
             },
             |execution_state| execution_state.program_counter(),

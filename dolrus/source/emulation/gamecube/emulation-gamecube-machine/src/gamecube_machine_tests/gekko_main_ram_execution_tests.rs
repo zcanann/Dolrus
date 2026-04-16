@@ -1,6 +1,6 @@
 use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_gekko::GekkoExecutionState;
-use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
+use emulation_powerpc_interpreter::{InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
 use crate::{GameCubeMachine, GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineApploaderTransferRequest};
 
@@ -22,7 +22,7 @@ fn executes_mem1_seeded_report_stub_instructions_through_the_gamecube_machine_fe
     );
 
     let run_outcome = machine
-        .execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
         .unwrap();
 
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
@@ -191,7 +191,7 @@ fn executes_the_staged_main_dol_entry_stub_through_the_gamecube_machine_fetch_su
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
     execution_state.set_link_register(0x8123_4567);
     let run_outcome = machine
-        .execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(18))
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 18)
         .unwrap();
 
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(18, InterpreterStopReason::BudgetExhausted));
@@ -241,7 +241,7 @@ fn does_not_fetch_main_ram_when_the_requested_execution_budget_is_zero() {
     );
 
     let run_outcome = machine
-        .execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(0))
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 0)
         .unwrap();
 
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(0, InterpreterStopReason::BudgetExhausted));
@@ -261,7 +261,7 @@ fn surfaces_mem1_fetch_failures_with_the_current_program_counter() {
     );
 
     let execution_error = machine
-        .execute_gekko_instructions_from_main_ram(&mut execution_state, InterpreterStepBudget::new(1))
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
         .unwrap_err();
 
     assert_eq!(

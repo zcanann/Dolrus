@@ -1,0 +1,30 @@
+Session: 2026-04-15 20:43:40
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path debugging by extending the existing `app-headless gc-wii-disc-main-dol-step` path with an optional bounded main-DOL instruction trace for both GameCube and Wii.
+
+Summary:
+- Added narrow public GC/Wii machine helpers that read one PowerPC instruction word from main RAM so owner-facing tracing can reuse the existing machine fetch surfaces without exposing broader raw RAM access.
+- Extended `gc-wii-disc-main-dol-step` with a repeatable-owner-friendly `--main-dol-trace-instructions` option that single-steps and records the first N traced instructions, then runs any remaining requested instruction budget in one batch.
+- Updated the stepped-output formatter to report the configured trace budget, captured trace count, and per-instruction trace lines containing PC, fetched instruction word, next PC, and LR for both GameCube and Wii.
+- Added parser and output tests covering the new trace option for GameCube and Wii synthetic disc media while keeping the prior non-tracing stepped path intact.
+
+Files changed this session:
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_main_dol_step_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the carried-forward uncommitted GC/Wii lane work from the immediately prior `gc-wii-disc-main-dol-step` session and revalidated it together with this trace extension rather than splitting the lane into partial commits.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched so this lane stayed scoped to GC/Wii and closely related shared plumbing.
+- No ADR was needed; this remained inside the existing app and machine layer seams and only widened the owner-facing debugging surface by reusing already-correct boot and fetch boundaries.
+
+Most likely next step:
+- Build on the traced stepped-launch seam with a serializable GC/Wii launch capture artifact or bounded memory-write reporting so `app-desktop` can consume richer launch diagnostics than plain text alone.

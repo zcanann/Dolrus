@@ -48,6 +48,7 @@ mod headless_gba_linked_session_session_step_view;
 mod headless_gba_test_media;
 mod headless_gc_wii_disc_boot_state;
 mod headless_gc_wii_disc_inspection;
+mod headless_gc_wii_disc_main_dol_step;
 
 use common_errors::DolrusError;
 use common_logging::initialize_logging;
@@ -60,6 +61,7 @@ use crate::headless_gba_cartridge_inspection::inspect_gba_cartridge_and_format_o
 use crate::headless_gba_linked_session_command_execution::run_gba_linked_session_command;
 use crate::headless_gc_wii_disc_boot_state::boot_gc_wii_disc_to_launch_state_and_format_output;
 use crate::headless_gc_wii_disc_inspection::inspect_gc_wii_disc_and_format_output;
+use crate::headless_gc_wii_disc_main_dol_step::step_gc_wii_disc_main_dol_and_format_output;
 
 fn main() {
     let _logging_was_initialized = initialize_logging();
@@ -111,6 +113,7 @@ where
             Ok(None)
         }
         HeadlessAppCommand::BootGcWiiDiscState { boot_state_request } => Ok(Some(boot_gc_wii_disc_to_launch_state_and_format_output(&boot_state_request)?)),
+        HeadlessAppCommand::StepGcWiiDiscMainDol { step_request } => Ok(Some(step_gc_wii_disc_main_dol_and_format_output(&step_request)?)),
         HeadlessAppCommand::InspectGcWiiDisc { inspection_request } => Ok(Some(inspect_gc_wii_disc_and_format_output(&inspection_request)?)),
         HeadlessAppCommand::InspectGbaCartridge { inspection_request } => Ok(Some(inspect_gba_cartridge_and_format_output(&inspection_request)?)),
         HeadlessAppCommand::RunGbaLinkedSession {

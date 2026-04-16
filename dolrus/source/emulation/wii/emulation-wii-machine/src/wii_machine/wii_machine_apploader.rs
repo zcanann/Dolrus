@@ -4,7 +4,6 @@ use emulation_common_loader::{
     complete_gc_wii_apploader_main_call, execute_gc_wii_apploader_callback_until_return, resolve_gc_wii_apploader_callback_start_address,
     service_gc_wii_apploader_transfer_request, validate_gc_wii_staged_mem1_reservations,
 };
-use emulation_powerpc_interpreter::InterpreterStepBudget;
 use emulation_wii_loader::{WiiProgramLoadReport, build_wii_bootstrap_mem1_reservations};
 
 use super::WiiMachine;
@@ -26,7 +25,7 @@ impl WiiMachine {
             maximum_instruction_count,
             &mut execution_state,
             |execution_state| {
-                self.execute_broadway_instructions_from_main_ram(execution_state, InterpreterStepBudget::new(1))?;
+                self.execute_broadway_instructions_from_main_ram(execution_state, 1)?;
                 Ok(())
             },
             |execution_state| execution_state.program_counter(),

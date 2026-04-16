@@ -27,6 +27,7 @@ use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSe
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 use crate::headless_gc_wii_disc_boot_state::HeadlessGcWiiDiscBootStateRequest;
 use crate::headless_gc_wii_disc_inspection::HeadlessGcWiiDiscInspectionRequest;
+use crate::headless_gc_wii_disc_main_dol_step::HeadlessGcWiiDiscMainDolStepRequest;
 
 #[test]
 fn parse_without_arguments_uses_the_default_gba_linked_run_configuration() {
@@ -218,6 +219,45 @@ fn parse_gc_wii_disc_boot_state_command_rejects_missing_disc_media() {
     let error = HeadlessAppCommand::parse(&["gc-wii-disc-boot-state".to_owned()]).unwrap_err();
 
     assert_eq!(error.message(), "app-headless expected --disc-file PATH for gc-wii-disc-boot-state");
+}
+
+#[test]
+fn parse_gc_wii_disc_main_dol_step_command_accepts_optional_ipl_common_keys_and_instruction_budgets() {
+    let command = HeadlessAppCommand::parse(&[
+        "gc-wii-disc-main-dol-step".to_owned(),
+        "--disc-file".to_owned(),
+        "C:\\roms\\game.iso".to_owned(),
+        "--gamecube-ipl-file".to_owned(),
+        "C:\\roms\\gc-ipl.bin".to_owned(),
+        "--wii-common-key".to_owned(),
+        "1=0x42424242424242424242424242424242".to_owned(),
+        "--max-apploader-callback-instructions".to_owned(),
+        "512".to_owned(),
+        "--main-dol-instructions".to_owned(),
+        "18".to_owned(),
+        "--main-dol-trace-instructions".to_owned(),
+        "4".to_owned(),
+    ])
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::StepGcWiiDiscMainDol {
+            step_request: HeadlessGcWiiDiscMainDolStepRequest::new("C:\\roms\\game.iso".to_owned())
+                .with_gamecube_ipl_file_path("C:\\roms\\gc-ipl.bin".to_owned())
+                .with_wii_common_key(1, [0x42; 16])
+                .with_maximum_apploader_callback_instruction_count(512)
+                .with_main_dol_instruction_count(18)
+                .with_main_dol_trace_instruction_count(4),
+        }
+    );
+}
+
+#[test]
+fn parse_gc_wii_disc_main_dol_step_command_rejects_missing_disc_media() {
+    let error = HeadlessAppCommand::parse(&["gc-wii-disc-main-dol-step".to_owned()]).unwrap_err();
+
+    assert_eq!(error.message(), "app-headless expected --disc-file PATH for gc-wii-disc-main-dol-step");
 }
 
 #[test]

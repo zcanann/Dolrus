@@ -6,6 +6,8 @@ mod headless_app_command_gba_linked_parsing;
 mod headless_app_command_gc_wii_disc_boot_state_parsing;
 #[path = "headless_app_command_gc_wii_disc_inspection_parsing.rs"]
 mod headless_app_command_gc_wii_disc_inspection_parsing;
+#[path = "headless_app_command_gc_wii_disc_main_dol_step_parsing.rs"]
+mod headless_app_command_gc_wii_disc_main_dol_step_parsing;
 #[path = "headless_app_command_help.rs"]
 mod headless_app_command_help;
 #[path = "headless_app_command_parsing.rs"]
@@ -20,6 +22,7 @@ use self::headless_app_command_gba_linked_parsing::{
 };
 use self::headless_app_command_gc_wii_disc_boot_state_parsing::parse_gc_wii_disc_boot_state_arguments;
 use self::headless_app_command_gc_wii_disc_inspection_parsing::parse_gc_wii_disc_inspect_arguments;
+use self::headless_app_command_gc_wii_disc_main_dol_step_parsing::parse_gc_wii_disc_main_dol_step_arguments;
 use crate::headless_gba_cartridge_inspection::HeadlessGbaCartridgeInspectionRequest;
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
@@ -33,6 +36,7 @@ use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSe
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 use crate::headless_gc_wii_disc_boot_state::HeadlessGcWiiDiscBootStateRequest;
 use crate::headless_gc_wii_disc_inspection::HeadlessGcWiiDiscInspectionRequest;
+use crate::headless_gc_wii_disc_main_dol_step::HeadlessGcWiiDiscMainDolStepRequest;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HeadlessAppOutputDetail {
@@ -56,6 +60,9 @@ pub(crate) enum HeadlessAppCommand {
     HelpRequested,
     BootGcWiiDiscState {
         boot_state_request: HeadlessGcWiiDiscBootStateRequest,
+    },
+    StepGcWiiDiscMainDol {
+        step_request: HeadlessGcWiiDiscMainDolStepRequest,
     },
     InspectGcWiiDisc {
         inspection_request: HeadlessGcWiiDiscInspectionRequest,
@@ -127,6 +134,7 @@ impl HeadlessAppCommand {
         match first_argument.as_str() {
             "-h" | "--help" | "help" => Ok(Self::HelpRequested),
             "gc-wii-disc-boot-state" => parse_gc_wii_disc_boot_state_arguments(&arguments[1..], working_directory),
+            "gc-wii-disc-main-dol-step" => parse_gc_wii_disc_main_dol_step_arguments(&arguments[1..], working_directory),
             "gc-wii-disc-inspect" => parse_gc_wii_disc_inspect_arguments(&arguments[1..], working_directory),
             "gba-cartridge-inspect" => parse_gba_cartridge_inspect_arguments(&arguments[1..], working_directory),
             "gba-linked-run" => parse_gba_linked_run_arguments(&arguments[1..], working_directory),

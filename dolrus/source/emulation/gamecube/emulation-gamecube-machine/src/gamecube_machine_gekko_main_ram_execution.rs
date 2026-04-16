@@ -52,12 +52,20 @@ impl GekkoMemoryAccess for GameCubeMachine {
 }
 
 impl GameCubeMachine {
+    /// Reads one big-endian instruction word from GameCube MEM1 for owner-visible stepped execution tracing.
+    pub fn read_gekko_instruction_word_from_main_ram(
+        &self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.read_main_ram_u32(address)
+    }
+
     /// Executes Gekko instructions by fetching big-endian instruction words from GameCube MEM1.
-    pub(crate) fn execute_gekko_instructions_from_main_ram(
+    pub fn execute_gekko_instructions_from_main_ram(
         &mut self,
         execution_state: &mut GekkoExecutionState,
-        step_budget: InterpreterStepBudget,
+        maximum_instruction_count: u64,
     ) -> Result<PowerPcInterpreterRunOutcome, DolrusError> {
-        execute_gekko_instructions(execution_state, step_budget, self)
+        execute_gekko_instructions(execution_state, InterpreterStepBudget::new(maximum_instruction_count), self)
     }
 }
