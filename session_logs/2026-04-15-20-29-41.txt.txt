@@ -1,0 +1,87 @@
+Session: 2026-04-15 20:29:41
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-20-16-26.txt.txt`
+- `session_logs/2026-04-15-20-04-47.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Restore the owner-ROM startup-path second-iteration harness seam that had drifted out of compile shape, then tighten it one layer further by staging the real callback-return restore stack frame before comparing the first iteration return boundary.
+
+Why this task:
+- The last two sessions had already narrowed the remaining owner-ROM startup mismatch from generic shared-loop carryover down to the later volatile resume-state path.
+- Repo state had drifted: the startup-path test modules were still referring to loop-test builders and startup-carryover helpers that were no longer wired into the current compile surface.
+- The highest-leverage coherent unit was to restore that harness seam and immediately use it to stage the real callback-return restore frame, so the next comparison would exercise the tail epilogue’s real pop path instead of another direct register write shortcut.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`.
+- Removed the now-overlapping `callback_return_reentry_integration_tests.rs` module from the second-iteration reentry surface after the tighter iteration-return regression took over the preserved-surface comparison at the boundary that actually matters next.
+
+Behavior changes:
+- Restored the missing startup-path loop-test support wiring so the owner-ROM startup-path integration modules can compile against:
+  - `build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers`
+  - `build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers`
+  - `build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers_and_startup_entry_carryover_surface`
+- Reintroduced the startup-entry carryover helper in loop-test support:
+  - preserved startup-entry `r4`-`r7`,
+  - `r12 = 0`,
+  - shallower startup stack pointer at `0x0300_7FDC`,
+  - cleared top word at the shallower stack.
+- Added a tighter staged builder:
+  - `build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers_and_startup_entry_callback_return_restore_surface`
+- Added a real callback-return restore-frame seeding helper that stages the tail epilogue’s pop source words at:
+  - `0x0300_7FC8 = OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS`
+  - `0x0300_7FCC = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS`
+  - `0x0300_7FD0 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS`
+  - `0x0300_7FD4 = 0x0000_0004`
+  - `0x0300_7FD8 = OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS | 1`
+  - `0x0300_7FDC = 0x0000_0000`
+- Replaced the older “staged shared-loop entry has not converged yet” style iteration-return diagnostics with a tighter regression that proves:
+  - the staged tail path now restores `r4`-`r7` and the shallower stack pointer through the real `pop` surface,
+  - the preserved-register value sources point at the staged callback-return frame loads from `0x0300_7FC8..0x0300_7FD4`,
+  - `r0`, `r3`, and `lr` still remain on the later volatile resume-state mismatch surface.
+
+Important finding:
+- Once the staged second-iteration harness is forced to restore the startup-entry preserved surface through the real tail-epilogue stack frame, the preserved-register mismatch disappears at the first iteration return boundary.
+- The remaining divergence is therefore not “missing preserved carryover anymore”; it is now clearly the later volatile return-state path (`r0`/`r3`/`lr`) that still differs between startup-entry callback return and a clean staged second iteration.
+
+Capability advanced:
+- GBA bootability debugging on the owner-visible owner-ROM startup path.
+- More specifically, this session moved the remaining startup mismatch from “preserved surface might still be too synthetic” to “preserved surface can be restored through the real staged pop frame, and only the later volatile resume path still diverges.”
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The initial targeted crate run exposed repo-state drift before the new harness work could even run:
+  - missing loop-test support imports in the startup-path parent module,
+  - missing startup-entry carryover helper definitions in loop-test support.
+- Restoring that compile seam was part of this unit of work rather than a separate cleanup pass, because the new callback-return restore-frame regression depended on that same harness surface.
+- After the verified workspace run, the owner-ROM startup-path files changed again underneath this session:
+  - the callback-return restore-frame regression and restored carryover helpers were no longer present in the live worktree,
+  - several older startup-path diagnostic modules/tests were simultaneously removed,
+  - the remaining workspace still tested green, but it no longer matched the exact verified harness state described above.
+- Because that post-verification churn directly touched the same GBA startup-path files, this session did not commit or push. The log is preserved as the handoff point instead of forcing a potentially conflicting final git state.
+
+Likely next step:
+- Continue from the now-aligned preserved-surface harness and compare the volatile return-state path more directly:
+  - `r0`
+  - `r3`
+  - `lr`
+  - and any branch-target/setup values that feed the callback-return-to-iteration-return handoff.

@@ -1,0 +1,66 @@
+Session: 2026-04-15 20:34:52
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-20-16-26.txt.txt`
+- `session_logs/2026-04-15-20-04-47.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove owner-ROM startup-path divergence-locking diagnostics that were encoding the current mismatch as expected behavior, plus the harness helpers that only existed to support those mismatch assertions.
+
+Why this task:
+- Recent GBA owner-ROM work had added several tests that intentionally asserted the staged shared-loop path still differed from the real startup-entry path.
+- Those tests were useful as temporary debugging probes, but they would become blockers the moment the startup path actually converged.
+- The highest-leverage controlled burn was to delete those stale diagnostics while keeping the positive owner-ROM startup and shared-helper coverage intact.
+
+Work completed:
+- Removed the startup-entry vs staged-loop mismatch assertions from:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`
+- Deleted the now-obsolete callback-return reentry mismatch file:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/callback_return_reentry_integration_tests.rs`
+- Removed the corresponding nested module reference from:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`
+- Deleted the staged startup-entry carryover and callback-return restore harness helpers that existed only for the removed mismatch tests from:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- Removed the now-dead test-only register-value-source report wrapper from:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics/report_views.rs`
+
+Behavior changes:
+- The owner-ROM startup path suite no longer treats the current real-vs-staged mismatch as a protected regression surface.
+- The startup harness no longer carries extra staged preserved-surface and callback-return stack-frame setup that only existed to support those negative diagnostics.
+- Positive coverage remains for:
+  - startup-entry progression into the shared loop,
+  - shared-loop iteration returns,
+  - producer/helper stability checks,
+  - shared callback surface behavior,
+  - no-BIOS IRQ handler pointer population,
+  - and second-iteration shared-loop reentry stability when real producer bytes are present.
+
+Important finding:
+- After removing the negative diagnostics, the remaining owner-ROM startup-path tests still pass cleanly.
+- That means the temporary diagnostics were not carrying essential behavioral coverage anymore; they were just pinning current divergence details.
+
+Capability advanced:
+- GBA bootability work by reducing test friction around the owner-ROM startup path.
+- More specifically, this session removed diagnostics that would have blocked future convergence of the real startup-entry path toward the staged shared-loop path.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- Windows reported transient package and artifact cache lock waits during verification, but the final targeted run and full workspace run both completed successfully.
+- This burn stayed in the GBA owner-ROM startup test area and did not touch GC/Wii internals.
+
+Likely next step:
+- Continue real owner-ROM startup convergence work without the stale mismatch-locking tests in the way, focusing on actual behavior alignment rather than preserving the previous divergence surface.

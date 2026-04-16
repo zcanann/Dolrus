@@ -1,0 +1,72 @@
+Session: 2026-04-15 21:03:58
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-20-34-52.txt.txt`
+- `session_logs/2026-04-15-20-29-41.txt.txt`
+- `session_logs/2026-04-15-20-41-49.txt.txt`
+- `session_logs/2026-04-15-20-59-09.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM startup-path callback-return staging so the remaining first-iteration mismatch regression reflects the real loop-front reentry volatility instead of an inaccurate staged restore surface.
+
+Why this task:
+- The current GBA milestone work is still concentrated on owner-visible startup/bootability.
+- Recent logs had already narrowed the remaining startup-path mismatch to the callback-return to loop-front handoff.
+- The highest-leverage coherent unit was to make that staging seam accurate first, then lock in the smaller remaining mismatch set.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`.
+
+Behavior changes:
+- Added `stage_owner_rom_startup_entry_callback_return_surface(...)` to stage the real startup-entry callback-return boundary onto the staged second-iteration machine.
+- Seeded the callback-return register/stack surface at the actual callback boundary rather than pre-seeding the later iteration-return frame.
+- Removed the older staged builder that had become dead code once the direct callback-return boundary staging helper took over.
+- Replaced the broader first-iteration-return mismatch regression with a narrower regression that now records only the remaining loop-front reentry volatile-register mismatch after callback-return surface staging.
+
+Important finding:
+- After staging the real callback-return boundary, the startup-entry path and the staged second iteration now align at the callback-return surface itself.
+- The remaining first-iteration-return mismatch is later, after loop-front reentry work runs again.
+- In the current tree that remaining mismatch set is still carried by the volatile resume/reentry path:
+  - `r0`
+  - `r2`
+  - `r3`
+  - `r12`
+  - `lr`
+- Preserved registers and stack state now stay aligned there:
+  - `r1`
+  - `r4`-`r7`
+  - `sp`
+
+Capability advanced:
+- GBA owner-ROM startup debugging/bootability.
+- More specifically, this session reduced harness noise around the startup callback-return boundary and left a lower-noise regression around the real remaining loop-front reentry mismatch.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine gba_machine::arm7tdmi_boot_tests:: -- --test-threads=1`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine --lib -- --test-threads=1`
+  - Result: failed with abnormal process exit `0xffffffff`.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed for the same reason when the `emulation-gba-machine` test binary was reached.
+
+Notes:
+- The abnormal `emulation-gba-machine` lib-test exit was reproducible in this live carry-forward tree even after the owner-ROM startup-path tests passed.
+- A captured sequential run died during the broader `gba_machine::arm7tdmi_execution_tests::game_pak_prefetch_tests::block_transfer_tests` area, after printing successful progress through earlier boot, diagnostics, and prefetch cases.
+- That wider crash is outside the startup-path slice changed in this session, so this session stopped after the coherent owner-ROM startup-path unit rather than expanding into a second debugging thread.
+- The live tree already contained broader in-progress owner-ROM startup-path edits and untracked session logs when this session began; they were kept in place.
+
+Likely next step:
+- Continue narrowing the remaining startup-entry loop-front reentry mismatch by tracing how the real startup path materializes the volatile resume state (`r0`, `r2`, `r3`, `r12`, `lr`) between callback return and first iteration return.

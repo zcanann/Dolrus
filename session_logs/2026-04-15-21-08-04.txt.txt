@@ -1,0 +1,56 @@
+Session: 2026-04-15 21:08:04
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-20-59-09.txt.txt`
+- `session_logs/2026-04-15-20-41-49.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM startup-path second-iteration reentry regression after the corrected callback-return staging, so the next remaining mismatch is locked to the exact loop-front handoff instead of a broader post-return surface.
+
+Why this task:
+- The recent logs had already moved the startup-path mismatch down to the callback-return-to-loop-front window.
+- The highest-leverage next unit was to replace the broad "still differs" signal with a regression that proves exactly how long the staged second iteration stays aligned after callback-return staging and where it first breaks.
+- This stays inside the current GBA bootability/debugging milestone and avoids GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`.
+
+Behavior changes:
+- Replaced the broader second-iteration reentry mismatch regression with a narrower lockstep regression.
+- The new regression now proves that, after the startup-entry callback-return surface is staged onto the second-iteration machine, both paths stay fully aligned through the three-instruction callback-return suffix at:
+  - `0x0801_7E24`
+  - `0x0801_7E26`
+  - `0x0801_7E34`
+- It then locks the first remaining split to the loop-front stack handoff:
+  - real startup-entry path falls through to `0x0801_7E28`
+  - staged second iteration branches to `0x0801_7E36`
+  - real startup-entry `sp = 0x0300_7FDC`
+  - staged second iteration `sp = 0x0300_7FC8`
+- The regression also proves that at that split, registers `r0-r12` and `lr` still match, so the remaining mismatch is now pinned specifically to control-flow plus stack-hand-off behavior rather than the broader preserved register surface.
+
+Important finding:
+- After the callback-return surface correction work already in the tree, the staged second iteration is not diverging immediately anymore.
+- The two paths remain identical through the callback-return suffix and only split once the loop-front handoff changes the stack depth and target address.
+- That leaves the next real seam as the branch/stack behavior around the loop-front reentry, not another missing callback-return register carryover.
+
+Capability advanced:
+- GBA bootability debugging on the owner-visible owner-ROM startup path.
+- More specifically, this session reduced the remaining startup mismatch from a broad post-callback-return divergence to one exact loop-front stack/control-flow handoff.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Compare the loop-front handoff itself around `0x0801_7E28` vs `0x0801_7E36`, focusing on why the staged second iteration drops to `sp = 0x0300_7FC8` while the real startup-entry path keeps `sp = 0x0300_7FDC` before the later iteration-return volatility mismatch appears.

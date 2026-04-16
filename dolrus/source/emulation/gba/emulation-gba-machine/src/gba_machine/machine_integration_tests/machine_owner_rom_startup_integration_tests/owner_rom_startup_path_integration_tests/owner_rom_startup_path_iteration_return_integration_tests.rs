@@ -1,3 +1,6 @@
+use super::super::owner_rom_startup_loop_test_support::{
+    build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers, stage_owner_rom_startup_entry_callback_return_surface,
+};
 use super::*;
 
 #[test]
@@ -332,17 +335,21 @@ fn owner_rom_startup_entry_reenters_and_reaches_the_second_shared_loop_iteration
 }
 
 #[test]
-fn owner_rom_startup_entry_first_iteration_return_has_not_yet_converged_on_the_staged_shared_loop_entry_register_surface() {
+fn owner_rom_startup_entry_first_iteration_return_still_retains_the_loop_front_reentry_volatile_register_mismatch_set_after_the_real_callback_return_boundary_is_seeded_with_the_startup_entry_resume_surface()
+ {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
-    let mut staged_shared_loop_entry_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
+    let mut staged_second_iteration_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
 
     let full_startup_entry_reached_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
-    let staged_shared_loop_entry_reached_iteration_return =
-        step_machine_until_current_instruction_address(&mut staged_shared_loop_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
+    let staged_second_iteration_reached_callback_return = step_machine_until_current_instruction_address(
+        &mut staged_second_iteration_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS,
+        262_144,
+    );
 
     assert!(full_startup_entry_reached_iteration_return);
-    assert!(staged_shared_loop_entry_reached_iteration_return);
+    assert!(staged_second_iteration_reached_callback_return);
     assert_eq!(
         full_startup_entry_machine
             .runtime_state()
@@ -351,17 +358,50 @@ fn owner_rom_startup_entry_first_iteration_return_has_not_yet_converged_on_the_s
         Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
     );
     assert_eq!(
-        staged_shared_loop_entry_machine
+        staged_second_iteration_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS)
+    );
+
+    stage_owner_rom_startup_entry_callback_return_surface(&mut staged_second_iteration_machine);
+
+    let staged_second_iteration_reached_iteration_return =
+        step_machine_until_current_instruction_address(&mut staged_second_iteration_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 262_144);
+
+    assert!(staged_second_iteration_reached_iteration_return);
+    assert_eq!(
+        staged_second_iteration_machine
             .runtime_state()
             .unwrap()
             .current_instruction_address(),
         Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
     );
     assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
-    assert_eq!(
-        read_word(&staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
-        0x0000_0001
-    );
+    assert_eq!(read_word(&staged_second_iteration_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0001);
+
+    for register_index in [
+        1usize,
+        4usize,
+        5usize,
+        6usize,
+        7usize,
+        ARM_STACK_POINTER_REGISTER_INDEX,
+    ] {
+        assert_eq!(
+            full_startup_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            staged_second_iteration_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            "register r{register_index} diverged after callback-return surface staging"
+        );
+    }
+
     assert_eq!(
         full_startup_entry_machine
             .arm7tdmi_register_file()
@@ -370,7 +410,7 @@ fn owner_rom_startup_entry_first_iteration_return_has_not_yet_converged_on_the_s
         0x0000_0096
     );
     assert_eq!(
-        staged_shared_loop_entry_machine
+        staged_second_iteration_machine
             .arm7tdmi_register_file()
             .read_register(0)
             .unwrap(),
@@ -379,122 +419,40 @@ fn owner_rom_startup_entry_first_iteration_return_has_not_yet_converged_on_the_s
     assert_eq!(
         full_startup_entry_machine
             .arm7tdmi_register_file()
-            .read_register(3)
+            .read_register(2)
             .unwrap(),
-        0x0801_8B75
+        0x0000_0000
     );
     assert_eq!(
-        staged_shared_loop_entry_machine
+        staged_second_iteration_machine
+            .arm7tdmi_register_file()
+            .read_register(2)
+            .unwrap(),
+        0x0300_07CC
+    );
+    assert_eq!(
+        staged_second_iteration_machine
             .arm7tdmi_register_file()
             .read_register(3)
             .unwrap(),
         0x0000_0000
     );
     assert_eq!(
-        full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(12)
-            .unwrap(),
-        0x0000_0000
-    );
-    assert_eq!(
-        staged_shared_loop_entry_machine
+        staged_second_iteration_machine
             .arm7tdmi_register_file()
             .read_register(12)
             .unwrap(),
         0x0300_07CC
     );
     assert_eq!(
-        full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-            .unwrap(),
-        0x0300_7FDC
-    );
-    assert_eq!(
-        staged_shared_loop_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-            .unwrap(),
-        0x0300_7FFC
-    );
-    assert_eq!(
-        full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_LINK_REGISTER_INDEX)
-            .unwrap(),
-        0x0801_7E29
-    );
-    assert_eq!(
-        staged_shared_loop_entry_machine
+        staged_second_iteration_machine
             .arm7tdmi_register_file()
             .read_register(ARM_LINK_REGISTER_INDEX)
             .unwrap(),
         0x0801_8061
     );
-    assert_no_pending_dma(&full_startup_entry_machine);
-    assert_no_pending_dma(&staged_shared_loop_entry_machine);
-}
-
-#[test]
-fn owner_rom_startup_entry_first_iteration_return_still_has_a_later_resume_state_mismatch_after_the_staged_shared_loop_entry_is_seeded_with_startup_carryover_registers_and_stack()
- {
-    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
-    let mut aligned_staged_shared_loop_entry_machine =
-        build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers_and_startup_entry_carryover_surface(false, false, false);
-
-    let full_startup_entry_reached_iteration_return =
-        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
-    let aligned_staged_shared_loop_entry_reached_iteration_return = step_machine_until_current_instruction_address(
-        &mut aligned_staged_shared_loop_entry_machine,
-        OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
-        262_144,
-    );
-
-    assert!(full_startup_entry_reached_iteration_return);
-    assert!(aligned_staged_shared_loop_entry_reached_iteration_return);
     assert_eq!(
         full_startup_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-    assert_eq!(
-        aligned_staged_shared_loop_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
-    assert_eq!(
-        read_word(&aligned_staged_shared_loop_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
-        0x0000_0001
-    );
-    assert_eq!(
-        full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(0)
-            .unwrap(),
-        0x0000_0096
-    );
-    assert_ne!(
-        aligned_staged_shared_loop_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(0)
-            .unwrap(),
-        0x0000_0096
-    );
-    assert_eq!(
-        full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(3)
-            .unwrap(),
-        0x0801_8B75
-    );
-    assert_ne!(
-        aligned_staged_shared_loop_entry_machine
             .arm7tdmi_register_file()
             .read_register(3)
             .unwrap(),
@@ -505,40 +463,28 @@ fn owner_rom_startup_entry_first_iteration_return_still_has_a_later_resume_state
             .arm7tdmi_register_file()
             .read_register(4)
             .unwrap(),
-        aligned_staged_shared_loop_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(4)
-            .unwrap()
+        OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS
     );
     assert_eq!(
         full_startup_entry_machine
             .arm7tdmi_register_file()
             .read_register(5)
             .unwrap(),
-        aligned_staged_shared_loop_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(5)
-            .unwrap()
+        OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS
     );
     assert_eq!(
         full_startup_entry_machine
             .arm7tdmi_register_file()
             .read_register(6)
             .unwrap(),
-        aligned_staged_shared_loop_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(6)
-            .unwrap()
+        OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS
     );
     assert_eq!(
         full_startup_entry_machine
             .arm7tdmi_register_file()
             .read_register(7)
             .unwrap(),
-        aligned_staged_shared_loop_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(7)
-            .unwrap()
+        0x0000_0004
     );
     assert_eq!(
         full_startup_entry_machine
@@ -555,21 +501,7 @@ fn owner_rom_startup_entry_first_iteration_return_still_has_a_later_resume_state
         0x0300_7FDC
     );
     assert_eq!(
-        aligned_staged_shared_loop_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-            .unwrap(),
-        0x0300_7FDC
-    );
-    assert_eq!(
         full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_LINK_REGISTER_INDEX)
-            .unwrap(),
-        OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS | 1
-    );
-    assert_ne!(
-        aligned_staged_shared_loop_entry_machine
             .arm7tdmi_register_file()
             .read_register(ARM_LINK_REGISTER_INDEX)
             .unwrap(),
@@ -578,28 +510,25 @@ fn owner_rom_startup_entry_first_iteration_return_still_has_a_later_resume_state
     assert_eq!(
         read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS),
         read_word(
-            &aligned_staged_shared_loop_entry_machine,
+            &staged_second_iteration_machine,
             OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS
         )
     );
     assert_eq!(
         read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS),
         read_word(
-            &aligned_staged_shared_loop_entry_machine,
+            &staged_second_iteration_machine,
             OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS
         )
     );
     assert_eq!(
         read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS),
-        read_word(
-            &aligned_staged_shared_loop_entry_machine,
-            OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS
-        )
+        read_word(&staged_second_iteration_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS)
     );
     assert_eq!(
         read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS),
         read_word(
-            &aligned_staged_shared_loop_entry_machine,
+            &staged_second_iteration_machine,
             OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS
         )
     );
@@ -609,24 +538,91 @@ fn owner_rom_startup_entry_first_iteration_return_still_has_a_later_resume_state
             OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS
         ),
         read_word(
-            &aligned_staged_shared_loop_entry_machine,
+            &staged_second_iteration_machine,
             OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS
         )
     );
     assert_eq!(
         read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS),
         read_word(
-            &aligned_staged_shared_loop_entry_machine,
+            &staged_second_iteration_machine,
             OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS
         )
     );
     assert_eq!(
         read_halfword(&full_startup_entry_machine, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS),
         read_halfword(
-            &aligned_staged_shared_loop_entry_machine,
+            &staged_second_iteration_machine,
             OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS
         )
     );
     assert_no_pending_dma(&full_startup_entry_machine);
-    assert_no_pending_dma(&aligned_staged_shared_loop_entry_machine);
+    assert_no_pending_dma(&staged_second_iteration_machine);
+}
+
+#[test]
+fn owner_rom_startup_entry_callback_return_boundary_stack_surface_matches_the_staged_second_iteration_after_resume_staging() {
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let mut staged_second_iteration_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
+
+    let full_startup_entry_reached_callback_return =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 524_288);
+    let staged_second_iteration_reached_callback_return = step_machine_until_current_instruction_address(
+        &mut staged_second_iteration_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS,
+        262_144,
+    );
+
+    assert!(full_startup_entry_reached_callback_return);
+    assert!(staged_second_iteration_reached_callback_return);
+
+    stage_owner_rom_startup_entry_callback_return_surface(&mut staged_second_iteration_machine);
+
+    for register_index in [
+        0usize,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        12,
+        ARM_STACK_POINTER_REGISTER_INDEX,
+        ARM_LINK_REGISTER_INDEX,
+    ] {
+        assert_eq!(
+            full_startup_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            staged_second_iteration_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap()
+        );
+    }
+
+    let full_stack_pointer = full_startup_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+    let staged_stack_pointer = staged_second_iteration_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+
+    for stack_slot_offset in [
+        -0x20i32, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00, 0x04, 0x08,
+    ] {
+        let stack_address = full_stack_pointer.wrapping_add_signed(stack_slot_offset);
+        assert_eq!(
+            read_word(&full_startup_entry_machine, stack_address),
+            read_word(&staged_second_iteration_machine, staged_stack_pointer.wrapping_add_signed(stack_slot_offset))
+        );
+    }
+
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(read_word(&staged_second_iteration_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
 }

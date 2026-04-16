@@ -1,0 +1,84 @@
+Session: 2026-04-15 20:59:09
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-20-41-49.txt.txt`
+- `session_logs/2026-04-15-20-34-52.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Correct the staged owner-ROM callback-return boundary used by the startup-path convergence tests, then lock in the exact remaining mismatch set after that more accurate resume surface is applied.
+
+Why this task:
+- Recent GBA owner-ROM work had already narrowed the first-iteration-return divergence to the callback-return-to-loop-front handoff.
+- The current live tree had a staged helper that seeded the later resume surface, but it was not actually reproducing the real callback-return stack frame before the loop-front call.
+- The highest-leverage coherent unit was to fix that staging seam first, because it removes one layer of harness inaccuracy and leaves a cleaner regression for the real remaining startup mismatch.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`.
+
+Behavior changes:
+- Kept the staged callback-return helper:
+  - `stage_owner_rom_startup_entry_callback_return_surface`
+- Corrected its staged callback-return stack frame to match the real startup-entry callback-return boundary instead of pre-seeding the later iteration-return frame:
+  - `0x0300_7FBC = 0x0801_8B75`
+  - `0x0300_7FC0 = 0x0000_0000`
+  - `0x0300_7FC4 = 0x0000_0000`
+  - `0x0300_7FC8 = OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS`
+  - `0x0300_7FCC = OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS - OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS`
+  - `0x0300_7FD0 = OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS`
+  - `0x0300_7FD4 = 0x0000_0004`
+  - `0x0300_7FD8 = OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1`
+  - `0x0300_7FDC = 0x0000_0000`
+- Added a focused regression proving that, after staging that callback-return boundary, the staged second iteration now exactly matches the real startup-entry path at the callback-return register and stack surface.
+- Updated the first-iteration-return regression so it no longer assumes full convergence after the corrected callback-return staging. It now records the actual remaining mismatch set after the later loop-front reentry work runs.
+
+Important finding:
+- The earlier staged helper was definitely seeding the wrong callback-return stack words. The real startup-entry callback-return boundary still carries:
+  - the blank-save helper pointer at `0x0300_7FBC`
+  - the shared-prepare return address at `0x0300_7FD8`
+- After correcting that boundary, the later first-iteration-return mismatch is still real and still survives the loop-front call.
+- The remaining mismatch set at first iteration return is:
+  - `r0 = 0x0801_7E29` in the staged path vs `0x0000_0096` in the real path
+  - `r2 = 0x0300_07CC` in the staged path vs `0x0000_0000` in the real path
+  - `r3 = 0x0000_0000` in the staged path vs `0x0801_8B75` in the real path
+  - `r12 = 0x0300_07CC` in the staged path vs `0x0000_0000` in the real path
+  - `lr = 0x0801_8061` in the staged path vs `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS | 1`
+- Registers `r1`, `r4`-`r7`, and `sp` now stay aligned through that later handoff.
+
+Capability advanced:
+- GBA bootability debugging on the owner-visible owner-ROM startup path.
+- More specifically, this session replaced an inaccurate staged callback-return surface with the real one and left a lower-noise regression around the later loop-front reentry divergence.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_iteration_return_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- The live worktree already contained unrelated uncommitted owner-ROM startup-path edits and session logs when this run started, including:
+  - `report_views.rs`
+  - `owner_rom_startup_path_integration_tests.rs`
+  - `owner_rom_startup_path_entry_progression_integration_tests.rs`
+  - `owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`
+  - `shared_loop_reentry_surface_integration_tests.rs`
+  - deletion of `callback_return_reentry_integration_tests.rs`
+- Because the worktree still contains that broader in-progress startup-path thread, this session stopped after the verified coherent unit and did not create a commit or push.
+
+Likely next step:
+- Compare the loop-front reentry path itself after the corrected callback-return staging, focusing on why the staged second iteration still exits the loop front with:
+  - `r0 = 0x0801_7E29`
+  - `r2 = 0x0300_07CC`
+  - `r3 = 0x0000_0000`
+  - `r12 = 0x0300_07CC`
+  - `lr = 0x0801_8061`
+  while the real startup-entry path preserves the startup callback-return values through the first iteration return.
