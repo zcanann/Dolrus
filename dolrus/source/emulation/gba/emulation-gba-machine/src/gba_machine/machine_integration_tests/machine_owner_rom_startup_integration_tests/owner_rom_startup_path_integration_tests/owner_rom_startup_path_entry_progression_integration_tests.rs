@@ -763,21 +763,18 @@ fn owner_rom_startup_entry_shared_loop_entry_preserved_register_value_sources_al
 
     assert!(full_preserved_register_value_sources.contains("shared loop entry preserved register value sources:"));
     assert!(full_preserved_register_value_sources.contains("r4=0x081DD7C0"));
-    assert!(full_preserved_register_value_sources.contains(
-        "source register source: Thumb 0x08017E04: 0x4C09 r4 0x0203FFF8 -> 0x081DD7C0"
-    ));
+    assert!(full_preserved_register_value_sources.contains("Thumb 0x08017E04: 0x4C09 r4 0x0203FFF8 -> 0x081DD7C0"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08017E04: load32 0x08017E2C -> 0x081DD7C0"));
     assert!(full_preserved_register_value_sources.contains("r5=0x0000088A"));
-    assert!(full_preserved_register_value_sources.contains(
-        "source register source: Thumb 0x08017CCA: 0x4D21 r5 0x0000007F -> 0x0000088A"
-    ));
+    assert!(full_preserved_register_value_sources.contains("Thumb 0x08017CCA: 0x4D21 r5 0x0000007F -> 0x0000088A"));
+    assert!(full_preserved_register_value_sources.contains("source load: Thumb 0x08017CCA: load32 0x08017D50 -> 0x0000088A"));
     assert!(full_preserved_register_value_sources.contains("r6=0x0300034C"));
+    assert!(full_preserved_register_value_sources.contains("Thumb 0x08017BA2: 0x1C26 r6 0x03000BCC -> 0x0300034C"));
     assert!(full_preserved_register_value_sources.contains(
-        "source register source: Thumb 0x08017BA2: 0x1C26 r6 0x03000BCC -> 0x0300034C"
+        "source register source: Thumb 0x08017B58: 0x4C7B r4 0x0300004C -> 0x0300034C"
     ));
     assert!(full_preserved_register_value_sources.contains("r7=0x00000004"));
-    assert!(full_preserved_register_value_sources.contains(
-        "source register source: Thumb 0x08017BA0: 0x2704 r7 0x00000002 -> 0x00000004"
-    ));
+    assert!(full_preserved_register_value_sources.contains("Thumb 0x08017BA0: 0x2704 r7 0x00000002 -> 0x00000004"));
 
     assert!(staged_preserved_register_value_sources.contains("shared loop entry preserved register value sources:"));
     assert!(staged_preserved_register_value_sources.contains("r4=0x00000000"));

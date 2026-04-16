@@ -655,7 +655,7 @@ impl AppDesktopMainWindowState {
             if draw_workspace_action_button(
                 user_interface,
                 "Refresh Library",
-                !launch_in_progress && !self.browse_catalog.rom_entries().is_empty(),
+                !launch_in_progress,
                 false,
             )
             .clicked()

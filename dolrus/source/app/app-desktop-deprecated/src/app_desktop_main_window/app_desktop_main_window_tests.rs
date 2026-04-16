@@ -21,7 +21,7 @@ use super::app_desktop_main_window_selection_state::{
 };
 use crate::{
     AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan,
-    AppDesktopGbaRenderOutputKind,
+    AppDesktopGbaRenderOutputKind, load_gba_game_library_browse_catalog,
 };
 
 #[test]
@@ -267,6 +267,33 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
     assert_eq!(
         main_window_state.active_staged_selection_source(),
         Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles)
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn refresh_browse_catalog_reloads_repo_entries_after_starting_empty() {
+    let temporary_repository_root = create_repository_layout_without_gba_directory("refresh-browse-catalog-from-empty");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+
+    let empty_browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+    assert!(empty_browse_catalog.rom_entries().is_empty());
+
+    let mut main_window_state = AppDesktopMainWindowState::new(nested_working_directory.clone(), empty_browse_catalog);
+    assert!(main_window_state.browse_catalog.rom_entries().is_empty());
+
+    fs::create_dir_all(&gba_game_library_directory).unwrap();
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    main_window_state.refresh_browse_catalog().unwrap();
+
+    assert_eq!(main_window_state.browse_catalog.rom_entries().len(), 1);
+    assert_eq!(
+        main_window_state.browse_catalog.rom_entries()[0].cartridge_rom_file_path(),
+        rom_file_path.as_path()
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -1003,6 +1030,28 @@ fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
     }
 
     fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+    fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+    fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+    fs::write(
+        temporary_repository_root
+            .join("game_library")
+            .join("gba_bios.bin"),
+        [0u8; 16],
+    )
+    .unwrap();
+
+    temporary_repository_root
+}
+
+fn create_repository_layout_without_gba_directory(test_name: &str) -> PathBuf {
+    let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+    if temporary_repository_root.exists() {
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    fs::create_dir_all(temporary_repository_root.join("game_library")).unwrap();
     fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
     fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
     fs::write(

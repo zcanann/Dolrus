@@ -1,0 +1,57 @@
+Session: 2026-04-15 18:14:41
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-18-06-49.txt.txt`
+- `session_logs/2026-04-15-18-00-41.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove the over-specific owner-ROM startup callback-surface localization test module that had grown into the recent GBA hot spot without advancing a broader owner-visible capability.
+
+Why this task:
+- Recent GBA sessions had repeatedly added one more callback-surface micro-regression at a time to localize the same preserved-register mismatch.
+- That callback-surface module had grown to 2,377 lines and was locking work into instruction-by-instruction owner-ROM forensic coverage instead of broader bootability progress.
+- The current milestone still favors usable GBA bring-up, and the repo already retains broader startup-entry, shared-loop, iteration-return, and reentry coverage in adjacent owner-ROM integration modules.
+- Avoided GC/Wii internals as requested; this burn stayed inside the current GBA startup hot spot.
+
+Work completed:
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`.
+- Removed the corresponding module declaration from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Cleaned now-unused imports in that parent module after the deletion.
+
+What this burn removed:
+- The callback-surface file that had been pinning the same startup mismatch across many extremely narrow stop points:
+  - shared-prepare restore-pop stack words and preserved-register surfaces
+  - callback branch source / Thumb stub entry / ARM target entry
+  - callback return and shared-prepare reentry callback-surface snapshots
+
+Coverage intentionally kept:
+- `owner_rom_startup_path_entry_progression_integration_tests.rs`
+- `owner_rom_startup_path_iteration_return_integration_tests.rs`
+- `owner_rom_startup_path_second_iteration_reentry_integration_tests/*`
+- `owner_rom_startup_loop_front_integration_tests.rs`
+- `owner_rom_startup_loop_tail_integration_tests.rs`
+- `owner_rom_startup_shared_loop_integration_tests.rs`
+- `owner_rom_startup_shared_loop_callback_integration_tests.rs`
+- `owner_rom_blank_save_integration_tests.rs`
+
+Capability advanced:
+- GBA bootability and maintenance velocity.
+- More specifically, this removes a large block of owner-ROM forensic microtests that were encouraging repeated sessions on the same narrow mismatch surface while preserving broader startup-path coverage that still protects real bring-up behavior.
+
+Verification:
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Repo state note:
+- `owner_rom_startup_path_entry_progression_integration_tests.rs` already had an uncommitted related change in the worktree when this session began.
+- I kept that change because it updates the remaining broader startup-entry provenance assertions in the same owner-ROM area and passed full workspace verification alongside this burn.
+
+Likely next step:
+- If owner-ROM startup debugging resumes, prefer one broader behavioral regression or a machine/runtime fix over restoring more one-address-per-test callback-surface probes.

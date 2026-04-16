@@ -1,0 +1,59 @@
+Session: 2026-04-15 18:27:19
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-18-14-41.txt.txt`
+- `session_logs/2026-04-15-18-12-25.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Make the owner-facing `app-desktop` browse/open path tolerate a missing repo GBA library instead of failing before the native window can open.
+
+Why this task:
+- The two most recent lane logs were both still concentrated on owner-ROM startup provenance micro-surfaces.
+- The current milestone still prioritizes a usable browse/open launch path with visible output.
+- `app-desktop` already had a docked native shell and direct ROM picking, but its browse catalog load path still hard-failed the main window when the repo GBA library was unavailable.
+- This was a higher-leverage owner-visible unblocker than continuing the same startup forensic seam, and it stayed inside the GBA/app path without touching GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_browse_catalog.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`.
+
+Behavior changes:
+- `load_gba_game_library_browse_catalog` now falls back to an empty browse catalog when the repo root or `game_library/gba` directory is unavailable for desktop browse listing, instead of propagating that startup failure and blocking the native window.
+- The desktop path logs that fallback as a warning so the degraded browse state is still visible in diagnostics.
+- The native workspace refresh action is now available even when the browse catalog is currently empty, so the owner can start the window first and refresh after adding or restoring repo ROMs.
+- Added tests covering:
+  - empty-catalog fallback when the repo GBA directory is missing
+  - successful refresh from an initially empty catalog after ROMs appear
+
+Capability advanced:
+- Usable launch path.
+- More specifically, `app-desktop` is now more resilient as an owner-facing entry point: the docked workspace can still come up and support direct ROM picking even when the repo library surface is temporarily unavailable, and it can recover through refresh once repo media exists.
+
+Verification:
+- From `dolrus/`: `cargo test -p app-desktop-deprecated load_gba_game_library_browse_catalog_returns_an_empty_catalog_when_the_repo_gba_directory_is_missing`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- Initial verification retries hit a stale Windows linker lock on `target\\debug\\deps\\app_desktop_deprecated-ecba8d3b784faebe.exe` after an earlier timed-out `cargo test`.
+- Stopping the lingering `cargo` and `app_desktop_deprecated` test processes cleared the lock and the final workspace verification passed cleanly.
+
+Workspace note:
+- The worktree already contained unrelated owner-ROM startup test deletions and companion expectation updates before this unit was complete:
+  - `owner_rom_startup_path_callback_surface_integration_tests.rs` deleted
+  - `shared_prepare_reentry_integration_tests.rs` deleted
+  - parent module files updated to remove those modules
+  - `owner_rom_startup_path_entry_progression_integration_tests.rs` updated accordingly
+- I kept those pre-existing changes because they stay in the same recent GBA startup area and the full workspace passed with them.
+
+Likely next step:
+- Keep pushing owner-visible launcher resilience in `app-desktop`, for example by surfacing the empty-library fallback state more explicitly in the workspace instead of only logging it, unless a clearer next GBA bootability step overtakes that leverage.

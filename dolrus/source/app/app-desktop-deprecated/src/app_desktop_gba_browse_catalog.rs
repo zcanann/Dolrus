@@ -137,19 +137,37 @@ impl AppDesktopGbaBrowseEntry {
 }
 
 pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<AppDesktopGbaBrowseCatalog, DolrusError> {
-    let rom_entries = list_game_library_gba_rom_entries(working_directory)?
-        .into_iter()
-        .map(|rom_entry| AppDesktopGbaBrowseEntry {
-            cartridge_rom_file_name: rom_entry.cartridge_rom_file_name,
-            cartridge_rom_file_path: rom_entry.cartridge_rom_file_path,
-            cartridge_save_file_path: rom_entry.cartridge_save_file_path,
-            cartridge_save_file_exists: rom_entry.cartridge_save_file_exists,
-            inspection: rom_entry.inspection,
-            inspection_error_message: rom_entry.inspection_error_message,
-        })
-        .collect();
+    let rom_entries = match list_game_library_gba_rom_entries(working_directory) {
+        Ok(rom_entries) => rom_entries,
+        Err(error) if browse_catalog_error_allows_empty_fallback(&error) => {
+            log::warn!(
+                "app-desktop is opening with an empty repo GBA browse catalog because the repo library is currently unavailable from '{}': {}",
+                working_directory.display(),
+                error
+            );
+            Vec::new()
+        }
+        Err(error) => return Err(error),
+    }
+    .into_iter()
+    .map(|rom_entry| AppDesktopGbaBrowseEntry {
+        cartridge_rom_file_name: rom_entry.cartridge_rom_file_name,
+        cartridge_rom_file_path: rom_entry.cartridge_rom_file_path,
+        cartridge_save_file_path: rom_entry.cartridge_save_file_path,
+        cartridge_save_file_exists: rom_entry.cartridge_save_file_exists,
+        inspection: rom_entry.inspection,
+        inspection_error_message: rom_entry.inspection_error_message,
+    })
+    .collect();
 
     Ok(AppDesktopGbaBrowseCatalog { rom_entries })
+}
+
+fn browse_catalog_error_allows_empty_fallback(error: &DolrusError) -> bool {
+    let error_message = error.message();
+
+    error_message.starts_with("app-gba-game-library could not find the repo root while resolving while listing repo game-library GBA ROMs")
+        || error_message.starts_with("app-gba-game-library could not find the repo game-library GBA directory at '")
 }
 
 #[cfg(test)]
@@ -229,6 +247,18 @@ mod tests {
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
+    #[test]
+    fn load_gba_game_library_browse_catalog_returns_an_empty_catalog_when_the_repo_gba_directory_is_missing() {
+        let temporary_repository_root = create_repository_layout_without_gba_directory("browse-catalog-missing-gba-directory");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+
+        let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+
+        assert!(browse_catalog.rom_entries().is_empty());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
     fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
         let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-{test_name}-{}-{unique_suffix}", std::process::id()));
@@ -238,6 +268,28 @@ mod tests {
         }
 
         fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+        fs::write(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin"),
+            [0u8; 16],
+        )
+        .unwrap();
+
+        temporary_repository_root
+    }
+
+    fn create_repository_layout_without_gba_directory(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("game_library")).unwrap();
         fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
         fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
         fs::write(

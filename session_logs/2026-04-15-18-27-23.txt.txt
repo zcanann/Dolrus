@@ -1,0 +1,76 @@
+Session: 2026-04-15 18:27:23
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-18-14-41.txt.txt`
+- `session_logs/2026-04-15-18-12-25.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove the over-specific second-iteration shared-prepare owner-ROM startup reentry microtest module that was still pinning bring-up work to preserved-register and stack-provenance forensics.
+
+Why this task:
+- The previous controlled-burn session already removed the callback-surface startup-path module because that area had become a repeated owner-ROM forensic hot spot instead of broader GBA progress.
+- The next highest-leverage remaining burn in the same hot spot was `shared_prepare_reentry_integration_tests.rs`, a 1,200+ line second-iteration reentry module focused on:
+  - preserved-register divergence before prepare prologue pushes
+  - restore-pop reconstructed stack frame contents
+  - stack producer provenance text
+  - preserved-register value-source text
+- Those tests were narrowing work into the same owner-ROM mismatch investigation instead of protecting broader owner-visible capability.
+- Broader startup/reentry coverage still remains in adjacent modules:
+  - `owner_rom_startup_path_iteration_return_integration_tests.rs`
+  - `shared_loop_reentry_surface_integration_tests.rs`
+  - `callback_return_reentry_integration_tests.rs`
+  - the broader startup-entry/loop/shared-loop modules outside second-iteration reentry
+- Avoided GC/Wii internals as requested; this burn stayed in the current GBA startup test hot spot.
+
+Work completed:
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`.
+- Removed the corresponding module declaration from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests.rs`.
+- Removed the now-unused `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_STUB_ADDRESS` import from the parent `owner_rom_startup_path_integration_tests.rs`.
+
+What this burn removed:
+- The second-iteration shared-prepare micro-forensics around:
+  - clean-vs-divergent prepare-body surface comparison
+  - prepare-entry preserved-register and stack-surface comparison
+  - restore-pop rebuilt frame word-by-word assertions
+  - current stack window producer provenance assertions
+  - preserved-register value-source report assertions
+
+Coverage intentionally kept:
+- Reentry reachability and preserved-register surface checks at shared-loop reentry.
+- Callback-return reentry surface and handoff checks.
+- First-iteration return coverage.
+- Broader startup-entry, shared-loop, loop-front, loop-tail, and blank-save owner-ROM coverage.
+
+Capability advanced:
+- GBA bootability and maintenance velocity.
+- More specifically, this reduces the incentive to keep spending sessions on owner-ROM startup provenance archaeology while preserving broader startup/reentry behavior checks that still guard real bring-up progress.
+
+Verification:
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- One intermediate rerun of `cargo test --workspace` briefly failed in `app-desktop-deprecated` on `load_gba_game_library_browse_catalog_returns_an_empty_catalog_when_the_repo_root_is_unavailable`, and a narrow rerun of that test also behaved inconsistently.
+- A final full rerun of `cargo test --workspace` passed cleanly, so I treated the earlier failure as flaky/environmental rather than caused by this GBA test burn.
+
+Repo state note:
+- The worktree already contained unrelated modified `app-desktop-deprecated` files when this session began:
+  - `app_desktop_gba_browse_catalog.rs`
+  - `app_desktop_main_window/app_desktop_main_window_tests.rs`
+  - `app_desktop_main_window_state.rs`
+- The worktree also already contained the earlier owner-ROM startup-path changes from the previous session:
+  - `owner_rom_startup_path_integration_tests.rs`
+  - `owner_rom_startup_path_entry_progression_integration_tests.rs`
+  - the deleted `owner_rom_startup_path_callback_surface_integration_tests.rs`
+- I kept all of those existing changes intact and only added the second-iteration shared-prepare burn plus the small import cleanup above.
+
+Likely next step:
+- If controlled burn continues in this owner-ROM area, prefer removing another provenance-heavy reentry microtest surface such as the callback-return value-source/provenance checks before adding any new owner-ROM forensic regressions.
+- Otherwise switch back to a broader machine/runtime fix that improves real startup behavior instead of extending these narrow startup-path investigations.

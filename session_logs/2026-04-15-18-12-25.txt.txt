@@ -1,0 +1,62 @@
+Session: 2026-04-15 18:12:25
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-17-56-30.txt.txt`
+- `session_logs/2026-04-15-17-52-10.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Lock down the earliest first-entry shared-loop preserved-register provenance at `Thumb 0x08017E1C`, before the first startup-loop iteration runs.
+
+Why this task:
+- The current milestone is still GBA bootability debugging.
+- Recent work had already pinned the divergent preserved-register surface through callback return, callback stub entry, callback ARM entry, and shared-prepare reentry.
+- The next smallest useful unblocker was to bridge that later callback/reentry divergence back to the earliest first-entry shared-loop boundary, so the remaining search surface is clearly “startup producer path before the loop body runs” rather than only the callback/helper path.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`.
+- Added:
+  - `owner_rom_startup_entry_shared_loop_entry_preserved_register_value_sources_already_differ_before_the_first_iteration_runs`
+
+Key finding captured by the new regression:
+- At the first shared-loop entry (`Thumb 0x08017E1C`), before any shared-loop body instruction runs, the full startup-entry path already carries:
+  - `r4 = 0x081DD7C0`
+  - `r5 = 0x0000088A`
+  - `r6 = 0x0300034C`
+  - `r7 = 0x00000004`
+- The staged clean shared-loop entry still arrives with `r4-r7 = 0` and no register-value-source history.
+- At this earliest boundary, the full-path preserved registers still come from startup producers, not yet from the later shared-prepare restore-pop chain:
+  - `r4` is still the literal-load result from `Thumb 0x08017E04`
+  - `r5` is still the literal-load result from `Thumb 0x08017CCA`
+  - `r6` still resolves through `Thumb 0x08017BA2` with an earlier `r4` literal-load source at `Thumb 0x08017B58`
+  - `r7` is still the immediate move from `Thumb 0x08017BA0`
+- This makes the earlier causal picture clearer: the first-entry loop divergence already exists before shared-loop execution begins, and only later gets repackaged by shared-prepare/callback restore surfaces.
+
+Capability advanced:
+- GBA bootability debugging.
+- More specifically, the owner-ROM first-entry loop boundary is now covered by an executable provenance regression, so later callback-surface mismatches can be reasoned about as downstream effects of an already-divergent startup producer surface.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_loop_entry_preserved_register_value_sources_already_differ_before_the_first_iteration_runs -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- The first verification attempt hit a stale Windows linker lock on `target\\debug\\deps\\emulation_gba_machine-5b5ba449b5759a7f.exe`.
+- Clearing the leftover `cargo` processes resolved the lock and both verification commands passed afterward.
+
+Workspace note:
+- The worktree already contained separate startup-path changes outside this unit when I finished:
+  - `owner_rom_startup_path_integration_tests.rs` was modified.
+  - `owner_rom_startup_path_callback_surface_integration_tests.rs` was already absent and staged by Git as a deletion.
+- I left those pre-existing changes untouched and only added the new first-entry provenance regression above.
+
+Likely next step:
+- Compare the first shared-loop entry producer surface against the last startup instruction immediately before `0x08017E1C`, so the next session can pin the exact pre-loop handoff that first leaves `r4-r7` in the divergent startup state.

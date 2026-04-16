@@ -1,3 +1,2 @@
 mod callback_return_reentry_integration_tests;
 mod shared_loop_reentry_surface_integration_tests;
-mod shared_prepare_reentry_integration_tests;
