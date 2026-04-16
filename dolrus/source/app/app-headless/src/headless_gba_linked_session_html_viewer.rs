@@ -78,7 +78,7 @@ fn build_gba_linked_session_html_viewer_document(run_outcome: &HeadlessGbaLinked
 
         let _ = write!(
             html_document,
-            "<article class=\"console-card\"><div class=\"console-card__header\"><div><h2 class=\"console-card__title\">Console {}</h2><div class=\"console-card__status\">{}</div></div><div class=\"console-card__badge\">{}</div></div><canvas class=\"console-card__frame\" id=\"console-canvas-{}\" width=\"{}\" height=\"{}\"></canvas><div class=\"console-card__meta\"><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Boot</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Media</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Source</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Captured Scanlines</span><span class=\"console-card__meta-value\">{}</span></div></div></article>\n",
+            "<article class=\"console-card\"><div class=\"console-card__header\"><div><h2 class=\"console-card__title\">Console {}</h2><div class=\"console-card__status\">{}</div></div><div class=\"console-card__badge\">{}</div></div><canvas class=\"console-card__frame\" id=\"console-canvas-{}\" width=\"{}\" height=\"{}\"></canvas><div class=\"console-card__meta\"><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Boot</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Media</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Captured Scanlines</span><span class=\"console-card__meta-value\">{}</span></div></div></article>\n",
             console_card.console_index,
             escape_html_text(&publication_status),
             escape_html_text(&frame_badge),
@@ -87,7 +87,8 @@ fn build_gba_linked_session_html_viewer_document(run_outcome: &HeadlessGbaLinked
             GBA_VISIBLE_SCANLINE_COUNT,
             escape_html_text(&console_card.boot_label),
             escape_html_text(&console_card.media_label),
-            escape_html_text(&console_card.source_label),
+            escape_html_text(&console_card.provenance_label),
+            escape_html_text(&console_card.rom_path_label),
             console_card.captured_scanline_count,
         );
     }
@@ -134,7 +135,17 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use emulation_gba_loader::GbaProgramLoadReport;
+    use emulation_gba_machine::GbaMachineBootPath;
+    use emulation_session_types::SessionId;
+
     use super::write_gba_linked_session_html_viewer;
+    use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
+    use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
+    use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
+    use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
+    use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
+    use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
     use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_on_emulation_thread};
 
     #[test]
@@ -173,8 +184,68 @@ mod tests {
         fs::remove_file(output_file_path).unwrap();
     }
 
+    #[test]
+    fn html_viewer_writer_surfaces_owner_provided_media_provenance_and_rom_path() {
+        let output_file_path = create_temporary_output_file_path("owner-provided-media-viewer");
+        let run_outcome = build_test_run_outcome(
+            Some(GbaProgramLoadReport::new(GbaMachineBootPath::SkipBios, None, None)),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:/roms/owner-test.gba"),
+        );
+
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+
+        let html_document = fs::read_to_string(&output_file_path).unwrap();
+        assert!(html_document.contains("console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">Owner provided</span>"));
+        assert!(html_document.contains("console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">C:/roms/owner-test.gba</span>"));
+
+        fs::remove_file(output_file_path).unwrap();
+    }
+
+    #[test]
+    fn html_viewer_writer_surfaces_synthesized_bootstrap_provenance_without_a_rom_path() {
+        let output_file_path = create_temporary_output_file_path("synthesized-bootstrap-viewer");
+        let run_outcome = build_test_run_outcome(
+            Some(GbaProgramLoadReport::new(GbaMachineBootPath::Multiboot, None, None)),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::SynthesizedGameBoyPlayerJoybusBootstrap),
+            None,
+        );
+
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome).unwrap();
+
+        let html_document = fs::read_to_string(&output_file_path).unwrap();
+        assert!(
+            html_document
+                .contains("console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">Synthesized GBP JoyBus bootstrap</span>")
+        );
+        assert!(html_document.contains("console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">none</span>"));
+
+        fs::remove_file(output_file_path).unwrap();
+    }
+
     fn create_temporary_output_file_path(test_name: &str) -> PathBuf {
         let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         std::env::temp_dir().join(format!("dolrus-app-headless-{test_name}-{}-{unique_suffix}.html", std::process::id()))
+    }
+
+    fn build_test_run_outcome(
+        machine_load_report: Option<GbaProgramLoadReport>,
+        machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
+        cartridge_rom_source_path: Option<&str>,
+    ) -> HeadlessGbaLinkedSessionRunOutcome {
+        HeadlessGbaLinkedSessionRunOutcome::new(
+            SessionId(301),
+            1,
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default()],
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+                machine_load_report,
+                machine_media_provenance,
+                cartridge_rom_source_path.map(str::to_owned),
+            )],
+            vec![None],
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
+            HeadlessGbaLinkedSessionRunReport::default(),
+            HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
+        )
     }
 }

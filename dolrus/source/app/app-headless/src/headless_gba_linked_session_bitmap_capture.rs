@@ -225,7 +225,8 @@ mod tests {
             rgba_bytes,
             boot_label: "Skip BIOS".to_owned(),
             media_label: "Test".to_owned(),
-            source_label: "synthetic".to_owned(),
+            provenance_label: "Synthetic".to_owned(),
+            rom_path_label: "none".to_owned(),
         }
     }
 

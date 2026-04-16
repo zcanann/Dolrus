@@ -1,0 +1,66 @@
+Session: 2026-04-15 18:48:17
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-18-41-09.txt.txt`
+- `session_logs/2026-04-15-18-27-19.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Surface machine media provenance explicitly in the owner-facing headless HTML viewer so the current real-client GBA bridge distinguishes how each console was loaded, not just which boot path and ROM path it ended up with.
+
+Why this task:
+- The two most recent sessions had already spent two turns on desktop browse resilience, and the README anti-stall guidance favored switching away from more narrow launcher polish.
+- The current milestone still prioritizes a usable launch path with visible output, and the README explicitly calls the standalone HTML viewer the fastest fully working real-client bridge today.
+- Repo state already preserved boot-path, load-report, and media-provenance metadata through the headless runner, but the browser viewer collapsed that down to boot/media/path and hid whether a console came from owner-provided media or synthesized Game Boy Player bootstrap media.
+- This improved an owner-visible debug surface without touching the active GC/Wii lane or returning to owner-ROM startup micro-forensics.
+
+Work completed:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`.
+
+Behavior changes:
+- The headless frame-grid console view now keeps:
+  - boot label,
+  - media label,
+  - explicit media provenance label,
+  - separate ROM path label.
+- The HTML viewer console cards now show:
+  - `Boot`,
+  - `Media`,
+  - `Provenance`,
+  - `ROM Path`,
+  - `Captured Scanlines`.
+- Provenance is formatted in viewer-friendly text instead of being hidden behind the detailed text report only.
+- Blank or pathless media states now distinguish:
+  - provenance `none`, versus
+  - synthesized Game Boy Player bootstrap media with ROM path `none`.
+- Added HTML viewer tests covering:
+  - owner-provided media provenance plus ROM path rendering,
+  - synthesized bootstrap provenance without a ROM path,
+  - existing multi-console and blank-console viewer behavior.
+- Updated the bitmap-capture test fixture to match the expanded frame-grid console-view metadata.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the current owner-visible browser viewer now exposes how each GBA in the linked session was sourced, which makes mixed-media and Game Boy Player bootstrap runs easier to inspect without dropping back to detailed CLI report lines.
+
+Verification:
+- From `dolrus/`: `cargo fmt`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p app-headless headless_gba_linked_session_html_viewer -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree was otherwise clean before this unit and remained limited to the three `app-headless` files above plus this session log.
+
+Likely next step:
+- Keep improving the owner-visible real-client path around the headless viewer or desktop shell by surfacing more of the already-available machine/load diagnostics where they remove launch-debug friction, unless a clearer GBA core bootability step overtakes that leverage first.

@@ -14,7 +14,8 @@ pub(crate) struct HeadlessGbaLinkedSessionFrameGridConsoleView {
     pub(crate) rgba_bytes: Vec<u8>,
     pub(crate) boot_label: String,
     pub(crate) media_label: String,
-    pub(crate) source_label: String,
+    pub(crate) provenance_label: String,
+    pub(crate) rom_path_label: String,
 }
 
 pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<HeadlessGbaLinkedSessionFrameGridConsoleView> {
@@ -33,9 +34,9 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
             let latest_publication = latest_publications_by_console_index[console_index];
             let final_machine_media_view = final_machine_media_views.get(console_index).copied();
 
-            let (boot_label, media_label, source_label) = final_machine_media_view
+            let (boot_label, media_label, provenance_label, rom_path_label) = final_machine_media_view
                 .map(build_media_labels)
-                .unwrap_or_else(|| ("None".to_owned(), "No final media snapshot.".to_owned(), "none".to_owned()));
+                .unwrap_or_else(|| ("None".to_owned(), "No final media snapshot.".to_owned(), "none".to_owned(), "none".to_owned()));
 
             HeadlessGbaLinkedSessionFrameGridConsoleView {
                 console_index,
@@ -51,7 +52,8 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
                 }),
                 boot_label,
                 media_label,
-                source_label,
+                provenance_label,
+                rom_path_label,
             }
         })
         .collect()
@@ -59,25 +61,21 @@ pub(crate) fn build_frame_grid_console_views(run_outcome: &HeadlessGbaLinkedSess
 
 fn build_media_labels(
     final_machine_media_view: crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionFinalMachineMediaView<'_>
-) -> (String, String, String) {
+) -> (String, String, String, String) {
     let Some(machine_load_report) = final_machine_media_view.machine_load_report() else {
         return (
             "None".to_owned(),
             "No cartridge or firmware loaded.".to_owned(),
-            final_machine_media_view
-                .cartridge_rom_source_path()
-                .unwrap_or("none")
-                .to_owned(),
+            format_media_provenance_label(final_machine_media_view.machine_media_provenance()),
+            format_rom_source_path_label(final_machine_media_view.cartridge_rom_source_path()),
         );
     };
 
     (
         format_boot_path(machine_load_report.boot_path()),
         format_media_label(machine_load_report),
-        final_machine_media_view
-            .cartridge_rom_source_path()
-            .unwrap_or("none")
-            .to_owned(),
+        format_media_provenance_label(final_machine_media_view.machine_media_provenance()),
+        format_rom_source_path_label(final_machine_media_view.cartridge_rom_source_path()),
     )
 }
 
@@ -103,6 +101,31 @@ fn format_media_label(machine_load_report: &GbaProgramLoadReport) -> String {
     }
 
     "No cartridge".to_owned()
+}
+
+fn format_media_provenance_label(
+    machine_media_provenance: Option<crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance>
+) -> String {
+    let Some(machine_media_provenance) = machine_media_provenance else {
+        return "none".to_owned();
+    };
+
+    match machine_media_provenance {
+        crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided => {
+            "Owner provided".to_owned()
+        }
+        crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance::SynthesizedGameBoyPlayerJoybusBootstrap => {
+            "Synthesized GBP JoyBus bootstrap".to_owned()
+        }
+        #[cfg(test)]
+        crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided => {
+            "Driver provided".to_owned()
+        }
+    }
+}
+
+fn format_rom_source_path_label(cartridge_rom_source_path: Option<&str>) -> String {
+    cartridge_rom_source_path.unwrap_or("none").to_owned()
 }
 
 fn format_cartridge_label(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
