@@ -302,6 +302,33 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
 }
 
 #[test]
+fn captures_the_first_main_dol_mem1_reads_when_requested() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+
+    transition_machine_to_main_dol_ready(&mut machine, &load_report);
+
+    let mut execution_state = machine.read_main_dol_execution_state().unwrap();
+    let execution_capture = machine
+        .execute_broadway_instructions_from_main_ram_with_capture(&mut execution_state, 18, 3, 0)
+        .unwrap();
+
+    assert_eq!(
+        execution_capture.run_outcome(),
+        PowerPcInterpreterRunOutcome::new(18, InterpreterStopReason::BudgetExhausted)
+    );
+    assert_eq!(
+        execution_capture.main_ram_read_captures(),
+        &[
+            emulation_powerpc_interpreter::PowerPcMainRamReadCapture::new(10, 0x8000_3200, 4, 0x8171_2345),
+            emulation_powerpc_interpreter::PowerPcMainRamReadCapture::new(12, 0x8000_3204, 1, 0x24),
+            emulation_powerpc_interpreter::PowerPcMainRamReadCapture::new(14, 0x8000_3204, 2, 0x2424),
+        ]
+    );
+    assert_eq!(execution_capture.main_ram_write_captures().len(), 0);
+}
+
+#[test]
 fn captures_the_first_main_dol_mem1_write_when_requested() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();

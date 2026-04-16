@@ -1,0 +1,25 @@
+Session: 2026-04-15 22:11:44
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible boot-path diagnostics and closely related shared PowerPC plumbing by locking the new bounded MEM1 read-capture surface down with machine-level and headless end-to-end coverage.
+
+Summary:
+- Added GameCube and Wii machine tests that execute the staged sample main-DOL path through the shared PowerPC capture seam and assert the first three bounded MEM1 data reads, including instruction-step ordering, addresses, widths, and values.
+- Added owner-facing `app-headless gc-wii-disc-main-dol-step` tests for both consoles that verify the formatted text report surfaces the same bounded MEM1 read captures.
+- Extended the existing GameCube and Wii launch-capture JSON artifact tests to request read capture and assert the structured read-capture counts and entry contents instead of only checking the zero-capture shape.
+
+Files changed this session:
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the work scoped to GC/Wii and the already-touched shared PowerPC capture behavior; no production runtime behavior changed.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched again so this lane stayed focused on GC/Wii.
+- No ADR was needed; this session only tightened tests around an existing capture/reporting seam without changing dependency direction.
+
+Most likely next step:
+- If the stepped-launch diagnostics remain the current GC/Wii priority, add a small owner-facing filter or selector for read/write capture output so real-disc captures can focus on specific MEM1 ranges without flooding the report.

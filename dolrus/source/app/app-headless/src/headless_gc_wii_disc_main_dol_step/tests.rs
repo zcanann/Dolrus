@@ -133,6 +133,62 @@ fn traces_the_first_wii_main_dol_instructions_when_requested() {
 }
 
 #[test]
+fn captures_the_first_gamecube_main_dol_mem1_reads_when_requested() {
+    let temporary_directory = create_temporary_media_directory("gc-main-dol-read-capture");
+    let disc_file_path = temporary_directory.join("reads.gcm");
+    fs::write(&disc_file_path, build_gamecube_disc_bytes(*b"GZLE01", "The Wind Waker")).unwrap();
+
+    let formatted_output = step_gc_wii_disc_main_dol_and_format_output(
+        &HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string())
+            .with_main_dol_instruction_count(18)
+            .with_main_dol_read_capture_limit(3),
+    )
+    .unwrap();
+
+    assert!(formatted_output.contains("gamecube main-ram-read-capture requested=3 captured=3"));
+    assert!(formatted_output.contains("gamecube main-ram-read step=10 address=0x80003200 width-bytes=4 value=0x81712345"));
+    assert!(formatted_output.contains("gamecube main-ram-read step=12 address=0x80003204 width-bytes=1 value=0x24"));
+    assert!(formatted_output.contains("gamecube main-ram-read step=14 address=0x80003204 width-bytes=2 value=0x2424"));
+
+    fs::remove_dir_all(&temporary_directory).unwrap();
+}
+
+#[test]
+fn captures_the_first_wii_main_dol_mem1_reads_when_requested() {
+    let temporary_directory = create_temporary_media_directory("wii-main-dol-read-capture");
+    let disc_file_path = temporary_directory.join("reads.iso");
+    let common_key_bytes = [0x42; 16];
+    let title_key_bytes = [0x24; 16];
+    let disc_bytes = build_wii_disc_bytes(
+        *b"RMGE01",
+        "Mario Galaxy",
+        &[(0x50000, 0)],
+        Some(WiiEncryptedPartitionBootMetadataFixture::new(
+            common_key_bytes,
+            title_key_bytes,
+            0x0001_0000_524D_4745,
+            1,
+        )),
+    );
+    fs::write(&disc_file_path, disc_bytes).unwrap();
+
+    let formatted_output = step_gc_wii_disc_main_dol_and_format_output(
+        &HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string())
+            .with_wii_common_key(1, common_key_bytes)
+            .with_main_dol_instruction_count(18)
+            .with_main_dol_read_capture_limit(3),
+    )
+    .unwrap();
+
+    assert!(formatted_output.contains("wii main-ram-read-capture requested=3 captured=3"));
+    assert!(formatted_output.contains("wii main-ram-read step=10 address=0x80003200 width-bytes=4 value=0x81712345"));
+    assert!(formatted_output.contains("wii main-ram-read step=12 address=0x80003204 width-bytes=1 value=0x24"));
+    assert!(formatted_output.contains("wii main-ram-read step=14 address=0x80003204 width-bytes=2 value=0x2424"));
+
+    fs::remove_dir_all(&temporary_directory).unwrap();
+}
+
+#[test]
 fn captures_the_first_gamecube_main_dol_mem1_writes_when_requested() {
     let temporary_directory = create_temporary_media_directory("gc-main-dol-write-capture");
     let disc_file_path = temporary_directory.join("writes.gcm");
@@ -195,8 +251,9 @@ fn writes_a_gamecube_launch_capture_json_artifact_when_requested() {
 
     let formatted_output = step_gc_wii_disc_main_dol_and_format_output(
         &HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string())
-            .with_main_dol_instruction_count(5)
+            .with_main_dol_instruction_count(18)
             .with_main_dol_trace_instruction_count(2)
+            .with_main_dol_read_capture_limit(3)
             .with_launch_capture_json_file_path(launch_capture_file_path.display().to_string()),
     )
     .unwrap();
@@ -206,13 +263,25 @@ fn writes_a_gamecube_launch_capture_json_artifact_when_requested() {
     assert_eq!(launch_capture_json["captureFormatVersion"], 2);
     assert_eq!(launch_capture_json["consoleName"], "GameCube");
     assert_eq!(launch_capture_json["discFilePath"], disc_file_path.display().to_string());
-    assert_eq!(launch_capture_json["boot"]["mainDolInstructionCount"], 5);
-    assert_eq!(launch_capture_json["boot"]["mainDolReadCaptureLimit"], 0);
+    assert_eq!(launch_capture_json["boot"]["mainDolInstructionCount"], 18);
+    assert_eq!(launch_capture_json["boot"]["mainDolReadCaptureLimit"], 3);
     assert_eq!(launch_capture_json["boot"]["mainDolWriteCaptureLimit"], 0);
     assert_eq!(launch_capture_json["launch"]["instructionTraceRequestedCount"], 2);
     assert_eq!(launch_capture_json["launch"]["instructionTraceCapturedCount"], 2);
-    assert_eq!(launch_capture_json["launch"]["mainRamReadCaptureRequestedCount"], 0);
-    assert_eq!(launch_capture_json["launch"]["mainRamReadCaptureCapturedCount"], 0);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCaptureRequestedCount"], 3);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCaptureCapturedCount"], 3);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][0]["stepIndex"], 10);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][0]["addressHex"], "0x80003200");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][0]["byteWidth"], 4);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][0]["valueHex"], "0x81712345");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][1]["stepIndex"], 12);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][1]["addressHex"], "0x80003204");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][1]["byteWidth"], 1);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][1]["valueHex"], "0x24");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][2]["stepIndex"], 14);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][2]["addressHex"], "0x80003204");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][2]["byteWidth"], 2);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][2]["valueHex"], "0x2424");
     assert_eq!(launch_capture_json["launch"]["mainRamWriteCaptureRequestedCount"], 0);
     assert_eq!(launch_capture_json["launch"]["mainRamWriteCaptureCapturedCount"], 0);
     assert_eq!(launch_capture_json["launch"]["instructionTrace"][0]["programCounterHex"], "0x80003100");
@@ -246,7 +315,8 @@ fn writes_a_wii_launch_capture_json_artifact_when_requested() {
     let formatted_output = step_gc_wii_disc_main_dol_and_format_output(
         &HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string())
             .with_wii_common_key(1, common_key_bytes)
-            .with_main_dol_instruction_count(4)
+            .with_main_dol_instruction_count(18)
+            .with_main_dol_read_capture_limit(3)
             .with_launch_capture_json_file_path(launch_capture_file_path.display().to_string()),
     )
     .unwrap();
@@ -258,11 +328,23 @@ fn writes_a_wii_launch_capture_json_artifact_when_requested() {
     assert_eq!(launch_capture_json["wii"]["commonKeyIndexes"][0], 1);
     assert_eq!(launch_capture_json["wii"]["dataPartition"]["partitionOffsetHex"], "0x00050000");
     assert_eq!(launch_capture_json["wii"]["dataPartition"]["titleIdHex"], "0x10000524D4745");
-    assert_eq!(launch_capture_json["launch"]["runOutcome"]["executedInstructionCount"], 4);
-    assert_eq!(launch_capture_json["boot"]["mainDolReadCaptureLimit"], 0);
+    assert_eq!(launch_capture_json["launch"]["runOutcome"]["executedInstructionCount"], 18);
+    assert_eq!(launch_capture_json["boot"]["mainDolReadCaptureLimit"], 3);
     assert_eq!(launch_capture_json["boot"]["mainDolWriteCaptureLimit"], 0);
-    assert_eq!(launch_capture_json["launch"]["mainRamReadCaptureRequestedCount"], 0);
-    assert_eq!(launch_capture_json["launch"]["mainRamReadCaptureCapturedCount"], 0);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCaptureRequestedCount"], 3);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCaptureCapturedCount"], 3);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][0]["stepIndex"], 10);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][0]["addressHex"], "0x80003200");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][0]["byteWidth"], 4);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][0]["valueHex"], "0x81712345");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][1]["stepIndex"], 12);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][1]["addressHex"], "0x80003204");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][1]["byteWidth"], 1);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][1]["valueHex"], "0x24");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][2]["stepIndex"], 14);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][2]["addressHex"], "0x80003204");
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][2]["byteWidth"], 2);
+    assert_eq!(launch_capture_json["launch"]["mainRamReadCapture"][2]["valueHex"], "0x2424");
     assert_eq!(launch_capture_json["launch"]["mainRamWriteCaptureRequestedCount"], 0);
     assert_eq!(launch_capture_json["launch"]["mainRamWriteCaptureCapturedCount"], 0);
     assert_eq!(launch_capture_json["launch"]["finalState"]["machineState"]["privilegeLevel"], "supervisor");
