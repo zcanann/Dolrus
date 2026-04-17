@@ -7,7 +7,10 @@ use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess, execute_broadway_instructions};
 
 use super::broadway_decoder::{
-    POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_AND_COMPLEMENT_SECONDARY_OPCODE,
+    POWERPC_CONDITION_REGISTER_AND_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_EQUIVALENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_NAND_SECONDARY_OPCODE,
+    POWERPC_CONDITION_REGISTER_NOR_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_COMPLEMENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_SECONDARY_OPCODE,
+    POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE,
     POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE,
     POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
@@ -214,6 +217,57 @@ fn executes_move_condition_register_field_between_nonzero_fields() {
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
     assert_eq!(execution_state.condition_register(), 0x1234_5278);
     assert_eq!(execution_state.program_counter(), 0x8000_3104);
+}
+
+#[test]
+fn executes_condition_register_logical_instruction_sequences() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_condition_register(0x00A5_0000);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (
+            0x8000_3100,
+            encode_condition_register_logical_instruction(0, 8, 9, POWERPC_CONDITION_REGISTER_AND_SECONDARY_OPCODE),
+        ),
+        (
+            0x8000_3104,
+            encode_condition_register_logical_instruction(1, 8, 9, POWERPC_CONDITION_REGISTER_AND_COMPLEMENT_SECONDARY_OPCODE),
+        ),
+        (
+            0x8000_3108,
+            encode_condition_register_logical_instruction(2, 9, 11, POWERPC_CONDITION_REGISTER_EQUIVALENT_SECONDARY_OPCODE),
+        ),
+        (
+            0x8000_310C,
+            encode_condition_register_logical_instruction(3, 10, 13, POWERPC_CONDITION_REGISTER_NAND_SECONDARY_OPCODE),
+        ),
+        (
+            0x8000_3110,
+            encode_condition_register_logical_instruction(4, 11, 12, POWERPC_CONDITION_REGISTER_NOR_SECONDARY_OPCODE),
+        ),
+        (
+            0x8000_3114,
+            encode_condition_register_logical_instruction(5, 9, 13, POWERPC_CONDITION_REGISTER_OR_SECONDARY_OPCODE),
+        ),
+        (
+            0x8000_3118,
+            encode_condition_register_logical_instruction(6, 13, 14, POWERPC_CONDITION_REGISTER_OR_COMPLEMENT_SECONDARY_OPCODE),
+        ),
+        (
+            0x8000_311C,
+            encode_condition_register_logical_instruction(7, 8, 10, POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE),
+        ),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(8), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(8, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x6EA5_0000);
+    assert_eq!(execution_state.program_counter(), 0x8000_3120);
 }
 
 #[test]
@@ -844,6 +898,19 @@ fn encode_move_condition_register_field_instruction(
         | (destination_field_index << 23)
         | (source_field_index << 18)
         | (POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE << 1)
+}
+
+fn encode_condition_register_logical_instruction(
+    destination_bit_index: u32,
+    left_source_bit_index: u32,
+    right_source_bit_index: u32,
+    secondary_opcode: u32,
+) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER << 26)
+        | (destination_bit_index << 21)
+        | (left_source_bit_index << 16)
+        | (right_source_bit_index << 11)
+        | (secondary_opcode << 1)
 }
 
 fn encode_move_to_special_purpose_register_instruction(

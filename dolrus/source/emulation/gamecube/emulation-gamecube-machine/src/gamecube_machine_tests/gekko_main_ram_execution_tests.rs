@@ -389,6 +389,52 @@ fn executes_move_condition_register_field_through_the_gamecube_machine_fetch_sur
 }
 
 #[test]
+fn executes_condition_register_logical_instructions_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_condition_register(0x00A5_0000);
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_condition_register_logical_instruction(0, 8, 9, 257))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_condition_register_logical_instruction(1, 8, 9, 129))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3408, encode_condition_register_logical_instruction(2, 9, 11, 289))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_340C, encode_condition_register_logical_instruction(3, 10, 13, 225))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3410, encode_condition_register_logical_instruction(4, 11, 12, 33))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3414, encode_condition_register_logical_instruction(5, 9, 13, 449))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3418, encode_condition_register_logical_instruction(6, 13, 14, 417))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_341C, encode_condition_register_logical_instruction(7, 8, 10, 193))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 8)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(8, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x6EA5_0000);
+    assert_eq!(execution_state.program_counter(), 0x8000_3420);
+}
+
+#[test]
 fn captures_the_first_main_dol_mem1_reads_when_requested() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -529,6 +575,15 @@ fn encode_move_condition_register_field_instruction(
     source_field_index: u32,
 ) -> u32 {
     (19 << 26) | (destination_field_index << 23) | (source_field_index << 18)
+}
+
+fn encode_condition_register_logical_instruction(
+    destination_bit_index: u32,
+    left_source_bit_index: u32,
+    right_source_bit_index: u32,
+    secondary_opcode: u32,
+) -> u32 {
+    (19 << 26) | (destination_bit_index << 21) | (left_source_bit_index << 16) | (right_source_bit_index << 11) | (secondary_opcode << 1)
 }
 
 fn encode_branch_conditional_instruction(

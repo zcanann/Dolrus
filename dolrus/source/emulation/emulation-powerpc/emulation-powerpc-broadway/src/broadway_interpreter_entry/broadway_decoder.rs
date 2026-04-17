@@ -26,7 +26,15 @@ pub(super) const POWERPC_PRIMARY_OPCODE_STH: u32 = 44;
 pub(super) const POWERPC_PRIMARY_OPCODE_STHU: u32 = 45;
 pub(super) const POWERPC_BRANCH_CONDITIONAL_TO_LINK_SECONDARY_OPCODE: u32 = 16;
 pub(super) const POWERPC_BRANCH_CONDITIONAL_TO_COUNT_SECONDARY_OPCODE: u32 = 528;
+pub(super) const POWERPC_CONDITION_REGISTER_NOR_SECONDARY_OPCODE: u32 = 33;
 pub(super) const POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE: u32 = 0;
+pub(super) const POWERPC_CONDITION_REGISTER_AND_COMPLEMENT_SECONDARY_OPCODE: u32 = 129;
+pub(super) const POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE: u32 = 193;
+pub(super) const POWERPC_CONDITION_REGISTER_NAND_SECONDARY_OPCODE: u32 = 225;
+pub(super) const POWERPC_CONDITION_REGISTER_AND_SECONDARY_OPCODE: u32 = 257;
+pub(super) const POWERPC_CONDITION_REGISTER_EQUIVALENT_SECONDARY_OPCODE: u32 = 289;
+pub(super) const POWERPC_CONDITION_REGISTER_OR_COMPLEMENT_SECONDARY_OPCODE: u32 = 417;
+pub(super) const POWERPC_CONDITION_REGISTER_OR_SECONDARY_OPCODE: u32 = 449;
 pub(super) const POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE: u32 = 19;
 pub(super) const POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE: u32 = 144;
 pub(super) const POWERPC_COMPARE_SECONDARY_OPCODE: u32 = 0;
@@ -51,6 +59,10 @@ pub(super) fn decode_source_register_index(instruction_word: u32) -> usize {
 
 pub(super) fn decode_condition_register_field_mask(instruction_word: u32) -> u8 {
     ((instruction_word >> 12) & 0xFF) as u8
+}
+
+pub(super) fn decode_destination_condition_register_bit_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 21) & 0x1F) as usize
 }
 
 pub(super) fn decode_base_register_index(instruction_word: u32) -> usize {
@@ -94,6 +106,14 @@ pub(super) fn decode_condition_register_field_index(instruction_word: u32) -> us
 
 pub(super) fn decode_source_condition_register_field_index(instruction_word: u32) -> usize {
     ((instruction_word >> 18) & 0x7) as usize
+}
+
+pub(super) fn decode_left_source_condition_register_bit_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 16) & 0x1F) as usize
+}
+
+pub(super) fn decode_right_source_condition_register_bit_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 11) & 0x1F) as usize
 }
 
 pub(super) fn decode_compare_word_length_is_64_bit(instruction_word: u32) -> bool {

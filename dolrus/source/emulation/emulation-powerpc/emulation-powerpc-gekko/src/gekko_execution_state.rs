@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_powerpc_core::MachineStateRegister;
-use emulation_powerpc_interpreter::{PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterMoveExecutionState};
+use emulation_powerpc_interpreter::{
+    PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
+};
 
 use crate::GekkoLaunchState;
 
@@ -91,6 +93,27 @@ impl GekkoExecutionState {
         }
 
         Ok(((self.condition_register >> (31 - bit_index)) & 1) != 0)
+    }
+
+    pub fn set_condition_register_bit(
+        &mut self,
+        bit_index: usize,
+        bit_value: bool,
+    ) -> Result<(), DolrusError> {
+        if bit_index >= 32 {
+            return Err(DolrusError::new(format!(
+                "gekko execution state condition register bit index {bit_index} is out of range"
+            )));
+        }
+
+        let bit_mask = 1u32 << (31 - bit_index);
+        if bit_value {
+            self.condition_register |= bit_mask;
+        } else {
+            self.condition_register &= !bit_mask;
+        }
+
+        Ok(())
     }
 
     pub fn condition_register_field(
@@ -220,6 +243,30 @@ impl PowerPcConditionRegisterFieldMoveExecutionState for GekkoExecutionState {
     }
 }
 
+impl PowerPcConditionRegisterLogicalExecutionState for GekkoExecutionState {
+    fn condition_register_bit_value(
+        &self,
+        bit_index: usize,
+    ) -> Result<bool, DolrusError> {
+        self.condition_register_bit(bit_index)
+    }
+
+    fn set_condition_register_bit_value(
+        &mut self,
+        bit_index: usize,
+        bit_value: bool,
+    ) -> Result<(), DolrusError> {
+        self.set_condition_register_bit(bit_index, bit_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
@@ -335,14 +382,15 @@ mod tests {
         );
 
         execution_state.set_condition_register(0x4000_0000);
+        execution_state.set_condition_register_bit(2, true).unwrap();
         execution_state.set_condition_register_field(4, 0x2).unwrap();
 
-        assert_eq!(execution_state.condition_register(), 0x4000_2000);
-        assert_eq!(execution_state.condition_register_field(0).unwrap(), 0x4);
+        assert_eq!(execution_state.condition_register(), 0x6000_2000);
+        assert_eq!(execution_state.condition_register_field(0).unwrap(), 0x6);
         assert_eq!(execution_state.condition_register_field(4).unwrap(), 0x2);
         assert!(execution_state.condition_register_bit(1).unwrap());
         assert!(execution_state.condition_register_bit(18).unwrap());
-        assert!(!execution_state.condition_register_bit(2).unwrap());
+        assert!(execution_state.condition_register_bit(2).unwrap());
     }
 
     #[test]

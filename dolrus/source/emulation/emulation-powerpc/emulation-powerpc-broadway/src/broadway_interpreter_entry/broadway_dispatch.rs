@@ -1,14 +1,17 @@
 use common_errors::DolrusError;
 use emulation_powerpc_interpreter::{
-    InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome, execute_move_condition_register_field, execute_move_from_condition_register,
-    execute_move_to_condition_register_fields,
+    InterpreterStepBudget, InterpreterStopReason, PowerPcConditionRegisterLogicalExecution, PowerPcInterpreterRunOutcome, execute_condition_register_logical,
+    execute_move_condition_register_field, execute_move_from_condition_register, execute_move_to_condition_register_fields,
 };
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
 
 use super::broadway_branch_instructions::{execute_branch_conditional_immediate, execute_branch_conditional_to_register, execute_branch_immediate};
 use super::broadway_decoder::{
-    POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE,
+    POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_AND_COMPLEMENT_SECONDARY_OPCODE,
+    POWERPC_CONDITION_REGISTER_AND_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_EQUIVALENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_NAND_SECONDARY_OPCODE,
+    POWERPC_CONDITION_REGISTER_NOR_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_COMPLEMENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_SECONDARY_OPCODE,
+    POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE, POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE,
     POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE,
     POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
     POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE,
@@ -17,6 +20,7 @@ use super::broadway_decoder::{
     POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
     POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
     POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, decode_condition_register_field_index, decode_condition_register_field_mask,
+    decode_destination_condition_register_bit_index, decode_left_source_condition_register_bit_index, decode_right_source_condition_register_bit_index,
     decode_source_condition_register_field_index, decode_source_register_index, decode_target_register_index,
 };
 use super::broadway_immediate_instructions::{
@@ -108,6 +112,70 @@ fn execute_primary_opcode_19(
             current_instruction_address,
             decode_condition_register_field_index(instruction_word),
             decode_source_condition_register_field_index(instruction_word),
+        ),
+        POWERPC_CONDITION_REGISTER_NOR_SECONDARY_OPCODE => execute_condition_register_logical(
+            execution_state,
+            current_instruction_address,
+            PowerPcConditionRegisterLogicalExecution::Nor,
+            decode_destination_condition_register_bit_index(instruction_word),
+            decode_left_source_condition_register_bit_index(instruction_word),
+            decode_right_source_condition_register_bit_index(instruction_word),
+        ),
+        POWERPC_CONDITION_REGISTER_AND_COMPLEMENT_SECONDARY_OPCODE => execute_condition_register_logical(
+            execution_state,
+            current_instruction_address,
+            PowerPcConditionRegisterLogicalExecution::AndComplement,
+            decode_destination_condition_register_bit_index(instruction_word),
+            decode_left_source_condition_register_bit_index(instruction_word),
+            decode_right_source_condition_register_bit_index(instruction_word),
+        ),
+        POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE => execute_condition_register_logical(
+            execution_state,
+            current_instruction_address,
+            PowerPcConditionRegisterLogicalExecution::Xor,
+            decode_destination_condition_register_bit_index(instruction_word),
+            decode_left_source_condition_register_bit_index(instruction_word),
+            decode_right_source_condition_register_bit_index(instruction_word),
+        ),
+        POWERPC_CONDITION_REGISTER_NAND_SECONDARY_OPCODE => execute_condition_register_logical(
+            execution_state,
+            current_instruction_address,
+            PowerPcConditionRegisterLogicalExecution::Nand,
+            decode_destination_condition_register_bit_index(instruction_word),
+            decode_left_source_condition_register_bit_index(instruction_word),
+            decode_right_source_condition_register_bit_index(instruction_word),
+        ),
+        POWERPC_CONDITION_REGISTER_AND_SECONDARY_OPCODE => execute_condition_register_logical(
+            execution_state,
+            current_instruction_address,
+            PowerPcConditionRegisterLogicalExecution::And,
+            decode_destination_condition_register_bit_index(instruction_word),
+            decode_left_source_condition_register_bit_index(instruction_word),
+            decode_right_source_condition_register_bit_index(instruction_word),
+        ),
+        POWERPC_CONDITION_REGISTER_EQUIVALENT_SECONDARY_OPCODE => execute_condition_register_logical(
+            execution_state,
+            current_instruction_address,
+            PowerPcConditionRegisterLogicalExecution::Equivalent,
+            decode_destination_condition_register_bit_index(instruction_word),
+            decode_left_source_condition_register_bit_index(instruction_word),
+            decode_right_source_condition_register_bit_index(instruction_word),
+        ),
+        POWERPC_CONDITION_REGISTER_OR_COMPLEMENT_SECONDARY_OPCODE => execute_condition_register_logical(
+            execution_state,
+            current_instruction_address,
+            PowerPcConditionRegisterLogicalExecution::OrComplement,
+            decode_destination_condition_register_bit_index(instruction_word),
+            decode_left_source_condition_register_bit_index(instruction_word),
+            decode_right_source_condition_register_bit_index(instruction_word),
+        ),
+        POWERPC_CONDITION_REGISTER_OR_SECONDARY_OPCODE => execute_condition_register_logical(
+            execution_state,
+            current_instruction_address,
+            PowerPcConditionRegisterLogicalExecution::Or,
+            decode_destination_condition_register_bit_index(instruction_word),
+            decode_left_source_condition_register_bit_index(instruction_word),
+            decode_right_source_condition_register_bit_index(instruction_word),
         ),
         _ => execute_branch_conditional_to_register(execution_state, current_instruction_address, instruction_word),
     }
