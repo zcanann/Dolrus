@@ -1,7 +1,7 @@
 use emulation_common_bus::BusDevice;
 
 use super::test_support::{build_test_persistent_rtc_save_bytes, build_test_rom, build_test_rtc_rom};
-use crate::gba_cartridge_gpio::GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS;
+use crate::gba_cartridge_gpio::{GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS};
 use crate::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeSaveType};
 
 #[test]
@@ -119,6 +119,68 @@ fn preserves_retained_host_gpio_configuration_when_rebuilding_gpio() {
     assert_eq!(cartridge.light_sensor_luminance_level(), Some(3));
     assert_eq!(cartridge.gyro_sensor_sample(), Some(0x0ABC));
     assert!(cartridge.provisioned_rumble());
+}
+
+#[test]
+fn preserves_live_gpio_register_surface_when_rebuilding_gpio() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x05)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x05)
+        .unwrap();
+
+    cartridge.provision_light_sensor(true).unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
+            .unwrap(),
+        0x01
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS)
+            .unwrap(),
+        0x05
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+            .unwrap(),
+        0x07
+    );
+}
+
+#[test]
+fn preserves_live_rumble_state_when_rebuilding_gpio_to_add_another_device() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_rumble(true).unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x08)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x08)
+        .unwrap();
+    assert!(cartridge.rumble_active());
+
+    cartridge.provision_light_sensor(true).unwrap();
+
+    assert!(cartridge.rumble_active());
+    assert!(cartridge.provisioned_light_sensor());
 }
 
 #[test]
