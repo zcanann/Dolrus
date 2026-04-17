@@ -1716,6 +1716,48 @@ fn step_and_service_blocked_joybus_host_work_routes_blocked_step_coordination_th
 }
 
 #[test]
+fn step_and_service_blocked_joybus_host_work_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-step-and-service-stale-frame-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(139);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+            driver
+                .step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT - 1)
+                .unwrap();
+            driver
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344)),
+                )
+                .unwrap();
+
+            let pending_requests = driver
+                .wait_until_pending_joybus_host_command_requests()
+                .unwrap();
+
+            assert_eq!(pending_requests.pending_joybus_host_command_request_count(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            let (step_report, blocked_batch) = driver.step_and_service_blocked_joybus_host_work(0).unwrap();
+
+            assert!(step_report.blocked_on_joybus_host_work());
+            assert_eq!(step_report.pending_joybus_host_command_request_count(), 1);
+
+            let blocked_batch = blocked_batch.expect("expected blocked JoyBus host-work batch");
+            assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
+            assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn service_pending_joybus_host_command_batch_executes_multiple_pending_host_commands_in_console_order() {
     let session_id = SessionId(102);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();

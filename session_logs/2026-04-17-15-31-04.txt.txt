@@ -1,0 +1,42 @@
+2026-04-17 15:31:04
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Stayed in the active GBA owner-facing headless/reporting lane instead of switching to GC/Wii internals or launcher polish.
+- Fixed `app-headless` stepped JoyBus host-work servicing so stale queued completed-frame publications are discarded before later report drains can observe them.
+
+Why this task
+- The README and recent logs still prioritize owner-visible GBA launchability, trustworthy reporting, and stable debugging surfaces.
+- The previous session tightened stale completed-frame publication handling for direct, waited, and blocked JoyBus servicing paths, but the combined `step_and_service_blocked_joybus_host_work` seam still preserved older queued publications across an out-of-band JoyBus service.
+- That left one adjacent correctness gap where older frame publications could survive into a later drain even though the linked-session state had already been mutated by same-call blocked host-work servicing.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+
+Implementation details
+- Updated `HeadlessGbaLinkedSessionDriver::step_and_service_blocked_joybus_host_work` to clear previously queued completed-frame publications whenever the stepped call also services a blocked JoyBus host-work batch.
+- Kept the current step's completed-frame publications intact by clearing the queue before appending the step outcome publications, so same-step reporting behavior remains available while older stale publications are dropped.
+- Added a focused regression that drives the real wait-to-pending plus stepped-service path and proves a pre-existing queued frame publication is removed once blocked JoyBus host work is serviced through the combined step path.
+
+Capability advanced
+- GBA launch/debug/reporting correctness in the owner-facing headless path.
+- More specifically, the last remaining stepped JoyBus host-work service seam no longer leaks stale completed-frame publications into later owner-visible drains.
+
+Architecture / scope notes
+- The change stayed entirely inside `app-headless` and respected the existing architecture boundaries.
+- No GC/Wii internals were touched.
+- No ADRs or cross-layer dependency changes were needed.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless step_and_service_blocked_joybus_host_work_discards_stale_completed_frame_publications -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless step_and_service_blocked_joybus_host_work_routes_blocked_step_coordination_through_the_driver -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Stay in the same GBA owner-facing reporting lane and inspect whether any higher-level runner/report path still retains pre-service completed-frame publications across other out-of-band machine mutations, especially where blocked-step reporting and frame reporting are combined.

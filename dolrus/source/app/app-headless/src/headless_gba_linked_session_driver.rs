@@ -428,6 +428,10 @@ impl HeadlessGbaLinkedSessionDriver {
             .step_and_service_blocked_joybus_host_command_batch(elapsed_cycles)?;
         let (step_outcome, blocked_joybus_host_work_batch) = stepped_outcome.into_parts();
 
+        if blocked_joybus_host_work_batch.is_some() {
+            self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
+        }
+
         self.queued_completed_frame_publications
             .extend(step_outcome.completed_frame_publications().iter().cloned());
 
