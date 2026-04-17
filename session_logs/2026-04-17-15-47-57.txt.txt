@@ -1,0 +1,48 @@
+2026-04-17 15:47:57
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Stayed in the active GBA owner-facing headless/reporting lane instead of switching to GC/Wii internals.
+- Fixed `app-headless` frame-target accounting so step-0 owner mutations invalidate stale pre-run completed-frame publications before they can satisfy completed-frame or visible-frame targets.
+
+Why this task
+- The README and recent logs still prioritize owner-visible GBA launchability, trustworthy reporting, and practical headless execution over lower-value polish.
+- The previous sessions closed stale queued publication leaks inside direct JoyBus service seams, but the higher-level runner still recorded pre-run completed-frame batches before owner step scripts ran.
+- That allowed step-0 program/input/JoyBus mutations to be skipped or mis-accounted when a pre-run publication had already satisfied a frame target, which is an owner-visible correctness issue for scripted launch/update flows.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_updates.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/session_step_execution.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+
+Implementation details
+- Added a narrow `HeadlessGbaLinkedSessionRunReport::discard_pre_run_completed_frame_publications` helper that only clears pre-run frame batches before any session steps have been recorded.
+- Changed `apply_owner_updates_for_session_step` to report whether a step applied any state-mutating owner update, while keeping writeback-only owner actions non-mutating for this purpose.
+- Routed all session-step execution paths through a shared helper that discards pre-run frame batches when step-0 owner mutations occur.
+- Applied step-0 owner updates before the initial completed-frame and visible-frame target checks so stale pre-run frame batches cannot end the run before the configured owner mutations execute.
+- Added focused regressions proving both completed-frame and visible-frame targets ignore invalidated pre-run publications after a step-0 program clear, plus a run-report unit test for the new discard helper.
+
+Capability advanced
+- GBA launch/debug/reporting correctness in the owner-facing headless path.
+- More specifically, scripted step-0 media/input/JoyBus mutations no longer let stale pre-run frame publications short-circuit frame-target runs.
+
+Architecture / scope notes
+- The change stayed entirely inside `app-headless` and respected the existing architecture boundaries.
+- No GC/Wii internals were touched.
+- No ADRs or cross-layer dependency changes were needed.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless run_gba_linked_session_completed_frame_targets_ignore_pre_run_publications_invalidated_by_step_zero_program_updates -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless run_gba_linked_session_visible_frame_targets_ignore_pre_run_publications_invalidated_by_step_zero_program_updates -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless run_reports_can_discard_pre_run_completed_frame_publications_before_any_session_steps -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Stay in the same GBA owner-facing reporting lane and inspect whether step-0 owner mutations should also invalidate any other pre-run owner-visible aggregates beyond completed-frame batches, especially around bitmap/html capture surfaces or summary views derived from pre-run publications.

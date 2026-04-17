@@ -20,6 +20,8 @@ pub(super) fn run_until_completed_frame_publication_count_with_scripts(
     target_completed_frame_publication_count: usize,
     max_session_step_count: Option<usize>,
 ) -> Result<HeadlessGbaLinkedSessionRunTermination, DolrusError> {
+    apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
+
     if run_report.completed_frame_publication_count() >= target_completed_frame_publication_count {
         return Ok(HeadlessGbaLinkedSessionRunTermination::CompletedFrameTargetReached);
     }
@@ -39,13 +41,7 @@ pub(super) fn run_until_completed_frame_publication_count_with_scripts(
             return Ok(HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
         }
 
-        apply_owner_updates_for_session_step(
-            linked_session_driver,
-            owner_step_scripts,
-            owner_step_cursor,
-            run_report.session_step_count(),
-            owner_step_results,
-        )?;
+        apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
         execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
     }
 
@@ -65,6 +61,8 @@ pub(super) fn run_until_visible_frame_publication_count_with_scripts(
     if target_visible_frame_publication_count == 0 {
         return Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
     }
+
+    apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
 
     let mut visible_frame_publication_count = currently_visible_completed_frame_publication_count(linked_session_driver, run_report)?;
     if visible_frame_publication_count >= target_visible_frame_publication_count {
@@ -86,13 +84,7 @@ pub(super) fn run_until_visible_frame_publication_count_with_scripts(
             return Ok(HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
         }
 
-        apply_owner_updates_for_session_step(
-            linked_session_driver,
-            owner_step_scripts,
-            owner_step_cursor,
-            run_report.session_step_count(),
-            owner_step_results,
-        )?;
+        apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
 
         let previous_completed_frame_publication_count = run_report.completed_frame_publication_count();
         execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
@@ -115,13 +107,7 @@ pub(super) fn run_for_session_step_count_with_scripts(
     target_session_step_count: usize,
 ) -> Result<HeadlessGbaLinkedSessionRunTermination, DolrusError> {
     while run_report.session_step_count() < target_session_step_count {
-        apply_owner_updates_for_session_step(
-            linked_session_driver,
-            owner_step_scripts,
-            owner_step_cursor,
-            run_report.session_step_count(),
-            owner_step_results,
-        )?;
+        apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
         execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
     }
 
@@ -138,13 +124,7 @@ pub(super) fn run_until_pending_joybus_host_work_batch_count_with_scripts(
 ) -> Result<HeadlessGbaLinkedSessionRunTermination, DolrusError> {
     while run_report.blocked_joybus_host_work_reports().len() < target_pending_joybus_host_work_batch_count {
         let session_step_index = run_report.session_step_count();
-        apply_owner_updates_for_session_step(
-            linked_session_driver,
-            owner_step_scripts,
-            owner_step_cursor,
-            session_step_index,
-            owner_step_results,
-        )?;
+        apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
         run_report.record_blocked_joybus_host_work_batch(
             session_step_index,
             linked_session_driver.wait_for_and_service_pending_joybus_host_command_batch()?,
@@ -239,4 +219,26 @@ fn any_loaded_machine_display_unblanked(linked_session_driver: &HeadlessGbaLinke
     }
 
     Ok(false)
+}
+
+fn apply_owner_updates_for_current_session_step(
+    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
+    owner_step_scripts: &HeadlessGbaLinkedSessionOwnerStepScripts<'_>,
+    owner_step_cursor: &mut HeadlessGbaLinkedSessionOwnerStepCursor,
+    run_report: &mut HeadlessGbaLinkedSessionRunReport,
+    owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
+) -> Result<(), DolrusError> {
+    let applied_state_mutation = apply_owner_updates_for_session_step(
+        linked_session_driver,
+        owner_step_scripts,
+        owner_step_cursor,
+        run_report.session_step_count(),
+        owner_step_results,
+    )?;
+
+    if applied_state_mutation && run_report.session_step_count() == 0 {
+        run_report.discard_pre_run_completed_frame_publications();
+    }
+
+    Ok(())
 }

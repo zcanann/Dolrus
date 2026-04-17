@@ -63,18 +63,22 @@ pub(crate) fn apply_owner_updates_for_session_step(
     owner_step_cursor: &mut HeadlessGbaLinkedSessionOwnerStepCursor,
     session_step_index: usize,
     owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
-) -> Result<(), DolrusError> {
-    let mut media_owner_step_visitor = OwnerStepApplicationVisitor {
-        linked_session_driver,
-        owner_step_results,
+) -> Result<bool, DolrusError> {
+    let applied_media_state_mutation = {
+        let mut media_owner_step_visitor = OwnerStepApplicationVisitor {
+            linked_session_driver,
+            owner_step_results,
+            applied_state_mutation: false,
+        };
+        visit_media_owner_steps_for_session_step(
+            &owner_step_scripts.media_owner_step_scripts,
+            &mut owner_step_cursor.media_owner_step_cursor,
+            session_step_index,
+            &mut media_owner_step_visitor,
+        )?;
+        media_owner_step_visitor.applied_state_mutation
     };
-    visit_media_owner_steps_for_session_step(
-        &owner_step_scripts.media_owner_step_scripts,
-        &mut owner_step_cursor.media_owner_step_cursor,
-        session_step_index,
-        &mut media_owner_step_visitor,
-    )?;
-    apply_input_updates_for_session_step(
+    let applied_input_updates = apply_input_updates_for_session_step(
         linked_session_driver,
         owner_step_scripts.input_script,
         &mut owner_step_cursor.next_input_step_index,
@@ -82,12 +86,13 @@ pub(crate) fn apply_owner_updates_for_session_step(
         owner_step_results,
     )?;
 
-    Ok(())
+    Ok(applied_media_state_mutation || applied_input_updates)
 }
 
 struct OwnerStepApplicationVisitor<'a> {
     linked_session_driver: &'a mut HeadlessGbaLinkedSessionDriver,
     owner_step_results: &'a mut HeadlessGbaLinkedSessionOwnerStepResults,
+    applied_state_mutation: bool,
 }
 
 impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisitor<'_> {
@@ -104,6 +109,7 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         program_update_step: &HeadlessGbaLinkedSessionProgramUpdateStep,
     ) -> Result<(), DolrusError> {
+        self.applied_state_mutation = true;
         self.owner_step_results
             .push_program_update(apply_program_update_step_to_driver(self.linked_session_driver, program_update_step)?);
         Ok(())
@@ -113,6 +119,7 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         joybus_mode_step: &HeadlessGbaLinkedSessionJoybusModeStep,
     ) -> Result<(), DolrusError> {
+        self.applied_state_mutation = true;
         self.owner_step_results
             .push_joybus_mode_update(apply_joybus_mode_step(self.linked_session_driver, *joybus_mode_step)?);
         Ok(())
@@ -122,6 +129,7 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         joybus_host_transfer_step: &HeadlessGbaLinkedSessionJoybusHostTransferStep,
     ) -> Result<(), DolrusError> {
+        self.applied_state_mutation = true;
         self.owner_step_results
             .push_joybus_host_transfer_update(apply_joybus_host_transfer_step(self.linked_session_driver, *joybus_host_transfer_step)?);
         Ok(())
@@ -131,6 +139,7 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         joybus_packet_step: &HeadlessGbaLinkedSessionJoybusPacketStep,
     ) -> Result<(), DolrusError> {
+        self.applied_state_mutation = true;
         self.owner_step_results
             .push_joybus_packet_update(apply_joybus_packet_step(self.linked_session_driver, *joybus_packet_step)?);
         Ok(())
@@ -143,17 +152,20 @@ fn apply_input_updates_for_session_step(
     next_input_step_index: &mut usize,
     session_step_index: usize,
     owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
-) -> Result<(), DolrusError> {
+) -> Result<bool, DolrusError> {
+    let mut applied_input_updates = false;
+
     while let Some(pressed_keys_step) = input_script.pressed_keys_steps().get(*next_input_step_index) {
         if pressed_keys_step.session_step_index() != session_step_index {
             break;
         }
 
         owner_step_results.push_input_update(apply_pressed_keys_step(linked_session_driver, *pressed_keys_step)?);
+        applied_input_updates = true;
         *next_input_step_index += 1;
     }
 
-    Ok(())
+    Ok(applied_input_updates)
 }
 
 fn apply_pressed_keys_step(

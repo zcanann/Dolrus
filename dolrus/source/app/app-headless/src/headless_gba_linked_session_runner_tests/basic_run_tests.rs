@@ -4,8 +4,16 @@ use emulation_session_types::SessionId;
 use super::super::{
     HeadlessGbaLinkedSessionDriver, HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session,
     run_gba_linked_session_program_load_requests, run_gba_linked_session_with_driver,
+    run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates,
 };
+use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
+use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
+use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
+use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
+use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
+use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+use crate::headless_gba_linked_session_program_update_script::{HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramUpdateScript};
 use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
 
 const GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
@@ -170,6 +178,118 @@ fn run_gba_linked_session_visible_frame_targets_count_pre_run_visible_publicatio
             assert_eq!(run_outcome.first_frame_index(), Some(0));
             assert_eq!(run_outcome.last_frame_index(), Some(0));
             assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_completed_frame_targets_ignore_pre_run_publications_invalidated_by_step_zero_program_updates() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-step-zero-program-update-completed-frame-target-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(42);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+            let multiboot_payload_bytes = build_unblanked_backdrop_multiboot_payload();
+            driver
+                .load_machine_program(0, GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes))
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(HeadlessGbaLinkedSessionProgramClearStep::new(0, 0).into())
+                .unwrap();
+            let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_completed_frame_publication_count(1)
+                    .with_max_session_step_count(1),
+                driver,
+                program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap();
+
+            assert_eq!(run_outcome.applied_program_update_count(), 1);
+            assert!(
+                run_outcome
+                    .pre_run_completed_frame_publication_batch_reports()
+                    .is_empty()
+            );
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports().len(), 1);
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
+            assert_eq!(run_outcome.session_step_count(), 1);
+            assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::CompletedFrameTargetReached);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_visible_frame_targets_ignore_pre_run_publications_invalidated_by_step_zero_program_updates() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-step-zero-program-update-visible-frame-target-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(43);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+            let multiboot_payload_bytes = build_unblanked_backdrop_multiboot_payload();
+            driver
+                .load_machine_program(0, GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes))
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+            assert!(
+                !driver
+                    .linked_session()
+                    .machine(0)
+                    .unwrap()
+                    .display_state()
+                    .unwrap()
+                    .forced_blank()
+            );
+
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(HeadlessGbaLinkedSessionProgramClearStep::new(0, 0).into())
+                .unwrap();
+            let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_visible_frame_publication_count(1)
+                    .with_max_session_step_count(1),
+                driver,
+                program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap();
+
+            assert_eq!(run_outcome.applied_program_update_count(), 1);
+            assert!(
+                run_outcome
+                    .pre_run_completed_frame_publication_batch_reports()
+                    .is_empty()
+            );
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports().len(), 1);
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
+            assert_eq!(run_outcome.completed_frame_publication_count(), 1);
+            assert_eq!(run_outcome.session_step_count(), 1);
+            assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
         })
         .unwrap()
         .join()

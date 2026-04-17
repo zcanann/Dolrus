@@ -188,6 +188,15 @@ impl HeadlessGbaLinkedSessionRunReport {
         self.session_step_count += 1;
     }
 
+    pub(crate) fn discard_pre_run_completed_frame_publications(&mut self) {
+        if self.session_step_count != 0 {
+            return;
+        }
+
+        self.completed_frame_publication_batch_reports.clear();
+        self.completed_frame_publications.clear();
+    }
+
     pub fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
         &self.blocked_joybus_host_work_reports
     }
@@ -418,6 +427,33 @@ mod tests {
                 status: 0x38,
             }
         );
+    }
+
+    #[test]
+    fn run_reports_can_discard_pre_run_completed_frame_publications_before_any_session_steps() {
+        let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
+
+        run_report.record_completed_frame_publication_batch(None, build_completed_frame_publications(2));
+        run_report.discard_pre_run_completed_frame_publications();
+
+        assert!(
+            run_report
+                .completed_frame_publication_batch_reports()
+                .is_empty()
+        );
+        assert!(run_report.completed_frame_publications().is_empty());
+        assert_eq!(run_report.completed_frame_publication_count(), 0);
+        assert_eq!(run_report.session_step_count(), 0);
+
+        run_report.record_completed_frame_publication_batch(Some(0), build_completed_frame_publications(1));
+        run_report.record_session_step();
+        run_report.discard_pre_run_completed_frame_publications();
+
+        assert_eq!(run_report.completed_frame_publication_batch_reports().len(), 1);
+        assert_eq!(run_report.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
+        assert_eq!(run_report.completed_frame_publications().len(), 1);
+        assert_eq!(run_report.completed_frame_publication_count(), 1);
+        assert_eq!(run_report.session_step_count(), 1);
     }
 
     fn expect_game_boy_player_blocked_request(
