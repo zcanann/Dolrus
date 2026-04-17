@@ -1,0 +1,50 @@
+Session: 2026-04-16 17:43:33
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-23-27-38.txt.txt`
+- `session_logs/2026-04-15-23-26-07.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM seeded second-iteration stop-request diagnostics so the startup-entry reentry surface proves the remaining real loop-front body can still reach the stop boundary once the repeated handoff is re-staged.
+
+Why this task:
+- The recent GBA handoff had already pinned the live second-iteration miss beyond raw stop-request MMIO state and beyond the initial `lr` mismatch.
+- The next highest-leverage move was to determine whether the remaining loop-front body after the startup-entry reentry surface was still good, or whether the stop-path miss had already moved into the real flag-service and low-power machinery.
+- This stayed on the active GBA bootability milestone and avoided overlapping GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Added a regression that seeds the real startup-entry second-iteration stop-request state onto a loop-front machine with real shared helpers and real flag-service bytes.
+  - The regression stages the startup-entry reentry surface, aligns the reentry `lr`, and proves the remaining loop-front body reaches `OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS`.
+  - It also proves the downstream stop machinery is still intact from that restaged surface by checking the expected SoundBias-zero side effect and then executing the real `Stop` HLE path.
+
+Important finding:
+- The startup-entry second-iteration stop miss is not inside the downstream flag-service stop setup or the low-power entry itself.
+- Once the repeated loop-front handoff is restaged onto the real startup-entry reentry surface, the remaining loop-front body still reaches the stop boundary and executes `Stop` correctly.
+- That narrows the remaining live mismatch to the repeated startup-entry handoff plumbing rather than the later stop-specific machinery.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM stop-request investigation now has test-backed proof that the post-reentry loop-front body is still capable of entering the real stop path, which sharpens the next debugging target to the repeated startup-entry handoff boundary.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reentry_surface_still_reaches_the_real_flag_service_stop_boundary_once_the_loop_front_handoff_is_restaged -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The checked-out `master` worktree already contained additional uncommitted owner-ROM startup diagnostic edits in the same seam (`owner_rom_startup_loop_test_support.rs` plus a broader stop-miss comparison regression in the same stop-wake test file).
+- I preserved those nearby changes and verified the workspace with them instead of reverting or splitting them away mid-session.
+
+Likely next step:
+- Continue from the now-proven downstream stop boundary and isolate the exact repeated startup-entry handoff state that prevents the real seeded second iteration from naturally rejoining the stop-capable loop-front path without manual restaging.
