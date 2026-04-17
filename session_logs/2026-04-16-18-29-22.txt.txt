@@ -1,0 +1,53 @@
+Session: 2026-04-16 18:29:22
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-18-18-23.txt.txt`
+- `session_logs/2026-04-16-18-12-44.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Convert the owner-ROM seeded stop-request post-prefetch probe into precise regressions that identify the next real startup-entry-only divergence after mirrored Game Pak prefetch credit.
+
+Why this task:
+- The previous sessions had already proved that rebuilt Game Pak prefetch credit was the earliest visible post-parity mismatch, and that copying that credit alone did not reproduce the live startup-entry stop miss.
+- The next highest-leverage move was to replace the panic-style exploratory probe with a concrete, reproducible regression that isolates the next causal seam instead of leaving the investigation at an ad hoc debug dump.
+- This stayed on the active GBA bootability diagnostics milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Replaced the temporary `owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_debugs_the_next_post_credit_divergence` probe with `owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_diverges_immediately_when_waitstate_control_is_not_mirrored`.
+  - The new regression proves that once the restaged loop-front machine is forced to match the natural startup-entry machine on visible runtime state, registers, fetch queue shape, IRQ-delay state, and Game Pak prefetch credit at `0x0801_9A66`, the next immediate divergence is missing `WAITCNT` state:
+    - natural startup-entry path: `WAITCNT = 0x4014`,
+    - restaged loop-front path: `WAITCNT = 0x0000`,
+    - hidden `EXWAITCNT` low/high bytes remain matched at `0x0020` and `0x0D00`.
+  - The same regression also proves that this missing `WAITCNT` state changes the very next Thumb instruction timing from `1` cycle on the natural path to `3` cycles on the restaged path, while the visible runtime/register state still matches and only the prefetch carryover collapses on the restaged side.
+  - Added `owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_control_recreation_match_the_next_instruction_timing`.
+  - That follow-on regression mirrors `WAITCNT` from the natural startup-entry machine onto the restaged loop-front machine after mirrored prefetch credit and proves the next executed instruction now matches exactly, including cycle count and surviving Game Pak prefetch state.
+
+Important finding:
+- The next causal startup-entry-only divergence after mirrored Game Pak prefetch credit is not hidden `EXWAITCNT` drift or a register/runtime mismatch. It is missing visible `WAITCNT` state on the restaged loop-front machine.
+- Mirroring `WAITCNT` is sufficient to restore the next instruction's timing parity and preserve the same post-step prefetch credit on both machines.
+- This narrows the remaining owner-ROM stop-request investigation from a generic cartridge timing mystery to the specific startup-entry carryover that establishes `WAITCNT = 0x4014` before the loop-front path resumes.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup-entry stop-request investigation now has a test-backed causal explanation for the immediate post-prefetch timing split, which sharpens the next debugging target to the code path that materializes startup-entry `WAITCNT` state.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_diverges_immediately_when_waitstate_control_is_not_mirrored -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_control_recreation_match_the_next_instruction_timing -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Compare the natural startup-entry path and the restaged loop-front path just before `0x0801_9A66` to determine which startup-entry carryover actually establishes `WAITCNT = 0x4014`, then test whether mirroring that earlier seam is enough to move the restaged machine from single-instruction timing parity toward reproducing the live stop miss.

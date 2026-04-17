@@ -1,7 +1,8 @@
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
+use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 
 use super::super::super::super::{arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState};
-use super::super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_word, write_halfword};
+use super::super::super::machine_test_support::{GBA_IO_START_ADDRESS, assert_no_pending_dma, read_halfword, read_io_halfword, read_word, write_halfword};
 use super::super::owner_rom_startup_addresses::{
     OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, OWNER_ROM_IO_IF_HALFWORD_ADDRESS,
     OWNER_ROM_IO_IME_HALFWORD_ADDRESS, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS,
@@ -1384,6 +1385,447 @@ fn owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credi
     let restaged_reached_stop_boundary =
         step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
 
+    assert!(!full_reached_stop_boundary);
+    assert!(restaged_reached_stop_boundary);
+    assert_ne!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+    );
+    assert_eq!(
+        restaged_loop_front_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+    );
+    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, None);
+    assert_eq!(restaged_loop_front_machine.arm7tdmi_low_power_state, None);
+    assert!(
+        full_startup_entry_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .all(|entry| entry.software_interrupt_summary() != "Stop")
+    );
+    assert!(
+        restaged_loop_front_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .all(|entry| entry.software_interrupt_summary() != "Stop")
+    );
+    assert!(
+        restaged_loop_front_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000000)")
+    );
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&restaged_loop_front_machine);
+}
+
+#[test]
+fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_diverges_immediately_when_waitstate_control_is_not_mirrored() {
+    const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
+    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+
+    let reached_first_iteration_return =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
+
+    assert!(reached_first_iteration_return);
+    full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    seed_owner_rom_stop_request_state(&mut full_startup_entry_machine);
+    seed_owner_rom_stop_request_state(&mut restaged_loop_front_machine);
+
+    let reached_reentry_fallthrough =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
+
+    assert!(reached_reentry_fallthrough);
+
+    stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(&mut restaged_loop_front_machine);
+    align_owner_rom_startup_entry_second_iteration_reentry_link_register(&mut restaged_loop_front_machine);
+
+    let full_reached_callback_return_suffix =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 524_288);
+    let restaged_reached_callback_return_suffix =
+        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 262_144);
+
+    assert!(full_reached_callback_return_suffix);
+    assert!(restaged_reached_callback_return_suffix);
+
+    for _suffix_instruction_index in 0..3usize {
+        full_startup_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+        restaged_loop_front_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(&mut restaged_loop_front_machine);
+    restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(&mut restaged_loop_front_machine);
+
+    for _instruction_index in 0..4usize {
+        full_startup_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+        restaged_loop_front_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state = full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state;
+
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS)
+    );
+    assert_eq!(
+        restaged_loop_front_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS)
+    );
+    assert_eq!(
+        full_startup_entry_machine.runtime_state().unwrap(),
+        restaged_loop_front_machine.runtime_state().unwrap()
+    );
+    assert_eq!(
+        read_arm7tdmi_general_register_values(&full_startup_entry_machine),
+        read_arm7tdmi_general_register_values(&restaged_loop_front_machine)
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        restaged_loop_front_machine.arm7tdmi_irq_entry_delay_remaining_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_low_power_state,
+        restaged_loop_front_machine.arm7tdmi_low_power_state
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state,
+        restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state
+    );
+    assert_eq!(
+        full_startup_entry_machine.active_game_pak_irq_entry_delay_cycles,
+        restaged_loop_front_machine.active_game_pak_irq_entry_delay_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.pending_game_pak_irq_entry_delay_cycles,
+        restaged_loop_front_machine.pending_game_pak_irq_entry_delay_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_sequential_fetch_queue,
+        restaged_loop_front_machine.arm7tdmi_sequential_fetch_queue
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_next_instruction_fetch_is_sequential,
+        restaged_loop_front_machine.arm7tdmi_next_instruction_fetch_is_sequential
+    );
+    assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET), 0x0020);
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET),
+        read_io_halfword(&restaged_loop_front_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET)
+    );
+    assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0D00);
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET),
+        read_io_halfword(&restaged_loop_front_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET)
+    );
+    assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+    assert_eq!(read_io_halfword(&restaged_loop_front_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0000);
+
+    let full_instruction_step = full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_instruction_step = restaged_loop_front_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(
+        full_instruction_step.instruction_address(),
+        OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS
+    );
+    assert_eq!(
+        restaged_instruction_step.instruction_address(),
+        OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS
+    );
+    assert_eq!(full_instruction_step.opcode_bits(), restaged_instruction_step.opcode_bits());
+    assert_eq!(full_instruction_step.execution_outcome(), restaged_instruction_step.execution_outcome());
+    assert_eq!(full_instruction_step.cycle_count(), 1);
+    assert_eq!(restaged_instruction_step.cycle_count(), 3);
+    assert_eq!(
+        full_startup_entry_machine.runtime_state().unwrap(),
+        restaged_loop_front_machine.runtime_state().unwrap()
+    );
+    assert_eq!(
+        read_arm7tdmi_general_register_values(&full_startup_entry_machine),
+        read_arm7tdmi_general_register_values(&restaged_loop_front_machine)
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        restaged_loop_front_machine.arm7tdmi_irq_entry_delay_remaining_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_low_power_state,
+        restaged_loop_front_machine.arm7tdmi_low_power_state
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(
+            OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS + 2,
+            3,
+        ))
+    );
+    assert_eq!(restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state, None);
+    assert_eq!(
+        full_startup_entry_machine.active_game_pak_irq_entry_delay_cycles,
+        restaged_loop_front_machine.active_game_pak_irq_entry_delay_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.pending_game_pak_irq_entry_delay_cycles,
+        restaged_loop_front_machine.pending_game_pak_irq_entry_delay_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_sequential_fetch_queue,
+        restaged_loop_front_machine.arm7tdmi_sequential_fetch_queue
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_next_instruction_fetch_is_sequential,
+        restaged_loop_front_machine.arm7tdmi_next_instruction_fetch_is_sequential
+    );
+}
+
+#[test]
+fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_control_recreation_match_the_next_instruction_timing() {
+    const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
+
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
+    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+
+    let reached_first_iteration_return =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
+
+    assert!(reached_first_iteration_return);
+    full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    seed_owner_rom_stop_request_state(&mut full_startup_entry_machine);
+    seed_owner_rom_stop_request_state(&mut restaged_loop_front_machine);
+
+    let reached_reentry_fallthrough =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
+
+    assert!(reached_reentry_fallthrough);
+
+    stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(&mut restaged_loop_front_machine);
+    align_owner_rom_startup_entry_second_iteration_reentry_link_register(&mut restaged_loop_front_machine);
+
+    let full_reached_callback_return_suffix =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 524_288);
+    let restaged_reached_callback_return_suffix =
+        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 262_144);
+
+    assert!(full_reached_callback_return_suffix);
+    assert!(restaged_reached_callback_return_suffix);
+
+    for _suffix_instruction_index in 0..3usize {
+        full_startup_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+        restaged_loop_front_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(&mut restaged_loop_front_machine);
+    restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(&mut restaged_loop_front_machine);
+
+    for _instruction_index in 0..4usize {
+        full_startup_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+        restaged_loop_front_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state = full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state;
+
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS)
+    );
+    assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+    assert_eq!(read_io_halfword(&restaged_loop_front_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0000);
+
+    write_halfword(
+        &mut restaged_loop_front_machine,
+        GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET),
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+    );
+
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+        read_io_halfword(&restaged_loop_front_machine, GBA_IO_REGISTER_WAITCNT_OFFSET)
+    );
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET),
+        read_io_halfword(&restaged_loop_front_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET)
+    );
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET),
+        read_io_halfword(&restaged_loop_front_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET)
+    );
+
+    let full_instruction_step = full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_instruction_step = restaged_loop_front_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(full_instruction_step, restaged_instruction_step);
+    assert_eq!(
+        full_instruction_step.instruction_address(),
+        OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS
+    );
+    assert_eq!(full_instruction_step.cycle_count(), 1);
+    assert_eq!(
+        full_startup_entry_machine.runtime_state().unwrap(),
+        restaged_loop_front_machine.runtime_state().unwrap()
+    );
+    assert_eq!(
+        read_arm7tdmi_general_register_values(&full_startup_entry_machine),
+        read_arm7tdmi_general_register_values(&restaged_loop_front_machine)
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        restaged_loop_front_machine.arm7tdmi_irq_entry_delay_remaining_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_low_power_state,
+        restaged_loop_front_machine.arm7tdmi_low_power_state
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state,
+        restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(
+            OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS + 2,
+            3,
+        ))
+    );
+    assert_eq!(
+        full_startup_entry_machine.active_game_pak_irq_entry_delay_cycles,
+        restaged_loop_front_machine.active_game_pak_irq_entry_delay_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.pending_game_pak_irq_entry_delay_cycles,
+        restaged_loop_front_machine.pending_game_pak_irq_entry_delay_cycles
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_sequential_fetch_queue,
+        restaged_loop_front_machine.arm7tdmi_sequential_fetch_queue
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_next_instruction_fetch_is_sequential,
+        restaged_loop_front_machine.arm7tdmi_next_instruction_fetch_is_sequential
+    );
+}
+
+#[test]
+fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitcnt_recreation_still_reaches_the_real_stop_boundary() {
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
+    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+
+    let reached_first_iteration_return =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
+
+    assert!(reached_first_iteration_return);
+    full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    seed_owner_rom_stop_request_state(&mut full_startup_entry_machine);
+    seed_owner_rom_stop_request_state(&mut restaged_loop_front_machine);
+
+    let reached_reentry_fallthrough =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
+
+    assert!(reached_reentry_fallthrough);
+
+    stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(&mut restaged_loop_front_machine);
+    align_owner_rom_startup_entry_second_iteration_reentry_link_register(&mut restaged_loop_front_machine);
+
+    let full_reached_callback_return_suffix =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 524_288);
+    let restaged_reached_callback_return_suffix =
+        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 262_144);
+
+    assert!(full_reached_callback_return_suffix);
+    assert!(restaged_reached_callback_return_suffix);
+
+    for _suffix_instruction_index in 0..3usize {
+        full_startup_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+        restaged_loop_front_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(&mut restaged_loop_front_machine);
+    restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(&mut restaged_loop_front_machine);
+
+    for _instruction_index in 0..4usize {
+        full_startup_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+        restaged_loop_front_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state = full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state;
+    write_halfword(
+        &mut restaged_loop_front_machine,
+        0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET),
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+    );
+
+    let full_reached_stop_boundary =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
+    let restaged_reached_stop_boundary =
+        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
+
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+        read_io_halfword(&restaged_loop_front_machine, GBA_IO_REGISTER_WAITCNT_OFFSET)
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state,
+        restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state
+    );
     assert!(!full_reached_stop_boundary);
     assert!(restaged_reached_stop_boundary);
     assert_ne!(
