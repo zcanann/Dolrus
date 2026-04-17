@@ -129,7 +129,9 @@ impl GbaMachine {
         scan_card_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         self.memory_map
-            .queue_cartridge_e_reader_scan_card_bytes(scan_card_bytes)
+            .queue_cartridge_e_reader_scan_card_bytes(scan_card_bytes)?;
+        self.clear_machine_owned_game_pak_interrupt_state()?;
+        Ok(())
     }
 
     pub fn set_cartridge_e_reader_scan_enabled(

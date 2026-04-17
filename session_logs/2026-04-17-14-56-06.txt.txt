@@ -1,0 +1,48 @@
+2026-04-17 14:56:06
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Stayed in the active GBA relaunch/configuration lane instead of switching back to launcher polish or GC/Wii internals.
+- Fixed host-driven e-reader scan-card queueing so it clears stale machine-owned Game Pak interrupt state and IRQ-entry delay bookkeeping after the queued scan surface changes.
+
+Why this task
+- The previous session explicitly called out queued-scan-card restaging as the likely next seam in the same GBA configuration lane.
+- Recent work had already closed the adjacent stale-IRQ cases for e-reader teardown, reset, save reload, scan disable, and scan-height changes.
+- `GbaMachine::queue_cartridge_e_reader_scan_card_bytes(...)` still changed host-visible e-reader state without clearing an already-latched machine-owned Game Pak IF bit or the extra IRQ-entry delay state that came from the old scan request.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation details
+- Updated `GbaMachine::queue_cartridge_e_reader_scan_card_bytes(...)` to reuse the narrow machine-owned Game Pak interrupt cleanup path after the queue operation succeeds.
+- Kept the fix intentionally narrow:
+  - it clears the machine-owned Game Pak IF bit plus active/pending extra IRQ-entry delay bookkeeping,
+  - it does not clear broader cartridge runtime state,
+  - and it preserves active e-reader scan visibility while restaging queued cards.
+- Added a machine integration regression proving that:
+  - host-driven scan enable can still arm the LED-scaled Game Pak IRQ delay,
+  - queueing another scan card afterward clears the stale machine-owned interrupt state, and
+  - visible live scan state remains present, including the newly queued card count.
+
+Capability advanced
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, host-driven e-reader scan-card restaging no longer leaves stale machine-owned Game Pak IRQ state armed after the queued scan surface changes.
+
+Architecture / scope notes
+- The change stayed inside `emulation-gba-machine` and reused the existing machine-owned Game Pak interrupt cleanup seam.
+- No dependency-boundary changes or ADRs were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine queueing_e_reader_scan_card_bytes_clears_machine_owned_game_pak_irq_state_without_dropping_live_scan_visibility -- --nocapture`
+  - Result: failed before the fix, then passed after the fix.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Stay in the same GBA relaunch/configuration lane and inspect the next host-driven e-reader restaging seam where visible scan state changes without a corresponding machine-owned Game Pak IRQ cleanup path.
