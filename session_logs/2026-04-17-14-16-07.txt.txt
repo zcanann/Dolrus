@@ -1,0 +1,37 @@
+2026-04-17 14:16:07
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Chose the docked desktop GBA launch-summary surface as the next highest-leverage task instead of another narrow headless-only reporting pass.
+- Surfaced structured `final-media` lines from headless GBA runs directly in the desktop launch summary so the owner can see final machine state from the real launcher path without dropping into raw stdout.
+
+Why this task
+- The current milestone still prioritizes a practical browse/open-to-visible-output path, and `app-desktop` is the intended owner-facing launcher surface.
+- Recent `app-headless` work improved the structured `final-media` report, including cartridge hardware and runtime visibility, but the desktop launch summary still ignored that structured output and only exposed raw text below.
+- This was a bounded launcher/debug visibility improvement that stayed in the GBA path, reused existing headless reporting, and avoided GC/Wii internals.
+
+Files changed
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Implementation notes
+- Added a narrow parser in the desktop launch-summary builder that extracts `final-media` lines from the existing headless stdout and rewrites them as `Final media console N: ...` summary rows.
+- Kept the parser scoped to GBA `final-media` lines only so existing browser-open, bitmap, and failure summary behavior stays unchanged.
+- Added desktop summary coverage proving combined HTML+bitmap launch results now surface the structured final-machine row in the summary list.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the docked desktop launcher now exposes structured final GBA machine state from the same owner-facing launch summary surface instead of requiring raw headless-output inspection.
+
+Architecture / scope notes
+- The work stayed entirely in the app layer desktop summary surface and reused existing headless reporting output rather than adding new cross-layer dependencies.
+- No ADR was needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated build_launch_result_summary_lines_include_structured_final_media_rows_from_headless_output -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.

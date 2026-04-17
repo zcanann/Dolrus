@@ -1,6 +1,9 @@
 use super::app_desktop_main_window_launch_execution::AppDesktopMainWindowLaunchResult;
 use super::app_desktop_main_window_selection_state::plural_suffix;
 
+const FINAL_MEDIA_LINE_PREFIX: &str = "final-media ";
+const FINAL_MEDIA_KIND_FRAGMENT: &str = " kind=GameBoyAdvance ";
+
 pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopMainWindowLaunchResult) -> Vec<String> {
     let console_launch_plans = last_launch_result.launch_plan.console_launch_plans();
     let mut summary_lines = vec![format!(
@@ -17,6 +20,7 @@ pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopM
         )
     }));
     summary_lines.extend(last_launch_result.launch_plan.render_output_summary_lines());
+    summary_lines.extend(build_headless_final_media_summary_lines(&last_launch_result.headless_output));
 
     if let Some(bitmap_capture) = &last_launch_result.bitmap_capture {
         summary_lines.push(format!("Bitmap capture: {} x {} pixels.", bitmap_capture.width(), bitmap_capture.height(),));
@@ -34,4 +38,27 @@ pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopM
     }
 
     summary_lines
+}
+
+fn build_headless_final_media_summary_lines(headless_output: &str) -> Vec<String> {
+    headless_output
+        .lines()
+        .filter_map(parse_headless_final_media_summary_line)
+        .collect()
+}
+
+fn parse_headless_final_media_summary_line(line: &str) -> Option<String> {
+    if !line.starts_with(FINAL_MEDIA_LINE_PREFIX) {
+        return None;
+    }
+
+    let console_index = line
+        .split_whitespace()
+        .find_map(|field| field.strip_prefix("console="))?;
+    let payload = line
+        .split_once(FINAL_MEDIA_KIND_FRAGMENT)
+        .map(|(_, payload)| payload)
+        .unwrap_or(line);
+
+    Some(format!("Final media console {console_index}: {payload}"))
 }
