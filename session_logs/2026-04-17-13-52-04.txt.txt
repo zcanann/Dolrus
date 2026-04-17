@@ -1,0 +1,43 @@
+2026-04-17 13:52:04
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the milestone docs and the two recent session logs.
+- Chose the native `app-desktop` GBA launch configuration surface as the next highest-leverage task instead of another narrow `app-headless` owner-update round.
+- Exposed the previously hidden desktop GBA render-output preference in the Launch dock so the owner can switch between docked bitmap output, external HTML output, or both from the real launcher surface.
+
+Why this task
+- The current milestone still prioritizes practical browse/open and launchability from a real app entry point.
+- Repo state already had a persisted `preferred_render_output_kind` in `app-desktop-deprecated`, but the native desktop shell did not expose a direct UI path to change it.
+- This improves the owner-visible launch loop without touching GC/Wii internals and avoids spending another consecutive session on the same narrow headless owner-update seam.
+
+Files changed
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Implementation notes
+- Added `AppDesktopMainWindowState` helpers to read and update the preferred GBA render-output kind.
+- Persisted render-mode changes through the existing main-window state file flow and cleared stale copied-command labels when the mode changes.
+- Added a new `Render Output` section to the Launch dock with explicit choices for `Bitmap`, `HTML`, and `HTML + Bitmap`, plus short mode-specific guidance.
+- Kept the existing command-preview and launch-plan plumbing intact so changing the mode immediately affects the built launch plan and previewed commands.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the native desktop launcher now lets the owner choose the visible-output surface directly instead of relying on hidden persisted state defaults.
+
+Architecture / scope notes
+- The work stayed inside the desktop app layer and reused the existing `app-desktop` / `app-desktop-deprecated` shell model.
+- No ADR was needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree notes
+- Pre-existing uncommitted `app-headless` cleanup work from the prior session was still present when this session started:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/`
+  - `session_logs/2026-04-17-13-44-59.txt.txt`
+- I left those changes in place and scoped this unit to the desktop launch-path work above.

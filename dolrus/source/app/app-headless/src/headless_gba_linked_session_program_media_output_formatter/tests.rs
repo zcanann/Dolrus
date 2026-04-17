@@ -390,6 +390,31 @@ fn final_machine_media_formatter_reports_live_rtc_state() {
 }
 
 #[test]
+fn final_machine_media_formatter_reports_live_gpio_register_surface() {
+    let machine_load_report = load_report_for_mixed_rumble_and_gyro_cartridge();
+    let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+        Some(machine_load_report),
+        Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+        Some("C:\\media\\warioware.gba".to_owned()),
+    )
+    .with_cartridge_hardware_snapshot(Some(
+        HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(false, false, false, true, true, false, false, 0, 0, 0, false, 0, 0, 0, 0, true)
+            .with_gpio_register_surface(Some(0x01), Some(0x08), Some(0x08))
+            .with_gyro_sensor_sample(Some(0x0ABC)),
+    ));
+
+    let formatted_line = format_final_machine_media_line(SessionId(226), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+    assert!(formatted_line.contains("gpio-control=0x01"));
+    assert!(formatted_line.contains("gpio-direction=0x08"));
+    assert!(formatted_line.contains("gpio-data=0x08"));
+    assert!(
+        formatted_line
+            .ends_with("provisioned_hardware=GyroSensor|Rumble rumble=active gpio-control=0x01 gpio-direction=0x08 gpio-data=0x08 gyro-sensor-sample=0x0ABC")
+    );
+}
+
+#[test]
 fn final_machine_media_formatter_normalizes_12_hour_rtc_state_to_24_hour_output() {
     let machine_load_report = load_report_for_rtc_override_cartridge();
     let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
@@ -651,6 +676,37 @@ fn applied_program_cartridge_state_formatter_reports_e_reader_scan_control_updat
                 "e_reader_scan=active(x=210,y=3,height=14,current_scanline_block=loaded,remaining_scanline_blocks=17,queued_scan_cards=1,active_scan_card=1/2,served_scanline_blocks=1/18)"
             )
     );
+}
+
+#[test]
+fn applied_program_load_formatter_reports_prefixed_gpio_register_surface() {
+    let machine_load_report = load_report_for_mixed_rumble_and_gyro_cartridge();
+    let replaced_machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+        Some(machine_load_report.clone()),
+        Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+        Some("C:\\media\\old-warioware.gba".to_owned()),
+    )
+    .with_cartridge_hardware_snapshot(Some(
+        HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(false, false, false, true, true, false, false, 0, 0, 0, false, 0, 0, 0, 0, true)
+            .with_gpio_register_surface(Some(0x01), Some(0x08), Some(0x08))
+            .with_gyro_sensor_sample(Some(0x0ABC)),
+    ));
+    let applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdate::from(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
+        9,
+        0,
+        replaced_machine_media_snapshot,
+        machine_load_report,
+        None,
+        HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+        Some("C:\\media\\new-warioware.gba".to_owned()),
+    ));
+
+    let formatted_line = format_applied_program_update_line(SessionId(227), &applied_program_update);
+
+    assert!(formatted_line.contains("replaced-gpio-control=0x01"));
+    assert!(formatted_line.contains("replaced-gpio-direction=0x08"));
+    assert!(formatted_line.contains("replaced-gpio-data=0x08"));
+    assert!(formatted_line.contains("replaced-gyro-sensor-sample=0x0ABC"));
 }
 
 fn load_report_for_signatureless_cartridge_seeded_with_save_bytes() -> GbaProgramLoadReport {

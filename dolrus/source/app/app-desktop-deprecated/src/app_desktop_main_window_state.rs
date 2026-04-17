@@ -132,6 +132,10 @@ pub struct AppDesktopMainWindowState {
 }
 
 impl AppDesktopMainWindowState {
+    const GBA_RENDER_OUTPUT_BITMAP_LABEL: &'static str = "Bitmap";
+    const GBA_RENDER_OUTPUT_HTML_LABEL: &'static str = "HTML";
+    const GBA_RENDER_OUTPUT_HTML_AND_BITMAP_LABEL: &'static str = "HTML + Bitmap";
+
     pub fn new(
         working_directory: PathBuf,
         browse_catalog: AppDesktopGbaBrowseCatalog,
@@ -842,6 +846,23 @@ impl AppDesktopMainWindowState {
             .as_ref()
             .map(|last_gc_wii_diagnostics_result| last_gc_wii_diagnostics_result.diagnostics_plan.clone())
             .ok_or_else(|| DolrusError::new("app-desktop could not rerun the last GC/Wii diagnostics because no successful run is available yet."))
+    }
+
+    pub fn preferred_render_output_kind(&self) -> AppDesktopGbaRenderOutputKind {
+        self.preferred_render_output_kind
+    }
+
+    pub fn set_preferred_render_output_kind(
+        &mut self,
+        preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
+    ) {
+        if self.preferred_render_output_kind == preferred_render_output_kind {
+            return;
+        }
+
+        self.preferred_render_output_kind = preferred_render_output_kind;
+        self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn build_launch_plan_for_selected_rom_file_paths(
@@ -1630,6 +1651,15 @@ impl AppDesktopMainWindowState {
             }
 
             show_main_window_selection_summary(user_interface, &self.staged_selection_activity_lines(active_staged_selection_source));
+            user_interface.add_space(12.0);
+            show_workspace_section_header(
+                user_interface,
+                "Render Output",
+                "Choose whether GBA launches populate the Screen dock, an external browser viewer, or both surfaces together.",
+            );
+            user_interface.add_space(8.0);
+            self.show_gba_render_output_controls(user_interface);
+            user_interface.separator();
 
             let rendered_preview_section = show_active_main_window_command_preview_section(
                 user_interface,
@@ -1662,6 +1692,51 @@ impl AppDesktopMainWindowState {
                 );
             }
         });
+    }
+
+    fn show_gba_render_output_controls(
+        &mut self,
+        user_interface: &mut egui::Ui,
+    ) {
+        let workspace_theme = AppDesktopWorkspaceTheme::default();
+        let selected_render_output_kind = self.preferred_render_output_kind();
+
+        user_interface.horizontal_wrapped(|user_interface| {
+            for (render_output_kind, label) in [
+                (AppDesktopGbaRenderOutputKind::BitmapCapture, Self::GBA_RENDER_OUTPUT_BITMAP_LABEL),
+                (AppDesktopGbaRenderOutputKind::HtmlViewer, Self::GBA_RENDER_OUTPUT_HTML_LABEL),
+                (
+                    AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+                    Self::GBA_RENDER_OUTPUT_HTML_AND_BITMAP_LABEL,
+                ),
+            ] {
+                if draw_workspace_action_button(user_interface, label, true, selected_render_output_kind == render_output_kind).clicked() {
+                    self.set_preferred_render_output_kind(render_output_kind);
+                }
+            }
+        });
+        user_interface.add_space(8.0);
+
+        for detail_line in self.gba_render_output_detail_lines() {
+            user_interface.label(RichText::new(detail_line).color(workspace_theme.foreground_preview));
+        }
+    }
+
+    fn gba_render_output_detail_lines(&self) -> [String; 2] {
+        match self.preferred_render_output_kind() {
+            AppDesktopGbaRenderOutputKind::BitmapCapture => [
+                "Current mode: bitmap capture.".to_owned(),
+                "Launches keep owner-visible output docked in Screen and publish a reopenable BMP capture.".to_owned(),
+            ],
+            AppDesktopGbaRenderOutputKind::HtmlViewer => [
+                "Current mode: HTML viewer.".to_owned(),
+                "Launches publish browser output only, so the Screen dock stays text-only until a bitmap mode is chosen.".to_owned(),
+            ],
+            AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => [
+                "Current mode: HTML viewer + bitmap capture.".to_owned(),
+                "Launches publish both the external browser view and a docked bitmap capture for quick desktop inspection.".to_owned(),
+            ],
+        }
     }
 
     pub(crate) fn show_launch_output_contents(
