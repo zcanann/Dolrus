@@ -49,9 +49,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 use common_errors::DolrusError;
-use eframe::egui::{
-    self, Align, Color32, ColorImage, CornerRadius, Frame, Id, Layout, Margin, Rect, Response, RichText, Sense, Stroke, TextureHandle, UiBuilder, pos2, vec2,
-};
+use eframe::egui::{self, Align, ColorImage, CornerRadius, Frame, Layout, Margin, RichText, Stroke, TextureHandle, UiBuilder, vec2};
 use platform_browser_launch::{open_html_viewer_file_path_in_default_browser, open_path_in_default_application};
 use platform_file_dialog::{pick_gamecube_ipl_file_path, pick_gba_rom_file_paths, pick_gc_wii_disc_file_path};
 
@@ -80,9 +78,8 @@ use self::app_desktop_main_window_persistence::{
     build_main_window_state_file_path, load_persisted_main_window_state, save_persisted_main_window_state,
 };
 use self::app_desktop_main_window_selection_state::{
-    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details,
-    build_launch_button_label, build_main_window_status_line, plural_suffix, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
-    retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
+    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details, plural_suffix,
+    resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog,
 };
 use self::app_desktop_main_window_workspace_theme::AppDesktopWorkspaceTheme;
 use self::app_desktop_main_window_workspace_widgets::{
@@ -97,22 +94,6 @@ use crate::{
     build_gba_open_bitmap_launch_plan, build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan,
     load_gba_game_library_browse_catalog, load_gc_wii_game_library_browse_catalog,
 };
-
-const MAIN_WINDOW_TITLE_BAR_HEIGHT: f32 = 34.0;
-const MAIN_WINDOW_TOOLBAR_HEIGHT: f32 = 114.0;
-const MAIN_WINDOW_FOOTER_HEIGHT: f32 = 24.0;
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum AppDesktopMainWindowLeftDockTab {
-    GameLibrary,
-    StagedSessions,
-}
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum AppDesktopMainWindowBottomDockTab {
-    LaunchPlan,
-    LaunchOutput,
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum AppDesktopMainWindowGcWiiOutputKind {
@@ -148,8 +129,6 @@ pub struct AppDesktopMainWindowState {
     pending_gc_wii_direct_execution_kind: Option<AppDesktopMainWindowGcWiiDirectExecutionKind>,
     texture: Option<TextureHandle>,
     preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
-    active_left_dock_tab: AppDesktopMainWindowLeftDockTab,
-    active_bottom_dock_tab: AppDesktopMainWindowBottomDockTab,
 }
 
 impl AppDesktopMainWindowState {
@@ -190,8 +169,6 @@ impl AppDesktopMainWindowState {
             pending_gc_wii_direct_execution_kind: None,
             texture: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
-            active_left_dock_tab: AppDesktopMainWindowLeftDockTab::GameLibrary,
-            active_bottom_dock_tab: AppDesktopMainWindowBottomDockTab::LaunchPlan,
         };
         if let Some(state_file_path) = main_window_state.main_window_state_file_path.clone() {
             match load_persisted_main_window_state(&state_file_path) {
@@ -791,19 +768,6 @@ impl AppDesktopMainWindowState {
         self.start_launch_for_selected_rom_file_paths(selected_rom_file_paths);
     }
 
-    fn set_preferred_render_output_kind(
-        &mut self,
-        preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
-    ) {
-        if self.preferred_render_output_kind == preferred_render_output_kind {
-            return;
-        }
-
-        self.preferred_render_output_kind = preferred_render_output_kind;
-        self.last_copied_command_label = None;
-        self.persist_current_state_or_record_error();
-    }
-
     fn remove_selected_direct_rom_file_path(
         &mut self,
         removed_rom_file_path: &Path,
@@ -1250,34 +1214,6 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
-    pub(crate) fn status_line(&self) -> String {
-        if let Some(direct_execution_kind) = self.pending_gc_wii_direct_execution_kind {
-            return direct_execution_kind.pending_status_line().to_owned();
-        }
-
-        if self.pending_gc_wii_diagnostics_receiver.is_some() {
-            return "Running GC/Wii diagnostics through app-headless...".to_owned();
-        }
-
-        if let Some(last_gc_wii_error_message) = &self.last_gc_wii_error_message {
-            return format!("Last GC/Wii command error: {last_gc_wii_error_message}");
-        }
-
-        build_main_window_status_line(
-            self.pending_launch_receiver.is_some(),
-            self.last_launch_result.as_ref(),
-            self.last_error_message.as_deref(),
-        )
-    }
-
-    fn open_active_staged_selection_button_label(active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>) -> &'static str {
-        match active_staged_selection_source {
-            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => "Launch Game Library Selection",
-            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => "Launch Picked Files",
-            None => "Launch Current Selection",
-        }
-    }
-
     pub(crate) fn active_staged_selection_summary_line(
         &self,
         active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
@@ -1444,259 +1380,6 @@ impl AppDesktopMainWindowState {
         }
 
         self.texture.as_ref()
-    }
-
-    fn show_workspace_title_bar(
-        &self,
-        user_interface: &mut egui::Ui,
-        workspace_theme: AppDesktopWorkspaceTheme,
-    ) {
-        let (allocated_rectangle, response) =
-            user_interface.allocate_exact_size(egui::vec2(user_interface.available_width(), MAIN_WINDOW_TITLE_BAR_HEIGHT), Sense::empty());
-
-        user_interface.painter().rect_filled(
-            allocated_rectangle,
-            CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 },
-            workspace_theme.background_primary,
-        );
-
-        let builder = egui::UiBuilder::new()
-            .max_rect(allocated_rectangle)
-            .layout(egui::Layout::left_to_right(egui::Align::Center));
-        let mut child_user_interface = user_interface.new_child(builder);
-        let context = user_interface.ctx().clone();
-        let mut buttons_rectangle: Option<Rect> = None;
-
-        child_user_interface.set_clip_rect(allocated_rectangle);
-        child_user_interface.add_space(8.0);
-        child_user_interface.label(
-            RichText::new("Dolrus")
-                .strong()
-                .size(18.0)
-                .color(workspace_theme.foreground),
-        );
-        child_user_interface.add_space(8.0);
-        child_user_interface.small(RichText::new("Workspace").color(workspace_theme.foreground_preview));
-        child_user_interface.add_space(child_user_interface.available_width());
-
-        child_user_interface.with_layout(egui::Layout::right_to_left(egui::Align::Center), |user_interface| {
-            let button_size = egui::vec2(36.0, 32.0);
-
-            let close_button = user_interface.add_sized(
-                button_size,
-                egui::Button::new(RichText::new("×").size(16.0))
-                    .fill(Color32::TRANSPARENT)
-                    .stroke(Stroke::NONE),
-            );
-            if close_button.clicked() {
-                context.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-
-            let maximize_button = user_interface.add_sized(
-                button_size,
-                egui::Button::new(RichText::new("□").size(13.0))
-                    .fill(Color32::TRANSPARENT)
-                    .stroke(Stroke::NONE),
-            );
-            if maximize_button.clicked() {
-                let is_maximized = context.input(|input_state| input_state.viewport().maximized.unwrap_or(false));
-                context.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_maximized));
-            }
-
-            let minimize_button = user_interface.add_sized(
-                button_size,
-                egui::Button::new(RichText::new("—").size(14.0))
-                    .fill(Color32::TRANSPARENT)
-                    .stroke(Stroke::NONE),
-            );
-            if minimize_button.clicked() {
-                context.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-            }
-
-            buttons_rectangle = Some(
-                close_button
-                    .rect
-                    .union(maximize_button.rect)
-                    .union(minimize_button.rect),
-            );
-        });
-
-        let right_edge = buttons_rectangle
-            .map(|rectangle| rectangle.min.x)
-            .unwrap_or(allocated_rectangle.max.x);
-        let drag_rectangle = Rect::from_min_max(allocated_rectangle.min, pos2(right_edge, allocated_rectangle.max.y));
-        let drag_response = user_interface.interact(drag_rectangle, Id::new("dolrus_workspace_titlebar"), Sense::click_and_drag());
-        if drag_response.drag_started() {
-            context.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-        }
-        if drag_response.double_clicked() {
-            let is_maximized = context.input(|input_state| input_state.viewport().maximized.unwrap_or(false));
-            context.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_maximized));
-        }
-
-        let _ = response;
-    }
-
-    pub(crate) fn show_toolbar_contents(
-        &mut self,
-        user_interface: &mut egui::Ui,
-    ) {
-        let active_staged_selection_source = self.active_staged_selection_source();
-        let repo_selection_is_staged = !self.selected_repo_rom_file_paths.is_empty();
-        let picked_file_selection_is_staged = !self.selected_direct_rom_file_paths.is_empty();
-        let launch_in_progress = self.background_task_in_progress();
-        let active_selection_is_staged = active_staged_selection_source.is_some();
-        let workspace_theme = AppDesktopWorkspaceTheme::default();
-
-        user_interface.horizontal_wrapped(|user_interface| {
-            if draw_workspace_action_button(
-                user_interface,
-                Self::open_active_staged_selection_button_label(active_staged_selection_source),
-                !launch_in_progress && active_selection_is_staged,
-                true,
-            )
-            .clicked()
-            {
-                self.launch_active_staged_selection();
-            }
-
-            if draw_workspace_action_button(user_interface, "Refresh Library", !launch_in_progress, false).clicked() {
-                if let Err(error) = self.refresh_browse_catalog() {
-                    self.last_error_message = Some(error.message().to_owned());
-                }
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "Select All",
-                !launch_in_progress && !self.browse_catalog.rom_entries().is_empty(),
-                false,
-            )
-            .clicked()
-            {
-                self.select_all_repo_roms();
-            }
-
-            if draw_workspace_action_button(user_interface, "Clear Selection", !launch_in_progress && repo_selection_is_staged, false).clicked() {
-                self.clear_selected_repo_roms();
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "Use Game Library",
-                !launch_in_progress
-                    && should_show_make_active_button(
-                        AppDesktopMainWindowStagedSelectionSource::RepoSelection,
-                        active_staged_selection_source,
-                        repo_selection_is_staged,
-                        picked_file_selection_is_staged,
-                    ),
-                false,
-            )
-            .clicked()
-            {
-                self.make_staged_selection_source_active(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                &build_launch_button_label(AppDesktopMainWindowStagedSelectionSource::RepoSelection, active_staged_selection_source),
-                !launch_in_progress && repo_selection_is_staged,
-                false,
-            )
-            .clicked()
-            {
-                self.launch_selected_repo_roms();
-            }
-
-            if draw_workspace_action_button(user_interface, "Pick ROM Files", !launch_in_progress, false).clicked() {
-                self.pick_direct_rom_file_selection();
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "Clear Picked Files",
-                !launch_in_progress && picked_file_selection_is_staged,
-                false,
-            )
-            .clicked()
-            {
-                self.clear_selected_direct_rom_files();
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "Use Picked Files",
-                !launch_in_progress
-                    && should_show_make_active_button(
-                        AppDesktopMainWindowStagedSelectionSource::PickedFiles,
-                        active_staged_selection_source,
-                        repo_selection_is_staged,
-                        picked_file_selection_is_staged,
-                    ),
-                false,
-            )
-            .clicked()
-            {
-                self.make_staged_selection_source_active(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                &build_launch_button_label(AppDesktopMainWindowStagedSelectionSource::PickedFiles, active_staged_selection_source),
-                !launch_in_progress && picked_file_selection_is_staged,
-                false,
-            )
-            .clicked()
-            {
-                self.launch_selected_direct_rom_files();
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "Docked Capture",
-                !launch_in_progress,
-                self.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::BitmapCapture,
-            )
-            .clicked()
-            {
-                self.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::BitmapCapture);
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "HTML Viewer",
-                !launch_in_progress,
-                self.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::HtmlViewer,
-            )
-            .clicked()
-            {
-                self.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewer);
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "HTML + Dock",
-                !launch_in_progress,
-                self.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
-            )
-            .clicked()
-            {
-                self.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
-            }
-        });
-
-        user_interface.small(RichText::new(self.active_staged_selection_summary_line(active_staged_selection_source)).color(workspace_theme.foreground));
-        user_interface.small(RichText::new(format!("Output mode: {}.", self.preferred_render_output_kind.label())).color(workspace_theme.foreground_preview));
-        user_interface.small(RichText::new(self.status_line()).color(workspace_theme.foreground_preview));
-    }
-
-    fn show_left_dock_tabs(
-        &mut self,
-        user_interface: &mut egui::Ui,
-    ) {
-        user_interface.selectable_value(&mut self.active_left_dock_tab, AppDesktopMainWindowLeftDockTab::GameLibrary, "Game Library");
-        user_interface.selectable_value(&mut self.active_left_dock_tab, AppDesktopMainWindowLeftDockTab::StagedSessions, "Selection");
     }
 
     pub(crate) fn show_game_library_contents(
@@ -2187,268 +1870,5 @@ impl AppDesktopMainWindowState {
 
             self.show_gc_wii_output_section(user_interface, workspace_theme);
         });
-    }
-
-    fn add_resize_handles(
-        context: &egui::Context,
-        user_interface: &mut egui::Ui,
-    ) {
-        let resize_thickness = 4.0;
-        let rectangle = user_interface.max_rect();
-
-        Self::handle_resize(
-            context,
-            user_interface,
-            Rect::from_min_max(rectangle.min, pos2(rectangle.min.x + resize_thickness, rectangle.min.y + resize_thickness)),
-            "dolrus_resize_top_left",
-            egui::ResizeDirection::NorthWest,
-        );
-        Self::handle_resize(
-            context,
-            user_interface,
-            Rect::from_min_max(
-                pos2(rectangle.max.x - resize_thickness, rectangle.min.y),
-                pos2(rectangle.max.x, rectangle.min.y + resize_thickness),
-            ),
-            "dolrus_resize_top_right",
-            egui::ResizeDirection::NorthEast,
-        );
-        Self::handle_resize(
-            context,
-            user_interface,
-            Rect::from_min_max(
-                pos2(rectangle.min.x, rectangle.max.y - resize_thickness),
-                pos2(rectangle.min.x + resize_thickness, rectangle.max.y),
-            ),
-            "dolrus_resize_bottom_left",
-            egui::ResizeDirection::SouthWest,
-        );
-        Self::handle_resize(
-            context,
-            user_interface,
-            Rect::from_min_max(pos2(rectangle.max.x - resize_thickness, rectangle.max.y - resize_thickness), rectangle.max),
-            "dolrus_resize_bottom_right",
-            egui::ResizeDirection::SouthEast,
-        );
-        Self::handle_resize(
-            context,
-            user_interface,
-            Rect::from_min_max(
-                pos2(rectangle.min.x, rectangle.min.y + resize_thickness),
-                pos2(rectangle.min.x + resize_thickness, rectangle.max.y - resize_thickness),
-            ),
-            "dolrus_resize_left",
-            egui::ResizeDirection::West,
-        );
-        Self::handle_resize(
-            context,
-            user_interface,
-            Rect::from_min_max(
-                pos2(rectangle.max.x - resize_thickness, rectangle.min.y + resize_thickness),
-                pos2(rectangle.max.x, rectangle.max.y - resize_thickness),
-            ),
-            "dolrus_resize_right",
-            egui::ResizeDirection::East,
-        );
-        Self::handle_resize(
-            context,
-            user_interface,
-            Rect::from_min_max(
-                pos2(rectangle.min.x + resize_thickness, rectangle.min.y),
-                pos2(rectangle.max.x - resize_thickness, rectangle.min.y + resize_thickness),
-            ),
-            "dolrus_resize_top",
-            egui::ResizeDirection::North,
-        );
-        Self::handle_resize(
-            context,
-            user_interface,
-            Rect::from_min_max(
-                pos2(rectangle.min.x + resize_thickness, rectangle.max.y - resize_thickness),
-                pos2(rectangle.max.x - resize_thickness, rectangle.max.y),
-            ),
-            "dolrus_resize_bottom",
-            egui::ResizeDirection::South,
-        );
-    }
-
-    fn handle_resize(
-        context: &egui::Context,
-        user_interface: &mut egui::Ui,
-        rectangle: Rect,
-        id: &str,
-        resize_direction: egui::ResizeDirection,
-    ) {
-        let response: Response = user_interface.interact(rectangle, Id::new(id), Sense::click_and_drag());
-
-        match resize_direction {
-            egui::ResizeDirection::North | egui::ResizeDirection::South => {
-                response
-                    .clone()
-                    .on_hover_cursor(egui::CursorIcon::ResizeVertical);
-            }
-            egui::ResizeDirection::East | egui::ResizeDirection::West => {
-                response
-                    .clone()
-                    .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-            }
-            egui::ResizeDirection::NorthEast | egui::ResizeDirection::SouthWest => {
-                response.clone().on_hover_cursor(egui::CursorIcon::ResizeNeSw);
-            }
-            egui::ResizeDirection::NorthWest | egui::ResizeDirection::SouthEast => {
-                response.clone().on_hover_cursor(egui::CursorIcon::ResizeNwSe);
-            }
-        }
-
-        if response.drag_started() {
-            context.send_viewport_cmd(egui::ViewportCommand::BeginResize(resize_direction));
-        }
-    }
-
-    fn show_workspace_shell(
-        &mut self,
-        context: &egui::Context,
-    ) {
-        let workspace_theme = AppDesktopWorkspaceTheme::default();
-
-        egui::CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .stroke(Stroke::new(1.0, workspace_theme.border_blue))
-                    .outer_margin(2.0)
-                    .corner_radius(CornerRadius::same(8)),
-            )
-            .show(context, |user_interface| {
-                user_interface.style_mut().spacing.item_spacing = egui::vec2(0.0, 0.0);
-
-                egui::TopBottomPanel::top("app-desktop-main-window-title-bar")
-                    .exact_height(MAIN_WINDOW_TITLE_BAR_HEIGHT)
-                    .show_inside(user_interface, |user_interface| {
-                        self.show_workspace_title_bar(user_interface, workspace_theme);
-                    });
-
-                egui::TopBottomPanel::top("app-desktop-main-window-toolbar")
-                    .exact_height(MAIN_WINDOW_TOOLBAR_HEIGHT)
-                    .show_inside(user_interface, |user_interface| {
-                        self.show_toolbar_contents(user_interface);
-                    });
-
-                egui::TopBottomPanel::bottom("app-desktop-main-window-footer")
-                    .exact_height(MAIN_WINDOW_FOOTER_HEIGHT)
-                    .show_inside(user_interface, |user_interface| {
-                        let (allocated_rectangle, _) =
-                            user_interface.allocate_exact_size(egui::vec2(user_interface.available_width(), MAIN_WINDOW_FOOTER_HEIGHT), Sense::empty());
-                        user_interface
-                            .painter()
-                            .rect_filled(allocated_rectangle, CornerRadius { nw: 0, ne: 0, sw: 8, se: 8 }, workspace_theme.border_blue);
-
-                        let builder = egui::UiBuilder::new()
-                            .max_rect(allocated_rectangle)
-                            .layout(egui::Layout::left_to_right(egui::Align::Center));
-                        let mut child_user_interface = user_interface.new_child(builder);
-                        child_user_interface.add_space(6.0);
-                        child_user_interface.small(RichText::new(self.status_line()).color(workspace_theme.foreground));
-                        child_user_interface.separator();
-                        child_user_interface.small(
-                            RichText::new(self.active_staged_selection_summary_line(self.active_staged_selection_source())).color(workspace_theme.foreground),
-                        );
-                    });
-
-                egui::TopBottomPanel::bottom("app-desktop-main-window-bottom-dock")
-                    .resizable(true)
-                    .default_height(240.0)
-                    .show_inside(user_interface, |user_interface| {
-                        Frame::new()
-                            .fill(workspace_theme.background_panel)
-                            .stroke(Stroke::new(1.0, workspace_theme.border_blue))
-                            .inner_margin(Margin::same(8))
-                            .corner_radius(CornerRadius::same(6))
-                            .show(user_interface, |user_interface| {
-                                user_interface.horizontal(|user_interface| {
-                                    user_interface.label(RichText::new("Launch Dock").strong());
-                                    user_interface.separator();
-                                    user_interface.selectable_value(
-                                        &mut self.active_bottom_dock_tab,
-                                        AppDesktopMainWindowBottomDockTab::LaunchPlan,
-                                        "Launch Plan",
-                                    );
-                                    user_interface.selectable_value(
-                                        &mut self.active_bottom_dock_tab,
-                                        AppDesktopMainWindowBottomDockTab::LaunchOutput,
-                                        "Launch Output",
-                                    );
-                                });
-                                user_interface.separator();
-                                match self.active_bottom_dock_tab {
-                                    AppDesktopMainWindowBottomDockTab::LaunchPlan => {
-                                        self.show_launch_plan_contents(user_interface, context);
-                                    }
-                                    AppDesktopMainWindowBottomDockTab::LaunchOutput => {
-                                        self.show_launch_output_contents(user_interface, context);
-                                    }
-                                }
-                            });
-                    });
-
-                egui::SidePanel::left("app-desktop-main-window-library")
-                    .default_width(360.0)
-                    .resizable(true)
-                    .show_inside(user_interface, |user_interface| {
-                        Frame::new()
-                            .fill(workspace_theme.background_panel)
-                            .stroke(Stroke::new(1.0, workspace_theme.border_blue))
-                            .inner_margin(Margin::same(8))
-                            .corner_radius(CornerRadius::same(6))
-                            .show(user_interface, |user_interface| {
-                                user_interface.horizontal(|user_interface| {
-                                    user_interface.label(RichText::new("Workspace Explorer").strong());
-                                    user_interface.separator();
-                                    self.show_left_dock_tabs(user_interface);
-                                });
-                                user_interface.separator();
-                                match self.active_left_dock_tab {
-                                    AppDesktopMainWindowLeftDockTab::GameLibrary => self.show_game_library_contents(user_interface),
-                                    AppDesktopMainWindowLeftDockTab::StagedSessions => self.show_staged_session_contents(user_interface),
-                                }
-                            });
-                    });
-
-                egui::CentralPanel::default().show_inside(user_interface, |user_interface| {
-                    Frame::new()
-                        .fill(workspace_theme.background_panel)
-                        .stroke(Stroke::new(1.0, workspace_theme.border_blue))
-                        .inner_margin(Margin::same(8))
-                        .corner_radius(CornerRadius::same(6))
-                        .show(user_interface, |user_interface| {
-                            user_interface.horizontal(|user_interface| {
-                                user_interface.label(RichText::new("Capture Viewer").strong());
-                                user_interface.separator();
-                                user_interface.small(RichText::new("Docked session output").color(workspace_theme.foreground_preview));
-                            });
-                            user_interface.separator();
-                            self.show_capture_panel_contents(user_interface, context);
-                        });
-                });
-
-                Self::add_resize_handles(context, user_interface);
-            });
-    }
-}
-
-impl eframe::App for AppDesktopMainWindowState {
-    fn clear_color(
-        &self,
-        _visuals: &eframe::egui::Visuals,
-    ) -> [f32; 4] {
-        [0.0, 0.0, 0.0, 0.0]
-    }
-
-    fn update(
-        &mut self,
-        context: &egui::Context,
-        _frame: &mut eframe::Frame,
-    ) {
-        self.poll_pending_launch_result(context);
-        self.show_workspace_shell(context);
     }
 }

@@ -30,8 +30,8 @@ use super::app_desktop_main_window_persistence::{
 };
 use super::app_desktop_main_window_selection_state::{
     AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details,
-    build_launch_button_label, build_main_window_status_line, build_selected_repo_rom_queries, resolve_active_staged_selection_source,
-    retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog, should_show_make_active_button,
+    build_selected_repo_rom_queries, resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths,
+    retain_selected_repo_rom_file_paths_in_catalog,
 };
 use crate::{
     AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan,
@@ -263,107 +263,6 @@ fn build_direct_rom_file_selection_details_reports_a_present_sibling_save() {
     assert!(direct_rom_selection_details.save_file_exists);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
-}
-
-#[test]
-fn build_main_window_status_line_prefers_launching_then_error_then_capture_summary() {
-    let launch_result = build_test_launch_result();
-
-    assert_eq!(
-        build_main_window_status_line(true, Some(&launch_result), Some("ignored")),
-        "Launching the selected GBA session through app-headless..."
-    );
-    assert_eq!(
-        build_main_window_status_line(false, Some(&launch_result), Some("launch failed")),
-        "Last error: launch failed"
-    );
-    assert_eq!(
-        build_main_window_status_line(false, Some(&launch_result), None),
-        "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'."
-    );
-}
-
-#[test]
-fn build_main_window_status_line_reports_html_viewer_publication_and_reopen_failures() {
-    let launch_result = build_test_html_launch_result();
-
-    assert_eq!(
-        build_main_window_status_line(false, Some(&launch_result), None),
-        "Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html'."
-    );
-
-    let mut opened_launch_result = launch_result.clone();
-    opened_launch_result.opened_html_viewer_file_path = Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
-    assert_eq!(
-        build_main_window_status_line(false, Some(&opened_launch_result), None),
-        "Opened HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html'."
-    );
-
-    let mut failed_launch_result = launch_result;
-    failed_launch_result.html_viewer_open_error_message = Some("browser unavailable".to_owned());
-    assert_eq!(
-        build_main_window_status_line(false, Some(&failed_launch_result), None),
-        "Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html', but browser open failed: browser unavailable"
-    );
-}
-
-#[test]
-fn build_main_window_status_line_reports_combined_launch_bitmap_and_html_state() {
-    let launch_result = build_test_html_and_bitmap_launch_result();
-
-    assert_eq!(
-        build_main_window_status_line(false, Some(&launch_result), None),
-        "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'. Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html'."
-    );
-
-    let mut opened_launch_result = launch_result.clone();
-    opened_launch_result.opened_html_viewer_file_path = Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
-    assert_eq!(
-        build_main_window_status_line(false, Some(&opened_launch_result), None),
-        "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'. Opened HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html'."
-    );
-
-    let mut failed_launch_result = launch_result;
-    failed_launch_result.html_viewer_open_error_message = Some("browser unavailable".to_owned());
-    assert_eq!(
-        build_main_window_status_line(false, Some(&failed_launch_result), None),
-        "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'. Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html', but browser open failed: browser unavailable"
-    );
-}
-
-#[test]
-fn status_line_reports_running_gc_wii_inspection_before_other_launch_status() {
-    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    let (_direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
-    main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
-    main_window_state.pending_gc_wii_direct_execution_kind =
-        Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection);
-    main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
-
-    assert_eq!(main_window_state.status_line(), "Running GC/Wii inspection through app-headless...");
-}
-
-#[test]
-fn status_line_reports_running_gc_wii_boot_state_before_other_launch_status() {
-    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    let (_direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
-    main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
-    main_window_state.pending_gc_wii_direct_execution_kind =
-        Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::BootState);
-    main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
-
-    assert_eq!(main_window_state.status_line(), "Running GC/Wii boot-state capture through app-headless...");
-}
-
-#[test]
-fn status_line_reports_running_gc_wii_main_dol_step_before_other_launch_status() {
-    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    let (_direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
-    main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
-    main_window_state.pending_gc_wii_direct_execution_kind = Some(AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep);
-    main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
-
-    assert_eq!(main_window_state.status_line(), "Running GC/Wii main-DOL step through app-headless...");
 }
 
 #[test]
@@ -2363,10 +2262,6 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
         )
     );
     assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
-    assert_eq!(
-        build_main_window_status_line(false, Some(restored_launch_result), None),
-        format!("Opened HTML viewer '{}'.", persisted_html_launch_plan.render_output_file_path.display())
-    );
     assert_eq!(main_window_state.last_error_message, None);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -2457,14 +2352,6 @@ fn app_new_restores_persisted_combined_launch_records_with_browser_open_failures
     );
     assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
     assert_eq!(restored_launch_result.html_viewer_open_error_message.as_deref(), Some("browser unavailable"));
-    assert_eq!(
-        build_main_window_status_line(false, Some(restored_launch_result), None),
-        format!(
-            "Showing 2 x 1 pixels from '{}'. Published HTML viewer '{}', but browser open failed: browser unavailable",
-            bitmap_file_path.display(),
-            html_file_path.display(),
-        )
-    );
     assert!(build_launch_result_summary_lines(restored_launch_result).contains(&"Browser open failed: browser unavailable".to_owned()));
     assert_eq!(main_window_state.last_error_message, None);
 
@@ -2857,53 +2744,6 @@ fn app_new_drops_a_persisted_gc_wii_diagnostics_record_when_the_bundle_is_missin
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
-}
-
-#[test]
-fn build_launch_button_label_marks_only_the_active_staged_source() {
-    assert_eq!(
-        build_launch_button_label(
-            AppDesktopMainWindowStagedSelectionSource::RepoSelection,
-            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
-        ),
-        "Launch Game Library (Active)"
-    );
-    assert_eq!(
-        build_launch_button_label(
-            AppDesktopMainWindowStagedSelectionSource::RepoSelection,
-            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-        ),
-        "Launch Game Library"
-    );
-    assert_eq!(
-        build_launch_button_label(
-            AppDesktopMainWindowStagedSelectionSource::PickedFiles,
-            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-        ),
-        "Launch Picked Files (Active)"
-    );
-}
-
-#[test]
-fn should_show_make_active_button_only_when_both_sources_are_staged_and_this_source_is_inactive() {
-    assert!(should_show_make_active_button(
-        AppDesktopMainWindowStagedSelectionSource::RepoSelection,
-        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-        true,
-        true,
-    ));
-    assert!(!should_show_make_active_button(
-        AppDesktopMainWindowStagedSelectionSource::PickedFiles,
-        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-        true,
-        true,
-    ));
-    assert!(!should_show_make_active_button(
-        AppDesktopMainWindowStagedSelectionSource::RepoSelection,
-        Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-        true,
-        false,
-    ));
 }
 
 #[test]

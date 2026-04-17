@@ -219,7 +219,7 @@ impl HeadlessGbaLinkedSessionDriver {
             .get_mut(console_index)
             .ok_or_else(|| DolrusError::new(format!("gba linked session expected GBA console {console_index} to exist")))?;
         *machine_cartridge_rom_source_path_slot = None;
-        self.queued_completed_frame_publications.clear();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(())
     }
 
@@ -232,7 +232,7 @@ impl HeadlessGbaLinkedSessionDriver {
         let refreshed_load_report = self
             .linked_session
             .update_machine_cartridge_state(console_index, cartridge_save_bytes, queued_e_reader_scan_card_bytes)?;
-        self.queued_completed_frame_publications.clear();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(refreshed_load_report)
     }
 
