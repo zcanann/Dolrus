@@ -21,7 +21,10 @@ use super::owner_rom_startup_addresses::{
     OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_STUB_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS, OWNER_ROM_STARTUP_STACK_POINTER,
     OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
-use super::owner_rom_startup_machine_state_support::{initialize_owner_rom_shared_startup_loop_entry_state, step_machine_until_current_instruction_address};
+use super::owner_rom_startup_machine_state_support::{
+    initialize_owner_rom_shared_startup_loop_entry_state, seed_owner_rom_shared_startup_loop_entry_waitstate_surface,
+    step_machine_until_current_instruction_address,
+};
 use super::owner_rom_startup_rom_support::{
     build_owner_rom_test_cartridge, copy_owner_rom_mode_two_entry_bytes, copy_owner_rom_shared_startup_loop_callback_arm_target_bytes,
     copy_owner_rom_shared_startup_loop_callback_entry_bytes, copy_owner_rom_shared_startup_loop_prepare_bytes,
@@ -64,6 +67,7 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine(
         include_flag_service_bytes,
         false,
         false,
+        false,
     )
 }
 
@@ -80,6 +84,24 @@ pub(super) fn build_initialized_owner_rom_startup_loop_front_machine_with_real_s
         include_flag_service_bytes,
         true,
         false,
+        false,
+    )
+}
+
+pub(super) fn build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+    include_first_service_bytes: bool,
+    include_second_service_bytes: bool,
+    include_optional_service_bytes: bool,
+    include_flag_service_bytes: bool,
+) -> GbaMachine {
+    build_initialized_owner_rom_startup_loop_front_machine_internal(
+        include_first_service_bytes,
+        include_second_service_bytes,
+        include_optional_service_bytes,
+        include_flag_service_bytes,
+        true,
+        false,
+        true,
     )
 }
 
@@ -90,6 +112,7 @@ fn build_initialized_owner_rom_startup_loop_front_machine_internal(
     include_flag_service_bytes: bool,
     use_real_shared_loop_helpers: bool,
     include_real_shared_loop_prepare_producer_helper: bool,
+    include_startup_waitstate_surface: bool,
 ) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_owner_rom_test_cartridge();
@@ -138,6 +161,9 @@ fn build_initialized_owner_rom_startup_loop_front_machine_internal(
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
     initialize_owner_rom_shared_startup_loop_entry_state(&mut machine);
+    if include_startup_waitstate_surface {
+        seed_owner_rom_shared_startup_loop_entry_waitstate_surface(&mut machine);
+    }
     machine
 }
 

@@ -1,6 +1,9 @@
-use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
+use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 
-use super::super::owner_rom_startup_loop_test_support::build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers;
+use super::super::owner_rom_startup_loop_test_support::{
+    build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers,
+    build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface,
+};
 use super::super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address_with_previous_address;
 use super::super::owner_rom_startup_rom_support::{OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS};
 use super::*;
@@ -608,6 +611,49 @@ fn isolated_shared_loop_entry_builder_matches_the_real_startup_entry_stack_surfa
                 .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
                 .unwrap(),
         )
+    );
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&isolated_shared_loop_entry_machine);
+}
+
+#[test]
+fn isolated_shared_loop_entry_builder_with_startup_waitstate_surface_matches_the_real_startup_entry_waitstate_surface_at_first_shared_loop_entry() {
+    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+    let isolated_shared_loop_entry_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(false, false, false, false);
+
+    let reached_shared_startup_loop_entry =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
+
+    assert!(reached_shared_startup_loop_entry);
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    assert_eq!(
+        isolated_shared_loop_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+        read_io_halfword(&isolated_shared_loop_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET)
+    );
+    assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET), 0x0020);
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET),
+        read_io_halfword(&isolated_shared_loop_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET)
+    );
+    assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0D00);
+    assert_eq!(
+        read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET),
+        read_io_halfword(&isolated_shared_loop_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET)
     );
     assert_no_pending_dma(&full_startup_entry_machine);
     assert_no_pending_dma(&isolated_shared_loop_entry_machine);

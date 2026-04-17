@@ -1,0 +1,56 @@
+Session: 2026-04-16 18:55:16
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-18-40-14.txt.txt`
+- `session_logs/2026-04-16-18-45-43.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add an explicit shared-loop-entry waitstate carryover surface for the staged owner-ROM loop-front builder and pin it with a regression against the real startup-entry path.
+
+Why this task:
+- The immediately preceding GBA startup diagnostics established that the natural startup-entry path materializes `WAITCNT = 0x4014` before post-blank-save completion and carries it into the first shared-loop entry.
+- The staged loop-front builder was still only mirroring the register/stack/runtime carryover at that entry point, which left the newly proven waitstate carryover implicit and unavailable as a reusable setup seam.
+- Adding a targeted waitstate-surface helper was the smallest enabling step that improves the current stop/wake investigation without drifting into GC/Wii internals or rewriting the broader diagnostic chain in the same session.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`.
+  - Added `seed_owner_rom_shared_startup_loop_entry_waitstate_surface`.
+  - The helper now seeds the known first-shared-loop-entry waitstate surface explicitly:
+    - `WAITCNT = 0x4014`
+    - hidden `EXWAITCNT_LO = 0x0020`
+    - hidden `EXWAITCNT_HI = 0x0D00`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - Added `build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface`.
+  - Kept the existing loop-front builder behavior intact so the current stop/wake diagnostics do not churn mid-investigation.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`.
+  - Added `isolated_shared_loop_entry_builder_with_startup_waitstate_surface_matches_the_real_startup_entry_waitstate_surface_at_first_shared_loop_entry`.
+  - The regression proves the new staged builder variant matches the real startup-entry path for visible `WAITCNT` and both hidden `EXWAITCNT` halves at the first shared-loop entry boundary.
+
+Important finding:
+- The earlier startup carryover now has a concrete reusable seam instead of being only a fact proven on the natural path.
+- This means future stop/wake and reentry investigations can start from a builder that already mirrors the known shared-loop-entry waitstate surface, rather than rediscovering or manually patching that surface later in the path.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup investigation now has a reusable first-shared-loop-entry waitstate staging surface that matches the natural startup path and can be used to narrow the remaining live startup-entry-only stop divergence.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine isolated_shared_loop_entry_builder_with_startup_waitstate_surface_matches_the_real_startup_entry_waitstate_surface_at_first_shared_loop_entry -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree contained an untracked `dolrus/target-agent/` directory. I left it untouched.
+
+Likely next step:
+- Swap the active stop/wake restaging path onto the new waitstate-seeded loop-front builder and measure what the next divergence becomes once shared-loop-entry waitstate carryover is present from the start, rather than being mirrored later by ad hoc writes.
