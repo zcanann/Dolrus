@@ -1,0 +1,42 @@
+2026-04-17 16:26:48
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Chose the owner-facing desktop staged-selection surface as the next highest-leverage launcher task instead of moving into GC/Wii internals or another narrow headless cleanup pass.
+- Added dock-local controls for activating, launching, clearing, and repicking staged GBA selections, and moved that dock rendering out of the monolithic main-window state file into a focused panel module.
+
+Why this task
+- The README still prioritizes a practical browse/open-to-visible-output path for the owner above lower-value polish.
+- The previous session already made the Game Library dock self-sufficient, and its log explicitly called out the staged-selection and output docks as the next likely launcher-friction hotspots.
+- The staged-selection dock still forced the owner to leave that dock to switch active sources or launch the currently staged set, so reducing that friction was the next concrete milestone move.
+
+Files changed
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_staged_selection_panel.rs`
+
+Implementation details
+- Added a new `app_desktop_main_window_staged_selection_panel.rs` module and moved `show_staged_session_contents` into it so the staged-selection dock no longer lives inline in the large main-window state file.
+- Added a dock-level `Launch Active Selection` action so the current staged source can be launched directly from the staged-selection dock.
+- Added repo-selection actions for `Use Repo Selection`, `Launch Repo`, and `Clear Repo`, with active-source emphasis when the repo selection is currently staged for launch.
+- Added picked-file actions for `Pick ROM Files`, `Use Picked Files`, `Launch Picked Files`, and `Clear Picked Files`, again with active-source emphasis when picked files are the current launch source.
+- Kept the existing per-row `Remove` actions for both repo and picked-file lists.
+- Replaced stale `Browse For ROM Files` copy in the launcher summaries and staged-selection empty state with the actual UI label, `Pick ROM Files`.
+- Added focused tests covering the new staged-selection button enablement helpers.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the docked desktop staged-selection surface is now self-sufficient for switching between repo and picked-file launch sources and for launching the currently staged set without bouncing back to another dock or toolbar.
+
+Architecture / scope notes
+- The work stayed inside `app-desktop-deprecated` and reused the existing docked workspace patterns.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Continue reducing owner-visible launcher friction in the same desktop path, most likely by tightening the remaining output-dock actions around rerunning or reopening the latest GBA launch surfaces from the dock that already shows them.

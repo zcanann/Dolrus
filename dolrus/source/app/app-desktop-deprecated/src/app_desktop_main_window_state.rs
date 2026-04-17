@@ -38,6 +38,8 @@ mod app_desktop_main_window_launch_summary;
 mod app_desktop_main_window_persistence;
 #[path = "app_desktop_main_window/app_desktop_main_window_selection_state.rs"]
 mod app_desktop_main_window_selection_state;
+#[path = "app_desktop_main_window/app_desktop_main_window_staged_selection_panel.rs"]
+mod app_desktop_main_window_staged_selection_panel;
 #[cfg(test)]
 #[path = "app_desktop_main_window/app_desktop_main_window_tests.rs"]
 mod app_desktop_main_window_tests;
@@ -80,13 +82,11 @@ use self::app_desktop_main_window_persistence::{
     build_main_window_state_file_path, load_persisted_main_window_state, save_persisted_main_window_state,
 };
 use self::app_desktop_main_window_selection_state::{
-    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details, plural_suffix,
-    resolve_active_staged_selection_source, retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog,
+    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, plural_suffix, resolve_active_staged_selection_source,
+    retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog,
 };
 use self::app_desktop_main_window_workspace_theme::AppDesktopWorkspaceTheme;
-use self::app_desktop_main_window_workspace_widgets::{
-    WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, fit_bitmap_into_available_space, show_workspace_section_header,
-};
+use self::app_desktop_main_window_workspace_widgets::{draw_workspace_action_button, fit_bitmap_into_available_space, show_workspace_section_header};
 use crate::app_desktop_gba_path_recovery::{normalize_gba_file_path, normalize_gba_launch_plan, normalize_optional_gba_file_path};
 use crate::app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process_for_file_path;
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
@@ -1289,11 +1289,11 @@ impl AppDesktopMainWindowState {
                     self.selected_direct_rom_file_paths.len(),
                     plural_suffix(self.selected_direct_rom_file_paths.len()),
                 ),
-                "Use Browse For ROM Files to launch a ROM outside the repo library.".to_owned(),
+                "Use Pick ROM Files to launch a ROM outside the repo library.".to_owned(),
             ],
             None => vec![
                 "No game selected yet.".to_owned(),
-                "Choose a game from Game Library or Browse For ROM Files.".to_owned(),
+                "Choose a game from Game Library or Pick ROM Files.".to_owned(),
             ],
         }
     }
@@ -1402,109 +1402,6 @@ impl AppDesktopMainWindowState {
         }
 
         self.texture.as_ref()
-    }
-
-    pub(crate) fn show_staged_session_contents(
-        &mut self,
-        user_interface: &mut egui::Ui,
-    ) {
-        show_workspace_section_header(user_interface, "Game Library Selection", "Games currently selected from the repo library.");
-        user_interface.add_space(8.0);
-
-        if self.selected_repo_rom_file_paths.is_empty() {
-            user_interface
-                .label(RichText::new("No games are currently selected in Game Library.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
-        } else {
-            let selected_repo_rom_file_paths = self.selected_repo_rom_file_paths.clone();
-            let mut removed_repo_rom_file_path = None;
-
-            egui::ScrollArea::vertical().show(user_interface, |user_interface| {
-                user_interface.spacing_mut().item_spacing.y = 6.0;
-
-                for rom_file_path in &selected_repo_rom_file_paths {
-                    let browse_entry = self
-                        .browse_catalog
-                        .rom_entries()
-                        .iter()
-                        .find(|browse_entry| browse_entry.cartridge_rom_file_path() == rom_file_path.as_path());
-
-                    let save_file_path = browse_entry.map(|entry| entry.cartridge_save_file_path().to_path_buf());
-                    let save_status = browse_entry
-                        .map(|entry| entry.cartridge_save_file_exists())
-                        .unwrap_or(false);
-                    let display_title = browse_entry
-                        .map(|entry| entry.browse_title().to_owned())
-                        .unwrap_or_else(|| rom_file_path.display().to_string());
-                    let display_subtitle = browse_entry
-                        .map(|entry| entry.browse_subtitle())
-                        .unwrap_or_else(|| rom_file_path.display().to_string());
-                    let display_trailing_text = browse_entry
-                        .map(|entry| entry.browse_status())
-                        .unwrap_or_else(|| if save_status { "Save present" } else { "Save missing" }.to_owned());
-
-                    let actions = [WorkspaceActionButton::new("Remove", true, true)];
-                    let row_response = draw_workspace_detail_row(
-                        user_interface,
-                        &display_title,
-                        &display_subtitle,
-                        save_file_path
-                            .as_ref()
-                            .map(|path| format!("Save: {}", path.display()))
-                            .as_deref(),
-                        &display_trailing_text,
-                        false,
-                        save_status,
-                        &actions,
-                    );
-
-                    if row_response.button_clicked("Remove") {
-                        removed_repo_rom_file_path = Some(rom_file_path.clone());
-                    }
-                }
-            });
-
-            if let Some(removed_repo_rom_file_path) = removed_repo_rom_file_path {
-                self.remove_selected_repo_rom_file_path(&removed_repo_rom_file_path);
-            }
-        }
-
-        user_interface.add_space(12.0);
-        show_workspace_section_header(user_interface, "Picked Files", "ROM files chosen outside the repo library.");
-        user_interface.add_space(8.0);
-
-        if self.selected_direct_rom_file_paths.is_empty() {
-            let workspace_theme = AppDesktopWorkspaceTheme::default();
-            user_interface.label(RichText::new("No ROM files have been picked yet.").color(workspace_theme.foreground_preview));
-            user_interface.label(RichText::new("Use Browse For ROM Files to choose a ROM outside the game library.").color(workspace_theme.foreground_preview));
-            return;
-        }
-
-        let mut removed_rom_file_path = None;
-        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
-            user_interface.spacing_mut().item_spacing.y = 6.0;
-
-            for rom_file_path in &self.selected_direct_rom_file_paths {
-                let direct_rom_selection_details = build_direct_rom_file_selection_details(rom_file_path);
-                let actions = [WorkspaceActionButton::new("Remove", true, true)];
-                let row_response = draw_workspace_detail_row(
-                    user_interface,
-                    &direct_rom_selection_details.display_title,
-                    &direct_rom_selection_details.primary_detail,
-                    Some(&direct_rom_selection_details.secondary_detail),
-                    &direct_rom_selection_details.trailing_text,
-                    false,
-                    direct_rom_selection_details.save_file_exists,
-                    &actions,
-                );
-
-                if row_response.button_clicked("Remove") {
-                    removed_rom_file_path = Some(rom_file_path.clone());
-                }
-            }
-        });
-        if let Some(removed_rom_file_path) = removed_rom_file_path {
-            self.remove_selected_direct_rom_file_path(&removed_rom_file_path);
-        }
     }
 
     pub(crate) fn show_capture_panel_contents(
