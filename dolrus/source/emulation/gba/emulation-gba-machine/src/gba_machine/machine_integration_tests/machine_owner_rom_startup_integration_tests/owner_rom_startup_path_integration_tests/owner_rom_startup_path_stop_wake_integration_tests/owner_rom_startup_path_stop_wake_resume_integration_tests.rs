@@ -1,0 +1,234 @@
+use emulation_gba_interrupts::GbaInterruptKind;
+
+use super::super::super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
+use super::super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_word, write_halfword};
+use super::super::owner_rom_startup_addresses::{
+    OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, OWNER_ROM_IO_IF_HALFWORD_ADDRESS,
+    OWNER_ROM_IO_IME_HALFWORD_ADDRESS, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS,
+};
+use super::super::owner_rom_startup_machine_state_support::{
+    stage_owner_rom_no_bios_irq_handler_callback_thunk, step_machine_until_current_instruction_address,
+    step_machine_until_current_instruction_address_with_machine_steps,
+};
+use super::owner_rom_startup_path_stop_wake_test_support::{
+    build_seeded_stop_request_machines_after_callback_return_suffix, read_arm7tdmi_general_register_values,
+    restage_seeded_stop_request_current_loop_front_handoff,
+};
+
+fn build_seeded_stop_request_restaged_loop_front_handoff_machines() -> (super::GbaMachine, super::GbaMachine) {
+    let (full_startup_entry_machine, mut restaged_loop_front_machine) = build_seeded_stop_request_machines_after_callback_return_suffix();
+
+    restage_seeded_stop_request_current_loop_front_handoff(&mut restaged_loop_front_machine);
+
+    (full_startup_entry_machine, restaged_loop_front_machine)
+}
+
+fn assert_seeded_stop_request_machine_surfaces_match(
+    full_startup_entry_machine: &super::GbaMachine,
+    restaged_loop_front_machine: &super::GbaMachine,
+    comparison_context: &str,
+) {
+    assert_eq!(
+        full_startup_entry_machine.runtime_state().unwrap(),
+        restaged_loop_front_machine.runtime_state().unwrap(),
+        "runtime state diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_arm7tdmi_general_register_values(full_startup_entry_machine),
+        read_arm7tdmi_general_register_values(restaged_loop_front_machine),
+        "general registers diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_low_power_state, restaged_loop_front_machine.arm7tdmi_low_power_state,
+        "low-power state diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_irq_entry_delay_remaining_cycles, restaged_loop_front_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        "IRQ entry delay diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.active_game_pak_irq_entry_delay_cycles, restaged_loop_front_machine.active_game_pak_irq_entry_delay_cycles,
+        "active Game Pak IRQ delay diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.pending_game_pak_irq_entry_delay_cycles, restaged_loop_front_machine.pending_game_pak_irq_entry_delay_cycles,
+        "pending Game Pak IRQ delay diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state, restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state,
+        "Game Pak prefetch state diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_sequential_fetch_queue, restaged_loop_front_machine.arm7tdmi_sequential_fetch_queue,
+        "sequential fetch queue diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_next_instruction_fetch_is_sequential, restaged_loop_front_machine.arm7tdmi_next_instruction_fetch_is_sequential,
+        "next-instruction fetch mode diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS),
+        "flag-service backup diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS),
+        "KEYCNT diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS),
+        "IE diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS),
+        "IF diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS),
+        "IME diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        "runtime hardware flag diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_word(full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        read_word(restaged_loop_front_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        "runtime loop counter diverged {comparison_context}"
+    );
+}
+
+#[test]
+fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_staged_no_bios_irq_return_boundary()
+{
+    let (mut full_startup_entry_machine, mut restaged_loop_front_machine) = build_seeded_stop_request_restaged_loop_front_handoff_machines();
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        stage_owner_rom_no_bios_irq_handler_callback_thunk(machine);
+    }
+
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after staging the no-bios IRQ handler thunk",
+    );
+
+    let full_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+    let restaged_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+
+    assert!(full_reached_flag_service_stop_boundary);
+    assert!(restaged_reached_flag_service_stop_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the real stop boundary before Stop executes",
+    );
+
+    let full_stop_instruction_step = full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_stop_instruction_step = restaged_loop_front_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(full_stop_instruction_step, restaged_stop_instruction_step);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after executing the Stop instruction",
+    );
+    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        machine.request_game_pak_interrupt().unwrap();
+    }
+
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after queuing the Game Pak wake request",
+    );
+
+    let full_delayed_stop_step_outcome = full_startup_entry_machine.step(1).unwrap();
+    let restaged_delayed_stop_step_outcome = restaged_loop_front_machine.step(1).unwrap();
+
+    assert_eq!(full_delayed_stop_step_outcome, restaged_delayed_stop_step_outcome);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after the first wake-delay machine step",
+    );
+    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+
+    let full_irq_entry_step_outcome = full_startup_entry_machine.step(6).unwrap();
+    let restaged_irq_entry_step_outcome = restaged_loop_front_machine.step(6).unwrap();
+
+    assert_eq!(full_irq_entry_step_outcome, restaged_irq_entry_step_outcome);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the staged no-bios IRQ entry boundary",
+    );
+    assert_eq!(
+        read_halfword(&full_startup_entry_machine, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS) & GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask()
+    );
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        write_halfword(machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+    }
+
+    let full_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+    let restaged_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_flag_service_resume_boundary);
+    assert!(restaged_reached_flag_service_resume_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after the staged no-bios IRQ handler returns into owner-ROM resume code",
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
+    );
+    assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&restaged_loop_front_machine);
+}
