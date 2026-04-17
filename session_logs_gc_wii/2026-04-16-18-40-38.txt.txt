@@ -1,0 +1,28 @@
+Session: 2026-04-16 18:40:38
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by removing redundant desktop diagnostics plumbing that duplicated command construction and retained unused result payload data.
+
+Summary:
+- Deleted the duplicate GC/Wii `to_app_desktop_command_arguments` builder and switched the desktop retry surfaces to reuse the existing shared `to_headless_command_arguments` path instead.
+- Removed the one-off native-main-window GC/Wii diagnostics options helper and built the optional GameCube IPL wiring directly at the call sites, keeping the state flow in one place.
+- Dropped the unused raw `headless_output` field from `AppDesktopMainWindowGcWiiDiagnosticsResult`; the native window only consumes the already formatted diagnostics text, so retaining the raw copy was redundant.
+- Updated the affected regression tests to exercise the slimmer GC/Wii diagnostics path without reintroducing the deleted helper or unused result field.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Verification:
+- Ran `cargo test --workspace` from `dolrus/`.
+- Ran `cargo fmt --all` from `dolrus/`.
+
+Notes:
+- This was a controlled-burn cleanup inside the active GC/Wii desktop diagnostics surface only; no unrelated GC/Wii milestone work was added.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched.
+- No ADR was needed; the cleanup stayed within existing `app/*` responsibilities and reduced duplication rather than changing architecture.
+
+Most likely next step:
+- Continue controlled burn in the GC/Wii diagnostics path by removing any remaining desktop-only duplication between the summary/command-preview surfaces and the shared diagnostics plan before adding more overrides.

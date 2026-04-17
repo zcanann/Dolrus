@@ -32,7 +32,7 @@ use self::app_desktop_main_window_command_preview::{
     show_main_window_selection_summary,
 };
 use self::app_desktop_main_window_gc_wii_diagnostics_execution::{
-    AppDesktopMainWindowGcWiiDiagnosticsResult, build_native_main_window_gc_wii_diagnostics_options, execute_gc_wii_disc_diagnostics_for_native_main_window,
+    AppDesktopMainWindowGcWiiDiagnosticsResult, execute_gc_wii_disc_diagnostics_for_native_main_window,
 };
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
@@ -82,6 +82,7 @@ pub struct AppDesktopMainWindowState {
     selected_direct_rom_file_paths: Vec<PathBuf>,
     selected_gc_wii_disc_file_path: Option<PathBuf>,
     selected_gamecube_ipl_file_path: Option<PathBuf>,
+    gc_wii_main_dol_instruction_count: u64,
     active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     last_attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     last_launch_result: Option<AppDesktopMainWindowLaunchResult>,
@@ -111,6 +112,7 @@ impl AppDesktopMainWindowState {
             selected_direct_rom_file_paths: Vec::new(),
             selected_gc_wii_disc_file_path: None,
             selected_gamecube_ipl_file_path: None,
+            gc_wii_main_dol_instruction_count: 1,
             active_staged_selection_source: None,
             last_attempted_launch_plan: None,
             last_launch_result: None,
@@ -322,6 +324,20 @@ impl AppDesktopMainWindowState {
         self.last_copied_command_label = None;
     }
 
+    fn set_gc_wii_main_dol_instruction_count(
+        &mut self,
+        main_dol_instruction_count: u64,
+    ) {
+        let main_dol_instruction_count = main_dol_instruction_count.max(1);
+        if self.gc_wii_main_dol_instruction_count == main_dol_instruction_count {
+            return;
+        }
+
+        self.gc_wii_main_dol_instruction_count = main_dol_instruction_count;
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
     pub fn launch_selected_gc_wii_disc_diagnostics(&mut self) {
         if self.background_task_in_progress() {
             self.last_gc_wii_error_message = Some("A background desktop task is already running.".to_owned());
@@ -434,7 +450,13 @@ impl AppDesktopMainWindowState {
         self.selected_gc_wii_disc_file_path
             .as_ref()
             .map(|selected_disc_file_path| {
-                build_native_main_window_gc_wii_diagnostics_options(selected_disc_file_path.clone(), self.selected_gamecube_ipl_file_path.clone())
+                let mut diagnostics_options = AppDesktopGcWiiDiscDiagnosticsOptions::new(selected_disc_file_path.clone())
+                    .with_main_dol_instruction_count(self.gc_wii_main_dol_instruction_count);
+                if let Some(selected_gamecube_ipl_file_path) = &self.selected_gamecube_ipl_file_path {
+                    diagnostics_options = diagnostics_options.with_gamecube_ipl_file_path(selected_gamecube_ipl_file_path.clone());
+                }
+
+                diagnostics_options
             })
     }
 
@@ -1340,7 +1362,7 @@ impl AppDesktopMainWindowState {
                         .into_iter()
                         .chain(
                             diagnostics_plan
-                                .to_app_desktop_command_arguments()
+                                .to_headless_command_arguments()
                                 .iter()
                                 .map(String::as_str),
                         ),
@@ -1522,6 +1544,48 @@ impl AppDesktopMainWindowState {
                             .color(workspace_theme.foreground_preview),
                     );
                 }
+
+                user_interface.add_space(8.0);
+                Frame::new()
+                    .fill(workspace_theme.background_panel)
+                    .stroke(Stroke::new(1.0, workspace_theme.background_control_secondary_dark))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(8))
+                    .show(user_interface, |user_interface| {
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(
+                                RichText::new("Main-DOL Instruction Budget")
+                                    .strong()
+                                    .color(workspace_theme.foreground),
+                            );
+                            user_interface.add_space(user_interface.available_width());
+                            user_interface.label(
+                                RichText::new(format!("{} instructions", self.gc_wii_main_dol_instruction_count))
+                                    .color(workspace_theme.foreground),
+                            );
+                        });
+                        user_interface.add_space(6.0);
+                        user_interface.label(
+                            RichText::new(
+                                "Controls how many main-DOL instructions the bundled diagnostics run executes after the apploader handoff.",
+                            )
+                            .color(workspace_theme.foreground_preview),
+                        );
+                        user_interface.add_space(6.0);
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(RichText::new("Instruction count").color(workspace_theme.foreground));
+                            let mut main_dol_instruction_count = self.gc_wii_main_dol_instruction_count;
+                            let response = user_interface.add_enabled(
+                                !background_task_in_progress,
+                                egui::DragValue::new(&mut main_dol_instruction_count)
+                                    .range(1..=u64::MAX)
+                                    .speed(1.0),
+                            );
+                            if response.changed() {
+                                self.set_gc_wii_main_dol_instruction_count(main_dol_instruction_count);
+                            }
+                        });
+                    });
             } else {
                 user_interface.label(
                     RichText::new("No GC/Wii disc file is selected yet. Use Pick Disc to choose a GameCube or Wii image.")
@@ -1538,9 +1602,12 @@ impl AppDesktopMainWindowState {
                 );
                 user_interface.add_space(8.0);
                 let summary_trailing_text = format!(
-                    "{} | {}",
+                    "{} | {} | {} instr",
                     last_gc_wii_diagnostics_result.diagnostics_summary.boot_program_counter_hex(),
-                    last_gc_wii_diagnostics_result.diagnostics_summary.main_dol_stop_reason()
+                    last_gc_wii_diagnostics_result.diagnostics_summary.main_dol_stop_reason(),
+                    last_gc_wii_diagnostics_result
+                        .diagnostics_manifest
+                        .main_dol_instruction_count,
                 );
                 draw_workspace_detail_row(
                     user_interface,
@@ -1596,7 +1663,7 @@ impl AppDesktopMainWindowState {
             show_workspace_section_header(
                 user_interface,
                 "Output",
-                "This dock supports the selected disc plus an optional GameCube IPL file. More advanced overrides such as Wii common keys and custom capture limits remain on the CLI for now.",
+                "This dock supports the selected disc, an optional GameCube IPL file, and the main-DOL instruction count. Wii common keys and capture-specific overrides remain on the CLI for now.",
             );
             user_interface.add_space(8.0);
 

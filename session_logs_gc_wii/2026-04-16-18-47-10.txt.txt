@@ -1,0 +1,25 @@
+Session: 2026-04-16 18:47:10
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by exposing the bundled main-DOL instruction budget in the docked desktop diagnostics surface so the current desktop selection can drive a deeper stepped run without dropping to CLI-only overrides.
+
+Summary:
+- Added a GC/Wii dock state field for the current main-DOL instruction budget and threaded it through the existing shared `AppDesktopGcWiiDiscDiagnosticsOptions` path instead of creating a desktop-only diagnostics branch.
+- Added a docked `DragValue` control for the main-DOL instruction count next to the existing disc and optional GameCube IPL selection so the owner can tune the stepped diagnostics budget in the same workspace surface.
+- Updated the latest-result summary and dock copy text to reflect that the desktop surface now supports the main-DOL instruction count in addition to the selected disc and optional GameCube IPL file.
+- Extended regression coverage so GC/Wii retry/headless command previews prefer the current instruction-count selection over a stale previous result, and so the current diagnostics options carry the selected count.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Built on top of the existing uncommitted lane-local GC/Wii diagnostics cleanup already present in the same desktop files rather than forking a separate surface.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched again.
+- No ADR was needed; the work stayed in `app/*`, reused the existing shared diagnostics plan/command seam, and preserved dependency direction.
+
+Most likely next step:
+- Expose one more high-value GC/Wii diagnostics override through the same docked surface, likely a repeatable Wii common-key entry flow or a capture-limit control, now that the dock already supports both optional GameCube IPL input and a non-default stepped main-DOL budget.

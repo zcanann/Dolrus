@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use common_errors::DolrusError;
 use common_filesystem::GcWiiDiscDiagnosticsManifest;
@@ -13,7 +13,6 @@ pub(crate) struct AppDesktopMainWindowGcWiiDiagnosticsResult {
     pub(crate) diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
     pub(crate) diagnostics_manifest: GcWiiDiscDiagnosticsManifest,
     pub(crate) diagnostics_summary: AppDesktopGcWiiDiscDiagnosticsSummary,
-    pub(crate) headless_output: String,
     pub(crate) formatted_output: String,
 }
 
@@ -46,21 +45,8 @@ where
         diagnostics_plan,
         diagnostics_manifest,
         diagnostics_summary,
-        headless_output,
         formatted_output,
     })
-}
-
-pub(crate) fn build_native_main_window_gc_wii_diagnostics_options(
-    disc_file_path: PathBuf,
-    gamecube_ipl_file_path: Option<PathBuf>,
-) -> AppDesktopGcWiiDiscDiagnosticsOptions {
-    let mut diagnostics_options = AppDesktopGcWiiDiscDiagnosticsOptions::new(disc_file_path);
-    if let Some(gamecube_ipl_file_path) = gamecube_ipl_file_path {
-        diagnostics_options = diagnostics_options.with_gamecube_ipl_file_path(gamecube_ipl_file_path);
-    }
-
-    diagnostics_options
 }
 
 #[cfg(test)]
@@ -71,16 +57,17 @@ mod tests {
 
     use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
-    use super::{build_native_main_window_gc_wii_diagnostics_options, execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor};
+    use super::execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor;
+    use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
 
     #[test]
     fn execute_gc_wii_disc_diagnostics_for_native_main_window_loads_the_manifest_back_into_a_structured_result() {
         let temporary_directory = create_temporary_diagnostics_directory("native-main-window-result");
         let diagnostics_directory_path = temporary_directory.join("captures");
-        let diagnostics_options =
-            build_native_main_window_gc_wii_diagnostics_options(PathBuf::from("C:/roms/Wind Waker.gcm"), Some(PathBuf::from("C:/roms/gc-ipl.bin")))
-                .with_diagnostics_directory_path(diagnostics_directory_path.clone())
-                .with_main_dol_instruction_count(18);
+        let diagnostics_options = AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Wind Waker.gcm"))
+            .with_gamecube_ipl_file_path(PathBuf::from("C:/roms/gc-ipl.bin"))
+            .with_diagnostics_directory_path(diagnostics_directory_path.clone())
+            .with_main_dol_instruction_count(18);
 
         let diagnostics_result = execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor(
             Path::new("C:/Projects/Dolrus/dolrus"),

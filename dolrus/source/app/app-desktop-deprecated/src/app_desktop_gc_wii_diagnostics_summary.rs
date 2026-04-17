@@ -116,7 +116,7 @@ fn build_gc_wii_desktop_retry_command_line(diagnostics_plan: &AppDesktopGcWiiDis
             .into_iter()
             .chain(
                 diagnostics_plan
-                    .to_app_desktop_command_arguments()
+                    .to_headless_command_arguments()
                     .iter()
                     .map(String::as_str),
             ),

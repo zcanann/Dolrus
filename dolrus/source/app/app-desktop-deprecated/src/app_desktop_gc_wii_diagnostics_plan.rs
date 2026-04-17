@@ -218,19 +218,6 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
 
         command_arguments
     }
-
-    pub fn to_app_desktop_command_arguments(&self) -> Vec<String> {
-        let mut command_arguments = vec![
-            "gc-wii-disc-diagnostics".to_owned(),
-            "--disc-file".to_owned(),
-            self.disc_file_path.display().to_string(),
-            "--diagnostics-directory".to_owned(),
-            self.diagnostics_directory_path.display().to_string(),
-        ];
-
-        command_arguments.extend(self.to_headless_command_arguments().into_iter().skip(5));
-        command_arguments
-    }
 }
 
 pub fn build_gc_wii_disc_diagnostics_plan(
@@ -363,7 +350,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            plan.to_app_desktop_command_arguments(),
+            plan.to_headless_command_arguments(),
             vec![
                 "gc-wii-disc-diagnostics".to_owned(),
                 "--disc-file".to_owned(),
