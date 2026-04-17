@@ -1,0 +1,26 @@
+Session: 2026-04-17 11:31:19
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open maintainability by extracting the live selected-disc/details/common-key dock panel out of the deprecated main-window state monolith into a focused GC/Wii helper module while preserving the current diagnostics and direct-action behavior.
+
+Summary:
+- Added `app_desktop_main_window_gc_wii_selection_panel.rs` to own the selected-disc summary row, optional GameCube IPL row, and Wii common-key editor/list inside the GC/Wii diagnostics dock.
+- Removed that live-selection UI assembly block from `app_desktop_main_window_state.rs` and now delegate to the focused selection-panel module instead.
+- Added helper tests covering the extracted selection diagnostics-directory detail and the `Running`/`Ready`/`Selected` trailing-state labels so future GC/Wii dock refactors keep the current live-selection behavior pinned.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_selection_panel.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-11-31-19.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated gc_wii_selection -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii desktop refactor unit.
+- No ADR was needed because this stayed within the existing deprecated desktop GC/Wii module boundary and did not change dependency direction.
+
+Most likely next step:
+- Continue shrinking `app_desktop_main_window_state.rs` by extracting the remaining top-level GC/Wii diagnostics surface assembly, most likely the repo-disc browser and top action/error section, while keeping the current desktop behavior pinned with helper tests.

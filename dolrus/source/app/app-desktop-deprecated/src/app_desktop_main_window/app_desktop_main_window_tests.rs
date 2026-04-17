@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use common_errors::DolrusError;
@@ -19,6 +20,7 @@ use super::app_desktop_main_window_gc_wii_direct_execution::{
     gc_wii_direct_boot_state_artifact_file_path, gc_wii_direct_main_dol_step_artifact_file_path,
 };
 use super::app_desktop_main_window_gc_wii_latest_result::{build_gc_wii_latest_result_manifest_detail, build_gc_wii_latest_result_secondary_detail};
+use super::app_desktop_main_window_gc_wii_selection_panel::{build_gc_wii_selection_diagnostics_directory_detail, build_gc_wii_selection_trailing_text};
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
 use super::app_desktop_main_window_launch_failure::{AppDesktopMainWindowLaunchFailure, build_launch_failure_summary_lines};
 use super::app_desktop_main_window_launch_summary::build_launch_result_summary_lines;
@@ -1325,6 +1327,129 @@ fn build_gc_wii_latest_result_actions_skip_run_current_selection_when_stale_last
         .collect::<Vec<_>>();
 
     assert_eq!(action_labels, vec!["Run Again"]);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_selection_diagnostics_directory_detail_prefers_the_live_plan() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-directory-live-plan");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    let selected_disc_file_path = PathBuf::from("C:/roms/Mario Galaxy.iso");
+    main_window_state.set_selected_gc_wii_disc_file_path(selected_disc_file_path.clone());
+    main_window_state.last_gc_wii_diagnostics_result = Some(build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-selection-directory-live-plan",
+        PathBuf::from("C:/roms/Old Result.iso"),
+        None,
+        "C:/captures/old-result",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    ));
+
+    let directory_detail = build_gc_wii_selection_diagnostics_directory_detail(&main_window_state);
+    let expected_plan = build_gc_wii_disc_diagnostics_plan(
+        &temporary_repository_root.join("dolrus"),
+        &AppDesktopGcWiiDiscDiagnosticsOptions::new(selected_disc_file_path),
+    )
+    .unwrap();
+
+    assert_eq!(
+        directory_detail,
+        format!("Diagnostics Directory: {}", expected_plan.diagnostics_directory_path().display())
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_selection_diagnostics_directory_detail_falls_back_to_the_last_successful_bundle() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-directory-last-result");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    let last_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-selection-directory-last-result",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        "C:/captures/gc-wii-selection-directory-last-result",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    let expected_directory_path = last_result
+        .diagnostics_plan
+        .diagnostics_directory_path()
+        .to_path_buf();
+    main_window_state.last_gc_wii_diagnostics_result = Some(last_result);
+
+    let directory_detail = build_gc_wii_selection_diagnostics_directory_detail(&main_window_state);
+
+    assert_eq!(directory_detail, format!("Diagnostics Directory: {}", expected_directory_path.display()));
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_selection_trailing_text_reports_running_when_a_background_task_is_active() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let (_sender, receiver) = mpsc::channel();
+    main_window_state.pending_gc_wii_diagnostics_receiver = Some(receiver);
+
+    assert_eq!(build_gc_wii_selection_trailing_text(&main_window_state), "Running");
+}
+
+#[test]
+fn build_gc_wii_selection_trailing_text_reports_ready_when_the_live_selection_matches_the_last_result() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-trailing-ready");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    let matching_disc_file_path = PathBuf::from("C:/roms/Mario Galaxy.iso");
+    let matching_ipl_file_path = PathBuf::from("C:/roms/gc-ipl.bin");
+    let mut diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-selection-trailing-ready",
+        matching_disc_file_path.clone(),
+        Some(matching_ipl_file_path.clone()),
+        "C:/captures/gc-wii-selection-trailing-ready",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    diagnostics_result.diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+        &temporary_repository_root.join("dolrus"),
+        &AppDesktopGcWiiDiscDiagnosticsOptions::new(matching_disc_file_path.clone()).with_gamecube_ipl_file_path(matching_ipl_file_path.clone()),
+    )
+    .unwrap();
+    main_window_state.last_gc_wii_diagnostics_result = Some(diagnostics_result);
+    main_window_state.set_selected_gc_wii_disc_file_path(matching_disc_file_path);
+    main_window_state.set_selected_gamecube_ipl_file_path(matching_ipl_file_path);
+
+    assert_eq!(build_gc_wii_selection_trailing_text(&main_window_state), "Ready");
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_selection_trailing_text_reports_selected_when_the_live_selection_differs() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-trailing-selected");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_gc_wii_diagnostics_result = Some(build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-selection-trailing-selected",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        "C:/captures/gc-wii-selection-trailing-selected",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    ));
+    main_window_state.set_selected_gc_wii_disc_file_path(PathBuf::from("C:/roms/Wind Waker.gcm"));
+
+    assert_eq!(build_gc_wii_selection_trailing_text(&main_window_state), "Selected");
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
