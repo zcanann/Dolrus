@@ -8,6 +8,8 @@ mod app_desktop_main_window_gc_wii_diagnostics_controls;
 mod app_desktop_main_window_gc_wii_diagnostics_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs"]
 mod app_desktop_main_window_gc_wii_diagnostics_selection;
+#[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs"]
+mod app_desktop_main_window_gc_wii_direct_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_latest_result.rs"]
 mod app_desktop_main_window_gc_wii_latest_result;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_plan_comparison.rs"]
@@ -54,6 +56,9 @@ use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
     AppDesktopMainWindowGcWiiDiagnosticsSelection, DEFAULT_WII_COMMON_KEY_INDEX, format_gc_wii_common_key_bytes, format_gc_wii_common_key_indexes,
     parse_gc_wii_common_key_hex,
 };
+use self::app_desktop_main_window_gc_wii_direct_execution::{
+    AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionOutput, execute_gc_wii_disc_inspection_plan_for_native_main_window,
+};
 use self::app_desktop_main_window_gc_wii_plan_comparison::gc_wii_diagnostics_plans_match;
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
@@ -97,6 +102,12 @@ enum AppDesktopMainWindowBottomDockTab {
     LaunchOutput,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum AppDesktopMainWindowGcWiiOutputKind {
+    Diagnostics,
+    Direct(AppDesktopMainWindowGcWiiDirectExecutionKind),
+}
+
 pub struct AppDesktopMainWindowState {
     working_directory: PathBuf,
     main_window_state_file_path: Option<PathBuf>,
@@ -114,9 +125,12 @@ pub struct AppDesktopMainWindowState {
     last_error_message: Option<String>,
     last_gc_wii_error_message: Option<String>,
     last_gc_wii_diagnostics_result: Option<AppDesktopMainWindowGcWiiDiagnosticsResult>,
+    last_gc_wii_output_text: Option<String>,
+    last_gc_wii_output_kind: Option<AppDesktopMainWindowGcWiiOutputKind>,
     last_copied_command_label: Option<&'static str>,
     pending_launch_receiver: Option<Receiver<Result<AppDesktopMainWindowLaunchResult, DolrusError>>>,
     pending_gc_wii_diagnostics_receiver: Option<Receiver<Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError>>>,
+    pending_gc_wii_direct_execution_receiver: Option<Receiver<Result<AppDesktopMainWindowGcWiiDirectExecutionOutput, DolrusError>>>,
     texture: Option<TextureHandle>,
     preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
     active_left_dock_tab: AppDesktopMainWindowLeftDockTab,
@@ -150,9 +164,12 @@ impl AppDesktopMainWindowState {
             last_error_message: None,
             last_gc_wii_error_message,
             last_gc_wii_diagnostics_result: None,
+            last_gc_wii_output_text: None,
+            last_gc_wii_output_kind: None,
             last_copied_command_label: None,
             pending_launch_receiver: None,
             pending_gc_wii_diagnostics_receiver: None,
+            pending_gc_wii_direct_execution_receiver: None,
             texture: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             active_left_dock_tab: AppDesktopMainWindowLeftDockTab::GameLibrary,
@@ -261,6 +278,8 @@ impl AppDesktopMainWindowState {
         ) {
             Ok(restored_gc_wii_diagnostics_result) => {
                 self.last_gc_wii_error_message = None;
+                self.last_gc_wii_output_text = Some(restored_gc_wii_diagnostics_result.formatted_output.clone());
+                self.last_gc_wii_output_kind = Some(AppDesktopMainWindowGcWiiOutputKind::Diagnostics);
                 self.last_gc_wii_diagnostics_result = Some(restored_gc_wii_diagnostics_result);
             }
             Err(error) => {
@@ -679,6 +698,29 @@ impl AppDesktopMainWindowState {
         self.pending_gc_wii_diagnostics_receiver = Some(diagnostics_result_receiver);
     }
 
+    pub fn launch_selected_gc_wii_disc_inspection(&mut self) {
+        if self.background_task_in_progress() {
+            self.last_gc_wii_error_message = Some("A background desktop task is already running.".to_owned());
+            return;
+        }
+
+        let Some(diagnostics_plan) = self.build_current_gc_wii_diagnostics_plan() else {
+            self.last_gc_wii_error_message = Some("Pick a GC/Wii disc file before running inspection.".to_owned());
+            return;
+        };
+
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+
+        let working_directory = self.working_directory.clone();
+        let (direct_execution_sender, direct_execution_receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let direct_execution_result = execute_gc_wii_disc_inspection_plan_for_native_main_window(&working_directory, diagnostics_plan);
+            let _ = direct_execution_sender.send(direct_execution_result);
+        });
+        self.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
+    }
+
     pub fn launch_selected_direct_rom_files(&mut self) {
         if self.selected_direct_rom_file_paths.is_empty() {
             self.last_error_message = Some("Pick at least one direct GBA ROM file before launching.".to_owned());
@@ -907,6 +949,7 @@ impl AppDesktopMainWindowState {
         context: &egui::Context,
     ) {
         self.poll_pending_gc_wii_diagnostics_result(context);
+        self.poll_pending_gc_wii_direct_execution_result(context);
 
         let Some(pending_launch_receiver) = self.pending_launch_receiver.as_ref() else {
             return;
@@ -952,6 +995,8 @@ impl AppDesktopMainWindowState {
         match pending_gc_wii_diagnostics_receiver.try_recv() {
             Ok(Ok(diagnostics_result)) => {
                 self.last_gc_wii_error_message = None;
+                self.last_gc_wii_output_text = Some(diagnostics_result.formatted_output.clone());
+                self.last_gc_wii_output_kind = Some(AppDesktopMainWindowGcWiiOutputKind::Diagnostics);
                 self.last_gc_wii_diagnostics_result = Some(diagnostics_result);
                 self.pending_gc_wii_diagnostics_receiver = None;
                 self.persist_current_state_or_record_error();
@@ -968,6 +1013,38 @@ impl AppDesktopMainWindowState {
             Err(TryRecvError::Disconnected) => {
                 self.pending_gc_wii_diagnostics_receiver = None;
                 self.last_gc_wii_error_message = Some("The native main window lost its background GC/Wii diagnostics worker.".to_owned());
+                context.request_repaint();
+            }
+        }
+    }
+
+    fn poll_pending_gc_wii_direct_execution_result(
+        &mut self,
+        context: &egui::Context,
+    ) {
+        let Some(pending_gc_wii_direct_execution_receiver) = self.pending_gc_wii_direct_execution_receiver.as_ref() else {
+            return;
+        };
+
+        match pending_gc_wii_direct_execution_receiver.try_recv() {
+            Ok(Ok(direct_execution_output)) => {
+                self.last_gc_wii_error_message = None;
+                self.last_gc_wii_output_text = Some(direct_execution_output.formatted_output);
+                self.last_gc_wii_output_kind = Some(AppDesktopMainWindowGcWiiOutputKind::Direct(direct_execution_output.kind));
+                self.pending_gc_wii_direct_execution_receiver = None;
+                context.request_repaint();
+            }
+            Ok(Err(error)) => {
+                self.pending_gc_wii_direct_execution_receiver = None;
+                self.last_gc_wii_error_message = Some(error.message().to_owned());
+                context.request_repaint();
+            }
+            Err(TryRecvError::Empty) => {
+                context.request_repaint_after(Duration::from_millis(50));
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.pending_gc_wii_direct_execution_receiver = None;
+                self.last_gc_wii_error_message = Some("The native main window lost its background GC/Wii inspection worker.".to_owned());
                 context.request_repaint();
             }
         }
@@ -998,12 +1075,18 @@ impl AppDesktopMainWindowState {
     }
 
     pub(crate) fn status_line(&self) -> String {
+        if let Some(pending_gc_wii_direct_execution_kind) = self.pending_gc_wii_direct_execution_kind() {
+            return pending_gc_wii_direct_execution_kind
+                .pending_status_line()
+                .to_owned();
+        }
+
         if self.pending_gc_wii_diagnostics_receiver.is_some() {
             return "Running GC/Wii diagnostics through app-headless...".to_owned();
         }
 
         if let Some(last_gc_wii_error_message) = &self.last_gc_wii_error_message {
-            return format!("Last GC/Wii diagnostics error: {last_gc_wii_error_message}");
+            return format!("Last GC/Wii command error: {last_gc_wii_error_message}");
         }
 
         build_main_window_status_line(
@@ -1185,7 +1268,15 @@ impl AppDesktopMainWindowState {
     }
 
     fn background_task_in_progress(&self) -> bool {
-        self.pending_launch_receiver.is_some() || self.pending_gc_wii_diagnostics_receiver.is_some()
+        self.pending_launch_receiver.is_some() || self.pending_gc_wii_diagnostics_receiver.is_some() || self.pending_gc_wii_direct_execution_receiver.is_some()
+    }
+
+    fn pending_gc_wii_direct_execution_kind(&self) -> Option<AppDesktopMainWindowGcWiiDirectExecutionKind> {
+        if self.pending_gc_wii_direct_execution_receiver.is_some() {
+            return Some(AppDesktopMainWindowGcWiiDirectExecutionKind::Inspect);
+        }
+
+        None
     }
 
     fn texture_handle(
@@ -1994,7 +2085,9 @@ impl AppDesktopMainWindowState {
                         })
                     })
                     .unwrap_or_else(|| "<unavailable>".to_owned());
-                let selection_trailing_text = if self.pending_gc_wii_diagnostics_receiver.is_some() {
+                let selection_trailing_text = if self.pending_gc_wii_diagnostics_receiver.is_some()
+                    || self.pending_gc_wii_direct_execution_receiver.is_some()
+                {
                     "Running"
                 } else if self.current_gc_wii_diagnostics_selection_matches_last_result() {
                     "Ready"
@@ -2015,12 +2108,17 @@ impl AppDesktopMainWindowState {
                     self.last_gc_wii_error_message.is_none(),
                     &[
                         WorkspaceActionButton::new("Run", !background_task_in_progress, false),
+                        WorkspaceActionButton::new("Inspect", !background_task_in_progress, false),
                         WorkspaceActionButton::new("Clear", !background_task_in_progress, false),
                     ],
                 );
 
                 if row_response.button_clicked("Run") {
                     self.launch_selected_gc_wii_disc_diagnostics();
+                    context.request_repaint();
+                }
+                if row_response.button_clicked("Inspect") {
+                    self.launch_selected_gc_wii_disc_inspection();
                     context.request_repaint();
                 }
                 if row_response.button_clicked("Clear") {
@@ -2210,21 +2308,32 @@ impl AppDesktopMainWindowState {
             show_workspace_section_header(
                 user_interface,
                 "Output",
-                "This dock supports the selected disc, an optional GameCube IPL file, Wii common keys, the apploader callback budget, the main-DOL instruction count, the main-DOL trace count, read/write capture limits, and optional capture-address overrides.",
+                "This dock can run direct GC/Wii inspection plus the shared diagnostics bundle, while preserving the latest successful diagnostics artifacts for reopen and rerun workflows.",
             );
             user_interface.add_space(8.0);
 
-            let output_text = self
-                .last_gc_wii_diagnostics_result
-                .as_ref()
-                .map(|diagnostics_result| diagnostics_result.formatted_output.as_str());
-            let output_message = if self.pending_gc_wii_diagnostics_receiver.is_some() {
+            let output_text = self.last_gc_wii_output_text.as_deref();
+            let output_message = if let Some(pending_gc_wii_direct_execution_kind) = self.pending_gc_wii_direct_execution_kind() {
+                Some(pending_gc_wii_direct_execution_kind.pending_output_message())
+            } else if self.pending_gc_wii_diagnostics_receiver.is_some() {
                 Some("Running GC/Wii diagnostics...")
             } else if output_text.is_none() {
-                Some("No GC/Wii diagnostics output recorded yet.")
+                Some("No GC/Wii output recorded yet.")
             } else {
                 None
             };
+            let output_source_label = match self.last_gc_wii_output_kind {
+                Some(AppDesktopMainWindowGcWiiOutputKind::Diagnostics) => Some("Latest output source: GC/Wii diagnostics bundle."),
+                Some(AppDesktopMainWindowGcWiiOutputKind::Direct(AppDesktopMainWindowGcWiiDirectExecutionKind::Inspect)) => {
+                    Some("Latest output source: GC/Wii direct inspection.")
+                }
+                None => None,
+            };
+
+            if let Some(output_source_label) = output_source_label {
+                user_interface.label(RichText::new(output_source_label).color(workspace_theme.foreground_preview));
+                user_interface.add_space(6.0);
+            }
 
             if let Some(output_message) = output_message {
                 user_interface.label(RichText::new(output_message).color(workspace_theme.foreground_preview));

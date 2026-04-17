@@ -14,6 +14,7 @@ use super::app_desktop_main_window_command_preview::{
 use super::app_desktop_main_window_gc_wii_artifact_open::{AppDesktopMainWindowGcWiiArtifactKind, AppDesktopMainWindowGcWiiOpenTarget};
 use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
+use super::app_desktop_main_window_gc_wii_direct_execution::{AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionOutput};
 use super::app_desktop_main_window_gc_wii_latest_result::{build_gc_wii_latest_result_manifest_detail, build_gc_wii_latest_result_secondary_detail};
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
 use super::app_desktop_main_window_launch_failure::{AppDesktopMainWindowLaunchFailure, build_launch_failure_summary_lines};
@@ -282,6 +283,16 @@ fn build_main_window_status_line_reports_html_viewer_publication_and_reopen_fail
         build_main_window_status_line(false, Some(&failed_launch_result), None),
         "Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html', but browser open failed: browser unavailable"
     );
+}
+
+#[test]
+fn status_line_reports_running_gc_wii_inspection_before_other_launch_status() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let (_direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
+    main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
+    main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
+
+    assert_eq!(main_window_state.status_line(), "Running GC/Wii inspection through app-headless...");
 }
 
 #[test]
@@ -1075,6 +1086,60 @@ fn launch_last_gc_wii_diagnostics_again_requires_a_successful_result() {
         Some("app-desktop could not rerun the last GC/Wii diagnostics because no successful run is available yet.")
     );
     assert!(main_window_state.pending_gc_wii_diagnostics_receiver.is_none());
+}
+
+#[test]
+fn poll_pending_gc_wii_direct_execution_result_records_inspection_output_without_replacing_the_last_successful_bundle() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-direct-inspection-output");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    let last_gc_wii_diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-direct-inspection-output",
+        temporary_repository_root
+            .join("game_library")
+            .join("Mario Galaxy.iso"),
+        None,
+        &temporary_repository_root
+            .join("captures")
+            .join("gc-wii-direct-inspection-output")
+            .display()
+            .to_string(),
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    let (direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
+    main_window_state.last_gc_wii_output_text = Some(last_gc_wii_diagnostics_result.formatted_output.clone());
+    main_window_state.last_gc_wii_output_kind = Some(super::AppDesktopMainWindowGcWiiOutputKind::Diagnostics);
+    main_window_state.last_gc_wii_diagnostics_result = Some(last_gc_wii_diagnostics_result.clone());
+    main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
+    direct_execution_sender
+        .send(Ok(AppDesktopMainWindowGcWiiDirectExecutionOutput {
+            kind: AppDesktopMainWindowGcWiiDirectExecutionKind::Inspect,
+            formatted_output: "Dolrus headless GC/Wii disc inspection completed.".to_owned(),
+        }))
+        .unwrap();
+
+    main_window_state.poll_pending_gc_wii_direct_execution_result(&eframe::egui::Context::default());
+
+    assert_eq!(main_window_state.last_gc_wii_diagnostics_result, Some(last_gc_wii_diagnostics_result));
+    assert_eq!(
+        main_window_state.last_gc_wii_output_text.as_deref(),
+        Some("Dolrus headless GC/Wii disc inspection completed.")
+    );
+    assert_eq!(
+        main_window_state.last_gc_wii_output_kind,
+        Some(super::AppDesktopMainWindowGcWiiOutputKind::Direct(
+            AppDesktopMainWindowGcWiiDirectExecutionKind::Inspect
+        ))
+    );
+    assert!(
+        main_window_state
+            .pending_gc_wii_direct_execution_receiver
+            .is_none()
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]
@@ -1878,6 +1943,16 @@ fn app_new_restores_the_last_successful_gc_wii_diagnostics_result_from_repo_rela
     assert_eq!(recovered_selection.disc_file_path(), recovered_disc_file_path.as_path());
     assert_eq!(recovered_selection.gamecube_ipl_file_path(), Some(recovered_gamecube_ipl_file_path.as_path()));
     assert_eq!(main_window_state.last_gc_wii_error_message, None);
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains("Dolrus desktop GC/Wii diagnostics completed."))
+    );
+    assert_eq!(
+        main_window_state.last_gc_wii_output_kind,
+        Some(super::AppDesktopMainWindowGcWiiOutputKind::Diagnostics)
+    );
 
     let reloaded_persisted_state = load_persisted_main_window_state(&state_file_path)
         .unwrap()

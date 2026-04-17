@@ -1,0 +1,26 @@
+Session: 2026-04-17 01:48:32
+Lane: gc_wii
+Capability advanced: GC/Wii owner-facing desktop browse/open usability by turning the docked direct inspect command path into an executable in-app action instead of copy-only preview text.
+
+Summary:
+- Added a focused GC/Wii direct-execution seam for `gc-wii-disc-inspect`, including a headless bridge command builder/executor and a native-main-window wrapper that keeps direct command output separate from the persisted diagnostics bundle record.
+- Updated the native desktop GC/Wii dock so the selected-disc row now offers `Inspect` alongside the existing bundled `Run` action, reuses the current repo-disc query, optional GameCube IPL media, and Wii common keys, and reports direct-inspection progress in the workspace status line and output panel.
+- Kept the latest successful diagnostics bundle intact for artifact reopening/rerun flows while letting the Output panel surface the most recent GC/Wii command output, whether it came from bundled diagnostics or the new direct inspection path.
+- Added focused tests for the inspection bridge command shape, direct native execution wrapper, running-inspection status reporting, restored diagnostics-output tracking, and the rule that direct inspection output must not replace the last successful diagnostics bundle.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-01-48-32.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii direct-inspection unit.
+
+Most likely next step:
+- Add a similarly direct in-dock `gc-wii-disc-boot-state` execution action so the owner can step from inspection into launch-register capture without needing the full diagnostics bundle path first.
