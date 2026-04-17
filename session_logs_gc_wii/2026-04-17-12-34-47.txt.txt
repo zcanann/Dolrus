@@ -1,0 +1,34 @@
+Session: 2026-04-17 12:34:47
+Lane: gc_wii
+Capability advanced: GC/Wii bootability and stepped execution realism by adding shared PowerPC condition-register export support so Gekko/Broadway code can move CR state into GPRs with `mfcr` after compare-producing instructions.
+
+Summary:
+- Added shared extended-opcode support for `mfcr` in both the Gekko and Broadway interpreters through dedicated condition-register instruction modules rather than overloading the existing SPR path.
+- Wired the new `mfcr` secondary opcode through the shared decoder and dispatch surfaces so GC/Wii stepped execution can copy the full condition register into a general-purpose register after compare or record-form instructions.
+- Extended Broadway interpreter coverage plus GameCube and Wii main-RAM execution tests to pin `mfcr` behavior immediately after CR-producing compare instructions.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_condition_register_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_condition_register_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-12-34-47.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway -p emulation-powerpc-gekko -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii shared PowerPC task.
+- No ADR was needed because this stayed inside the existing shared PowerPC interpreter boundary and existing GC/Wii machine test surfaces without changing dependency direction.
+
+Most likely next step:
+- Keep extending the shared PPC control-state surface with the next CR/system-register opcodes that real GC/Wii boot code commonly pairs with this work, most likely `mtcrf` or focused CR logical instructions.

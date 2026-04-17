@@ -336,6 +336,38 @@ fn executes_signed_and_logical_register_compare_sequences_through_the_wii_machin
 }
 
 #[test]
+fn executes_move_from_condition_register_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 1;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_compare_immediate_instruction(0, 3, 0))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_move_from_condition_register_instruction(9))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x4000_0000);
+    assert_eq!(execution_state.general_purpose_register(9).unwrap(), 0x4000_0000);
+    assert_eq!(execution_state.program_counter(), 0x8000_3408);
+}
+
+#[test]
 fn captures_the_first_main_dol_mem1_reads_when_requested() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -442,4 +474,16 @@ fn encode_compare_logical_instruction(
     right_register_index: u32,
 ) -> u32 {
     (31 << 26) | (condition_register_field_index << 23) | (left_register_index << 16) | (right_register_index << 11) | (32 << 1)
+}
+
+fn encode_compare_immediate_instruction(
+    condition_register_field_index: u32,
+    register_index: u32,
+    immediate_value: i16,
+) -> u32 {
+    (11 << 26) | (condition_register_field_index << 23) | (register_index << 16) | u32::from(immediate_value as u16)
+}
+
+fn encode_move_from_condition_register_instruction(target_register_index: u32) -> u32 {
+    (31 << 26) | (target_register_index << 21) | (19 << 1)
 }
