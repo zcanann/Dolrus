@@ -32,6 +32,8 @@ mod app_desktop_main_window_gc_wii_selection_panel;
 mod app_desktop_main_window_launch_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_launch_failure.rs"]
 mod app_desktop_main_window_launch_failure;
+#[path = "app_desktop_main_window/app_desktop_main_window_launch_output_panel.rs"]
+mod app_desktop_main_window_launch_output_panel;
 #[path = "app_desktop_main_window/app_desktop_main_window_launch_summary.rs"]
 mod app_desktop_main_window_launch_summary;
 #[path = "app_desktop_main_window/app_desktop_main_window_persistence.rs"]
@@ -53,7 +55,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 use common_errors::DolrusError;
-use eframe::egui::{self, Align, ColorImage, CornerRadius, Frame, Layout, Margin, RichText, Stroke, TextureHandle, UiBuilder, vec2};
+use eframe::egui::{self, ColorImage, CornerRadius, Frame, Margin, RichText, Stroke, TextureHandle};
 use platform_browser_launch::{open_html_viewer_file_path_in_default_browser, open_path_in_default_application};
 use platform_file_dialog::{pick_gamecube_ipl_file_path, pick_gba_rom_file_paths, pick_gc_wii_disc_file_path};
 
@@ -75,8 +77,7 @@ use self::app_desktop_main_window_gc_wii_direct_execution::{
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
 };
-use self::app_desktop_main_window_launch_failure::{AppDesktopMainWindowLaunchFailure, build_launch_failure_summary_lines};
-use self::app_desktop_main_window_launch_summary::build_launch_result_summary_lines;
+use self::app_desktop_main_window_launch_failure::AppDesktopMainWindowLaunchFailure;
 use self::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
     build_main_window_state_file_path, load_persisted_main_window_state, save_persisted_main_window_state,
@@ -773,6 +774,18 @@ impl AppDesktopMainWindowState {
         self.start_launch_for_selected_rom_file_paths(selected_rom_file_paths);
     }
 
+    pub fn launch_last_successful_gba_launch_again(&mut self) {
+        let launch_plan = match self.build_last_successful_gba_launch_plan_for_rerun() {
+            Ok(launch_plan) => launch_plan,
+            Err(error) => {
+                self.last_error_message = Some(error.message().to_owned());
+                return;
+            }
+        };
+
+        self.start_launch_for_plan(launch_plan);
+    }
+
     fn remove_selected_direct_rom_file_path(
         &mut self,
         removed_rom_file_path: &Path,
@@ -788,11 +801,6 @@ impl AppDesktopMainWindowState {
         &mut self,
         selected_rom_file_paths: Vec<PathBuf>,
     ) {
-        if self.pending_launch_receiver.is_some() {
-            self.last_error_message = Some("A GBA launch is already running in the native main window.".to_owned());
-            return;
-        }
-
         let launch_plan = match self.build_launch_plan_for_selected_rom_file_paths(&selected_rom_file_paths) {
             Ok(launch_plan) => launch_plan,
             Err(error) => {
@@ -805,6 +813,18 @@ impl AppDesktopMainWindowState {
                 return;
             }
         };
+
+        self.start_launch_for_plan(launch_plan);
+    }
+
+    fn start_launch_for_plan(
+        &mut self,
+        launch_plan: AppDesktopGbaLaunchPlan,
+    ) {
+        if self.pending_launch_receiver.is_some() {
+            self.last_error_message = Some("A GBA launch is already running in the native main window.".to_owned());
+            return;
+        }
 
         self.last_attempted_launch_plan = Some(launch_plan.clone());
         self.last_launch_failure = None;
@@ -819,6 +839,13 @@ impl AppDesktopMainWindowState {
         });
         self.pending_launch_receiver = Some(launch_result_receiver);
         self.persist_current_state_or_record_error();
+    }
+
+    fn build_last_successful_gba_launch_plan_for_rerun(&self) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+        self.last_launch_result
+            .as_ref()
+            .map(|last_launch_result| last_launch_result.launch_plan.clone())
+            .ok_or_else(|| DolrusError::new("app-desktop could not rerun the last GBA launch because no successful launch is available yet."))
     }
 
     fn build_current_gc_wii_diagnostics_options(&self) -> Option<crate::AppDesktopGcWiiDiscDiagnosticsOptions> {
@@ -890,42 +917,6 @@ impl AppDesktopMainWindowState {
             .as_ref()
             .and_then(|last_launch_result| last_launch_result.bitmap_capture.as_ref())
             .map(|bitmap_capture| bitmap_capture.file_path())
-    }
-
-    fn current_bitmap_capture_launch_surface(&self) -> Option<(PathBuf, usize, usize, Option<String>, &'static str)> {
-        self.last_launch_result.as_ref().and_then(|last_launch_result| {
-            last_launch_result
-                .bitmap_capture
-                .as_ref()
-                .map(|bitmap_capture| {
-                    (
-                        bitmap_capture.file_path().to_path_buf(),
-                        bitmap_capture.width(),
-                        bitmap_capture.height(),
-                        last_launch_result.bitmap_viewer_open_error_message.clone(),
-                        "Open Bitmap Viewer",
-                    )
-                })
-        })
-    }
-
-    fn current_html_viewer_launch_surface(&self) -> Option<(PathBuf, Option<String>, &'static str)> {
-        self.last_launch_result.as_ref().and_then(|last_launch_result| {
-            last_launch_result
-                .launch_plan
-                .html_viewer_output_file_path()
-                .map(|html_viewer_output_file_path| {
-                    (
-                        html_viewer_output_file_path.to_path_buf(),
-                        last_launch_result.html_viewer_open_error_message.clone(),
-                        if last_launch_result.opened_html_viewer_file_path.is_some() {
-                            "Open Viewer Again"
-                        } else {
-                            "Open HTML Viewer"
-                        },
-                    )
-                })
-        })
     }
 
     fn reopen_last_html_viewer_output_or_record_error(&mut self) {
@@ -1595,157 +1586,6 @@ impl AppDesktopMainWindowState {
                 "Launches publish both the external browser view and a docked bitmap capture for quick desktop inspection.".to_owned(),
             ],
         }
-    }
-
-    pub(crate) fn show_launch_output_contents(
-        &mut self,
-        user_interface: &mut egui::Ui,
-        context: &egui::Context,
-    ) {
-        let workspace_theme = AppDesktopWorkspaceTheme::default();
-        let message = if self.last_launch_failure.is_some() {
-            Some("The most recent launch failed before producing a new output surface.")
-        } else {
-            match (&self.last_launch_result, self.last_attempted_launch_plan.is_some()) {
-                (None, false) => Some("No output recorded yet."),
-                (None, true) => Some("No output was recorded for the most recent launch."),
-                (Some(last_launch_result), _) if last_launch_result.headless_output.is_empty() => Some("The headless bridge completed without stdout output."),
-                _ => None,
-            }
-        };
-
-        let outer_rectangle = user_interface.available_rect_before_wrap();
-        let inner_rectangle = outer_rectangle.shrink2(vec2(8.0, 4.0));
-        let mut inner_user_interface = user_interface.new_child(
-            UiBuilder::new()
-                .max_rect(inner_rectangle)
-                .layout(Layout::top_down(Align::Min)),
-        );
-        inner_user_interface.set_clip_rect(inner_rectangle);
-
-        egui::ScrollArea::vertical()
-            .id_salt("launch_output")
-            .auto_shrink([false, false])
-            .stick_to_bottom(true)
-            .show(&mut inner_user_interface, |inner_user_interface| {
-                if let Some(last_launch_failure) = &self.last_launch_failure {
-                    show_workspace_section_header(
-                        inner_user_interface,
-                        "Last Failure",
-                        "The most recent GBA launch attempt failed before a fresh output surface was available.",
-                    );
-                    inner_user_interface.add_space(8.0);
-                    show_main_window_selection_summary(inner_user_interface, &build_launch_failure_summary_lines(last_launch_failure));
-                    let failure_command_lines = build_main_window_command_lines(last_launch_failure.attempted_launch_plan.as_ref());
-                    if !failure_command_lines.is_empty() {
-                        inner_user_interface.add_space(8.0);
-                        show_workspace_section_header(
-                            inner_user_interface,
-                            "Failure Commands",
-                            "Retry or replay the failed launch attempt outside the dock.",
-                        );
-                        inner_user_interface.add_space(8.0);
-                        for command_line in failure_command_lines {
-                            show_main_window_command_line(inner_user_interface, context, &command_line, &mut self.last_copied_command_label);
-                            inner_user_interface.add_space(8.0);
-                        }
-                    }
-                    inner_user_interface.separator();
-                    inner_user_interface.add_space(8.0);
-                }
-
-                if self.last_launch_failure.is_none()
-                    && let Some((bitmap_file_path, bitmap_width, bitmap_height, bitmap_viewer_open_error_message, open_bitmap_viewer_button_label)) =
-                        self.current_bitmap_capture_launch_surface()
-                {
-                    show_workspace_section_header(
-                        inner_user_interface,
-                        "Bitmap Capture",
-                        "This launch published a docked bitmap capture that can also be reopened in a separate native viewer.",
-                    );
-                    inner_user_interface.add_space(8.0);
-                    inner_user_interface
-                        .label(RichText::new(format!("Current bitmap output: '{}'.", bitmap_file_path.display())).color(workspace_theme.foreground_preview));
-                    inner_user_interface
-                        .label(RichText::new(format!("Capture size: {} x {} pixels.", bitmap_width, bitmap_height)).color(workspace_theme.foreground_preview));
-                    inner_user_interface.add_space(8.0);
-                    if draw_workspace_action_button(inner_user_interface, open_bitmap_viewer_button_label, true, true).clicked() {
-                        self.open_last_bitmap_capture_in_native_viewer_or_record_error();
-                        context.request_repaint();
-                    }
-                    inner_user_interface.add_space(8.0);
-                    if let Some(bitmap_viewer_open_error_message) = bitmap_viewer_open_error_message {
-                        inner_user_interface
-                            .label(RichText::new(format!("Bitmap viewer open failed: {bitmap_viewer_open_error_message}")).color(workspace_theme.danger));
-                    } else {
-                        inner_user_interface.label(
-                            RichText::new("Open the published bitmap in a separate native viewer without leaving the output dock.")
-                                .color(workspace_theme.foreground_preview),
-                        );
-                    }
-                    inner_user_interface.separator();
-                    inner_user_interface.add_space(8.0);
-                }
-
-                if self.last_launch_failure.is_none()
-                    && let Some((html_viewer_output_file_path, html_viewer_open_error_message, open_html_viewer_button_label)) =
-                        self.current_html_viewer_launch_surface()
-                {
-                    show_workspace_section_header(
-                        inner_user_interface,
-                        "HTML Viewer",
-                        "This launch published external browser output instead of a docked bitmap capture.",
-                    );
-                    inner_user_interface.add_space(8.0);
-                    inner_user_interface.label(
-                        RichText::new(format!("Current HTML output: '{}'.", html_viewer_output_file_path.display())).color(workspace_theme.foreground_preview),
-                    );
-                    inner_user_interface.add_space(8.0);
-                    if draw_workspace_action_button(inner_user_interface, open_html_viewer_button_label, true, true).clicked() {
-                        self.reopen_last_html_viewer_output_or_record_error();
-                        context.request_repaint();
-                    }
-                    inner_user_interface.add_space(8.0);
-                    if let Some(html_viewer_open_error_message) = html_viewer_open_error_message {
-                        inner_user_interface
-                            .label(RichText::new(format!("Browser open failed: {html_viewer_open_error_message}")).color(workspace_theme.danger));
-                    } else {
-                        inner_user_interface.label(
-                            RichText::new("Reopen the exported HTML viewer here without leaving the output dock.").color(workspace_theme.foreground_preview),
-                        );
-                    }
-                    inner_user_interface.separator();
-                    inner_user_interface.add_space(8.0);
-                }
-
-                if let Some(last_launch_result) = &self.last_launch_result {
-                    show_workspace_section_header(
-                        inner_user_interface,
-                        if self.last_launch_failure.is_some() {
-                            "Last Successful Launch"
-                        } else {
-                            "Last Launch"
-                        },
-                        if self.last_launch_failure.is_some() {
-                            "Structured summary of the most recent successful owner-visible GBA launch."
-                        } else {
-                            "Structured summary of the latest owner-visible GBA launch."
-                        },
-                    );
-                    inner_user_interface.add_space(8.0);
-                    show_main_window_selection_summary(inner_user_interface, &build_launch_result_summary_lines(last_launch_result));
-                    inner_user_interface.add_space(8.0);
-                }
-
-                if let Some(message) = message {
-                    inner_user_interface.label(RichText::new(message).color(workspace_theme.foreground));
-                } else if let Some(last_launch_result) = &self.last_launch_result {
-                    inner_user_interface.scope(|inner_user_interface| {
-                        inner_user_interface.visuals_mut().override_text_color = Some(workspace_theme.foreground);
-                        inner_user_interface.monospace(&last_launch_result.headless_output);
-                    });
-                }
-            });
     }
 
     pub(crate) fn show_gc_wii_diagnostics_contents(

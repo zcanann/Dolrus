@@ -1,0 +1,40 @@
+2026-04-17 16:39:30
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Chose the GBA launch-output dock as the next highest-leverage owner-facing launcher task instead of moving into GC/Wii internals.
+- Made the output dock self-sufficient for rerunning the last successful GBA launch and reopened output-surface actions, while moving that dock rendering out of the main window state file into a focused panel module.
+
+Why this task
+- The README still prioritizes a practical browse/open-to-visible-output path over lower-value polish.
+- The previous desktop session log explicitly called out the output dock as the next likely launcher-friction hotspot after staged-selection improvements.
+- The dock could reopen published HTML or bitmap outputs, but it still could not rerun the last successful GBA launch directly from the dock that already owned the latest launch summary.
+
+Files changed
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_output_panel.rs`
+
+Implementation details
+- Added `app_desktop_main_window_launch_output_panel.rs` and moved `show_launch_output_contents` plus its launch-surface helpers there so the GBA output dock no longer lives inline in the main window state file.
+- Added a dock-level `Output Actions` section with `Rerun Last Launch` and dynamic `Rerun Last Successful Launch` labeling when the latest attempt failed but a previous successful launch is still available.
+- Added direct output-dock buttons for reopening the last published bitmap viewer and HTML viewer surfaces from the same action bar.
+- Added `launch_last_successful_gba_launch_again`, `build_last_successful_gba_launch_plan_for_rerun`, and a shared `start_launch_for_plan` path so reruns reuse the exact persisted successful launch plan instead of rebuilding from the current staged selection.
+- Added focused tests covering the new rerun-action enablement and label behavior.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the docked desktop GBA output surface now supports rerun and reopen workflows from the same dock that already shows the latest launch state, reducing bounce between selection, command-preview, and output areas.
+
+Architecture / scope notes
+- The work stayed inside `app-desktop-deprecated` and reused the existing docked workspace patterns.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Continue making the owner-facing GBA desktop path self-sufficient, most likely by tightening the remaining failure-state retry flow in the output dock so failed launches can be retried from the dock without dropping to copied command lines.
