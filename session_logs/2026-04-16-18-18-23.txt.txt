@@ -1,0 +1,55 @@
+Session: 2026-04-16 18:18:23
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-17-51-39.txt.txt`
+- `session_logs/2026-04-16-17-43-33.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the first real post-parity divergence in the owner-ROM seeded second-iteration stop-request investigation after the live fetch-surface restage, and test whether recreating that divergence is enough to restore the live stop miss.
+
+Why this task:
+- The prior sessions had already ruled out the current loop-front fetch surface as the missing carryover and proven that the restaged path can still reach the real stop boundary.
+- The next highest-leverage diagnostic cut was to stop searching blindly and identify the first actual divergence after the two machines are re-aligned, then test whether that divergence is causal or merely adjacent.
+- This stayed directly on the current GBA bootability milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_diverges_four_instructions_later_only_in_game_pak_prefetch_credit`.
+  - The new regression proves that after the startup-entry path and the restaged loop-front path are aligned through the callback-return suffix and the live fetch surface is restaged, they remain equal for four more instructions and then diverge first at `0x0801_9A66`.
+  - At that boundary, runtime state, registers, IRQ-delay state, low-power state, fetch queue shape, MMIO state, hardware flag state, and loop counter still match, while the full startup-entry machine alone has rebuilt `GbaMachineArm7tdmiGamePakPrefetchState { next_instruction_address: 0x0801_9A66, prefetched_halfword_count: 4 }`.
+  - Added `owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_alone_still_reaches_the_real_stop_boundary`.
+  - That follow-on regression copies the rebuilt prefetch credit from the live startup-entry machine onto the restaged loop-front machine after the first divergence and proves the restaged machine still reaches `OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS` while the full startup-entry machine still misses it.
+
+Important finding:
+- The first tracked post-parity divergence is rebuilt Game Pak prefetch credit, appearing four instructions after the live fetch-surface restage.
+- Recreating that prefetch credit alone is not enough to restore the live startup-entry stop miss.
+- That means the remaining startup-entry-only divergence still lives beyond the current tracked fetch-credit state, even though prefetch credit is the earliest visible mismatch so far.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM stop-request investigation now has test-backed proof of the earliest observed post-parity divergence and a negative result showing that this divergence alone does not explain the live stop miss.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_diverges_four_instructions_later_only_in_game_pak_prefetch_credit -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_alone_still_reaches_the_real_stop_boundary -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- An initial `cargo test --workspace` attempt aborted because I mistakenly ran `cargo fmt --all` in parallel with the workspace test. I reran the verification sequentially and the clean workspace run passed.
+
+Likely next step:
+- Continue the owner-ROM second-iteration stop-request investigation by comparing the full startup-entry machine and the restaged loop-front machine immediately after the prefetch-credit divergence to find the next startup-entry-only state difference that actually explains why the live path still misses the real stop boundary.
