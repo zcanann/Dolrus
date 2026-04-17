@@ -1,0 +1,25 @@
+Session: 2026-04-17 11:41:31
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open maintainability by extracting the diagnostics action bar, error banner, and repo disc browser out of the deprecated main-window state monolith into a focused GC/Wii helper module while preserving the current dock behavior.
+
+Summary:
+- Added `app_desktop_main_window_gc_wii_browser_panel.rs` to own the GC/Wii diagnostics top action row, error banner, repo disc browser list, and related selection helpers.
+- Removed that browser/action surface from `app_desktop_main_window_state.rs` and now delegate to the focused browser-panel module instead.
+- Added helper tests covering the extracted GC/Wii repo empty-state messaging and action-enable rules so future GC/Wii dock refactors keep the current selection and launch affordances pinned.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_browser_panel.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-11-41-31.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated gc_wii_browser -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii desktop refactor unit.
+- No ADR was needed because this stayed inside the existing deprecated desktop GC/Wii module boundary and did not change dependency direction.
+
+Most likely next step:
+- Continue shrinking `app_desktop_main_window_state.rs` by extracting the remaining GC/Wii diagnostics latest-result and command-preview assembly into focused helper modules while keeping the current dock behavior pinned with tests.

@@ -2,6 +2,8 @@
 mod app_desktop_main_window_command_preview;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_artifact_open.rs"]
 mod app_desktop_main_window_gc_wii_artifact_open;
+#[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_browser_panel.rs"]
+mod app_desktop_main_window_gc_wii_browser_panel;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_command_preview.rs"]
 mod app_desktop_main_window_gc_wii_command_preview;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_controls.rs"]
@@ -438,18 +440,6 @@ impl AppDesktopMainWindowState {
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
         self.persist_current_state_or_record_error();
-    }
-
-    fn select_gc_wii_browse_catalog_disc(
-        &mut self,
-        selected_disc_file_path: &Path,
-    ) {
-        if self.gc_wii_diagnostics_selection.selected_disc_file_path() == Some(selected_disc_file_path) {
-            self.clear_selected_gc_wii_disc_file();
-            return;
-        }
-
-        self.set_selected_gc_wii_disc_file_path(selected_disc_file_path.to_path_buf());
     }
 
     fn set_selected_gc_wii_disc_file_path(
@@ -1302,21 +1292,6 @@ impl AppDesktopMainWindowState {
         ]
     }
 
-    pub(crate) fn gc_wii_game_library_empty_state_lines(&self) -> Vec<String> {
-        if let Some(unavailable_reason) = self.gc_wii_browse_catalog.unavailable_reason() {
-            return vec![
-                "Repo GC/Wii library is currently unavailable.".to_owned(),
-                unavailable_reason.to_owned(),
-                "Use Pick Disc for a direct image, then Refresh Repo Discs after the repo library is restored.".to_owned(),
-            ];
-        }
-
-        vec![
-            "No repo GC/Wii disc images are currently available.".to_owned(),
-            "Add `.iso`, `.gcm`, `.wbfs`, or `.ciso` files under `game_library/`, or use Pick Disc for a direct image.".to_owned(),
-        ]
-    }
-
     fn staged_selection_activity_lines(
         &self,
         active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
@@ -2152,125 +2127,7 @@ impl AppDesktopMainWindowState {
                 "Run the bundled disc inspection, boot-state capture, and stepped main-DOL diagnostics from the docked desktop workspace.",
             );
             user_interface.add_space(8.0);
-
-            user_interface.horizontal_wrapped(|user_interface| {
-                if draw_workspace_action_button(user_interface, "Pick Disc", !background_task_in_progress, true).clicked() {
-                    self.pick_gc_wii_disc_file_selection();
-                }
-
-                if draw_workspace_action_button(user_interface, "Refresh Repo Discs", !background_task_in_progress, false).clicked() {
-                    self.refresh_gc_wii_browse_catalog_or_record_error();
-                }
-
-                if draw_workspace_action_button(
-                    user_interface,
-                    "Pick GameCube IPL",
-                    !background_task_in_progress
-                        && self
-                            .gc_wii_diagnostics_selection
-                            .selected_disc_file_path()
-                            .is_some(),
-                    false,
-                )
-                .clicked()
-                {
-                    self.pick_gamecube_ipl_file_selection();
-                }
-
-                if draw_workspace_action_button(
-                    user_interface,
-                    "Clear Disc",
-                    !background_task_in_progress
-                        && self
-                            .gc_wii_diagnostics_selection
-                            .selected_disc_file_path()
-                            .is_some(),
-                    false,
-                )
-                .clicked()
-                {
-                    self.clear_selected_gc_wii_disc_file();
-                }
-
-                if draw_workspace_action_button(
-                    user_interface,
-                    "Clear GameCube IPL",
-                    !background_task_in_progress
-                        && self
-                            .gc_wii_diagnostics_selection
-                            .selected_gamecube_ipl_file_path()
-                            .is_some(),
-                    false,
-                )
-                .clicked()
-                {
-                    self.clear_selected_gamecube_ipl_file();
-                }
-
-                if draw_workspace_action_button(
-                    user_interface,
-                    "Run Diagnostics",
-                    !background_task_in_progress
-                        && self
-                            .gc_wii_diagnostics_selection
-                            .selected_disc_file_path()
-                            .is_some(),
-                    false,
-                )
-                .clicked()
-                {
-                    self.launch_selected_gc_wii_disc_diagnostics();
-                    context.request_repaint();
-                }
-            });
-
-            user_interface.add_space(8.0);
-
-            if let Some(last_gc_wii_error_message) = &self.last_gc_wii_error_message {
-                Frame::new()
-                    .fill(user_interface.visuals().faint_bg_color)
-                    .stroke(Stroke::new(1.0, workspace_theme.danger))
-                    .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(Margin::same(10))
-                    .show(user_interface, |user_interface| {
-                        user_interface.colored_label(workspace_theme.danger, RichText::new(last_gc_wii_error_message).strong());
-                    });
-                user_interface.add_space(8.0);
-            }
-
-            show_workspace_section_header(
-                user_interface,
-                "Repo GC/Wii Discs",
-                "Choose a disc image from the repo game_library/ directory to fill the current diagnostics target without browsing for a raw path.",
-            );
-            user_interface.add_space(8.0);
-
-            if self.gc_wii_browse_catalog.disc_entries().is_empty() {
-                for empty_state_line in self.gc_wii_game_library_empty_state_lines() {
-                    user_interface.label(RichText::new(empty_state_line).color(workspace_theme.foreground_preview));
-                }
-            } else {
-                let browse_entries = self.gc_wii_browse_catalog.disc_entries().to_vec();
-                for browse_entry in browse_entries {
-                    let disc_file_path = browse_entry.disc_file_path().to_path_buf();
-                    let selected = self.gc_wii_diagnostics_selection.selected_disc_file_path() == Some(disc_file_path.as_path());
-                    if draw_workspace_list_row(
-                        user_interface,
-                        browse_entry.disc_file_name(),
-                        &browse_entry.browse_subtitle(),
-                        browse_entry.browse_status(),
-                        selected,
-                        true,
-                    )
-                    .on_hover_text(browse_entry.browse_hover_details())
-                    .clicked()
-                    {
-                        self.select_gc_wii_browse_catalog_disc(&disc_file_path);
-                    }
-                }
-            }
-
-            user_interface.add_space(8.0);
+            self.show_gc_wii_diagnostics_browser_panel(user_interface, context, background_task_in_progress, workspace_theme);
 
             if self
                 .gc_wii_diagnostics_selection
