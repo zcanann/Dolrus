@@ -26,6 +26,7 @@ use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSess
 use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 use crate::headless_gc_wii_disc_boot_state::HeadlessGcWiiDiscBootStateRequest;
+use crate::headless_gc_wii_disc_diagnostics::HeadlessGcWiiDiscDiagnosticsRequest;
 use crate::headless_gc_wii_disc_inspection::HeadlessGcWiiDiscInspectionRequest;
 use crate::headless_gc_wii_disc_main_dol_step::HeadlessGcWiiDiscMainDolStepRequest;
 
@@ -139,7 +140,7 @@ fn parse_gba_cartridge_inspect_command_rejects_conflicting_rom_source_flags() {
 }
 
 #[test]
-fn parse_gc_wii_disc_inspect_command_accepts_optional_ipl_and_wii_common_keys() {
+fn parse_gc_wii_disc_inspect_command_accepts_optional_ipl_wii_common_keys_and_inspection_output() {
     let command = HeadlessAppCommand::parse(&[
         "gc-wii-disc-inspect".to_owned(),
         "--disc-file".to_owned(),
@@ -150,6 +151,8 @@ fn parse_gc_wii_disc_inspect_command_accepts_optional_ipl_and_wii_common_keys() 
         "1=0x42424242424242424242424242424242".to_owned(),
         "--wii-common-key".to_owned(),
         "0=11111111111111111111111111111111".to_owned(),
+        "--inspection-json-file".to_owned(),
+        "C:\\captures\\inspection.json".to_owned(),
     ])
     .unwrap();
 
@@ -159,7 +162,8 @@ fn parse_gc_wii_disc_inspect_command_accepts_optional_ipl_and_wii_common_keys() 
             inspection_request: HeadlessGcWiiDiscInspectionRequest::new("C:\\roms\\game.iso".to_owned())
                 .with_gamecube_ipl_file_path("C:\\roms\\gc-ipl.bin".to_owned())
                 .with_wii_common_key(1, [0x42; 16])
-                .with_wii_common_key(0, [0x11; 16]),
+                .with_wii_common_key(0, [0x11; 16])
+                .with_inspection_json_file_path("C:\\captures\\inspection.json".to_owned()),
         }
     );
 }
@@ -222,6 +226,85 @@ fn parse_gc_wii_disc_boot_state_command_rejects_missing_disc_media() {
     let error = HeadlessAppCommand::parse(&["gc-wii-disc-boot-state".to_owned()]).unwrap_err();
 
     assert_eq!(error.message(), "app-headless expected --disc-file PATH for gc-wii-disc-boot-state");
+}
+
+#[test]
+fn parse_gc_wii_disc_diagnostics_command_accepts_bundled_gc_wii_options() {
+    let command = HeadlessAppCommand::parse(&[
+        "gc-wii-disc-diagnostics".to_owned(),
+        "--disc-file".to_owned(),
+        "C:\\roms\\game.iso".to_owned(),
+        "--diagnostics-directory".to_owned(),
+        "C:\\captures\\gc-wii".to_owned(),
+        "--gamecube-ipl-file".to_owned(),
+        "C:\\roms\\gc-ipl.bin".to_owned(),
+        "--wii-common-key".to_owned(),
+        "1=0x42424242424242424242424242424242".to_owned(),
+        "--max-apploader-callback-instructions".to_owned(),
+        "512".to_owned(),
+        "--main-dol-instructions".to_owned(),
+        "18".to_owned(),
+        "--main-dol-trace-instructions".to_owned(),
+        "4".to_owned(),
+        "--main-dol-read-capture-limit".to_owned(),
+        "3".to_owned(),
+        "--main-dol-write-capture-limit".to_owned(),
+        "2".to_owned(),
+        "--main-dol-capture-address-start".to_owned(),
+        "0x80003204".to_owned(),
+        "--main-dol-capture-address-end".to_owned(),
+        "0x80003206".to_owned(),
+    ])
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGcWiiDiscDiagnostics {
+            diagnostics_request: HeadlessGcWiiDiscDiagnosticsRequest::new("C:\\roms\\game.iso".to_owned(), "C:\\captures\\gc-wii".to_owned(),)
+                .with_gamecube_ipl_file_path("C:\\roms\\gc-ipl.bin".to_owned())
+                .with_wii_common_key(1, [0x42; 16])
+                .with_maximum_apploader_callback_instruction_count(512)
+                .with_main_dol_instruction_count(18)
+                .with_main_dol_trace_instruction_count(4)
+                .with_main_dol_read_capture_limit(3)
+                .with_main_dol_write_capture_limit(2)
+                .with_main_dol_capture_address_range(0x8000_3204, 0x8000_3206),
+        }
+    );
+}
+
+#[test]
+fn parse_gc_wii_disc_diagnostics_command_rejects_missing_diagnostics_directory() {
+    let error = HeadlessAppCommand::parse(&[
+        "gc-wii-disc-diagnostics".to_owned(),
+        "--disc-file".to_owned(),
+        "C:\\roms\\game.iso".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected --diagnostics-directory PATH for gc-wii-disc-diagnostics"
+    );
+}
+
+#[test]
+fn parse_gc_wii_disc_diagnostics_command_rejects_partial_capture_address_ranges() {
+    let error = HeadlessAppCommand::parse(&[
+        "gc-wii-disc-diagnostics".to_owned(),
+        "--disc-file".to_owned(),
+        "C:\\roms\\game.iso".to_owned(),
+        "--diagnostics-directory".to_owned(),
+        "C:\\captures\\gc-wii".to_owned(),
+        "--main-dol-capture-address-start".to_owned(),
+        "0x80003204".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected both --main-dol-capture-address-start and --main-dol-capture-address-end together for gc-wii-disc-diagnostics"
+    );
 }
 
 #[test]

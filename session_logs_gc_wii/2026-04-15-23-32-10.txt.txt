@@ -1,0 +1,35 @@
+Session: 2026-04-15 23:32:10
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible disc diagnostics and closely related headless plumbing by adding structured inspection artifacts that round out the existing boot-state and stepped main-DOL JSON surfaces.
+
+Summary:
+- Added `--inspection-json-file PATH` to `app-headless gc-wii-disc-inspect` so plain GameCube/Wii loader inspection can now emit a structured JSON artifact instead of text only.
+- Added GameCube and Wii inspection artifact schemas covering disc header fields, boot identity, console-specific apploader/main-DOL/FST metadata, GameCube IPL details, and Wii data-partition plus decrypted-metadata details when common keys are provided.
+- Split GC/Wii disc inspection support into focused `inspection_artifact`, `output_formatting`, and `tests` modules so the command file stays focused on loader orchestration.
+- Added a shared `headless_gc_wii_json_artifact_writer` helper and moved the existing GC/Wii boot-state and stepped main-DOL JSON writers onto it so inspection did not become a third copy of the same filesystem/serialization path.
+- Extended parser/help coverage and inspection tests to validate the new inspection JSON flag and both GameCube and Wii artifact contents.
+
+Files changed this session:
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_inspection_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_boot_state/launch_capture_artifact.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_inspection.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_inspection/inspection_artifact.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_inspection/output_formatting.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_inspection/tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/launch_capture_artifact.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_json_artifact_writer.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the work scoped to GC/Wii diagnostics plus the immediately adjacent shared JSON writing seam; no unrelated frontend or emulator-core behavior changed.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched.
+- No ADR was needed; this extends an existing owner-facing app-headless diagnostics seam without changing dependency direction.
+
+Most likely next step:
+- Consume the now-complete GC/Wii inspection, boot-state, and stepped main-DOL JSON artifact family from a desktop diagnostics surface instead of adding another text-only one-off report path.

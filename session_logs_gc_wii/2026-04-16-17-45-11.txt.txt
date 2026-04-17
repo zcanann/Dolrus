@@ -1,0 +1,30 @@
+Session: 2026-04-16 17:45:11
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible diagnostics bundling and closely related shared app-headless plumbing by turning the existing inspection, boot-state, and stepped main-DOL JSON seams into one stable batch command for later desktop or tooling consumption.
+
+Summary:
+- Added `app-headless gc-wii-disc-diagnostics --disc-file PATH --diagnostics-directory PATH` to run GC/Wii inspection, boot-state capture, and stepped main-DOL diagnostics together instead of requiring three separate owner-facing invocations.
+- Wrote a structured `manifest.json` alongside `inspection.json`, `boot-state.json`, and `main-dol-step.json` so downstream surfaces can consume one directory contract rather than inventing their own coordination layer.
+- Reused the existing GC/Wii inspection, boot-state, and main-DOL step request builders and artifact writers instead of forking loader logic, keeping the work scoped to the current diagnostics seam.
+- Extended command parsing/help coverage and added bundle-focused tests for both GameCube and Wii diagnostics directories, including common-key and MEM1 capture-range passthrough.
+
+Files changed this session:
+- `dolrus/source/app/app-headless/src/headless_app_command.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_diagnostics_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_diagnostics.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_diagnostics/tests.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Built directly on the already-present lane-local GC/Wii JSON artifact work left in this worktree, so the new bundle command composes the existing inspection, boot-state, and stepped main-DOL surfaces instead of replacing them.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched again.
+- No ADR was needed; this adds an owner-facing batch surface on top of existing GC/Wii diagnostics without changing dependency direction.
+
+Most likely next step:
+- Consume the new diagnostics directory contract from a docked desktop GC/Wii diagnostics surface or from a generic launch-debug workflow, using `manifest.json` as the single handoff entry point instead of shelling three commands manually.

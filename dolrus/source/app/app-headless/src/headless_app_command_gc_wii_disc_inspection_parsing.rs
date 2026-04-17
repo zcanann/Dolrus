@@ -13,6 +13,7 @@ pub(super) fn parse_gc_wii_disc_inspect_arguments(
     let mut argument_index = 0;
     let mut disc_file_path = None;
     let mut gamecube_ipl_file_path = None;
+    let mut inspection_json_file_path = None;
     let mut wii_common_keys = Vec::new();
 
     while argument_index < arguments.len() {
@@ -37,6 +38,15 @@ pub(super) fn parse_gc_wii_disc_inspect_arguments(
                 wii_common_keys.push((common_key_index, common_key_bytes));
                 argument_index += 2;
             }
+            "--inspection-json-file" => {
+                inspection_json_file_path = Some(parse_path_argument(
+                    arguments,
+                    value_index,
+                    "GC/Wii inspection JSON file",
+                    "--inspection-json-file",
+                )?);
+                argument_index += 2;
+            }
             _ => {
                 return Err(DolrusError::new(format!("app-headless does not recognize option '{}'", flag)));
             }
@@ -47,6 +57,9 @@ pub(super) fn parse_gc_wii_disc_inspect_arguments(
     let mut inspection_request = HeadlessGcWiiDiscInspectionRequest::new(disc_file_path);
     if let Some(gamecube_ipl_file_path) = gamecube_ipl_file_path {
         inspection_request = inspection_request.with_gamecube_ipl_file_path(gamecube_ipl_file_path);
+    }
+    if let Some(inspection_json_file_path) = inspection_json_file_path {
+        inspection_request = inspection_request.with_inspection_json_file_path(inspection_json_file_path);
     }
     for (common_key_index, common_key_bytes) in wii_common_keys {
         inspection_request = inspection_request.with_wii_common_key(common_key_index, common_key_bytes);

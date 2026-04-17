@@ -1,10 +1,8 @@
-use std::fs;
-use std::path::Path;
-
 use common_errors::DolrusError;
 use serde::Serialize;
 
 use super::output_formatting::format_hex_u32;
+use crate::headless_gc_wii_json_artifact_writer::maybe_write_json_artifact;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,30 +120,10 @@ pub(super) fn maybe_write_launch_capture_json_artifact(
     launch_capture_json_file_path: Option<&str>,
     launch_capture_artifact: &HeadlessGcWiiBootStateLaunchCaptureArtifact,
 ) -> Result<String, DolrusError> {
-    let Some(launch_capture_json_file_path) = launch_capture_json_file_path else {
-        return Ok(String::new());
-    };
-
-    let launch_capture_output_path = Path::new(launch_capture_json_file_path);
-    if let Some(parent_directory) = launch_capture_output_path.parent()
-        && !parent_directory.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent_directory).map_err(|error| {
-            DolrusError::new(format!(
-                "app-headless could not create GC/Wii launch capture directory '{}': {error}",
-                parent_directory.display()
-            ))
-        })?;
-    }
-
-    let launch_capture_json = serde_json::to_string_pretty(launch_capture_artifact)
-        .map_err(|error| DolrusError::new(format!("app-headless could not serialize GC/Wii launch capture JSON: {error}")))?;
-    fs::write(launch_capture_output_path, launch_capture_json).map_err(|error| {
-        DolrusError::new(format!(
-            "app-headless could not write GC/Wii launch capture JSON file '{}': {error}",
-            launch_capture_json_file_path
-        ))
-    })?;
-
-    Ok(format!("\nlaunch-capture-output path={} format=json", launch_capture_output_path.display()))
+    maybe_write_json_artifact(
+        launch_capture_json_file_path,
+        "launch-capture-output",
+        "GC/Wii launch capture JSON",
+        launch_capture_artifact,
+    )
 }
