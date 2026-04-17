@@ -485,6 +485,19 @@ impl GbaCartridge {
         })
     }
 
+    pub fn reset_volatile_hardware_state_preserving_media(&mut self) {
+        self.save_device.reset_volatile_state_preserving_storage();
+        if let Some(gpio) = self.gpio.as_mut() {
+            gpio.reset_volatile_state_preserving_external_configuration();
+        }
+        if let Some(e_reader) = self.e_reader.as_mut() {
+            e_reader.reset_volatile_state_preserving_queued_scan_cards();
+        }
+        if let Some(tilt_sensor) = self.tilt_sensor.as_mut() {
+            tilt_sensor.reset_volatile_state_preserving_configured_samples();
+        }
+    }
+
     fn ensure_e_reader_is_provisioned(&self) -> Result<(), DolrusError> {
         if self.provisioned_e_reader() {
             return Ok(());

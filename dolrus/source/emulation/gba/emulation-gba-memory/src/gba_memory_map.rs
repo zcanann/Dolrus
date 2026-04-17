@@ -224,6 +224,12 @@ impl GbaMemoryMap {
         Ok(())
     }
 
+    pub fn reset_cartridge_volatile_hardware_state_preserving_media(&mut self) -> Result<(), DolrusError> {
+        self.cartridge_mut()?
+            .reset_volatile_hardware_state_preserving_media();
+        Ok(())
+    }
+
     pub fn provision_cartridge_save_type(
         &mut self,
         provisioned_save_type: Option<GbaCartridgeSaveType>,

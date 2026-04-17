@@ -2,6 +2,7 @@ use std::mem::size_of;
 
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
+use emulation_gba_cartridge::GbaCartridgeSaveType;
 use emulation_gba_input::GbaKey;
 
 use super::GbaMachine;
@@ -15,6 +16,12 @@ const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
 const GBA_SUPERVISOR_STACK_POINTER: u32 = 0x0300_7FE0;
 const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
 const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
+const GBA_FLASH_SAVE_START_ADDRESS: u32 = 0x0E00_0000;
+const GBA_FLASH_COMMAND_ADDRESS_HI: u32 = GBA_FLASH_SAVE_START_ADDRESS + 0x5555;
+const GBA_FLASH_COMMAND_ADDRESS_LO: u32 = GBA_FLASH_SAVE_START_ADDRESS + 0x2AAA;
+const GBA_GPIO_DATA_ADDRESS: u32 = 0x0800_00C4;
+const GBA_GPIO_DIRECTION_ADDRESS: u32 = 0x0800_00C6;
+const GBA_GPIO_CONTROL_ADDRESS: u32 = 0x0800_00C8;
 
 #[test]
 fn gba_machine_keeps_large_frame_buffers_off_the_stack() {
@@ -244,6 +251,58 @@ fn loaded_program_entry_prefers_skip_bios_cartridge_boot_over_a_staged_multiboot
 }
 
 #[test]
+fn loaded_program_entry_resets_volatile_cartridge_hardware_state_while_preserving_media() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+        .unwrap();
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    machine.provision_cartridge_e_reader(true).unwrap();
+    machine.provision_cartridge_rumble(true).unwrap();
+    machine
+        .queue_cartridge_e_reader_scan_card_bytes(&[0x12, 0x34, 0x56])
+        .unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+
+    program_flash_byte(&mut machine, 0x0000, 0xA5);
+    switch_flash_bank(&mut machine, 1);
+    program_flash_byte(&mut machine, 0x0000, 0x3C);
+    enter_flash_command_mode(&mut machine, 0x90);
+
+    machine
+        .memory_map
+        .store(GBA_GPIO_CONTROL_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 0x01)
+        .unwrap();
+    machine
+        .memory_map
+        .store(GBA_GPIO_DIRECTION_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 0x08)
+        .unwrap();
+    machine
+        .memory_map
+        .store(GBA_GPIO_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 0x08)
+        .unwrap();
+    assert!(machine.cartridge_rumble_active().unwrap());
+
+    let boot_path = machine.initialize_loaded_program_entry().unwrap();
+    let e_reader_scan_status = machine.cartridge_e_reader_scan_status().unwrap().unwrap();
+
+    assert_eq!(boot_path, GbaMachineBootPath::SkipBios);
+    assert!(!machine.cartridge_rumble_active().unwrap());
+    assert!(!e_reader_scan_status.scan_enabled());
+    assert_eq!(e_reader_scan_status.queued_scan_card_count(), 1);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(GBA_FLASH_SAVE_START_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte)
+            .unwrap(),
+        0xA5
+    );
+}
+
+#[test]
 fn loaded_program_entry_uses_the_multiboot_entry_address_when_an_explicit_payload_is_staged() {
     let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
     let mut machine = GbaMachine::new().unwrap();
@@ -408,6 +467,51 @@ fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
         .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
 
     0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+}
+
+fn enter_flash_command_mode(
+    machine: &mut GbaMachine,
+    command: u8,
+) {
+    machine
+        .memory_map
+        .store(GBA_FLASH_COMMAND_ADDRESS_HI, Arm7tdmiMemoryAccessWidth::Byte, 0xAA)
+        .unwrap();
+    machine
+        .memory_map
+        .store(GBA_FLASH_COMMAND_ADDRESS_LO, Arm7tdmiMemoryAccessWidth::Byte, 0x55)
+        .unwrap();
+    machine
+        .memory_map
+        .store(GBA_FLASH_COMMAND_ADDRESS_HI, Arm7tdmiMemoryAccessWidth::Byte, u32::from(command))
+        .unwrap();
+}
+
+fn program_flash_byte(
+    machine: &mut GbaMachine,
+    address_in_bank: u32,
+    value: u8,
+) {
+    enter_flash_command_mode(machine, 0xA0);
+    machine
+        .memory_map
+        .store(
+            GBA_FLASH_SAVE_START_ADDRESS + address_in_bank,
+            Arm7tdmiMemoryAccessWidth::Byte,
+            u32::from(value),
+        )
+        .unwrap();
+}
+
+fn switch_flash_bank(
+    machine: &mut GbaMachine,
+    bank_index: u8,
+) {
+    enter_flash_command_mode(machine, 0xB0);
+    machine
+        .memory_map
+        .store(GBA_FLASH_SAVE_START_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, u32::from(bank_index))
+        .unwrap();
 }
 
 fn step_machine_until_executed_arm7tdmi_instruction_count(

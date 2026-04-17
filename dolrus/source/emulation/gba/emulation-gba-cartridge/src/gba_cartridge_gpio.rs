@@ -116,6 +116,31 @@ impl GbaCartridgeGpio {
         true
     }
 
+    pub(crate) fn reset_volatile_state_preserving_external_configuration(&mut self) {
+        let rtc_enabled = self.has_rtc();
+        let gyro_sensor_enabled = self.has_gyro_sensor();
+        let light_sensor_enabled = self.has_light_sensor();
+        let rumble_enabled = self.has_rumble();
+        let light_sensor_luminance_level = self.light_sensor_luminance_level();
+        let gyro_sensor_sample = self.gyro_sensor_sample();
+        let rtc_persistent_state = self.rtc_persistent_state();
+
+        let Some(reset_gpio) = Self::new_with_devices(rtc_enabled, gyro_sensor_enabled, light_sensor_enabled, rumble_enabled) else {
+            return;
+        };
+        *self = reset_gpio;
+
+        if let Some(rtc_persistent_state) = rtc_persistent_state {
+            let _ = self.load_rtc_persistent_state(rtc_persistent_state);
+        }
+        if let Some(light_sensor_luminance_level) = light_sensor_luminance_level {
+            let _ = self.set_light_sensor_luminance_level(light_sensor_luminance_level);
+        }
+        if let Some(gyro_sensor_sample) = gyro_sensor_sample {
+            let _ = self.set_gyro_sensor_sample(gyro_sensor_sample);
+        }
+    }
+
     pub(crate) fn set_light_sensor_luminance_level(
         &mut self,
         luminance_level: u8,
