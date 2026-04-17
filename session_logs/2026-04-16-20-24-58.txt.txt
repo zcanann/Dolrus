@@ -1,0 +1,47 @@
+Session: 2026-04-16 20:24:58
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-20-10-53.txt.txt`
+- `session_logs/2026-04-16-19-59-10.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM stop/wake path diagnostics beyond the current loop-front handoff by comparing the full startup-entry machine against the restaged loop-front machine through the staged no-bios IRQ return boundary after `Stop` wakes.
+
+Why this task:
+- The active GBA bootability lane is still the owner-ROM startup stop/wake investigation.
+- The two most recent sessions cleaned the current loop-front handoff, removed stale prefetch carryover, and proved that both paths now reach the real stop boundary after the `0x0801_9A66` alignment point.
+- That made the next highest-leverage move the first post-`Stop` comparison seam, instead of revisiting the already-fixed flag-service entry or loop-front handoff surfaces.
+- A stronger passing regression at the staged no-bios IRQ return boundary is the smallest real unblocker before chasing any later divergence deeper in the resumed owner-ROM path.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - Registered a new stop/wake resume integration test module.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Added a local helper that builds the full startup-entry machine and the restaged loop-front machine from the current loop-front handoff seam.
+  - Added a surface-comparison helper that checks runtime state, registers, low-power state, IRQ delay state, fetch state, and key owner-ROM stop/wake memory fields at each checkpoint.
+  - Added `owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_staged_no_bios_irq_return_boundary`.
+    - The regression stages the synthetic no-bios IRQ handler thunk on both machines.
+    - It proves the two machines stay aligned at the real stop boundary, after executing `Stop`, after the delayed wake step, at the staged no-bios IRQ entry boundary, and again after the staged IRQ handler returns into owner-ROM resume code.
+    - The regression passed without additional harness changes, which means there is not a hidden mismatch at this post-`Stop` return seam.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup-entry stop/wake path is now guarded through the staged no-bios IRQ return boundary after the current loop-front handoff, not just through the stop-entry seam.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_staged_no_bios_irq_return_boundary -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Extend the same owner-ROM stop/wake path comparison past the staged IRQ return boundary and isolate the first later divergence in the resumed flag-service restore / loop-front completion path, instead of revisiting the already-stable stop-entry and IRQ-return seams.
