@@ -1,0 +1,52 @@
+Session date: 2026-04-17 12:25:22
+
+Summary:
+- Followed the execution runbook, reread the requested docs/logs, and stayed on the owner-visible GBA desktop launch path without touching GC/Wii internals.
+- Preserved structured HTML viewer open state in persisted native GBA launch records so app restart now keeps browser-open success/failure context for HTML-only and combined `HTML + Dock` launches.
+- Kept the immediately previous uncommitted combined-status desktop changes in place and validated them with this persistence/restore unit instead of discarding them.
+
+Why this task:
+- The README still prioritizes a practical browse/open-to-pixels loop over low-value polish, and `app-desktop` remains the intended end-user launcher path.
+- The most recent session improved live combined-launch footer/reporting, but persisted launch records still stored only the launch plan plus raw headless text.
+- That meant restarting the desktop app dropped whether the published HTML viewer had opened successfully or failed, which regressed the launch-output dock and footer back to generic state for the last successful launch.
+- This was a small, coherent unit that improved real owner-visible restart/reopen behavior without re-entering the same headless bookkeeping seam or shifting into GC/Wii work.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs/2026-04-17-12-25-22.txt.txt`
+
+Implementation details:
+- Added optional persisted fields for:
+  - `opened_html_viewer_file_path`
+  - `html_viewer_open_error_message`
+- Marked the new persisted fields with `#[serde(default)]` so older state files still deserialize cleanly.
+- Persisted the structured HTML viewer state from the last successful native launch result instead of only saving the raw headless text.
+- Extended the GBA launch restore path so:
+  - HTML-only launches restore their previous browser-open state without forcing a reopen.
+  - Combined `HTML + Dock` launches with an existing bitmap restore their previous browser-open success/failure state.
+  - Bitmap-missing replay-on-restore paths still avoid pretending a fresh browser reopen happened during restore.
+- Added regressions covering:
+  - persisted launch-record round-tripping with HTML viewer state,
+  - app restart restoring HTML-only browser-open success state, and
+  - app restart restoring combined-launch browser-open failure state while keeping the docked bitmap capture.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the desktop restart/reopen loop now preserves whether the last published HTML viewer opened or failed, including combined `HTML + Dock` launches, instead of collapsing back to generic post-restore state.
+
+Architecture / scope notes:
+- This stayed entirely inside `app-desktop-deprecated` native main-window launch persistence/restore and tests.
+- No dependency-boundary changes or ADRs were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue closing launch-loop recovery gaps in `app-desktop`, likely around how restart-time missing artifacts or reopened native viewers should be surfaced in the dock without forcing the owner to inspect raw headless text.

@@ -308,6 +308,30 @@ fn build_main_window_status_line_reports_html_viewer_publication_and_reopen_fail
 }
 
 #[test]
+fn build_main_window_status_line_reports_combined_launch_bitmap_and_html_state() {
+    let launch_result = build_test_html_and_bitmap_launch_result();
+
+    assert_eq!(
+        build_main_window_status_line(false, Some(&launch_result), None),
+        "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'. Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html'."
+    );
+
+    let mut opened_launch_result = launch_result.clone();
+    opened_launch_result.opened_html_viewer_file_path = Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+    assert_eq!(
+        build_main_window_status_line(false, Some(&opened_launch_result), None),
+        "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'. Opened HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html'."
+    );
+
+    let mut failed_launch_result = launch_result;
+    failed_launch_result.html_viewer_open_error_message = Some("browser unavailable".to_owned());
+    assert_eq!(
+        build_main_window_status_line(false, Some(&failed_launch_result), None),
+        "Showing 480 x 320 pixels from 'C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp'. Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html', but browser open failed: browser unavailable"
+    );
+}
+
+#[test]
 fn status_line_reports_running_gc_wii_inspection_before_other_launch_status() {
     let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
     let (_direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
@@ -470,6 +494,21 @@ fn build_launch_result_summary_lines_reports_html_launch_reopen_state_and_failur
             "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
             "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
             "Browser open failed: browser unavailable".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn build_launch_result_summary_lines_reports_combined_launch_artifacts() {
+    assert_eq!(
+        build_launch_result_summary_lines(&build_test_html_and_bitmap_launch_result()),
+        vec![
+            "Last launch: 1 game.".to_owned(),
+            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
+            "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+            "Bitmap capture: 480 x 320 pixels.".to_owned(),
+            "Browser open: use the Launch Output action to reopen the published viewer.".to_owned(),
         ]
     );
 }
@@ -1936,7 +1975,8 @@ fn game_library_empty_state_lines_keep_the_generic_message_for_a_real_empty_repo
 #[test]
 fn build_persisted_state_includes_the_last_successful_launch_record() {
     let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    let last_launch_result = build_test_launch_result();
+    let mut last_launch_result = build_test_html_launch_result();
+    last_launch_result.opened_html_viewer_file_path = Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
     main_window_state.last_launch_result = Some(last_launch_result.clone());
 
     let persisted_state = main_window_state.build_persisted_state();
@@ -1946,6 +1986,8 @@ fn build_persisted_state_includes_the_last_successful_launch_record() {
         Some(AppDesktopMainWindowPersistedLaunchRecord {
             launch_plan: last_launch_result.launch_plan,
             headless_output: last_launch_result.headless_output,
+            opened_html_viewer_file_path: last_launch_result.opened_html_viewer_file_path,
+            html_viewer_open_error_message: last_launch_result.html_viewer_open_error_message,
         })
     );
 }
@@ -2103,6 +2145,8 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: expected_launch_plan.clone(),
                 headless_output: "Published frames: 1.".to_owned(),
+                opened_html_viewer_file_path: None,
+                html_viewer_open_error_message: None,
             }),
             last_successful_gc_wii_diagnostics_record: None,
         },
@@ -2124,6 +2168,8 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     );
     assert_eq!(restored_launch_result.bitmap_capture.as_ref().unwrap().width(), 2);
     assert_eq!(restored_launch_result.bitmap_capture.as_ref().unwrap().height(), 1);
+    assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
+    assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
     assert_eq!(main_window_state.last_error_message, None);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -2189,8 +2235,14 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
-                launch_plan: persisted_html_launch_plan,
+                launch_plan: persisted_html_launch_plan.clone(),
                 headless_output: "Published frames: 1.".to_owned(),
+                opened_html_viewer_file_path: Some(
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gba-session.html"),
+                ),
+                html_viewer_open_error_message: None,
             }),
             last_successful_gc_wii_diagnostics_record: None,
         },
@@ -2206,7 +2258,118 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
         AppDesktopGbaRenderOutputKind::HtmlViewer
     );
     assert_eq!(restored_launch_result.bitmap_capture, None);
+    assert_eq!(
+        restored_launch_result.opened_html_viewer_file_path,
+        Some(
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.html")
+        )
+    );
+    assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
+    assert_eq!(
+        build_main_window_status_line(false, Some(restored_launch_result), None),
+        format!("Opened HTML viewer '{}'.", persisted_html_launch_plan.render_output_file_path.display())
+    );
+    assert_eq!(main_window_state.last_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn app_new_restores_persisted_combined_launch_records_with_browser_open_failures() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-combined-launch-browser-failure");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+    let html_file_path = temporary_repository_root
+        .join("captures")
+        .join("app-desktop-gba-session.html");
+    let bitmap_file_path = temporary_repository_root
+        .join("captures")
+        .join("app-desktop-gba-session.bmp");
+    let persisted_launch_plan = AppDesktopGbaLaunchPlan {
+        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+            console_index: 0,
+            bios_file_path: Some(
+                temporary_repository_root
+                    .join("game_library")
+                    .join("gba_bios.bin"),
+            ),
+            cartridge_rom_file_path: rom_file_path.clone(),
+            cartridge_save_file_path: None,
+            cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
+        }],
+        render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+        render_output_file_path: html_file_path.clone(),
+        bitmap_output_file_path: Some(bitmap_file_path.clone()),
+    };
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let browse_catalog = AppDesktopGbaBrowseCatalog {
+        rom_entries: vec![AppDesktopGbaBrowseEntry {
+            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
+            cartridge_rom_file_path: rom_file_path.clone(),
+            cartridge_save_file_path: rom_file_path.with_extension("sav"),
+            cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
+        }],
+        unavailable_reason: None,
+    };
+
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::create_dir_all(bitmap_file_path.parent().unwrap()).unwrap();
+    fs::write(&html_file_path, "<html></html>").unwrap();
+    fs::write(
+        &bitmap_file_path,
+        build_test_bitmap_bytes(2, 1, true, &[[0x01, 0x02, 0x03, 0xFF], [0x04, 0x05, 0x06, 0xFF]]),
+    )
+    .unwrap();
+    save_persisted_main_window_state(
+        &state_file_path,
+        &AppDesktopMainWindowPersistedState {
+            selected_repo_rom_file_paths: vec![rom_file_path.clone()],
+            selected_direct_rom_file_paths: Vec::new(),
+            active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
+            last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
+                launch_plan: persisted_launch_plan,
+                headless_output: "Published frames: 1.".to_owned(),
+                opened_html_viewer_file_path: None,
+                html_viewer_open_error_message: Some("browser unavailable".to_owned()),
+            }),
+            last_successful_gc_wii_diagnostics_record: None,
+        },
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+    let restored_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
+
+    assert_eq!(
+        restored_launch_result
+            .bitmap_capture
+            .as_ref()
+            .unwrap()
+            .file_path(),
+        bitmap_file_path.as_path()
+    );
     assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
+    assert_eq!(restored_launch_result.html_viewer_open_error_message.as_deref(), Some("browser unavailable"));
+    assert_eq!(
+        build_main_window_status_line(false, Some(restored_launch_result), None),
+        format!(
+            "Showing 2 x 1 pixels from '{}'. Published HTML viewer '{}', but browser open failed: browser unavailable",
+            bitmap_file_path.display(),
+            html_file_path.display(),
+        )
+    );
+    assert!(build_launch_result_summary_lines(restored_launch_result).contains(&"Browser open failed: browser unavailable".to_owned()));
     assert_eq!(main_window_state.last_error_message, None);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -3830,6 +3993,33 @@ fn build_test_html_launch_result() -> AppDesktopMainWindowLaunchResult {
         },
         headless_output: "Published frames: 1.".to_owned(),
         bitmap_capture: None,
+        bitmap_viewer_open_error_message: None,
+        opened_html_viewer_file_path: None,
+        html_viewer_open_error_message: None,
+    }
+}
+
+fn build_test_html_and_bitmap_launch_result() -> AppDesktopMainWindowLaunchResult {
+    AppDesktopMainWindowLaunchResult {
+        launch_plan: AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
+                cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
+                cartridge_save_file_path: None,
+                cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
+            }],
+            render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+            render_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.html".into(),
+            bitmap_output_file_path: Some("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into()),
+        },
+        headless_output: "Published frames: 1.".to_owned(),
+        bitmap_capture: Some(AppDesktopGbaBitmapCapture::new_for_tests(
+            "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into(),
+            480,
+            320,
+            vec![0u8; 480 * 320 * 4],
+        )),
         bitmap_viewer_open_error_message: None,
         opened_html_viewer_file_path: None,
         html_viewer_open_error_message: None,

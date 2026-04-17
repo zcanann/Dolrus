@@ -244,6 +244,8 @@ impl AppDesktopMainWindowState {
                 .map(|last_launch_result| AppDesktopMainWindowPersistedLaunchRecord {
                     launch_plan: last_launch_result.launch_plan.clone(),
                     headless_output: last_launch_result.headless_output.clone(),
+                    opened_html_viewer_file_path: last_launch_result.opened_html_viewer_file_path.clone(),
+                    html_viewer_open_error_message: last_launch_result.html_viewer_open_error_message.clone(),
                 }),
             last_successful_gc_wii_diagnostics_record: self
                 .last_gc_wii_diagnostics_result
@@ -259,11 +261,19 @@ impl AppDesktopMainWindowState {
         &mut self,
         last_successful_launch_record: AppDesktopMainWindowPersistedLaunchRecord,
     ) {
-        let persisted_launch_plan = last_successful_launch_record.launch_plan.clone();
+        let AppDesktopMainWindowPersistedLaunchRecord {
+            launch_plan,
+            headless_output,
+            opened_html_viewer_file_path,
+            html_viewer_open_error_message,
+        } = last_successful_launch_record;
+        let persisted_launch_plan = launch_plan.clone();
         match restore_gba_launch_result_with_bitmap_fallback(
             &self.working_directory,
-            last_successful_launch_record.launch_plan,
-            last_successful_launch_record.headless_output,
+            launch_plan,
+            headless_output,
+            opened_html_viewer_file_path,
+            html_viewer_open_error_message,
         ) {
             Ok(restored_launch_result) => {
                 self.last_attempted_launch_plan = Some(restored_launch_result.launch_plan.clone());

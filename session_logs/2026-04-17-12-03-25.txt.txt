@@ -1,0 +1,46 @@
+Session date: 2026-04-17 12:03:25
+
+Summary:
+- Followed the execution runbook, reread the requested docs/logs, and avoided GC/Wii internals plus a third consecutive pass on the same narrow headless owner-mutation bookkeeping lane.
+- Tightened the native `app-desktop` GBA launch-status surface so combined `HTML + Dock` launches now report both the docked bitmap state and the HTML viewer/browser-open state instead of collapsing to bitmap-only footer text.
+
+Why this task:
+- The README still ranks owner-visible browse/open-to-pixels usability above low-value polish, and the desktop workspace is the intended end-user launcher path.
+- Recent work added combined desktop GBA artifacts (`HTML + Dock`), but the native main-window footer status still treated any launch with a bitmap as bitmap-only.
+- That meant combined launches could silently hide whether the HTML viewer was merely published, successfully opened, or failed to open, which is a real owner-facing debug/launch-loop gap.
+- This was a small, coherent unit that improved the practical launch path without re-entering the same headless queue-invalidation seam for a third straight session.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_selection_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `session_logs/2026-04-17-12-03-25.txt.txt`
+
+Implementation details:
+- Refactored the native main-window GBA status-line builder to reuse a dedicated HTML-viewer status helper.
+- Preserved existing bitmap-only and HTML-only behavior.
+- Extended combined-launch footer status behavior so it now reports:
+  - the docked bitmap capture path and dimensions, plus
+  - whether the HTML viewer was published, successfully opened, or failed browser-open.
+- Added focused regressions covering:
+  - combined launch published state,
+  - combined launch reopened-browser state,
+  - combined launch browser-open failure state, and
+  - combined launch summary lines exposing both artifact paths plus the viewer reopen hint.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the native desktop owner loop now exposes the full state of combined GBA launch artifacts directly in the workspace status/reporting surfaces instead of hiding HTML viewer outcomes behind bitmap-only messaging.
+
+Architecture / scope notes:
+- This stayed entirely inside `app-desktop-deprecated` native main-window reporting and tests.
+- No dependency-boundary changes or ADRs were needed.
+- GC/Wii internals were intentionally left alone.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue improving the owner-visible desktop GBA launch loop rather than the same headless bookkeeping seam again, likely by checking whether persisted/restored combined launch records and docked output surfaces expose enough artifact/open-state context without requiring the user to inspect raw headless text.

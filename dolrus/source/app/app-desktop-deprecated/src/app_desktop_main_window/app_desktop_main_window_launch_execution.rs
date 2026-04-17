@@ -74,11 +74,15 @@ pub(crate) fn restore_gba_launch_result_with_bitmap_fallback(
     working_directory: &Path,
     launch_plan: AppDesktopGbaLaunchPlan,
     persisted_headless_output: String,
+    persisted_opened_html_viewer_file_path: Option<PathBuf>,
+    persisted_html_viewer_open_error_message: Option<String>,
 ) -> Result<AppDesktopMainWindowLaunchResult, DolrusError> {
     restore_gba_launch_result_with_bitmap_fallback_and_executor(
         working_directory,
         launch_plan,
         persisted_headless_output,
+        persisted_opened_html_viewer_file_path,
+        persisted_html_viewer_open_error_message,
         execute_gba_launch_plan_through_headless_bridge,
         load_gba_bitmap_capture_from_file,
         open_html_viewer_file_path_in_default_browser,
@@ -89,6 +93,8 @@ pub(crate) fn restore_gba_launch_result_with_bitmap_fallback_and_executor<Headle
     working_directory: &Path,
     launch_plan: AppDesktopGbaLaunchPlan,
     persisted_headless_output: String,
+    persisted_opened_html_viewer_file_path: Option<PathBuf>,
+    persisted_html_viewer_open_error_message: Option<String>,
     headless_bridge_executor: HeadlessBridgeExecutor,
     mut bitmap_capture_loader: BitmapCaptureLoader,
     html_viewer_file_opener: HtmlViewerFileOpener,
@@ -104,8 +110,8 @@ where
             headless_output: persisted_headless_output,
             bitmap_capture: None,
             bitmap_viewer_open_error_message: None,
-            opened_html_viewer_file_path: None,
-            html_viewer_open_error_message: None,
+            opened_html_viewer_file_path: persisted_opened_html_viewer_file_path,
+            html_viewer_open_error_message: persisted_html_viewer_open_error_message,
         });
     }
 
@@ -119,8 +125,8 @@ where
             headless_output: persisted_headless_output,
             bitmap_capture: Some(bitmap_capture),
             bitmap_viewer_open_error_message: None,
-            opened_html_viewer_file_path: None,
-            html_viewer_open_error_message: None,
+            opened_html_viewer_file_path: persisted_opened_html_viewer_file_path,
+            html_viewer_open_error_message: persisted_html_viewer_open_error_message,
         }),
         Err(bitmap_load_error) => {
             log::warn!(
@@ -330,6 +336,8 @@ mod tests {
             Path::new("C:/Projects/Dolrus/dolrus"),
             launch_plan.clone(),
             "Published frames: 1.".to_owned(),
+            None,
+            None,
             |_working_directory, _received_launch_plan| {
                 headless_bridge_call_count.set(headless_bridge_call_count.get() + 1);
                 Ok("unexpected replay".to_owned())
@@ -368,6 +376,8 @@ mod tests {
             Path::new("C:/Projects/Dolrus/dolrus"),
             launch_plan.clone(),
             "Persisted frames: 1.".to_owned(),
+            None,
+            None,
             |working_directory, received_launch_plan| {
                 assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
                 assert_eq!(received_launch_plan, &launch_plan);
@@ -406,6 +416,8 @@ mod tests {
             Path::new("C:/Projects/Dolrus/dolrus"),
             build_test_html_launch_plan(),
             "Persisted frames: 1.".to_owned(),
+            Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html")),
+            None,
             |_working_directory, _received_launch_plan| {
                 panic!("restoring persisted html launches should not replay the headless bridge");
             },
@@ -425,7 +437,10 @@ mod tests {
         assert_eq!(restored_launch_result.headless_output, "Persisted frames: 1.");
         assert_eq!(restored_launch_result.bitmap_capture, None);
         assert_eq!(restored_launch_result.bitmap_viewer_open_error_message, None);
-        assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
+        assert_eq!(
+            restored_launch_result.opened_html_viewer_file_path,
+            Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"))
+        );
         assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
     }
 
@@ -437,6 +452,8 @@ mod tests {
             Path::new("C:/Projects/Dolrus/dolrus"),
             launch_plan,
             "Persisted frames: 1.".to_owned(),
+            None,
+            None,
             |_working_directory, _received_launch_plan| Err(DolrusError::new("headless replay failed")),
             |_bitmap_file_path| Err(DolrusError::new("missing bitmap")),
             |_working_directory, _html_viewer_file_path| {

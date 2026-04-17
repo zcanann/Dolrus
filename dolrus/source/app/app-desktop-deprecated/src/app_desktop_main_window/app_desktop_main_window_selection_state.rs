@@ -89,41 +89,47 @@ pub(crate) fn build_main_window_status_line(
 
     if let Some(last_launch_result) = last_launch_result {
         if let Some(bitmap_capture) = &last_launch_result.bitmap_capture {
-            return format!(
+            let bitmap_status_line = format!(
                 "Showing {} x {} pixels from '{}'.",
                 bitmap_capture.width(),
                 bitmap_capture.height(),
                 bitmap_capture.file_path().display()
             );
+
+            if last_launch_result.launch_plan.publishes_html_viewer() {
+                return format!("{bitmap_status_line} {}", build_html_viewer_status_line(last_launch_result));
+            }
+
+            return bitmap_status_line;
         }
 
-        if let Some(opened_html_viewer_file_path) = &last_launch_result.opened_html_viewer_file_path {
-            return format!("Opened HTML viewer '{}'.", opened_html_viewer_file_path.display());
+        if last_launch_result.launch_plan.publishes_html_viewer() {
+            return build_html_viewer_status_line(last_launch_result);
         }
-
-        if let Some(html_viewer_open_error_message) = &last_launch_result.html_viewer_open_error_message {
-            return format!(
-                "Published HTML viewer '{}', but browser open failed: {}",
-                last_launch_result
-                    .launch_plan
-                    .html_viewer_output_file_path()
-                    .unwrap_or_else(|| last_launch_result.launch_plan.render_output_file_path())
-                    .display(),
-                html_viewer_open_error_message,
-            );
-        }
-
-        return format!(
-            "Published HTML viewer '{}'.",
-            last_launch_result
-                .launch_plan
-                .html_viewer_output_file_path()
-                .unwrap_or_else(|| last_launch_result.launch_plan.render_output_file_path())
-                .display()
-        );
     }
 
     "Choose a game in Game Library or browse for a ROM file to launch a GBA session.".to_owned()
+}
+
+fn build_html_viewer_status_line(last_launch_result: &AppDesktopMainWindowLaunchResult) -> String {
+    let html_viewer_output_file_path = last_launch_result
+        .launch_plan
+        .html_viewer_output_file_path()
+        .unwrap_or_else(|| last_launch_result.launch_plan.render_output_file_path());
+
+    if let Some(opened_html_viewer_file_path) = &last_launch_result.opened_html_viewer_file_path {
+        return format!("Opened HTML viewer '{}'.", opened_html_viewer_file_path.display());
+    }
+
+    if let Some(html_viewer_open_error_message) = &last_launch_result.html_viewer_open_error_message {
+        return format!(
+            "Published HTML viewer '{}', but browser open failed: {}",
+            html_viewer_output_file_path.display(),
+            html_viewer_open_error_message,
+        );
+    }
+
+    format!("Published HTML viewer '{}'.", html_viewer_output_file_path.display())
 }
 
 pub(crate) fn resolve_active_staged_selection_source(

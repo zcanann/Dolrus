@@ -17,6 +17,10 @@ const MAIN_WINDOW_STATE_FILE_NAME: &str = "app-desktop-main-window-state.json";
 pub(crate) struct AppDesktopMainWindowPersistedLaunchRecord {
     pub(crate) launch_plan: AppDesktopGbaLaunchPlan,
     pub(crate) headless_output: String,
+    #[serde(default)]
+    pub(crate) opened_html_viewer_file_path: Option<PathBuf>,
+    #[serde(default)]
+    pub(crate) html_viewer_open_error_message: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -257,6 +261,12 @@ mod tests {
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: build_test_launch_plan(&temporary_repository_root),
                 headless_output: "Published frames: 2.".to_owned(),
+                opened_html_viewer_file_path: Some(
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gba-session.html"),
+                ),
+                html_viewer_open_error_message: None,
             }),
             last_successful_gc_wii_diagnostics_record: Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
                 diagnostics_plan: build_gc_wii_diagnostics_plan(&temporary_repository_root),
