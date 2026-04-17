@@ -1,14 +1,21 @@
 use common_errors::DolrusError;
 use emulation_gba_cartridge::{GbaCartridgeEReaderScanStatus, GbaCartridgeHeader, GbaCartridgeSaveType};
+use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::GBA_IO_REGISTER_IF_OFFSET;
 
-use super::{GbaMachine, arm7tdmi_irq_delivery::request_game_pak_interrupt_from_register_bank};
+use super::{
+    GbaMachine,
+    arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
+};
 
 impl GbaMachine {
     pub fn load_cartridge_rom_bytes(
         &mut self,
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
-        self.memory_map.load_cartridge_rom_bytes(rom_bytes)
+        self.memory_map.load_cartridge_rom_bytes(rom_bytes)?;
+        self.clear_machine_owned_game_pak_runtime_state()?;
+        Ok(())
     }
 
     #[cfg(test)]
@@ -17,7 +24,9 @@ impl GbaMachine {
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         self.memory_map
-            .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)
+            .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)?;
+        self.clear_machine_owned_game_pak_runtime_state()?;
+        Ok(())
     }
 
     pub fn load_cartridge_save_bytes(
@@ -255,6 +264,30 @@ impl GbaMachine {
                 active_game_pak_irq_entry_delay_cycles,
                 pending_game_pak_irq_entry_delay_cycles,
                 additional_irq_entry_delay_cycles,
+            );
+            Ok(())
+        })?;
+
+        Ok(())
+    }
+
+    fn clear_machine_owned_game_pak_runtime_state(&mut self) -> Result<(), DolrusError> {
+        const GBA_GAME_PAK_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask();
+
+        self.arm7tdmi_sequential_fetch_queue.clear();
+        self.arm7tdmi_game_pak_prefetch_state = None;
+        self.arm7tdmi_next_instruction_fetch_is_sequential = false;
+
+        let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;
+        let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
+        self.memory_map.with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IF_OFFSET), GBA_GAME_PAK_INTERRUPT_MASK)?;
+            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
+                register_bank,
+                irq_entry_delay_remaining_cycles,
+                active_game_pak_irq_entry_delay_cycles,
+                pending_game_pak_irq_entry_delay_cycles,
             );
             Ok(())
         })?;

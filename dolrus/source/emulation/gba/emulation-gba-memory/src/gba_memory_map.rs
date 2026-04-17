@@ -472,6 +472,18 @@ impl GbaMemoryMap {
         Ok(self.cartridge()?.rtc_time_bytes())
     }
 
+    pub fn cartridge_gpio_control_register_value(&self) -> Result<Option<u8>, DolrusError> {
+        Ok(self.cartridge()?.gpio_control_register_value())
+    }
+
+    pub fn cartridge_gpio_direction_register_value(&self) -> Result<Option<u8>, DolrusError> {
+        Ok(self.cartridge()?.gpio_direction_register_value())
+    }
+
+    pub fn cartridge_gpio_data_register_value(&self) -> Result<Option<u8>, DolrusError> {
+        Ok(self.cartridge()?.gpio_data_register_value())
+    }
+
     pub fn cartridge_tilt_sensor_sample_levels(&self) -> Result<Option<(u16, u16)>, DolrusError> {
         Ok(self.cartridge()?.tilt_sensor_sample_levels())
     }

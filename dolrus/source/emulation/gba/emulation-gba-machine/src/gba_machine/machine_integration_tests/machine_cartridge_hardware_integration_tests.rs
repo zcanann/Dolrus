@@ -1,7 +1,11 @@
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 use emulation_gba_cartridge::GbaCartridgeSaveType;
+use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 
 use super::super::GbaMachine;
-use super::machine_test_support::build_test_cartridge_rom_with_fill_and_entry_branch;
+use super::machine_test_support::{build_test_cartridge_rom_with_fill_and_entry_branch, initialize_arm7tdmi_instruction_execution};
 use crate::GbaCartridgeEepromCommandState;
 
 #[test]
@@ -59,6 +63,9 @@ fn machine_cartridge_hardware_state_reports_live_provisioned_cartridge_devices()
     assert!(cartridge_hardware_state.provisioned_rumble());
     assert!(cartridge_hardware_state.provisioned_tilt_sensor());
     assert!(!cartridge_hardware_state.rumble_active());
+    assert_eq!(cartridge_hardware_state.gpio_control(), Some(0));
+    assert_eq!(cartridge_hardware_state.gpio_direction(), Some(0));
+    assert_eq!(cartridge_hardware_state.gpio_data(), Some(0));
     assert_eq!(cartridge_hardware_state.light_sensor_luminance_level(), Some(3));
     assert_eq!(cartridge_hardware_state.gyro_sensor_sample(), Some(0x0ABC));
     assert_eq!(cartridge_hardware_state.tilt_sensor_sample_levels(), Some((0x0345, 0x0678)));
@@ -77,4 +84,129 @@ fn machine_cartridge_hardware_state_reports_live_eeprom_state_for_eeprom_backed_
     assert_eq!(eeprom_state.command(), GbaCartridgeEepromCommandState::None);
     assert!(!eeprom_state.busy());
     assert_eq!(eeprom_state.storage_byte_count(), 0x0200);
+}
+
+#[test]
+fn replacing_cartridge_rom_bytes_flushes_stale_sequential_fetch_queue_entries() {
+    let initial_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002);
+    let replacement_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0007, 0xE3A0_1009);
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&initial_rom).unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x0800_0000);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_000C
+    );
+
+    machine
+        .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(&replacement_rom)
+        .unwrap();
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), 0x0800_0004);
+    assert_eq!(second_instruction_step.opcode_bits(), 0xE3A0_1009);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 9);
+}
+
+#[test]
+fn machine_cartridge_hardware_state_reports_live_gpio_register_surface_and_preserves_it_across_rom_replacement() {
+    let initial_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002);
+    let replacement_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0007, 0xE3A0_1009);
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&initial_rom).unwrap();
+    machine.provision_cartridge_rumble(true).unwrap();
+
+    machine
+        .memory_map
+        .store(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001)
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword, 0x0008)
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0008)
+        .unwrap();
+
+    let pre_replacement_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert_eq!(pre_replacement_hardware_state.gpio_control(), Some(1));
+    assert_eq!(pre_replacement_hardware_state.gpio_direction(), Some(8));
+    assert_eq!(pre_replacement_hardware_state.gpio_data(), Some(8));
+
+    machine
+        .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(&replacement_rom)
+        .unwrap();
+
+    let post_replacement_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert_eq!(post_replacement_hardware_state.gpio_control(), Some(1));
+    assert_eq!(post_replacement_hardware_state.gpio_direction(), Some(8));
+    assert_eq!(post_replacement_hardware_state.gpio_data(), Some(8));
+}
+
+#[test]
+fn reloading_a_cartridge_clears_machine_owned_game_pak_irq_state() {
+    let initial_rom = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0x00, 0xEA00_002E);
+    let replacement_rom = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, 0xEA00_0000);
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&initial_rom).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(4)
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(11));
+    assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, Some(4));
+    assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(
+                register_bank.interrupt_request() & GbaInterruptKind::GamePak.bit_mask(),
+                GbaInterruptKind::GamePak.bit_mask()
+            );
+            Ok(())
+        })
+        .unwrap();
+
+    machine.load_cartridge_rom_bytes(&replacement_rom).unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, None);
+    assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request() & GbaInterruptKind::GamePak.bit_mask(), 0);
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn build_arm_execution_test_cartridge_rom(
+    first_opcode_bits: u32,
+    second_opcode_bits: u32,
+) -> Vec<u8> {
+    let mut rom_bytes = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, first_opcode_bits);
+
+    rom_bytes[0x0004..0x0008].copy_from_slice(&second_opcode_bits.to_le_bytes());
+    rom_bytes[0x0008..0x000C].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+    rom_bytes
 }
