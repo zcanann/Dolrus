@@ -1,0 +1,24 @@
+Session: 2026-04-16 19:03:55
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by exposing main-DOL memory capture limits in the docked desktop diagnostics surface so stepped runs can bound read/write artifact volume without dropping to CLI-only overrides.
+
+Summary:
+- Added GC/Wii dock state for main-DOL read and write capture limits and threaded those values through the existing shared `AppDesktopGcWiiDiscDiagnosticsOptions` builder instead of adding a desktop-only diagnostics branch.
+- Added a docked `DragValue` control pair for read/write capture limits next to the existing main-DOL instruction budget so the owner can tune stepped diagnostics artifact volume from the same workspace surface.
+- Updated the latest-result trailing summary and dock copy text to reflect that the desktop surface now supports main-DOL capture limits in addition to the selected disc, optional GameCube IPL file, and instruction count.
+- Extended regression coverage so GC/Wii command previews prefer the current capture-limit selection over a stale prior result, and so the current diagnostics options carry the selected read/write limits.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched.
+- No ADR was needed; the work stayed within `app/*`, reused existing shared GC/Wii diagnostics plumbing, and preserved dependency direction.
+
+Most likely next step:
+- Expose one more high-value GC/Wii diagnostics override through the same docked surface, likely the apploader callback limit or Wii common-key entry flow, now that the dock covers the disc selection, optional GameCube IPL file, main-DOL instruction count, and main-DOL memory capture limits.

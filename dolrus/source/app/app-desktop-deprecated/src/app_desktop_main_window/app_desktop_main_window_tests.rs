@@ -1096,6 +1096,8 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
     main_window_state.selected_gc_wii_disc_file_path = Some(current_disc_file_path.clone());
     main_window_state.selected_gamecube_ipl_file_path = Some(current_ipl_file_path.clone());
     main_window_state.gc_wii_main_dol_instruction_count = 18;
+    main_window_state.gc_wii_main_dol_read_capture_limit = 6;
+    main_window_state.gc_wii_main_dol_write_capture_limit = 4;
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
@@ -1118,19 +1120,41 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
             .contains("--main-dol-instructions 18")
     );
     assert!(
+        command_lines[1]
+            .command_line
+            .contains("--main-dol-read-capture-limit 6")
+    );
+    assert!(
+        command_lines[1]
+            .command_line
+            .contains("--main-dol-write-capture-limit 4")
+    );
+    assert!(
         !command_lines[1]
             .command_line
             .contains("--main-dol-instructions 1 ")
+    );
+    assert!(
+        !command_lines[1]
+            .command_line
+            .contains("--main-dol-read-capture-limit 0 ")
+    );
+    assert!(
+        !command_lines[1]
+            .command_line
+            .contains("--main-dol-write-capture-limit 0 ")
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]
-fn build_current_gc_wii_diagnostics_options_include_the_selected_main_dol_instruction_count() {
+fn build_current_gc_wii_diagnostics_options_include_the_selected_main_dol_controls() {
     let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
     main_window_state.selected_gc_wii_disc_file_path = Some(PathBuf::from("C:/roms/Mario Galaxy.iso"));
     main_window_state.gc_wii_main_dol_instruction_count = 27;
+    main_window_state.gc_wii_main_dol_read_capture_limit = 9;
+    main_window_state.gc_wii_main_dol_write_capture_limit = 7;
 
     let diagnostics_options = main_window_state
         .build_current_gc_wii_diagnostics_options()
@@ -1138,6 +1162,8 @@ fn build_current_gc_wii_diagnostics_options_include_the_selected_main_dol_instru
 
     assert_eq!(diagnostics_options.disc_file_path(), Path::new("C:/roms/Mario Galaxy.iso"));
     assert_eq!(diagnostics_options.main_dol_instruction_count(), 27);
+    assert_eq!(diagnostics_options.main_dol_read_capture_limit(), 9);
+    assert_eq!(diagnostics_options.main_dol_write_capture_limit(), 7);
 }
 
 #[test]
