@@ -1,0 +1,36 @@
+Session date: 2026-04-17 09:49:05
+
+Summary:
+- Reviewed the execution runbook inputs, recent GBA relaunch lane logs, and current repo state to continue the next cartridge reconfiguration correctness unit.
+- Verified that the chosen fix was already present at `5a99596b` (`Clear stale game pak IRQ state on e-reader teardown`) by the time focused and workspace-wide verification completed.
+- Recorded this follow-up handoff log instead of duplicating the landed code change.
+
+Why this task:
+- The README still prioritizes owner-visible launch/relaunch correctness and GBA bootability above polish, and the previous lane logs pointed directly at the next live cartridge teardown seam.
+- The selected unit closes a real machine/runtime correctness gap: removing the cartridge e-reader interrupt source during live reprovisioning should not leave stale Game Pak IF bits or IRQ-delay bookkeeping armed.
+
+Capability advanced:
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, the current tip now clears machine-owned Game Pak interrupt request and IRQ-delay state when cartridge reprovisioning removes the e-reader interrupt source.
+
+Concurrent merge note:
+- During this run, the selected work landed on `master` as commit `5a99596b` before any additional local code delta was necessary.
+- No further Rust source edits were added in this session beyond this verification handoff log.
+
+Architecture / scope notes:
+- The landed unit stayed inside `emulation-gba-machine`.
+- No dependency-boundary changes or ADR were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the same GBA relaunch/reconfiguration lane and inspect the next remaining host-driven cartridge teardown or reset path that can still leave machine-owned state alive after a cartridge capability is removed or restarted.
