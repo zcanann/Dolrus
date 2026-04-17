@@ -1074,6 +1074,45 @@ fn wait_for_and_service_pending_joybus_host_command_batch_services_media_driven_
 }
 
 #[test]
+fn wait_for_and_service_pending_joybus_host_command_batch_discards_stale_completed_frame_publications_before_servicing_pending_host_work() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-wait-service-stale-frame-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(136);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_branch_to_self_multiboot_payload()),
+                )
+                .unwrap();
+            driver
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344)),
+                )
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert!(driver.queued_completed_frame_publication_count() > 0);
+
+            let blocked_batch = driver
+                .wait_for_and_service_pending_joybus_host_command_batch()
+                .unwrap();
+
+            assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
+            assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn prime_game_boy_player_joybus_mode_rejects_rewriting_pending_host_work() {
     let session_id = SessionId(113);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
@@ -1375,6 +1414,45 @@ fn service_pending_joybus_host_command_batch_executes_host_work_through_the_sess
 }
 
 #[test]
+fn service_pending_joybus_host_command_batch_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-service-pending-stale-frame-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(137);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+            driver
+                .step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT - 1)
+                .unwrap();
+            driver
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344)),
+                )
+                .unwrap();
+
+            let pending_requests = driver
+                .wait_until_pending_joybus_host_command_requests()
+                .unwrap();
+
+            assert_eq!(pending_requests.pending_joybus_host_command_request_count(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            let serviced_commands = driver
+                .service_pending_joybus_host_command_batch(pending_requests.pending_joybus_host_command_request_count())
+                .unwrap();
+
+            assert_eq!(serviced_commands.len(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn service_pending_joybus_host_command_batch_refreshes_request_snapshots_after_a_blocked_step() {
     let session_id = SessionId(101);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
@@ -1476,6 +1554,45 @@ fn service_blocked_joybus_host_work_preserves_the_blocked_step_snapshot_while_se
     );
     assert!(!follow_up_step_report.blocked_on_joybus_host_work());
     assert_eq!(follow_up_step_report.machine_step_outcome_count(), 2);
+}
+
+#[test]
+fn service_blocked_joybus_host_work_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-service-blocked-stale-frame-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(138);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+            driver
+                .step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT - 1)
+                .unwrap();
+            driver
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344)),
+                )
+                .unwrap();
+
+            let pending_requests = driver
+                .wait_until_pending_joybus_host_command_requests()
+                .unwrap();
+
+            assert_eq!(pending_requests.pending_joybus_host_command_request_count(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            let step_report = driver.step(0).unwrap();
+            let blocked_batch = driver.service_blocked_joybus_host_work(&step_report).unwrap();
+
+            assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
+            assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]

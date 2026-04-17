@@ -1,0 +1,44 @@
+2026-04-17 15:12:18
+
+Summary
+- Followed the CONTROLLED BURN RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Stayed in the active GBA Game Pak / e-reader IRQ test lane instead of switching back to launcher polish or GC/Wii internals.
+- Removed duplicated e-reader integration-test fixture code by introducing one shared `machine_integration_tests` support seam and deleting the copy that had drifted into the low-power same-step Game Pak replacement tests.
+
+Why this task
+- The recent GBA sessions are concentrated on e-reader-triggered Game Pak IRQ behavior and reconfiguration correctness, so the highest-leverage burn was in the adjacent test scaffolding that those sessions keep touching.
+- The low-power same-step Game Pak replacement tests carried their own byte-for-byte copy of the e-reader test cartridge builder and provisioning path, while the interrupt Game Pak lane already had near-identical fixture code.
+- That duplication was actively getting in the way of the current milestone because every e-reader test-fixture change risked splitting across multiple places in the same GBA validation lane.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_e_reader_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_ereader_irq_delay_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_game_pak_replacement_integration_tests.rs`
+
+Implementation details
+- Added a root-level `machine_e_reader_test_support.rs` module under `machine_integration_tests` to hold the shared e-reader cartridge ROM fixture, shared e-reader MMIO test addresses, and shared LED-scaled IRQ-delay setup helper.
+- Repointed the interrupt Game Pak support modules to that shared root helper instead of carrying a second copy of the same cartridge builder data.
+- Repointed the low-power same-step Game Pak replacement integration tests to the same shared root helper and deleted the locally duplicated cartridge builder, checksum helper, provisioning helper, and LED-delay helper.
+- Kept the burn intentionally narrow: no production emulation behavior changed, only duplicated GBA integration-test scaffolding was removed and centralized.
+- The first verification pass exposed an incorrect module import depth after the helper moved; I fixed the nesting and re-ran the full workspace verification until it passed cleanly.
+
+Capability advanced
+- GBA bootability and relaunch/reconfiguration validation speed.
+- More specifically, the active e-reader/Game Pak IRQ validation lane now has one authoritative e-reader fixture seam instead of parallel duplicated copies in the interrupt and system-control test families.
+
+Architecture / scope notes
+- The change stayed entirely inside `emulation-gba-machine` test code and respected the existing dependency boundaries.
+- No production-layer dependency changes or ADRs were needed.
+- GC/Wii internals were intentionally avoided; only unrelated workspace crates compiled during the required full-workspace verification run.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Continue the same CONTROLLED BURN lane inside `emulation-gba-machine` by looking for the next duplicated or stale e-reader/Game Pak integration-test seam that forces the current GBA IRQ/reconfiguration work to update multiple places for one behavior.
