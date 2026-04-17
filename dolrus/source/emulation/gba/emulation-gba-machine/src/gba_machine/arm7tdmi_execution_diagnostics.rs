@@ -291,6 +291,19 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         self.active_hle_software_interrupt = None;
     }
 
+    #[cfg(test)]
+    pub(crate) fn clone_recent_hle_software_interrupt_history(&self) -> GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory {
+        self.recent_hle_software_interrupt_history.clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn replace_recent_hle_software_interrupt_history(
+        &mut self,
+        recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
+    ) {
+        self.recent_hle_software_interrupt_history = recent_hle_software_interrupt_history;
+    }
+
     pub(crate) fn record_program_status_register_change(
         &mut self,
         execution_mode: ArmExecutionMode,
@@ -880,7 +893,7 @@ struct GbaMachineArm7tdmiRecentHleSoftwareInterrupt {
     software_interrupt: GbaMachineHleSoftwareInterrupt,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentHleSoftwareInterrupt>,
 }
