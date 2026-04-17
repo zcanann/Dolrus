@@ -1,0 +1,51 @@
+Session: 2026-04-16 21:47:26
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-21-39-44.txt.txt`
+- `session_logs/2026-04-16-21-28-46.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM stop/wake resume full-startup-entry vs. restaged-loop-front comparison from the mode-two return boundary through the real iteration-return boundary, and close the first newly exposed restaging gap in the shared loop-front handoff surface.
+
+Why this task:
+- The active GBA bring-up lane was still owner-ROM stop/wake resume.
+- The most recent execution session had already aligned the path through the mode-two return boundary and explicitly called out iteration-return / tail-final-service as the next seam.
+- That made the highest-leverage next move the smallest real unblocker in the same bootability lane: push the same comparison one boundary deeper, then fix the first missing restaged carryover if the stronger surface exposed one.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - `stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface` now seeds the live loop transfer table contents (`0x0000_0200`, `0x0000`, `0x0000`) in addition to the table pointer and waitstate surface.
+  - This closed a real restaging gap that the broader resume comparison exposed immediately: the restaged loop-front machine previously carried the transfer-table pointer but not the populated transfer-table words already present in the full startup-entry path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Broadened the shared full-vs-restaged comparison surface to include the runtime loop transfer table contents and tail-final-service transform/base/pending/descriptor state.
+  - Added a new passing regression that keeps the owner-ROM stop/wake resume path aligned all the way to the real `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS` boundary.
+  - Locked in the observed iteration-return owner-ROM state, including the transfer-table contents and the stabilized runtime hardware flag value of `0xB0` at that boundary.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the stop/wake resume lane now proves that a restaged current-loop-front machine stays aligned with the full startup-entry path through the real iteration return, not just the earlier mode-two return boundary, and the shared loop-front restaging helper now carries the live transfer-table state that the real owner-ROM path already had.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was a targeted test-support/restaging correction inside the active GBA startup bring-up lane.
+- GC/Wii internals were avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_iteration_return_boundary_after_stop_wake_resume -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine stop_wake_resume_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue in the same owner-ROM stop/wake resume lane by pushing the aligned comparison one seam deeper past iteration return into the next shared-loop reentry / subsequent-iteration boundary, so the next surviving carryover mismatch in the real owner-ROM loop can be isolated with the broader transfer-table and tail-final-service surface already in place.
