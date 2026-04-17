@@ -1,0 +1,52 @@
+Session date: 2026-04-17 00:49:14
+
+Summary:
+- Chose a native desktop launch-path task instead of extending the active owner-ROM stop/wake seam again.
+- Added explicit native main-window tracking for the latest GBA launch failure so the `Launch Output` dock no longer silently falls back to stale successful output when the most recent attempt fails.
+- Surfaced a structured failure summary plus retry/headless follow-up commands directly in the dock, while relabeling any retained prior success as `Last Successful Launch`.
+
+Why this task:
+- README priorities still rank owner-visible browse/open-to-visible-output usability above more narrow internal polish.
+- Repo state already had the current docked desktop launcher wired up through `app-desktop`, and the next obvious friction point was failure visibility in that same owner-facing path.
+- This stayed out of GC/Wii internals and avoided spending another session on the repeated GBA startup stop/wake comparison seam.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_failure.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Implementation details:
+- Introduced `AppDesktopMainWindowLaunchFailure` plus `build_launch_failure_summary_lines(...)` for native-only launch failure reporting.
+- `AppDesktopMainWindowState` now stores `last_launch_failure` separately from `last_error_message`.
+- Launch-plan build failures now populate `last_launch_failure` even when no concrete launch plan could be built yet.
+- Background launch execution failures now capture the attempted launch plan, preserve the previous successful launch result, and mark the latest attempt as failed.
+- Successful launches clear any stale failure state.
+- The `Launch Output` dock now:
+  - shows a `Last Failure` section for the newest failed launch attempt,
+  - shows retry/headless follow-up commands for planned failures,
+  - suppresses stale raw stdout from older successful launches after a failure,
+  - relabels the retained prior success as `Last Successful Launch` instead of `Last Launch`.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing native desktop now reports launch failures honestly inside the same docked output surface instead of making a failed launch look like the previous successful one was still current.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside the existing app-layer native desktop surface.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated build_launch_failure_summary_lines -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated record_failed_launch_attempt_tracks_the_latest_launch_failure_without_dropping_the_last_success -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated poll_pending_launch_result_clears_a_stale_launch_failure_after_success -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Keep pushing the owner-visible desktop launch path by exposing equivalent structured failure follow-up inside the modern docked shell wherever the deprecated/native state is still being reused, unless a clearly higher-leverage GBA core bring-up seam overtakes it again.

@@ -1,0 +1,62 @@
+Session: 2026-04-17 00:55:24
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-17-00-42-13.txt.txt`
+- `session_logs/2026-04-17-00-16-31.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the GBA owner-ROM stop/wake reentry diagnostics so the reentry lane treats `SOUNDBIAS` as part of the observable seeded stop-request surface instead of leaving it outside the narrower one-off checks.
+
+Why this task:
+- The most recent sessions stayed in the owner-ROM stop/wake startup lane and already tightened parity coverage through the loop-front handoff and resume checkpoints.
+- The remaining reentry tests still relied on narrower surface assertions than the newer resume path, which left a realistic blind spot for sound-bias state drift before and during the restaged stop boundary.
+- This was the next small GBA-first bootability task that improved startup/resume confidence without drifting into GC/Wii internals or low-value UI work.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`.
+  - Added a focused shared helper for the non-register seeded stop/wake reentry surface so the fallthrough and aligned callback-suffix checks compare the same core state consistently.
+  - Brought `SOUNDBIAS` into the reentry surface assertions alongside the existing flag-service, IRQ-enable, key-control, runtime-hardware, loop-counter, and startup-status state.
+  - Added exact `SOUNDBIAS` value assertions where the path already proves them:
+    - `0x0200` at the seeded reentry fallthrough and aligned callback-return suffix checkpoints where stop has not been entered.
+    - `0x0200` on the real-byte path that returns without entering stop from the current reentry surface.
+    - `0x0000` at the real flag-service stop boundary before `Stop` executes.
+
+Behavior changes:
+- No emulator runtime behavior changed in this unit.
+- The stop/wake reentry coverage now fails if the owner-ROM sound-bias MMIO surface drifts between the full-startup and staged reentry paths, or if the reentry path reaches the real stop boundary with the wrong bias level.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, this strengthens confidence that the owner-ROM stop/wake reentry path preserves the expected hardware surface before the restaged loop-front resumes and before the real stop boundary is taken.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside existing GBA machine integration coverage.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_with_real_flag_service_bytes_still_returns_without_entering_the_stop_path_from_the_current_reentry_surface -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reentry_matches_a_staged_loop_front_machine_through_the_next_callback_return_suffix_once_the_link_register_is_aligned -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reentry_surface_still_reaches_the_real_flag_service_stop_boundary_once_the_loop_front_handoff_is_restaged -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The working tree also contained an adjacent owner-ROM startup test-support visibility change in `owner_rom_startup_path_stop_wake_resume_test_support.rs`. I kept it in place because it is part of the same active GBA stop/wake diagnostics lane and did not conflict with this unit.
+
+Likely next step:
+- Continue the owner-ROM stop/wake startup lane by tightening the remaining staged-versus-full-startup checkpoints that still rely on narrower assertions outside the broader shared surface helpers, unless a more direct GBA bootability seam becomes the clearer unblocker.

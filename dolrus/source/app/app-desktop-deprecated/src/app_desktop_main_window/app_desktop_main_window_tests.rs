@@ -16,6 +16,7 @@ use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainW
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
 use super::app_desktop_main_window_gc_wii_latest_result::{build_gc_wii_latest_result_manifest_detail, build_gc_wii_latest_result_secondary_detail};
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
+use super::app_desktop_main_window_launch_failure::{AppDesktopMainWindowLaunchFailure, build_launch_failure_summary_lines};
 use super::app_desktop_main_window_launch_summary::build_launch_result_summary_lines;
 use super::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
@@ -358,6 +359,89 @@ fn build_launch_result_summary_lines_reports_html_launch_reopen_state_and_failur
             "Browser open failed: browser unavailable".to_owned(),
         ]
     );
+}
+
+#[test]
+fn build_launch_failure_summary_lines_reports_attempted_launch_metadata() {
+    let launch_plan = build_test_html_launch_result().launch_plan.clone();
+
+    assert_eq!(
+        build_launch_failure_summary_lines(&AppDesktopMainWindowLaunchFailure::new("headless bridge failed", Vec::new(), Some(launch_plan),)),
+        vec![
+            "Last attempt failed for 1 game.".to_owned(),
+            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
+            "Reason: headless bridge failed".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn build_launch_failure_summary_lines_reports_pre_plan_failures() {
+    assert_eq!(
+        build_launch_failure_summary_lines(&AppDesktopMainWindowLaunchFailure::new(
+            "missing BIOS",
+            vec![
+                PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
+            ],
+            None,
+        )),
+        vec![
+            "Last attempt failed for 2 games before a launch plan was built.".to_owned(),
+            "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
+            "Reason: missing BIOS".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn record_failed_launch_attempt_tracks_the_latest_launch_failure_without_dropping_the_last_success() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let last_successful_launch_result = build_test_launch_result();
+    let attempted_launch_plan = build_test_html_launch_result().launch_plan.clone();
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_launch_result = Some(last_successful_launch_result.clone());
+
+    main_window_state.record_failed_launch_attempt("headless bridge failed".to_owned(), Some(attempted_launch_plan.clone()));
+
+    assert_eq!(main_window_state.last_error_message.as_deref(), Some("headless bridge failed"));
+    assert_eq!(
+        main_window_state.last_launch_failure,
+        Some(AppDesktopMainWindowLaunchFailure::new(
+            "headless bridge failed",
+            vec![PathBuf::from(
+                "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"
+            )],
+            Some(attempted_launch_plan),
+        ))
+    );
+    assert_eq!(main_window_state.last_launch_result, Some(last_successful_launch_result));
+}
+
+#[test]
+fn poll_pending_launch_result_clears_a_stale_launch_failure_after_success() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let (launch_result_sender, launch_result_receiver) = std::sync::mpsc::channel();
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure::new(
+        "stale failure",
+        vec![PathBuf::from(
+            "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
+        )],
+        Some(build_test_html_launch_result().launch_plan.clone()),
+    ));
+    main_window_state.pending_launch_receiver = Some(launch_result_receiver);
+    launch_result_sender
+        .send(Ok(build_test_launch_result()))
+        .unwrap();
+
+    main_window_state.poll_pending_launch_result(&eframe::egui::Context::default());
+
+    assert_eq!(main_window_state.last_launch_failure, None);
+    assert_eq!(main_window_state.last_error_message, None);
+    assert_eq!(main_window_state.last_launch_result, Some(build_test_launch_result()));
 }
 
 #[test]

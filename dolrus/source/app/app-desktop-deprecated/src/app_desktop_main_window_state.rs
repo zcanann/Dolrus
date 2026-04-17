@@ -14,6 +14,8 @@ mod app_desktop_main_window_gc_wii_latest_result;
 mod app_desktop_main_window_gc_wii_plan_comparison;
 #[path = "app_desktop_main_window/app_desktop_main_window_launch_execution.rs"]
 mod app_desktop_main_window_launch_execution;
+#[path = "app_desktop_main_window/app_desktop_main_window_launch_failure.rs"]
+mod app_desktop_main_window_launch_failure;
 #[path = "app_desktop_main_window/app_desktop_main_window_launch_summary.rs"]
 mod app_desktop_main_window_launch_summary;
 #[path = "app_desktop_main_window/app_desktop_main_window_persistence.rs"]
@@ -56,6 +58,7 @@ use self::app_desktop_main_window_gc_wii_plan_comparison::gc_wii_diagnostics_pla
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
 };
+use self::app_desktop_main_window_launch_failure::{AppDesktopMainWindowLaunchFailure, build_launch_failure_summary_lines};
 use self::app_desktop_main_window_launch_summary::build_launch_result_summary_lines;
 use self::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
@@ -107,6 +110,7 @@ pub struct AppDesktopMainWindowState {
     active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     last_attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     last_launch_result: Option<AppDesktopMainWindowLaunchResult>,
+    last_launch_failure: Option<AppDesktopMainWindowLaunchFailure>,
     last_error_message: Option<String>,
     last_gc_wii_error_message: Option<String>,
     last_gc_wii_diagnostics_result: Option<AppDesktopMainWindowGcWiiDiagnosticsResult>,
@@ -142,6 +146,7 @@ impl AppDesktopMainWindowState {
             active_staged_selection_source: None,
             last_attempted_launch_plan: None,
             last_launch_result: None,
+            last_launch_failure: None,
             last_error_message: None,
             last_gc_wii_error_message,
             last_gc_wii_diagnostics_result: None,
@@ -229,11 +234,13 @@ impl AppDesktopMainWindowState {
         ) {
             Ok(restored_launch_result) => {
                 self.last_attempted_launch_plan = Some(restored_launch_result.launch_plan.clone());
+                self.last_launch_failure = None;
                 self.last_error_message = None;
                 self.last_launch_result = Some(restored_launch_result);
             }
             Err(error) => {
                 self.last_attempted_launch_plan = Some(persisted_launch_plan);
+                self.last_launch_failure = None;
                 self.last_launch_result = None;
                 self.last_error_message = Some(format!(
                     "app-desktop could not restore the last successful native GBA launch: {}",
@@ -738,12 +745,18 @@ impl AppDesktopMainWindowState {
         let launch_plan = match self.build_launch_plan_for_selected_rom_file_paths(&selected_rom_file_paths) {
             Ok(launch_plan) => launch_plan,
             Err(error) => {
+                self.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure::new(
+                    error.message().to_owned(),
+                    selected_rom_file_paths,
+                    None,
+                ));
                 self.last_error_message = Some(error.message().to_owned());
                 return;
             }
         };
 
         self.last_attempted_launch_plan = Some(launch_plan.clone());
+        self.last_launch_failure = None;
         self.last_error_message = None;
         self.last_copied_command_label = None;
 
@@ -890,6 +903,7 @@ impl AppDesktopMainWindowState {
         match pending_launch_receiver.try_recv() {
             Ok(Ok(launch_result)) => {
                 self.last_error_message = None;
+                self.last_launch_failure = None;
                 self.last_launch_result = Some(launch_result);
                 self.pending_launch_receiver = None;
                 self.texture = None;
@@ -898,7 +912,7 @@ impl AppDesktopMainWindowState {
             }
             Ok(Err(error)) => {
                 self.pending_launch_receiver = None;
-                self.record_failed_launch_attempt(error.message().to_owned());
+                self.record_failed_launch_attempt(error.message().to_owned(), self.last_attempted_launch_plan.clone());
                 context.request_repaint();
             }
             Err(TryRecvError::Empty) => {
@@ -906,7 +920,10 @@ impl AppDesktopMainWindowState {
             }
             Err(TryRecvError::Disconnected) => {
                 self.pending_launch_receiver = None;
-                self.record_failed_launch_attempt("The native main window lost its background GBA launch worker.".to_owned());
+                self.record_failed_launch_attempt(
+                    "The native main window lost its background GBA launch worker.".to_owned(),
+                    self.last_attempted_launch_plan.clone(),
+                );
                 context.request_repaint();
             }
         }
@@ -947,7 +964,23 @@ impl AppDesktopMainWindowState {
     fn record_failed_launch_attempt(
         &mut self,
         error_message: String,
+        attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     ) {
+        let attempted_rom_file_paths = attempted_launch_plan
+            .as_ref()
+            .map(|launch_plan| {
+                launch_plan
+                    .console_launch_plans()
+                    .iter()
+                    .map(|console_launch_plan| console_launch_plan.cartridge_rom_file_path().to_path_buf())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        self.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure::new(
+            error_message.clone(),
+            attempted_rom_file_paths,
+            attempted_launch_plan,
+        ));
         self.last_error_message = Some(error_message);
         self.persist_current_state_or_record_error();
     }
@@ -1666,11 +1699,15 @@ impl AppDesktopMainWindowState {
         context: &egui::Context,
     ) {
         let workspace_theme = AppDesktopWorkspaceTheme::default();
-        let message = match (&self.last_launch_result, self.last_attempted_launch_plan.is_some()) {
-            (None, false) => Some("No output recorded yet."),
-            (None, true) => Some("No output was recorded for the most recent launch."),
-            (Some(last_launch_result), _) if last_launch_result.headless_output.is_empty() => Some("The headless bridge completed without stdout output."),
-            _ => None,
+        let message = if self.last_launch_failure.is_some() {
+            Some("The most recent launch failed before producing a new output surface.")
+        } else {
+            match (&self.last_launch_result, self.last_attempted_launch_plan.is_some()) {
+                (None, false) => Some("No output recorded yet."),
+                (None, true) => Some("No output was recorded for the most recent launch."),
+                (Some(last_launch_result), _) if last_launch_result.headless_output.is_empty() => Some("The headless bridge completed without stdout output."),
+                _ => None,
+            }
         };
 
         let outer_rectangle = user_interface.available_rect_before_wrap();
@@ -1687,8 +1724,35 @@ impl AppDesktopMainWindowState {
             .auto_shrink([false, false])
             .stick_to_bottom(true)
             .show(&mut inner_user_interface, |inner_user_interface| {
-                if let Some((html_viewer_output_file_path, html_viewer_open_error_message, open_html_viewer_button_label)) =
-                    self.current_html_viewer_launch_surface()
+                if let Some(last_launch_failure) = &self.last_launch_failure {
+                    show_workspace_section_header(
+                        inner_user_interface,
+                        "Last Failure",
+                        "The most recent GBA launch attempt failed before a fresh output surface was available.",
+                    );
+                    inner_user_interface.add_space(8.0);
+                    show_main_window_selection_summary(inner_user_interface, &build_launch_failure_summary_lines(last_launch_failure));
+                    let failure_command_lines = build_main_window_command_lines(last_launch_failure.attempted_launch_plan.as_ref());
+                    if !failure_command_lines.is_empty() {
+                        inner_user_interface.add_space(8.0);
+                        show_workspace_section_header(
+                            inner_user_interface,
+                            "Failure Commands",
+                            "Retry or replay the failed launch attempt outside the dock.",
+                        );
+                        inner_user_interface.add_space(8.0);
+                        for command_line in failure_command_lines {
+                            show_main_window_command_line(inner_user_interface, context, &command_line, &mut self.last_copied_command_label);
+                            inner_user_interface.add_space(8.0);
+                        }
+                    }
+                    inner_user_interface.separator();
+                    inner_user_interface.add_space(8.0);
+                }
+
+                if self.last_launch_failure.is_none()
+                    && let Some((html_viewer_output_file_path, html_viewer_open_error_message, open_html_viewer_button_label)) =
+                        self.current_html_viewer_launch_surface()
                 {
                     show_workspace_section_header(
                         inner_user_interface,
@@ -1720,8 +1784,16 @@ impl AppDesktopMainWindowState {
                 if let Some(last_launch_result) = &self.last_launch_result {
                     show_workspace_section_header(
                         inner_user_interface,
-                        "Last Launch",
-                        "Structured summary of the latest owner-visible GBA launch.",
+                        if self.last_launch_failure.is_some() {
+                            "Last Successful Launch"
+                        } else {
+                            "Last Launch"
+                        },
+                        if self.last_launch_failure.is_some() {
+                            "Structured summary of the most recent successful owner-visible GBA launch."
+                        } else {
+                            "Structured summary of the latest owner-visible GBA launch."
+                        },
                     );
                     inner_user_interface.add_space(8.0);
                     show_main_window_selection_summary(inner_user_interface, &build_launch_result_summary_lines(last_launch_result));
