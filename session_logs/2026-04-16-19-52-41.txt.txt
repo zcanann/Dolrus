@@ -1,0 +1,52 @@
+Session: 2026-04-16 19:52:41
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-19-40-51.txt.txt`
+- `session_logs/2026-04-16-19-34-29.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Preserve live cartridge hardware/save state when the owner-ROM startup stop/wake diagnostics swap ROM bytes mid-run.
+
+Why this task:
+- The active GBA bootability lane is still the owner-ROM startup stop/wake investigation.
+- Recent work introduced a helper that reloaded the full cartridge image after the callback-return suffix so the full startup-entry path could reuse the real flag-service and loop-front bytes.
+- That helper used `load_cartridge_rom_bytes`, which reconstructs cartridge state and discards loaded save/device state. Even when that did not fail the current stop/wake assertions, it polluted the diagnostic seam by introducing a non-hardware state reset in the middle of a live startup path.
+- Replacing that helper with a preservation path was the smallest real unblocker because it keeps the diagnostic path honest without drifting into GC/Wii internals or unrelated UI work.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Added `replace_rom_bytes_preserving_hardware_state_for_testing`.
+  - The new path reparses and replaces ROM/header bytes while explicitly rejecting replacements that would change the detected cartridge hardware profile.
+  - It preserves the existing save device, loaded save bytes, GPIO state, RTC-backed state, and other provisioned cartridge hardware instead of rebuilding the cartridge from scratch.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added a forwarding preservation helper so higher layers can replace ROM bytes without reconstructing the cartridge device.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`.
+  - Added a machine-level forwarding helper used by the owner-ROM integration tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - Switched the startup-path stop/wake helper from full cartridge reload to the new preservation path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/rom_and_save_tests.rs`.
+  - Added a regression proving that the preservation path keeps loaded save bytes and RTC-backed hardware state intact while swapping ROM contents.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup stop/wake lane no longer depends on a mid-run cartridge reload that wipes cartridge-backed state, so the remaining divergence investigation is closer to real emulation behavior instead of a test harness artifact.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-cartridge test_only_rom_replacement_preserves_loaded_save_and_rtc_hardware_state -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request -- --nocapture`
+  - Result: passed (`6` passed, `2` ignored).
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the owner-ROM startup stop/wake investigation from the now-cleaner seeded path and trace the remaining later divergence that still prevents the full startup-entry machine from reaching the real stop boundary after the `0x0801_9A66` prefetch-alignment point.

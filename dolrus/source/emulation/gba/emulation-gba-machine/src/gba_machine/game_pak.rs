@@ -11,6 +11,15 @@ impl GbaMachine {
         self.memory_map.load_cartridge_rom_bytes(rom_bytes)
     }
 
+    #[cfg(test)]
+    pub(crate) fn replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(
+        &mut self,
+        rom_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)
+    }
+
     pub fn load_cartridge_save_bytes(
         &mut self,
         save_bytes: &[u8],

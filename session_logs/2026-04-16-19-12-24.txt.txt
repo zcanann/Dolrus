@@ -1,0 +1,53 @@
+Session: 2026-04-16 19:12:24
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-18-55-16.txt.txt`
+- `session_logs/2026-04-16-18-40-14.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Move the active owner-ROM stop/wake restaging diagnostics onto the seeded shared-loop-entry waitstate surface and update the regression chain to capture the next remaining divergence.
+
+Why this task:
+- The most recent GBA startup work had already established and exposed the natural shared-loop-entry waitstate carryover (`WAITCNT` plus hidden `EXWAITCNT` halves).
+- The active stop/wake diagnostics were still written around the older zeroed-waitstate staged loop-front surface, so part of the remaining failure story was stale by construction.
+- Updating this diagnostic chain was the smallest high-leverage GBA bootability step that stayed inside the current milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - `stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface` now reseeds the shared-loop-entry startup waitstate surface when the current loop-front reentry surface is restaged.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Switched the staged stop/wake path in this file onto `build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface`.
+  - Replaced the old waitcnt-mismatch regression with `owner_rom_startup_entry_seeded_stop_request_restaged_loop_front_handoff_preserves_the_waitstate_surface_but_still_diverges_in_game_pak_prefetch_state`.
+  - Replaced the old “recreate prefetch credit alone” checkpoint with `owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_but_only_the_restaged_path_reaches_the_real_stop_boundary`.
+  - Marked two older timing tests ignored because they explicitly encoded the pre-seeded waitstate assumption and are now obsolete under the current restaging surface.
+
+Important finding:
+- The restaged loop-front stop/wake path no longer diverges from the natural startup-entry path in visible `WAITCNT` or either hidden `EXWAITCNT` half at the active handoff boundary.
+- The next remaining mismatch at the immediate current loop-front handoff is now the Game Pak prefetch state.
+- That prefetch mismatch does not persist forever: by `0x0801_9A66` both paths have realigned on waitstate and prefetch timing/state, yet only the restaged path still reaches the real stop boundary.
+- That means the remaining live startup-entry-only stop miss is now later than the immediate waitstate carryover and later than the `0x0801_9A66` prefetch realignment point.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the active owner-ROM stop/wake regression chain now reflects the seeded waitstate surface that the natural startup path actually carries, so it points at the next real post-handoff cause instead of an already-fixed waitstate setup gap.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request -- --nocapture`
+  - Result: passed (`4 passed`, `2 ignored`).
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- I kept the related waitstate-restaging helper change in `owner_rom_startup_loop_test_support.rs` because it is part of the same active stop/wake seam and the full workspace stays green with it.
+
+Likely next step:
+- Compare the natural startup-entry path against the restaged loop-front path after the immediate prefetch mismatch but before and after the `0x0801_9A66` realignment to identify which later surface still blocks the natural path from reaching the stop boundary once waitstate and prefetch timing are both back in sync.

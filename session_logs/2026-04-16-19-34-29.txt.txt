@@ -1,0 +1,53 @@
+Session: 2026-04-16 19:34:29
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-19-20-35.txt.txt`
+- `session_logs/2026-04-16-19-12-24.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Finish the in-progress split of the active owner-ROM startup stop/wake integration suite into focused submodules so the current GBA bootability investigation can continue from a verified, non-monolithic test surface.
+
+Why this task:
+- The active milestone work is still in the GBA bootability track, specifically the owner-ROM stop/wake path called out in the recent lane logs.
+- Repo state already contained a partial stop/wake split: the parent owner-ROM startup path module referenced focused stop/wake submodules, but only the shared support file existed and the legacy monolithic stop/wake file had not yet been fully replaced.
+- Completing that split was the smallest real unblocker because it restored the active diagnostic area to a coherent shape without drifting into GC/Wii internals or low-value polish.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - Kept the focused stop/wake submodule structure already introduced in repo state as the active layout for this suite.
+- Removed the legacy monolithic stop/wake test file:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`
+- Added `owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`.
+  - Moved the second-iteration reentry fallthrough, callback-return suffix, and stop-boundary assertions into a dedicated reentry-focused file.
+- Added `owner_rom_startup_path_stop_wake_loop_front_handoff_integration_tests.rs`.
+  - Moved the focused current loop-front handoff regression and the superseded handoff-only regression into a dedicated handoff file.
+- Added `owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`.
+  - Moved the later prefetch-alignment and recreated-prefetch-credit regressions into a dedicated prefetch/timing file.
+- Kept and used `owner_rom_startup_path_stop_wake_test_support.rs`.
+  - Reused its seeded stop-request setup and shared stage-transition helpers so the split tests stayed behavior-equivalent instead of re-deriving setup logic independently.
+
+Important note:
+- This unit was structural, not behavioral.
+- I preserved the existing ignored-test boundaries and the focused regression names so the active stop/wake ladder still points at the same current-loop-front and later-prefetch seams as before.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the active owner-ROM startup stop/wake path is now partitioned by responsibility: reentry surface, current loop-front handoff, and later prefetch/timing alignment.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request -- --nocapture`
+  - Result: passed (`5` passed, `2` ignored).
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the actual behavior investigation from the split prefetch-alignment area and trace what still prevents the natural startup-entry path from reaching the real stop boundary after the `0x0801_9A66` realignment point.

@@ -608,10 +608,12 @@ pub(super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stac
         OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x04,
         OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1,
     );
+    seed_owner_rom_shared_startup_loop_entry_waitstate_surface(machine);
 }
 
 pub(super) fn restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(machine: &mut GbaMachine) {
     machine.arm7tdmi_sequential_fetch_queue.clear();
+    machine.arm7tdmi_game_pak_prefetch_state = None;
     machine.arm7tdmi_next_instruction_fetch_is_sequential = true;
 }
 

@@ -1,0 +1,47 @@
+Session: 2026-04-16 20:10:53
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-19-59-10.txt.txt`
+- `session_logs/2026-04-16-19-52-41.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Keep the real owner-ROM flag-service bytes live in the startup-entry stop/wake harness instead of overwriting them with a return stub during the startup-entry cartridge rebuild path.
+
+Why this task:
+- The active GBA bootability lane was still the owner-ROM stop/wake investigation after the `0x0801_9A66` timing alignment point.
+- Recent sessions cleaned the loop-front waitstate and prefetch handoff, so the next highest-leverage step was to locate the first later divergence instead of reworking the same seam again.
+- Extending the post-alignment comparison showed the first new divergence at `0x0801_8A68`, where the full startup-entry machine still executed a `BX LR` stub while the restaged loop-front machine reached the real flag-service prologue.
+- That meant the supposed “real flag-service bytes” startup-entry path was still being polluted by a harness ROM-byte overwrite, which was the smallest real unblocker before chasing any deeper hardware behavior.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - `build_initialized_owner_rom_startup_entry_machine_internal` now preserves the real flag-service bytes when `include_real_flag_service_bytes` is enabled instead of always restubbing `OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS`.
+  - `reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes` no longer rewrites the flag-service entry point back to a return stub after copying the real flag-service bytes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`.
+  - Replaced the outdated regression that expected only the restaged path to reach the real stop boundary.
+  - Added a stronger passing regression that compares the full startup-entry machine against the restaged loop-front machine all the way from the `0x0801_9A66` alignment point through the real stop boundary.
+  - Renamed the stop-boundary expectation test to reflect that both paths now reach the real stop boundary once the real flag-service bytes stay live.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the full owner-ROM startup-entry stop/wake path now reaches the same real flag-service stop boundary as the restaged loop-front path once the harness keeps the real flag-service bytes live at `0x0801_8A68`.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_matches_the_restaged_path_through_the_real_stop_boundary_after_0x08019a66 -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_and_both_paths_reach_the_real_stop_boundary_once_real_flag_service_bytes_stay_live -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the owner-ROM stop/wake investigation after the now-fixed real flag-service entry and isolate the next later divergence that appears only after both paths have already entered `Stop`, instead of revisiting the flag-service ROM-byte seam again.

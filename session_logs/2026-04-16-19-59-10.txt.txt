@@ -1,0 +1,46 @@
+Session: 2026-04-16 19:59:10
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-19-52-41.txt.txt`
+- `session_logs/2026-04-16-19-45-24.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Clear stale Game Pak prefetch credit from the owner-ROM current loop-front restage helper so the staged stop/wake comparison starts from the same live fetch surface as the natural startup-entry machine.
+
+Why this task:
+- The active GBA bootability lane is still the owner-ROM startup stop/wake investigation.
+- Recent sessions removed ROM-byte and cartridge-state harness drift, but the loop-front restage helper still left `arm7tdmi_game_pak_prefetch_state` untouched while rebuilding the staged fetch surface.
+- The existing handoff regression already showed that the natural startup-entry machine had no prefetch credit at that seam while the staged machine retained stale credit from its earlier reentry path.
+- Clearing that stale state was the next smallest real unblocker because it makes the staged comparison surface more faithful before chasing the later real stop-boundary divergence.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - `restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface` now clears `arm7tdmi_game_pak_prefetch_state` in addition to resetting the sequential fetch queue and next-fetch flag.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_loop_front_handoff_integration_tests.rs`.
+  - Replaced the obsolete ignored regression with an active regression:
+    - `owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_preserves_waitstate_surface_and_clears_stale_game_pak_prefetch_credit`
+  - The regression now asserts that the staged loop-front handoff matches the live machine on the waitstate surface and that both machines have `None` for Game Pak prefetch state at the handoff seam.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM stop/wake restage harness no longer carries stale prefetch credit across the current loop-front handoff, so the remaining later stop-boundary mismatch is less polluted by staged-machine fetch-state residue.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_preserves_waitstate_surface_and_clears_stale_game_pak_prefetch_credit -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_but_only_the_restaged_path_reaches_the_real_stop_boundary -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the owner-ROM stop/wake investigation beyond the now-cleaner loop-front handoff and locate the first later real divergence after the post-`0x0801_9A66` alignment window, instead of revisiting the staged fetch-surface seam again.

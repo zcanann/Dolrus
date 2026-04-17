@@ -1,0 +1,53 @@
+Session: 2026-04-16 19:40:51
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-19-34-29.txt.txt`
+- `session_logs/2026-04-16-19-20-35.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the large `owner_rom_blank_save_integration_tests.rs` module into focused submodules while preserving the current owner-ROM startup regression surface.
+
+Why this task:
+- The active milestone is still the GBA bootability/visible-path lane, and the recent session logs show the current startup diagnostics concentrating on owner-ROM startup behavior.
+- `owner_rom_blank_save_integration_tests.rs` had grown into a large monolithic integration-test file in that same area, which made the current owner-ROM startup surface harder to navigate than the newer split path/stop-wake modules.
+- This was a high-leverage cleanup unit in the active GBA lane that did not collide with the already-dirty stop/wake prefetch-alignment investigation file.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests.rs`.
+  - Kept shared imports, shared blank-save constants, and the shared test lock in the parent module.
+  - Replaced the monolithic in-file test body with focused child module declarations.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests/owner_rom_blank_save_initialization_integration_tests.rs`.
+  - Moved the blank-save initialization and startup-to-blank-save state validation tests here.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests/owner_rom_blank_save_startup_entry_integration_tests.rs`.
+  - Moved the startup prologue, shallow-stack, and blank-save-entry transition tests here.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests/owner_rom_blank_save_execution_integration_tests.rs`.
+  - Moved the blank-save prologue, CPU-set, allocation-header, epilogue, and return-target tests here.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_blank_save_integration_tests/owner_rom_post_blank_save_startup_integration_tests.rs`.
+  - Moved the post-blank-save allocator, zero-fill, and runtime-table initialization tests here.
+
+Important note:
+- This session intentionally avoided the existing dirty stop/wake diagnostic work:
+  - `owner_rom_startup_path_integration_tests.rs`
+  - `owner_rom_startup_path_stop_wake_test_support.rs`
+  - `owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`
+- Those files were already modified in the worktree and were left for the in-progress stop/wake investigation.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM blank-save startup coverage now follows the same focused module pattern as the newer startup-path diagnostics, which lowers friction for continued startup bring-up and cleanup in this lane.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue splitting other oversized owner-ROM startup integration modules in the same area if cleanup remains the best move, or return to the active stop/wake behavior investigation once the dirty prefetch-alignment lane is ready for another focused change.

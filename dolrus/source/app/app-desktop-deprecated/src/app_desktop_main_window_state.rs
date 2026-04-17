@@ -1936,6 +1936,98 @@ impl AppDesktopMainWindowState {
                     .show(user_interface, |user_interface| {
                         user_interface.horizontal(|user_interface| {
                             user_interface.label(
+                                RichText::new("Apploader Callback Budget")
+                                    .strong()
+                                    .color(workspace_theme.foreground),
+                            );
+                            user_interface.add_space(user_interface.available_width());
+                            user_interface.label(
+                                RichText::new(format!(
+                                    "{} instructions",
+                                    self.gc_wii_diagnostics_selection.maximum_apploader_callback_instruction_count()
+                                ))
+                                .color(workspace_theme.foreground),
+                            );
+                        });
+                        user_interface.add_space(6.0);
+                        user_interface.label(
+                            RichText::new(
+                                "Controls the per-callback instruction budget used while the bundled diagnostics run boots through the apploader before the main-DOL handoff.",
+                            )
+                            .color(workspace_theme.foreground_preview),
+                        );
+                        user_interface.add_space(6.0);
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(RichText::new("Instruction count").color(workspace_theme.foreground));
+                            let mut maximum_apploader_callback_instruction_count =
+                                self.gc_wii_diagnostics_selection.maximum_apploader_callback_instruction_count();
+                            let response = user_interface.add_enabled(
+                                !background_task_in_progress,
+                                egui::DragValue::new(&mut maximum_apploader_callback_instruction_count)
+                                    .range(0..=u64::MAX)
+                                    .speed(1.0),
+                            );
+                            if response.changed() {
+                                self.set_gc_wii_maximum_apploader_callback_instruction_count(
+                                    maximum_apploader_callback_instruction_count,
+                                );
+                            }
+                        });
+                    });
+                user_interface.add_space(8.0);
+                Frame::new()
+                    .fill(workspace_theme.background_panel)
+                    .stroke(Stroke::new(1.0, workspace_theme.background_control_secondary_dark))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(8))
+                    .show(user_interface, |user_interface| {
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(
+                                RichText::new("Main-DOL Trace Budget")
+                                    .strong()
+                                    .color(workspace_theme.foreground),
+                            );
+                            user_interface.add_space(user_interface.available_width());
+                            user_interface.label(
+                                RichText::new(format!(
+                                    "{} instructions",
+                                    self.gc_wii_diagnostics_selection.main_dol_trace_instruction_count()
+                                ))
+                                .color(workspace_theme.foreground),
+                            );
+                        });
+                        user_interface.add_space(6.0);
+                        user_interface.label(
+                            RichText::new(
+                                "Controls how many main-DOL instructions are recorded into the trace artifact after the apploader handoff. Zero leaves trace capture disabled.",
+                            )
+                            .color(workspace_theme.foreground_preview),
+                        );
+                        user_interface.add_space(6.0);
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(RichText::new("Trace instructions").color(workspace_theme.foreground));
+                            let mut main_dol_trace_instruction_count =
+                                self.gc_wii_diagnostics_selection.main_dol_trace_instruction_count();
+                            let response = user_interface.add_enabled(
+                                !background_task_in_progress,
+                                egui::DragValue::new(&mut main_dol_trace_instruction_count)
+                                    .range(0..=u64::MAX)
+                                    .speed(1.0),
+                            );
+                            if response.changed() {
+                                self.set_gc_wii_main_dol_trace_instruction_count(main_dol_trace_instruction_count);
+                            }
+                        });
+                    });
+                user_interface.add_space(8.0);
+                Frame::new()
+                    .fill(workspace_theme.background_panel)
+                    .stroke(Stroke::new(1.0, workspace_theme.background_control_secondary_dark))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(8))
+                    .show(user_interface, |user_interface| {
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(
                                 RichText::new("Main-DOL Instruction Budget")
                                     .strong()
                                     .color(workspace_theme.foreground),

@@ -73,7 +73,6 @@ impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
     pub(super) fn wii_common_keys(&self) -> &[(u8, [u8; 16])] {
         &self.wii_common_keys
     }
-
     pub(super) fn set_selected_disc_file_path(
         &mut self,
         selected_disc_file_path: PathBuf,
@@ -252,7 +251,6 @@ impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
         self.wii_common_keys.clear();
         true
     }
-
     pub(super) fn build_diagnostics_options(&self) -> Option<AppDesktopGcWiiDiscDiagnosticsOptions> {
         self.selected_disc_file_path
             .as_ref()
@@ -341,7 +339,6 @@ pub(super) fn parse_gc_wii_common_key_hex(common_key_hex_text: &str) -> Result<[
 
     Ok(common_key_bytes)
 }
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
