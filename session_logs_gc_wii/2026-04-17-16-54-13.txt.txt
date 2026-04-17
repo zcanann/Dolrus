@@ -1,0 +1,33 @@
+Session: 2026-04-17 16:54:13
+Lane: gc_wii
+Capability advanced: GC/Wii timing-adjacent bootability by preserving decrementer underflows as pending shared PPC interrupts until external interrupts are enabled, so Gekko and Broadway no longer lose the first decrementer exception just because boot code had `MSR[EE]` cleared when the counter wrapped.
+
+Summary:
+- Extended the shared `emulation-powerpc-interpreter` decrementer exception seam to latch a pending decrementer interrupt when `DEC` underflows, instead of dropping the event when `MSR[EE]` is disabled or execution is still inside a modeled exception vector.
+- Added a minimal `pending_decrementer_exception` bit to both shared GC/Wii execution-state surfaces and wired it through the Broadway and Gekko interpreter adapters so the latched interrupt can be delivered later without duplicating console-specific logic.
+- Added focused shared, Broadway, GameCube, and Wii tests that prove the pending decrementer interrupt survives with interrupts masked and then traps once `mtmsr` reenables `MSR[EE]`, while also updating the existing Broadway no-op timing expectation to account for the now-correct pending latch.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_decrementer_exception.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_execution_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-16-54-13.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- The first post-change workspace test run exposed an existing Broadway synchronization-barrier expectation that assumed decrementer underflow with `MSR[EE]` clear produced no observable state; that expectation now correctly includes the new pending interrupt latch.
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- This is still intentionally minimal shared PPC interrupt control: it does not yet model a fuller interrupt controller surface or multiple competing pending asynchronous sources.
+
+Most likely next step:
+- Continue the shared GC/Wii interrupt seam by proving the same pending decrementer behavior across `rfi`-based exception return flows, or by adding the next minimal GC/Wii timer/interrupt control register path that early boot code touches after reenabling interrupts.

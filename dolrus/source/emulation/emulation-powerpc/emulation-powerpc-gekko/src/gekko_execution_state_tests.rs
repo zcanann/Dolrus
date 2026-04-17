@@ -68,6 +68,7 @@ fn allows_mutating_the_gekko_execution_state() {
     execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
     execution_state.set_count_register(0x8123_4567);
     execution_state.set_decrementer(0x8000_0010);
+    execution_state.set_pending_decrementer_exception(true);
     execution_state.set_link_register(0x9000_0000);
     execution_state.set_sprg_register(2, 0x2468_ACE0).unwrap();
     execution_state.set_srr0(0x8000_3100);
@@ -87,6 +88,7 @@ fn allows_mutating_the_gekko_execution_state() {
     );
     assert_eq!(execution_state.count_register(), 0x8123_4567);
     assert_eq!(execution_state.decrementer(), 0x8000_0010);
+    assert!(execution_state.pending_decrementer_exception());
     assert_eq!(execution_state.link_register(), 0x9000_0000);
     assert_eq!(execution_state.sprg_register(2).unwrap(), 0x2468_ACE0);
     assert_eq!(execution_state.srr0(), 0x8000_3100);

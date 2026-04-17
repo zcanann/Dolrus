@@ -7,7 +7,14 @@ pub const POWERPC_DECREMENTER_VECTOR_ADDRESS: u32 = 0x8000_0900;
 pub trait PowerPcDecrementerExceptionExecutionState {
     fn machine_state_register_value(&self) -> MachineStateRegister;
 
+    fn pending_decrementer_exception_value(&self) -> bool;
+
     fn program_counter_value(&self) -> u32;
+
+    fn set_pending_decrementer_exception_value(
+        &mut self,
+        pending_decrementer_exception: bool,
+    );
 
     fn set_srr0_value(
         &mut self,
@@ -36,7 +43,11 @@ pub fn execute_pending_decrementer_exception<ExecutionState>(
 ) where
     ExecutionState: PowerPcDecrementerExceptionExecutionState,
 {
-    if decrementer_value_before_tick != 0 {
+    if decrementer_value_before_tick == 0 {
+        execution_state.set_pending_decrementer_exception_value(true);
+    }
+
+    if !execution_state.pending_decrementer_exception_value() {
         return;
     }
 
@@ -50,6 +61,7 @@ pub fn execute_pending_decrementer_exception<ExecutionState>(
         return;
     }
 
+    execution_state.set_pending_decrementer_exception_value(false);
     execution_state.set_srr0_value(resume_program_counter);
     execution_state.set_srr1_value(saved_machine_state_register.to_powerpc_bits());
     execution_state.set_machine_state_register_value(MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false));
@@ -72,6 +84,7 @@ mod tests {
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     struct TestExecutionState {
         machine_state_register: MachineStateRegister,
+        pending_decrementer_exception: bool,
         program_counter: u32,
         srr0: u32,
         srr1: u32,
@@ -82,8 +95,19 @@ mod tests {
             self.machine_state_register
         }
 
+        fn pending_decrementer_exception_value(&self) -> bool {
+            self.pending_decrementer_exception
+        }
+
         fn program_counter_value(&self) -> u32 {
             self.program_counter
+        }
+
+        fn set_pending_decrementer_exception_value(
+            &mut self,
+            pending_decrementer_exception: bool,
+        ) {
+            self.pending_decrementer_exception = pending_decrementer_exception;
         }
 
         fn set_srr0_value(
@@ -119,6 +143,7 @@ mod tests {
     fn captures_the_retired_next_program_counter_and_machine_state_when_the_decrementer_underflows() {
         let mut execution_state = TestExecutionState {
             machine_state_register: MachineStateRegister::new_with_external_interrupt_enabled(PowerPcPrivilegeLevel::User, true, true, true),
+            pending_decrementer_exception: false,
             program_counter: 0x8000_3104,
             srr0: 0xDEAD_BEEF,
             srr1: 0xCAFE_BABE,
@@ -130,6 +155,7 @@ mod tests {
             execution_state,
             TestExecutionState {
                 machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+                pending_decrementer_exception: false,
                 program_counter: POWERPC_DECREMENTER_VECTOR_ADDRESS,
                 srr0: 0x8000_3104,
                 srr1: 0xC030,
@@ -141,6 +167,7 @@ mod tests {
     fn does_not_override_an_already_modeled_exception_vector_entry() {
         let original_execution_state = TestExecutionState {
             machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            pending_decrementer_exception: true,
             program_counter: 0x8000_0700,
             srr0: 0xDEAD_BEEF,
             srr1: 0xCAFE_BABE,
@@ -156,6 +183,7 @@ mod tests {
     fn ignores_non_underflowing_decrementer_ticks() {
         let original_execution_state = TestExecutionState {
             machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, false),
+            pending_decrementer_exception: false,
             program_counter: 0x8000_3104,
             srr0: 0xDEAD_BEEF,
             srr1: 0xCAFE_BABE,
@@ -171,6 +199,7 @@ mod tests {
     fn ignores_underflow_when_external_interrupts_are_disabled() {
         let original_execution_state = TestExecutionState {
             machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true),
+            pending_decrementer_exception: false,
             program_counter: 0x8000_3104,
             srr0: 0xDEAD_BEEF,
             srr1: 0xCAFE_BABE,
@@ -179,6 +208,36 @@ mod tests {
 
         execute_pending_decrementer_exception(&mut execution_state, 0);
 
-        assert_eq!(execution_state, original_execution_state);
+        assert_eq!(
+            execution_state,
+            TestExecutionState {
+                pending_decrementer_exception: true,
+                ..original_execution_state
+            }
+        );
+    }
+
+    #[test]
+    fn delivers_a_latched_pending_underflow_once_external_interrupts_are_enabled() {
+        let mut execution_state = TestExecutionState {
+            machine_state_register: MachineStateRegister::new_with_external_interrupt_enabled(PowerPcPrivilegeLevel::Supervisor, false, false, true),
+            pending_decrementer_exception: true,
+            program_counter: 0x8000_3108,
+            srr0: 0xDEAD_BEEF,
+            srr1: 0xCAFE_BABE,
+        };
+
+        execute_pending_decrementer_exception(&mut execution_state, 0xFFFF_FFFE);
+
+        assert_eq!(
+            execution_state,
+            TestExecutionState {
+                machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+                pending_decrementer_exception: false,
+                program_counter: POWERPC_DECREMENTER_VECTOR_ADDRESS,
+                srr0: 0x8000_3108,
+                srr1: 0x8000,
+            }
+        );
     }
 }

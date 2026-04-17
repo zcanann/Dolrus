@@ -706,6 +706,7 @@ fn executes_synchronization_barriers_as_pc_advancing_no_ops() {
     let mut expected_execution_state = execution_state.clone();
     expected_execution_state.set_program_counter(0x8000_310C);
     expected_execution_state.set_decrementer(0xFFFF_FFFD);
+    expected_execution_state.set_pending_decrementer_exception(true);
     expected_execution_state.set_time_base(3);
     let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
         (0x8000_3100, encode_isync_instruction()),

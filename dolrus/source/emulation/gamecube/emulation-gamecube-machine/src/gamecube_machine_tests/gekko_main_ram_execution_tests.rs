@@ -908,6 +908,46 @@ fn takes_decrementer_exception_after_decrementer_underflow_through_the_gamecube_
 }
 
 #[test]
+fn takes_a_latched_decrementer_exception_after_mtmsr_enables_external_interrupts_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[5] = 0x8030;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_decrementer(0);
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_add_immediate_instruction(4, 0, 1))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_move_to_machine_state_register_instruction(5))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(4).unwrap(), 1);
+    assert_eq!(execution_state.decrementer(), 0xFFFF_FFFE);
+    assert_eq!(execution_state.srr0(), 0x8000_3408);
+    assert_eq!(execution_state.srr1(), 0x8030);
+    assert!(!execution_state.pending_decrementer_exception());
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_DECREMENTER_VECTOR_ADDRESS);
+}
+
+#[test]
 fn takes_program_exception_for_user_mode_move_from_sprg_special_purpose_register_through_the_gamecube_machine_fetch_surface() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();

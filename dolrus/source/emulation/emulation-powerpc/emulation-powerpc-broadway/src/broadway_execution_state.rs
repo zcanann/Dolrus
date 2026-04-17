@@ -11,6 +11,7 @@ pub struct BroadwayExecutionState {
     fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
     count_register: u32,
     decrementer: u32,
+    pending_decrementer_exception: bool,
     link_register: u32,
     sprg_registers: [u32; 4],
     srr0: u32,
@@ -33,6 +34,7 @@ impl BroadwayExecutionState {
             fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
             count_register: 0,
             decrementer: 0,
+            pending_decrementer_exception: false,
             link_register,
             sprg_registers: [0; 4],
             srr0: 0,
@@ -137,6 +139,10 @@ impl BroadwayExecutionState {
         self.decrementer
     }
 
+    pub const fn pending_decrementer_exception(&self) -> bool {
+        self.pending_decrementer_exception
+    }
+
     pub fn set_fixed_point_exception_register(
         &mut self,
         fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
@@ -156,6 +162,13 @@ impl BroadwayExecutionState {
         decrementer: u32,
     ) {
         self.decrementer = decrementer;
+    }
+
+    pub fn set_pending_decrementer_exception(
+        &mut self,
+        pending_decrementer_exception: bool,
+    ) {
+        self.pending_decrementer_exception = pending_decrementer_exception;
     }
 
     pub fn set_link_register(

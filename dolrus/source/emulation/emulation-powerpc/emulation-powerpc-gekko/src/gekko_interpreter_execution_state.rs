@@ -123,8 +123,19 @@ impl PowerPcDecrementerExceptionExecutionState for GekkoExecutionState {
         self.machine_state_register()
     }
 
+    fn pending_decrementer_exception_value(&self) -> bool {
+        self.pending_decrementer_exception()
+    }
+
     fn program_counter_value(&self) -> u32 {
         self.program_counter()
+    }
+
+    fn set_pending_decrementer_exception_value(
+        &mut self,
+        pending_decrementer_exception: bool,
+    ) {
+        self.set_pending_decrementer_exception(pending_decrementer_exception);
     }
 
     fn set_srr0_value(
