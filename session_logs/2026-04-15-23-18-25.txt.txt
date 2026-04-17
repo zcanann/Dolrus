@@ -1,0 +1,61 @@
+Session: 2026-04-15 23:18:25
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-23-09-15.txt.txt`
+- `session_logs/2026-04-15-23-01-16.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove the copied desktop-launch CLI surface from `app-tas-studio` so the crate only owns its intended native TAS workspace entrypoint instead of also carrying browse/open and headless-launch behavior that belongs elsewhere.
+
+Why this task:
+- The README and dependency rules keep the app split explicit: `app-desktop` is the browse/open launcher, `app-tas-studio` is the desktop authoring workspace, and `app-headless` is the non-GUI execution path.
+- `app-tas-studio` was still carrying a near-verbatim copy of `app-desktop`'s GBA CLI launcher, browser-open, bitmap-viewer, and headless-bridge command handling even though those flows are not part of the TAS Studio role.
+- That duplication was supporting an unnecessary feature surface, leaking deprecated app-desktop launch types through `app-tas-studio`'s public API, and making the crate harder to reason about for no owner-visible gain.
+- This burn unit stayed away from the in-flight GC/Wii work and the already-dirty `app-desktop-deprecated` files.
+
+Work completed:
+- Updated `dolrus/source/app/app-tas-studio/src/app.rs`.
+  - Renamed the public native-window entrypoint from `show_app_desktop_main_window_in_native_window` to `show_app_tas_studio_main_window_in_native_window` so the API name matches the crate's actual responsibility.
+- Updated `dolrus/source/app/app-tas-studio/src/lib.rs`.
+  - Removed the broad re-export surface that forwarded desktop-launch and bitmap/headless helpers from `app-desktop-deprecated`.
+  - Kept only the native TAS Studio window entrypoint public.
+- Replaced `dolrus/source/app/app-tas-studio/src/main.rs`.
+  - Removed the copied launcher/headless/browser pipeline entirely.
+  - Kept a minimal binary behavior:
+    - no arguments: open the TAS Studio native window,
+    - `--help` / `-h`: print a short role-specific usage message,
+    - any other arguments: return a targeted error that redirects browse/open work to `app-desktop` and non-GUI execution to `app-headless`.
+  - Added focused tests covering the help path and rejection of desktop-launch CLI arguments.
+- Updated `dolrus/source/app/app-tas-studio/Cargo.toml`.
+  - Removed the now-unused `app-gba-game-library` and `platform-browser-launch` dependencies.
+
+Capability advanced:
+- Usable launch-path architecture and app-surface cleanup.
+- More specifically, the repo now has less misleading overlap between `app-desktop`, `app-tas-studio`, and `app-headless`, which reduces churn around the active app split instead of keeping a second accidental launcher alive.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: failed outside this burn unit in `emulation-gamecube-machine` doctests.
+  - Blocker:
+    - `source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+    - unresolved `emulation_powerpc_interpreter` capture imports such as `PowerPcCaptureMemoryAccess`, `PowerPcInterpreterExecutionCapture`, `PowerPcMainRamCaptureAddressRange`, `PowerPcMainRamCaptureBuffer`, and `execute_powerpc_instructions_with_capture`,
+    - plus a trait mismatch for `GekkoMemoryAccess::fetch_instruction_u32`.
+  - This was an unrelated pre-existing GC/Wii surface and not caused by the `app-tas-studio` changes.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-tas-studio`
+  - Result: passed.
+
+Architecture note:
+- No ADR was needed.
+- This change reduced app-layer overlap and stayed within the existing documented split instead of introducing a new dependency shape.
+
+Likely next step:
+- Continue controlled burn on app-layer overlap by removing more deprecated launch/view leakage only where the active crates no longer need it, or return to the current GBA/core path once the next highest-leverage burn seam is smaller than the remaining emulator bring-up work.

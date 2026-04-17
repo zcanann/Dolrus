@@ -1,0 +1,61 @@
+Session: 2026-04-15 21:51:32
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-21-14-58.txt.txt`
+- `session_logs/2026-04-15-21-08-04.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove duplicate startup-entry owner-ROM test-builder setup from the active GBA startup-path integration seam.
+
+Why this task:
+- Current milestone work is concentrated in the owner-ROM startup-path tests that support GBA bootability debugging.
+- While inspecting that area for stale negative regressions and test drag, the current worktree already contained concurrent cleanup splitting the iteration-return suite into focused files.
+- The next clear controlled-burn unit still present in the active seam was duplicated setup code in `owner_rom_startup_path_integration_tests.rs`: two startup-entry builders were nearly identical and differed only in whether the real shared-loop prepare producer helper bytes were included.
+- Removing that duplication cuts maintenance drag in an actively changing bootability-debugging surface without touching GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+- Replaced the duplicated startup-entry builder bodies with one internal helper:
+  - `build_initialized_owner_rom_startup_entry_machine_internal(include_real_shared_loop_prepare_producer_helper: bool)`
+- Kept the two existing public test helpers as thin wrappers so callers and test names did not churn.
+- Removed the stray repo-root artifact `tmp_owner_loop_window.bin`.
+
+Behavior changes:
+- None intended.
+- The owner-ROM startup-path entry helpers still construct the same machine states as before.
+- The only functional difference is less duplicate test scaffolding to maintain.
+
+Important findings:
+- The stale mismatch-locking regression I initially targeted was already absent in the current split iteration-return layout provided by concurrent work in this tree.
+- The active owner-ROM startup-path area still had unnecessary duplicated setup even after that split, so this session shifted to removing that duplicate code instead of pretending the already-removed regression was this session's unique change.
+
+Capability advanced:
+- GBA bootability/debugging.
+- More specifically, this reduces maintenance friction in the owner-ROM startup-path regression surface that recent sessions are actively using to narrow real boot divergence.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_path_ -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- Concurrent unrelated worktree changes were already present and were left intact:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests/`
+  - `session_logs/2026-04-15-21-26-30.txt.txt`
+  - `session_logs/2026-04-15-21-33-22.txt.txt`
+- An earlier workspace verification attempt in this session exited abnormally inside `emulation-gba-machine`, but isolated reruns and the final exact `cargo test --workspace` pass succeeded. The passing final verification is the authoritative result for this handoff.
+
+Likely next step:
+- Continue controlled-burn cleanup in the same GBA startup-path test area by collapsing any remaining duplicated ROM/stub setup that survives across the owner-ROM startup-path and loop-support builders, but avoid overlapping the concurrent iteration-return module split unless that work has settled.

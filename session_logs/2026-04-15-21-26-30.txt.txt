@@ -1,0 +1,55 @@
+Session: 2026-04-15 21:26:30
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-21-14-58.txt.txt`
+- `session_logs/2026-04-15-21-08-04.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Fix the ARM7TDMI sequential fetch queue so sequential execution actually pulls in the next instruction beyond the prefetched window instead of duplicating the previous trailing entry.
+
+Why this task:
+- The recent owner-ROM startup-path work was orbiting a loop-front/control-flow seam that still looked pipeline-sensitive.
+- While tracing that seam, the next highest-leverage concrete blocker turned out to be a real core bug in the sequential fetch queue: after a sequential instruction, the queue rotated but reloaded the tail from `instruction_address + width * (depth - 1)` instead of `instruction_address + width * depth`.
+- That meant the queue duplicated the old last prefetched instruction instead of fetching the next sequential instruction, which is exactly the kind of CPU fetch/pipeline error that can destabilize early GBA boot behavior and future bring-up work.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`.
+- Corrected the trailing sequential fetch address calculation to load the first instruction beyond the current prefetched window.
+- Added direct queue regression tests for both Thumb and ARM sequential execution progression.
+
+Behavior changes:
+- Thumb sequential fetch progression now advances through `A`, `A + 2`, `A + 4`, `A + 6` without duplicating the `A + 4` entry in the queue tail.
+- ARM sequential fetch progression now advances through `A`, `A + 4`, `A + 8`, `A + 12` without duplicating the `A + 8` entry in the queue tail.
+- This improves core fetch/pipeline correctness in a shared ARM7TDMI path rather than adding more startup-path-only diagnostics.
+
+Important finding:
+- The owner-ROM startup-path loop-front investigation exposed a concrete core bug in the shared ARM7TDMI fetch path rather than another missing startup-entry staging surface.
+- After the fix, the existing owner-ROM loop-front reentry regression still passes, so this unit improved shared CPU correctness without invalidating the current startup-path narrowing work.
+
+Capability advanced:
+- GBA bootability/debugging.
+- More specifically, this session improved ARM7TDMI sequential fetch correctness in a way that can affect real startup-path execution instead of only tightening a test around one owner ROM seam.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine arm7tdmi_sequential_fetch_queue -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_loop_reentry_matches_the_staged_second_iteration_through_the_callback_return_suffix_before_diverging_at_the_loop_front_stack_handoff -- --nocapture --test-threads=1`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- During this session an unrelated modification appeared in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`, removing a previously existing test block.
+- That change was not part of this unit of work, so it was left untouched. The full workspace verification above passed against the current worktree state.
+
+Likely next step:
+- Revisit the owner-ROM loop-front reentry seam now that the sequential fetch queue is corrected, and check whether the remaining divergence is still a real startup-path state mismatch or was partially amplified by the old duplicated trailing fetch behavior.

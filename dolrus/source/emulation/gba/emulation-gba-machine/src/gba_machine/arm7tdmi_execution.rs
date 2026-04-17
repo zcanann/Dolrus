@@ -20,6 +20,10 @@ const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 const GBA_HLE_IRQ_DISPATCH_INSTRUCTION_ADDRESS: u32 = 0x0000_0190;
 const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
+const GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0300_004C;
+const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
+const GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT: u32 = 8;
+const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE: u32 = 0xE12F_FF1E;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
 const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
@@ -88,6 +92,8 @@ impl GbaMachine {
             .program_status_register()
             .execution_mode();
         let current_instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, current_execution_mode)?;
+        let synthetic_no_bios_irq_handler_opcode_bits =
+            synthetic_no_bios_irq_handler_opcode_bits(self, bios_loaded, current_execution_mode, current_instruction_address)?;
         self.arm7tdmi_sequential_fetch_queue
             .ensure_primed(&mut self.memory_map, current_execution_mode, current_instruction_address);
         let prefetched_opcode_bits = self
@@ -101,7 +107,7 @@ impl GbaMachine {
             let (opcode_bits, execution_outcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
                     let fetched_opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
-                    let opcode_bits = prefetched_opcode_bits.unwrap_or(fetched_opcode_bits);
+                    let opcode_bits = synthetic_no_bios_irq_handler_opcode_bits.unwrap_or(prefetched_opcode_bits.unwrap_or(fetched_opcode_bits));
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
                         accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
@@ -369,4 +375,48 @@ const fn hle_irq_prefetch_word_for_control_transfer(instruction_address: u32) ->
         GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS => Some(GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD),
         _ => None,
     }
+}
+
+fn synthetic_no_bios_irq_handler_opcode_bits(
+    machine: &mut GbaMachine,
+    bios_loaded: bool,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) -> Result<Option<u32>, DolrusError> {
+    if bios_loaded || execution_mode != ArmExecutionMode::Arm || instruction_address != GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS {
+        return Ok(None);
+    }
+
+    let handler_pointer = machine
+        .memory_map
+        .load(GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?;
+    if handler_pointer != GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS {
+        return Ok(None);
+    }
+
+    let handler_window_is_cleared = no_bios_irq_handler_window_matches_fill_value(machine, 0x0000_0000)?;
+    let handler_window_is_uninitialized = no_bios_irq_handler_window_matches_fill_value(machine, 0xFFFF_FFFF)?;
+    if !handler_window_is_cleared && !handler_window_is_uninitialized {
+        return Ok(None);
+    }
+
+    Ok(Some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE))
+}
+
+fn no_bios_irq_handler_window_matches_fill_value(
+    machine: &mut GbaMachine,
+    expected_word: u32,
+) -> Result<bool, DolrusError> {
+    for window_word_index in 0..GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT {
+        let window_word_address = GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + window_word_index * 4;
+        if machine
+            .memory_map
+            .load(window_word_address, Arm7tdmiMemoryAccessWidth::Word)?
+            != expected_word
+        {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
 }

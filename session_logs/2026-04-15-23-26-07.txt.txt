@@ -1,0 +1,54 @@
+Session: 2026-04-15 23:26:07
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-23-14-31.txt.txt`
+- `session_logs/2026-04-15-23-01-16.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Align the staged owner-ROM second-iteration loop-front reentry surface with the real startup-entry path's link-register state, then pin how far the seeded stop-request path stays identical before diverging again.
+
+Why this task:
+- The previous GBA startup handoff had already shown that the seeded stop-request second-iteration reentry surface no longer differed in stack words or stop-related MMIO state; the only pinned mismatch at `0x0801_7E28` was `lr`.
+- That made the highest-leverage next move an enabling diagnostic step: make the staged loop-front harness express the real reentry `lr` and use it to determine whether the stop-path miss lives inside the seeded loop body or only at the repeated loop-front handoff.
+- This stayed on the active GBA bootability diagnostics milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - Added `align_owner_rom_startup_entry_second_iteration_reentry_link_register`, a small shared helper that rewrites the staged loop-front harness to the real startup-entry reentry `lr` (`0x0801_7E29`).
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Kept the existing regression that documents the original seeded reentry mismatch at `lr`.
+  - Added `owner_rom_startup_entry_seeded_stop_request_reentry_matches_a_staged_loop_front_machine_through_the_next_callback_return_suffix_once_the_link_register_is_aligned`.
+  - The new regression proves that once the staged loop-front machine uses the real reentry `lr`, the real startup-entry path and the staged harness remain identical through the next callback-return suffix (`0x0801_7E24`, `0x0801_7E26`, `0x0801_7E34`) while preserving the seeded stop-request MMIO state.
+  - It also pins the next divergence after that alignment: the real startup-entry path loops back to `0x0801_7E28`, while the staged loop-front harness again falls through to `0x0801_7E36`.
+
+Important finding:
+- The seeded stop-request path does not immediately diverge inside the real loop-front body once `lr` is aligned.
+- After fixing only the staged reentry `lr`, both machines stay in lockstep through the next shared callback-return suffix and keep the stop-request state intact.
+- The next remaining mismatch is therefore the repeated loop-front stack handoff itself, not a stop-request-specific mutation inside the seeded reentry body.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM stop-path work now has a test-backed proof that the seeded stop-request second iteration can be matched much deeper than before, and that the next debugging target is the repeated loop-front handoff after the sixth hardware-setup return.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reentry_matches_a_staged_loop_front_machine_through_the_next_callback_return_suffix_once_the_link_register_is_aligned -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_with_real_flag_service_bytes_still_returns_without_entering_the_stop_path_from_the_current_reentry_surface -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- An additional untracked session log, `session_logs/2026-04-15-23-18-25.txt.txt`, appeared in the workspace during this run and documents already-landed `app-tas-studio` cleanup work.
+- I preserved that handoff log alongside this session's changes instead of dropping it.

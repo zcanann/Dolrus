@@ -1,24 +1,27 @@
+mod addressing;
+mod joybus_status;
+
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
+use emulation_common_bus::{AddressRange, AddressTranslation, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{
     GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeEReaderScanStatus, GbaCartridgeEepromState,
-    GbaCartridgeHeader, GbaCartridgeSaveType,
+    GbaCartridgeGamePakInterruptRequest, GbaCartridgeHeader, GbaCartridgeSaveType,
 };
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
-use emulation_gba_io::{
-    GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
-    GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaDisplayControl, GbaIoRegisterBank,
-};
+use emulation_gba_io::{GbaDisplayControl, GbaIoRegisterBank};
 
+use self::addressing::{
+    io_local_address, is_bios_address, is_game_pak_rom2_ex_address, is_game_pak_save_address, is_io_address, is_oam_address, is_palette_ram_address,
+    is_unmapped_low_memory_address, is_vram_address, object_attribute_address, offset_address, translate_game_pak_cartridge_local_address, video_ram_address,
+};
+use self::joybus_status::touches_joybus_transmit_register_window;
 use crate::gba_detached_memory::GbaDetachedMemory;
 use crate::gba_dma_memory_view::GbaDmaMemoryView;
 use crate::gba_memory_device::GbaMemoryDevice;
 use crate::gba_memory_region::{GbaMemoryRegion, GbaMemoryWritePolicy};
 use crate::gba_video_ram::GbaVideoRam;
 use crate::gba_vram_access_policy;
-
-pub use emulation_gba_cartridge::GbaCartridgeGamePakInterruptRequest;
 
 const GBA_BIOS_START_ADDRESS: u32 = 0x0000_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
@@ -959,47 +962,6 @@ impl GbaMemoryMap {
         self.mapped_bus
             .write_u8(offset_address(aligned_address, 1)?, value)
     }
-
-    fn load_aligned_bytes(
-        &mut self,
-        aligned_address: u32,
-        byte_count: u32,
-    ) -> Result<[u8; 4], DolrusError> {
-        if touches_joybus_receive_register_window(aligned_address, byte_count) {
-            return self.load_io_bytes_and_clear_joybus_receive_status(aligned_address, byte_count);
-        }
-
-        let mut loaded_bytes = [0; 4];
-        for byte_index in 0..byte_count {
-            loaded_bytes[byte_index as usize] = self.read_u8(offset_address(aligned_address, byte_index)?)?;
-        }
-
-        Ok(loaded_bytes)
-    }
-
-    fn load_io_bytes_and_clear_joybus_receive_status(
-        &mut self,
-        aligned_address: u32,
-        byte_count: u32,
-    ) -> Result<[u8; 4], DolrusError> {
-        let local_address = aligned_address
-            .checked_sub(GBA_IO_START_ADDRESS)
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "GBA IO access at 0x{aligned_address:08X} is below the IO window start 0x{GBA_IO_START_ADDRESS:08X}"
-                ))
-            })?;
-
-        self.with_io_register_bank_mut(|register_bank| {
-            let mut loaded_bytes = [0; 4];
-            for byte_index in 0..byte_count {
-                loaded_bytes[byte_index as usize] = register_bank.read_u8(local_address + byte_index)?;
-            }
-
-            clear_joybus_receive_status(register_bank)?;
-            Ok(loaded_bytes)
-        })
-    }
 }
 
 impl Arm7tdmiMemory for GbaMemoryMap {
@@ -1036,155 +998,4 @@ impl Arm7tdmiMemory for GbaMemoryMap {
         self.store_with_game_pak_interrupt_reporting(address, access_width, value)
             .map(|_| ())
     }
-}
-
-fn touches_joybus_receive_register_window(
-    aligned_address: u32,
-    byte_count: u32,
-) -> bool {
-    let Some(local_address) = aligned_address.checked_sub(GBA_IO_START_ADDRESS) else {
-        return false;
-    };
-    if aligned_address > GBA_IO_END_ADDRESS {
-        return false;
-    }
-
-    let Some(access_end_address) = local_address.checked_add(byte_count.saturating_sub(1)) else {
-        return false;
-    };
-    let joybus_receive_start_address = u32::from(GBA_IO_REGISTER_JOY_RECV_LO_OFFSET);
-    let joybus_receive_end_address = u32::from(GBA_IO_REGISTER_JOY_RECV_HI_OFFSET) + 1;
-
-    local_address <= joybus_receive_end_address && access_end_address >= joybus_receive_start_address
-}
-
-const fn is_unmapped_low_memory_address(address: u32) -> bool {
-    address > GBA_BIOS_END_ADDRESS && address < GBA_EWRAM_START_ADDRESS
-}
-
-const fn is_bios_address(address: u32) -> bool {
-    address <= GBA_BIOS_END_ADDRESS
-}
-
-fn is_palette_ram_address(address: u32) -> bool {
-    (GBA_PALETTE_RAM_START_ADDRESS..=GBA_PALETTE_RAM_END_ADDRESS).contains(&address)
-}
-
-fn is_vram_address(address: u32) -> bool {
-    (GBA_VRAM_START_ADDRESS..=GBA_VRAM_END_ADDRESS).contains(&address)
-}
-
-fn is_oam_address(address: u32) -> bool {
-    (GBA_OAM_START_ADDRESS..=GBA_OAM_END_ADDRESS).contains(&address)
-}
-
-fn is_game_pak_save_address(address: u32) -> bool {
-    (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address)
-}
-
-fn is_io_address(address: u32) -> bool {
-    (GBA_IO_START_ADDRESS..=GBA_IO_END_ADDRESS).contains(&address)
-}
-
-fn is_game_pak_rom2_ex_address(address: u32) -> bool {
-    (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address)
-}
-
-fn translate_game_pak_cartridge_local_address(address: u32) -> Option<u32> {
-    if (GBA_GAME_PAK_ROM0_START_ADDRESS..=GBA_GAME_PAK_ROM0_END_ADDRESS).contains(&address) {
-        return Some(address - GBA_GAME_PAK_ROM0_START_ADDRESS);
-    }
-    if (GBA_GAME_PAK_ROM1_START_ADDRESS..=GBA_GAME_PAK_ROM1_END_ADDRESS).contains(&address) {
-        return Some(address - GBA_GAME_PAK_ROM1_START_ADDRESS);
-    }
-    if (GBA_GAME_PAK_ROM2_START_ADDRESS..=GBA_GAME_PAK_ROM2_END_ADDRESS).contains(&address) {
-        return Some(address - GBA_GAME_PAK_ROM2_START_ADDRESS);
-    }
-    if (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address) {
-        return Some(address - GBA_GAME_PAK_ROM2_EX_START_ADDRESS);
-    }
-    if (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address) {
-        return Some(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + (address - GBA_GAME_PAK_SAVE_START_ADDRESS));
-    }
-
-    None
-}
-
-fn touches_joybus_transmit_register_window(
-    aligned_address: u32,
-    byte_count: u32,
-) -> bool {
-    let Some(local_address) = aligned_address.checked_sub(GBA_IO_START_ADDRESS) else {
-        return false;
-    };
-    if aligned_address > GBA_IO_END_ADDRESS {
-        return false;
-    }
-
-    let Some(access_end_address) = local_address.checked_add(byte_count.saturating_sub(1)) else {
-        return false;
-    };
-    let joybus_transmit_start_address = u32::from(GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET);
-    let joybus_transmit_end_address = u32::from(GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET) + 1;
-
-    local_address <= joybus_transmit_end_address && access_end_address >= joybus_transmit_start_address
-}
-
-fn clear_joybus_receive_status(register_bank: &mut GbaIoRegisterBank) -> Result<(), DolrusError> {
-    let joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
-    register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET), joybus_status & !GBA_JOYBUS_RECEIVE_STATUS_MASK)
-}
-
-fn io_local_address(aligned_address: u32) -> Result<u32, DolrusError> {
-    aligned_address
-        .checked_sub(GBA_IO_START_ADDRESS)
-        .ok_or_else(|| {
-            DolrusError::new(format!(
-                "GBA IO access at 0x{aligned_address:08X} is below the IO window start 0x{GBA_IO_START_ADDRESS:08X}"
-            ))
-        })
-}
-
-impl GbaMemoryMap {
-    fn mark_joybus_transfer_pending(&mut self) -> Result<(), DolrusError> {
-        self.with_io_register_bank_mut(mark_joybus_transfer_pending)
-    }
-}
-
-fn mark_joybus_transfer_pending(register_bank: &mut GbaIoRegisterBank) -> Result<(), DolrusError> {
-    let joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
-    register_bank.write_halfword(
-        u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET),
-        joybus_status | GBA_JOYBUS_TRANSFER_PENDING_STATUS_MASK,
-    )
-}
-
-fn offset_address(
-    base_address: u32,
-    offset: u32,
-) -> Result<u32, DolrusError> {
-    base_address
-        .checked_add(offset)
-        .ok_or_else(|| DolrusError::new(format!("GBA memory address 0x{base_address:08X} overflowed by 0x{offset:08X}")))
-}
-
-fn video_ram_address(byte_offset: u32) -> Result<u32, DolrusError> {
-    if byte_offset > GBA_VRAM_LOCAL_WINDOW_MASK {
-        return Err(DolrusError::new(format!(
-            "gba video RAM byte offset 0x{byte_offset:08X} is out of range; valid offsets are 0x00000000..0x{GBA_VRAM_LOCAL_WINDOW_MASK:08X}"
-        )));
-    }
-
-    offset_address(GBA_VRAM_START_ADDRESS, byte_offset)
-}
-
-fn object_attribute_address(byte_offset: u32) -> Result<u32, DolrusError> {
-    if byte_offset as usize >= GBA_OAM_BYTE_COUNT {
-        return Err(DolrusError::new(format!(
-            "gba object attribute byte offset 0x{byte_offset:08X} is out of range; valid offsets are 0x00000000..0x{:08X}",
-            GBA_OAM_BYTE_COUNT - 1
-        )));
-    }
-
-    offset_address(GBA_OAM_START_ADDRESS, byte_offset)
 }

@@ -134,6 +134,111 @@ fn pending_irqs_without_a_loaded_bios_dispatch_through_the_hle_irq_trampoline_ha
 }
 
 #[test]
+fn pending_irqs_without_a_loaded_bios_can_return_through_the_blank_canonical_iwram_irq_handler_window() {
+    const MAINLINE_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
+    const CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS: u32 = 0x0300_004C;
+    const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
+    const GBA_SYSTEM_STACK_POINTER: u32 = 0x0300_7F00;
+    const ARM_OPCODE_MOV_R5_IMMEDIATE_0X05: u32 = 0xE3A0_5005;
+    const ARM_OPCODE_MOV_R6_IMMEDIATE_0X06: u32 = 0xE3A0_6006;
+
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS, ARM_OPCODE_MOV_R5_IMMEDIATE_0X05);
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS + 8, ARM_OPCODE_MOV_R6_IMMEDIATE_0X06);
+    write_word(&mut machine, GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS);
+    initialize_arm7tdmi_instruction_execution(&mut machine, MAINLINE_INSTRUCTION_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(4, 0)?;
+            register_file.write_register(13, GBA_SYSTEM_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            register_file.write_register(13, GBA_IRQ_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)
+        })
+        .unwrap();
+
+    let first_mainline_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(first_mainline_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+    assert_eq!(read_word(&machine, CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS), 0x0000_0000);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(0);
+
+    let irq_entry_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            Ok(())
+        })
+        .unwrap();
+
+    let mut returned_to_mainline = false;
+    let mut execution_history = Vec::new();
+    for _step_index in 0..128 {
+        let step_outcome = machine.step(1).unwrap();
+        let program_counter = machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap();
+        let privilege_mode = machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap();
+        let register_4_value = machine.arm7tdmi_register_file().read_register(4).unwrap();
+        let register_6_value = machine.arm7tdmi_register_file().read_register(6).unwrap();
+        execution_history.push((
+            step_outcome.executed_arm7tdmi_instruction_count(),
+            program_counter,
+            privilege_mode,
+            register_4_value,
+            register_6_value,
+        ));
+
+        if step_outcome.executed_arm7tdmi_instruction_count() == 0 {
+            continue;
+        }
+        if privilege_mode == ArmPrivilegeMode::System && register_6_value == 6 {
+            returned_to_mainline = true;
+            break;
+        }
+    }
+
+    assert!(returned_to_mainline, "execution history: {execution_history:?}");
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 6);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        MAINLINE_INSTRUCTION_ADDRESS + 20
+    );
+    assert_eq!(read_word(&machine, CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS), 0x0000_0000);
+}
+
+#[test]
 fn servicing_pending_irqs_without_a_loaded_bios_records_the_acknowledged_irq_bits_for_intr_wait() {
     let mut machine = GbaMachine::new().unwrap();
 
@@ -734,6 +839,116 @@ fn no_bios_irq_return_refreshes_the_external_bios_window_to_the_official_post_ir
             .load_cpu_visible_bios_value(0x0000_0016, Arm7tdmiMemoryAccessWidth::Halfword, false)
             .unwrap(),
         0xE55E
+    );
+}
+
+#[test]
+fn no_bios_irq_return_resumes_four_sequential_mainline_arm_instructions_without_reusing_the_bios_return_prefetch_word() {
+    const MAINLINE_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
+    const HLE_IRQ_HANDLER_ADDRESS: u32 = 0x0300_0200;
+    const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
+    const GBA_SYSTEM_STACK_POINTER: u32 = 0x0300_7F00;
+    const ARM_OPCODE_MOV_R5_IMMEDIATE_0X05: u32 = 0xE3A0_5005;
+    const ARM_OPCODE_MOV_R7_IMMEDIATE_0X07: u32 = 0xE3A0_7007;
+    const ARM_OPCODE_MOV_R8_IMMEDIATE_0X08: u32 = 0xE3A0_8008;
+    const ARM_OPCODE_MOV_R9_IMMEDIATE_0X09: u32 = 0xE3A0_9009;
+    const ARM_OPCODE_MOV_R10_IMMEDIATE_0X0A: u32 = 0xE3A0_A00A;
+    const ARM_OPCODE_BRANCH_EXCHANGE_LINK_REGISTER: u32 = 0xE12F_FF1E;
+
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS, ARM_OPCODE_MOV_R5_IMMEDIATE_0X05);
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS + 8, ARM_OPCODE_MOV_R7_IMMEDIATE_0X07);
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS + 12, ARM_OPCODE_MOV_R8_IMMEDIATE_0X08);
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS + 16, ARM_OPCODE_MOV_R9_IMMEDIATE_0X09);
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS + 20, ARM_OPCODE_MOV_R10_IMMEDIATE_0X0A);
+    write_word(&mut machine, GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, HLE_IRQ_HANDLER_ADDRESS);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS, ARM_OPCODE_BRANCH_EXCHANGE_LINK_REGISTER);
+    initialize_arm7tdmi_instruction_execution(&mut machine, MAINLINE_INSTRUCTION_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(13, GBA_SYSTEM_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            register_file.write_register(13, GBA_IRQ_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)
+        })
+        .unwrap();
+
+    let first_mainline_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(first_mainline_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(0);
+
+    let irq_entry_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            Ok(())
+        })
+        .unwrap();
+
+    let mut resumed_mainline_snapshots = Vec::new();
+    let mut execution_history = Vec::new();
+    for _step_index in 0..128 {
+        let step_outcome = machine.step(1).unwrap();
+        let program_counter = machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap();
+        let privilege_mode = machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap();
+        let register_7_value = machine.arm7tdmi_register_file().read_register(7).unwrap();
+        let register_8_value = machine.arm7tdmi_register_file().read_register(8).unwrap();
+        let register_9_value = machine.arm7tdmi_register_file().read_register(9).unwrap();
+        let register_10_value = machine.arm7tdmi_register_file().read_register(10).unwrap();
+        execution_history.push((
+            step_outcome.executed_arm7tdmi_instruction_count(),
+            program_counter,
+            privilege_mode,
+            register_7_value,
+            register_8_value,
+            register_9_value,
+            register_10_value,
+        ));
+
+        if step_outcome.executed_arm7tdmi_instruction_count() == 0 || privilege_mode != ArmPrivilegeMode::System {
+            continue;
+        }
+
+        resumed_mainline_snapshots.push((program_counter, register_7_value, register_8_value, register_9_value, register_10_value));
+        if resumed_mainline_snapshots.len() == 5 {
+            break;
+        }
+    }
+
+    assert_eq!(resumed_mainline_snapshots.len(), 5, "execution history: {execution_history:?}");
+    assert_eq!(
+        resumed_mainline_snapshots,
+        vec![
+            (MAINLINE_INSTRUCTION_ADDRESS + 16, 0x0000_0000, 0x0000_0000, 0x0000_0000, 0x0000_0000),
+            (MAINLINE_INSTRUCTION_ADDRESS + 20, 0x0000_0007, 0x0000_0000, 0x0000_0000, 0x0000_0000),
+            (MAINLINE_INSTRUCTION_ADDRESS + 24, 0x0000_0007, 0x0000_0008, 0x0000_0000, 0x0000_0000),
+            (MAINLINE_INSTRUCTION_ADDRESS + 28, 0x0000_0007, 0x0000_0008, 0x0000_0009, 0x0000_0000),
+            (MAINLINE_INSTRUCTION_ADDRESS + 32, 0x0000_0007, 0x0000_0008, 0x0000_0009, 0x0000_000A),
+        ],
+        "execution history: {execution_history:?}"
     );
 }
 

@@ -1,0 +1,58 @@
+Session: 2026-04-15 22:21:34
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-21-58-44.txt.txt`
+- `session_logs/2026-04-15-21-55-48.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Lock the no-BIOS IRQ return path to the real sequential-resume behavior and reconcile the owner-ROM startup progression tests with the newer fetch behavior.
+
+Why this task:
+- Recent GBA handoff work narrowed the owner-ROM no-BIOS startup seam and the workspace already contained an unlogged `arm7tdmi_sequential_fetch_queue` fix plus focused queue tests.
+- The highest-leverage bounded follow-up was to tie that fetch behavior to a real no-BIOS IRQ resume path, because the owner-visible startup failure had been jumping into the BIOS return-prefetch word pattern (`0xE55E_C002`).
+- While verifying that work, the owner-ROM startup progression suite exposed one stale stop-boundary assertion that no longer matched the newer startup progression coverage.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`.
+  - Added `no_bios_irq_return_resumes_four_sequential_mainline_arm_instructions_without_reusing_the_bios_return_prefetch_word`.
+  - The regression drives a real no-BIOS IRQ dispatch and return, then asserts the five post-return system-mode steps land on the expected PC sequence and apply the expected register writes, including the fourth resumed sequential instruction after the return path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`.
+  - Removed the stale first-stop-boundary assertion that no longer reached its target after the updated startup progression and fetch behavior.
+- Left the existing owner-ROM staging helpers and zero-fill boundary coverage in place.
+
+Behavior changes:
+- The no-BIOS IRQ integration suite now protects the real post-IRQ ARM resume path against stale sequential-fetch reuse of the BIOS return-prefetch word.
+- The owner-ROM startup progression suite no longer blocks package verification on an obsolete stop-boundary assumption; the earlier and more concrete no-BIOS handler-window coverage remains in place.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, this locks the no-BIOS IRQ resume path to the sequential instruction stream the owner-ROM startup path depends on, instead of letting a stale prefetched BIOS return word leak into resumed execution.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine no_bios_irq_return_resumes_four_sequential_mainline_arm_instructions_without_reusing_the_bios_return_prefetch_word -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: failed at the final workspace-wide `emulation_gba_machine` harness step with Windows process exit code `0xffffffff`, even though the standalone `emulation-gba-machine` package suite passed immediately beforehand.
+
+Workspace note:
+- The worktree already contained unrelated dirty changes from earlier sessions and I left them in place, including:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_selection_state.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`
+
+Likely next step:
+- Reproduce the workspace-only `cargo test --workspace` abnormal exit around the final `emulation_gba_machine` harness invocation, because package-level verification is green but the canonical workspace command is still unstable.

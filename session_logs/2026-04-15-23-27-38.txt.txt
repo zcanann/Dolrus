@@ -1,0 +1,45 @@
+Session: 2026-04-15 23:27:38
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-23-18-25.txt.txt`
+- `session_logs/2026-04-15-23-14-31.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Validate and hand off the current owner-ROM seeded stop-request reentry diagnostics unit in the GBA startup path after the repo state moved forward to the next link-register-alignment regression.
+
+Why this task:
+- The recent GBA handoff identified the seeded second-iteration reentry `lr` value as the next concrete divergence after the stop-request state and stack surface were aligned.
+- Current repo state on `master` had already advanced that unit into a real regression-focused change (`923bae94 Deepen owner ROM stop reentry diagnostics`), so the highest-leverage continuation in this session was to verify that the new GBA startup diagnostic slice stayed green end to end instead of starting overlapping edits in the same area.
+- This stayed on the active GBA bootability milestone and avoided GC/Wii internals.
+
+Work completed:
+- Confirmed the current GBA startup diagnostic unit present in repo state:
+  - `owner_rom_startup_loop_test_support.rs` now includes a dedicated helper to align the staged second-iteration reentry link register with the real startup-entry surface.
+  - `owner_rom_startup_path_stop_wake_integration_tests.rs` now carries the deeper seeded-stop-request regression that proves the real startup-entry path and the staged loop-front machine stay aligned through the next callback-return suffix once `lr` is corrected.
+- Verified that the old temporary stop-wake probe output is no longer present in the owner-ROM startup integration test tree.
+- Verified the workspace health required by the runbook.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM second-iteration stop-request investigation now has a committed, test-backed handoff that moves past the raw `lr` mismatch and proves the aligned surfaces remain in lockstep through the next callback-return suffix.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reentry_matches_a_staged_loop_front_machine_through_the_next_callback_return_suffix_once_the_link_register_is_aligned -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- By the time this session verified the chosen unit, the GBA diagnostic changes were already present in the checked-out repo state on `master`, so this session did not add overlapping code changes on top of that same seam.
+
+Likely next step:
+- Continue from the now-aligned seeded stop-request reentry boundary and pin the next real divergence that still keeps the startup-entry second iteration from reaching the real stop path, rather than reworking the already-green callback-return suffix surface again.

@@ -95,7 +95,7 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
         self.entries.rotate_left(1);
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
         let trailing_instruction_address =
-            instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul((GBA_ARM7TDMI_SEQUENTIAL_FETCH_QUEUE_DEPTH - 1) as u32));
+            instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul(GBA_ARM7TDMI_SEQUENTIAL_FETCH_QUEUE_DEPTH as u32));
         self.entries[GBA_ARM7TDMI_SEQUENTIAL_FETCH_QUEUE_DEPTH - 1] =
             load_sequential_fetch_queue_entry(memory_map, execution_mode, trailing_instruction_address);
     }
@@ -127,4 +127,106 @@ fn load_sequential_fetch_queue_entry(
 
 const fn is_bios_address(address: u32) -> bool {
     address <= GBA_BIOS_END_ADDRESS
+}
+
+#[cfg(test)]
+mod tests {
+    use emulation_arm_core::ArmExecutionMode;
+    use emulation_gba_memory::GbaMemoryMap;
+
+    use super::GbaMachineArm7tdmiSequentialFetchQueue;
+
+    #[test]
+    fn advancing_the_thumb_queue_loads_the_next_sequential_instruction_after_the_prefetched_window() {
+        const FIRST_THUMB_ADDRESS: u32 = 0x0200_0000;
+
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        write_halfword(&mut memory_map, FIRST_THUMB_ADDRESS, 0x1111);
+        write_halfword(&mut memory_map, FIRST_THUMB_ADDRESS + 2, 0x2222);
+        write_halfword(&mut memory_map, FIRST_THUMB_ADDRESS + 4, 0x3333);
+        write_halfword(&mut memory_map, FIRST_THUMB_ADDRESS + 6, 0x4444);
+
+        let mut sequential_fetch_queue = GbaMachineArm7tdmiSequentialFetchQueue::new();
+        sequential_fetch_queue.refill(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS);
+
+        assert_eq!(
+            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS),
+            Some(0x1111)
+        );
+
+        sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS);
+        assert_eq!(
+            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2),
+            Some(0x2222)
+        );
+
+        sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2);
+        assert_eq!(
+            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 4),
+            Some(0x3333)
+        );
+
+        sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 4);
+        assert_eq!(
+            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 6),
+            Some(0x4444)
+        );
+    }
+
+    #[test]
+    fn advancing_the_arm_queue_loads_the_next_sequential_instruction_after_the_prefetched_window() {
+        const FIRST_ARM_ADDRESS: u32 = 0x0200_0100;
+
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        write_word(&mut memory_map, FIRST_ARM_ADDRESS, 0x1111_1111);
+        write_word(&mut memory_map, FIRST_ARM_ADDRESS + 4, 0x2222_2222);
+        write_word(&mut memory_map, FIRST_ARM_ADDRESS + 8, 0x3333_3333);
+        write_word(&mut memory_map, FIRST_ARM_ADDRESS + 12, 0x4444_4444);
+
+        let mut sequential_fetch_queue = GbaMachineArm7tdmiSequentialFetchQueue::new();
+        sequential_fetch_queue.refill(&mut memory_map, ArmExecutionMode::Arm, FIRST_ARM_ADDRESS);
+
+        assert_eq!(
+            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Arm, FIRST_ARM_ADDRESS),
+            Some(0x1111_1111)
+        );
+
+        sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Arm, FIRST_ARM_ADDRESS);
+        assert_eq!(
+            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 4),
+            Some(0x2222_2222)
+        );
+
+        sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 4);
+        assert_eq!(
+            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 8),
+            Some(0x3333_3333)
+        );
+
+        sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 8);
+        assert_eq!(
+            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 12),
+            Some(0x4444_4444)
+        );
+    }
+
+    fn write_halfword(
+        memory_map: &mut GbaMemoryMap,
+        address: u32,
+        value: u16,
+    ) {
+        memory_map.write_u8(address, value as u8).unwrap();
+        memory_map.write_u8(address + 1, (value >> 8) as u8).unwrap();
+    }
+
+    fn write_word(
+        memory_map: &mut GbaMemoryMap,
+        address: u32,
+        value: u32,
+    ) {
+        memory_map.write_u8(address, value as u8).unwrap();
+        memory_map.write_u8(address + 1, (value >> 8) as u8).unwrap();
+        memory_map.write_u8(address + 2, (value >> 16) as u8).unwrap();
+        memory_map.write_u8(address + 3, (value >> 24) as u8).unwrap();
+    }
 }

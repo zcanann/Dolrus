@@ -1,0 +1,56 @@
+Session: 2026-04-15 22:50:52
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-22-34-10.txt.txt`
+- `session_logs/2026-04-15-22-23-13.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the full owner-ROM startup-entry regression harness so it can include the real loop flag-service bytes, then pin whether the current startup-entry second-iteration reentry surface can actually enter the real stop/IRQ path yet.
+
+Why this task:
+- The previous session fixed the narrow no-BIOS IRQ return seam for the isolated loop-front stop-wake path, but the next open question was whether that seam was already enough for the broader startup-entry path or whether another earlier surface still blocked entry into the real stop path.
+- The highest-leverage follow-up was to move one level outward from the isolated loop-front harness and test the full owner-ROM startup-entry path with real flag-service bytes present, rather than guessing.
+- This stayed in the active GBA bootability track and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - Added a startup-entry builder variant that includes the real owner-ROM flag-service bytes and sound-bias helper bytes while keeping the existing shared-loop helper coverage.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_second_iteration_with_real_flag_service_bytes_still_returns_without_entering_the_stop_path_from_the_current_reentry_surface`.
+  - The regression drives the full startup-entry path to the first iteration return, reenters the shared loop, seeds the runtime flag-service surface, and proves the path still returns to the next iteration-return boundary without entering low power or recording `Stop` / restored `SoundBias(level=0x00000001)` activity.
+
+Important finding:
+- The current full startup-entry second-iteration reentry surface still does not drive into the real loop flag-service stop path, even when the real flag-service bytes are present and the obvious runtime trigger fields are seeded immediately after reentry.
+- In practice, the path returns to `0x0801_7E28` again with:
+  - no `Stop` HLE entry,
+  - no restored sound-bias HLE entry,
+  - no low-power state,
+  - and the seeded backup/runtime trigger surface still essentially intact.
+- This means the next blocker is no longer the narrow no-BIOS IRQ return seam itself. The remaining blocker is earlier: the startup-entry reentry state reaching loop front is still not equivalent to the isolated loop-front stop-wake setup.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the repo now has regression coverage proving that the full startup-entry path still bypasses the real stop-wake surface from its current second-iteration reentry state, which narrows the next bring-up target to the loop-front handoff/reentry surface instead of the IRQ return seam.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_with_real_flag_service_bytes_still_returns_without_entering_the_stop_path_from_the_current_reentry_surface -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated dirty and untracked changes before this session, including desktop files, other GBA machine files, prior session logs, and untracked verification directories.
+- I left those concurrent changes in place.
+- I did not commit or push because the workspace is still carrying unrelated in-flight changes in overlapping areas, and folding this session into that mixed state blindly would be unsafe.
+
+Likely next step:
+- Compare the full startup-entry second-iteration reentry surface against the isolated loop-front stop-wake harness and pin the exact loop-front handoff/register/runtime-table differences that keep the full path from entering the real flag-service stop boundary.

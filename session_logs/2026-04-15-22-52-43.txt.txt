@@ -1,0 +1,26 @@
+Session: Remove dead-end synthesized no-BIOS IRQ helper path from GBA owner-ROM startup tests
+
+Summary
+- Removed the experimental synthesized external-set helper path from the owner-ROM startup ROM scaffolding and loop-front test builders.
+- Removed the failing loop-front test that incorrectly expected the low-IWRAM no-BIOS IRQ handler window to be repopulated by that helper.
+- Kept the existing synthetic no-BIOS IRQ return coverage that already proves the cleared handler window path resumes through the loop front.
+
+Why this unit
+- Recent GBA startup work already established that the current architecture resumes through a synthetic no-BIOS IRQ return path when the IWRAM handler window has been cleared by startup CpuSet.
+- The synthesized external helper attempt was redundant and incorrect for the current implementation, and it was the main source of breakage in the startup integration test tree.
+- This stays on the GBA milestone and avoids touching GC/Wii internals.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_rom_support.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs
+
+Verification
+- Ran `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`.
+- The default `target\debug` tree hit a Windows linker lock on `emulation_gba_machine-5b5ba449b5759a7f.exe`, so verification was rerun from `C:\Projects\Dolrus\dolrus` with an isolated target dir:
+  - `CARGO_TARGET_DIR=C:\Projects\Dolrus\dolrus\target_verify2 cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_with_real_flag_service_bytes_still_returns_without_entering_the_stop_path_from_the_current_reentry_surface`
+  - `CARGO_TARGET_DIR=C:\Projects\Dolrus\dolrus\target_verify2 cargo test --workspace`
+- Workspace verification passed in the isolated target dir.
+
+Notes
+- The worktree already contained other unrelated dirty changes before this unit, including app-desktop-deprecated changes and additional GBA startup-path test work.

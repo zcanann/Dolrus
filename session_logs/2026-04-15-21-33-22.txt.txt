@@ -1,0 +1,58 @@
+Session: 2026-04-15 21:33:22
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-21-26-30.txt.txt`
+- `session_logs/2026-04-15-21-14-58.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the growing owner-ROM startup-path iteration-return integration tests into smaller responsibility-based files.
+
+Why this task:
+- Recent work has been concentrated in the GBA startup-path iteration-return seam, especially callback-return boundary coverage.
+- The existing `owner_rom_startup_path_iteration_return_integration_tests.rs` had become a mixed-responsibility file holding both general shared-loop iteration-return coverage and callback-return boundary staging checks.
+- This was the highest-leverage cleanup in the active milestone area because it improves maintainability of ongoing GBA bootability/debugging work without drifting into unrelated GC/Wii internals or changing runtime behavior.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests/shared_loop_iteration_return_surface_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests/callback_return_boundary_integration_tests.rs`.
+
+Behavior changes:
+- None intended.
+- The parent iteration-return module now serves as wiring only: shared imports plus submodule declarations.
+- General first/second shared-loop iteration-return assertions now live separately from callback-return boundary staging assertions.
+
+Important findings:
+- This startup-path test area now has clearer ownership boundaries for the two seams that recent sessions have been iterating on:
+  - shared-loop iteration-return behavior,
+  - callback-return boundary staging surfaces.
+- The initial `cargo test --workspace` attempt hit a transient Windows linker lock because a stale `emulation_gba_machine` test process was still holding the output executable open.
+- After terminating the stale process and retrying, full workspace verification passed. This was an environment artifact, not a code failure.
+
+Capability advanced:
+- GBA bootability/debugging.
+- More specifically, this session improved the maintainability of the owner-ROM startup-path regression surface that recent bring-up work is actively using to narrow real boot divergence.
+
+Verification:
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - First result: failed due to Windows linker error `LNK1104` on `target/debug/deps/emulation_gba_machine-5b5ba449b5759a7f.exe` caused by a stale running test executable.
+  - Second result after terminating the stale process: passed.
+
+Workspace note:
+- Pre-existing unrelated worktree changes were present in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_iteration_return_integration_tests.rs`
+  - `session_logs/2026-04-15-21-26-30.txt.txt`
+- Those existing changes were left intact and worked around during this cleanup unit.
+
+Likely next step:
+- Continue cleanup in the same GBA startup-path test area if needed, especially if another integration-test file in this owner-ROM cluster keeps accreting multiple seams into one module.

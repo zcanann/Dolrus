@@ -1,0 +1,66 @@
+Session: 2026-04-15 23:09:15
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-22-59-21.txt.txt`
+- `session_logs/2026-04-15-22-52-43.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add a faithful staged harness for the real owner-ROM second-iteration loop-front reentry fallthrough and pin it with a direct regression against the full startup-entry path.
+
+Why this task:
+- The recent startup work already proved the real full-path second iteration still bypasses the stop boundary, and the latest regression narrowed the remaining divergence to the loop-front stack handoff after the callback-return suffix.
+- Before chasing the stop-path behavior any deeper, the highest-leverage enabling task was to make a staged second-iteration harness match the full startup-entry reentry surface at `0x0801_7E28`.
+- This stays on the active GBA bootability track and avoids GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - Added `stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface`.
+  - The helper now:
+    - starts from the existing staged callback-return surface,
+    - executes the three callback-return suffix instructions,
+    - restores the full startup-entry loop-front fallthrough program counter at `0x0801_7E28`,
+    - restores the shallower startup stack pointer (`OWNER_ROM_STARTUP_STACK_POINTER - 0x20`),
+    - restores the `SP-4` return slot back to `OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1`,
+    - clears the sequential fetch queue and forces the next fetch non-sequential so later tests start from a clean control-transfer surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_loop_front_reentry_fallthrough_surface_matches_a_staged_second_iteration_after_reentry_staging`.
+  - The regression proves the staged harness now matches the real startup-entry path at the loop-front reentry fallthrough for:
+    - current instruction address,
+    - all registers,
+    - stack surface from `SP-0x20` through `SP+0x14`,
+    - CPSR/SPSR state,
+    - runtime loop counter.
+
+Important finding:
+- The last remaining staged/full mismatch at the loop-front fallthrough was the `SP-4` stack return slot.
+- The real startup-entry path keeps `SP-4 = OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1` (`0x0801_7E21`) at the fallthrough surface, while the staged second-iteration path had drifted to `0x0801_7E29`.
+- Restoring that slot, along with the shallower startup stack pointer and fallthrough PC, was enough to make the staged reentry surface fully match the real path.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the repo now has a fast staged harness that faithfully reproduces the real owner-ROM second-iteration loop-front reentry fallthrough, reducing friction for the next stop/wake debugging step.
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_loop_front_reentry_fallthrough_surface_matches_a_staged_second_iteration_after_reentry_staging -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_shared_loop_reentry_matches_the_staged_second_iteration_through_the_callback_return_suffix_before_diverging_at_the_loop_front_stack_handoff -- --nocapture`
+  - Result: passed.
+- From `dolrus/`: `cargo fmt --all`
+  - Result: passed.
+- From `dolrus/`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated dirty and untracked changes before this unit, including desktop files, other GBA machine and GBA memory files, prior session logs, and isolated verification target directories.
+- I left those concurrent changes in place.
+- I did not make a commit in this shared dirty worktree boundary.
+
+Likely next step:
+- Use the new staged loop-front reentry harness with real flag-service bytes to compare the current no-stop second-iteration behavior against the isolated loop-front stop-path tests and pin the next concrete state difference after the now-matched reentry fallthrough surface.

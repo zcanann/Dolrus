@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +10,15 @@ use super::app_desktop_main_window_launch_execution::AppDesktopMainWindowLaunchR
 pub(crate) enum AppDesktopMainWindowStagedSelectionSource {
     RepoSelection,
     PickedFiles,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct AppDesktopMainWindowDirectRomSelectionDetails {
+    pub(crate) display_title: String,
+    pub(crate) primary_detail: String,
+    pub(crate) secondary_detail: String,
+    pub(crate) trailing_text: String,
+    pub(crate) save_file_exists: bool,
 }
 
 pub(crate) fn retain_selected_repo_rom_file_paths_in_catalog(
@@ -26,6 +35,27 @@ pub(crate) fn retain_selected_repo_rom_file_paths_in_catalog(
 
 pub(crate) fn retain_existing_direct_rom_file_paths(selected_direct_rom_file_paths: &mut Vec<PathBuf>) {
     selected_direct_rom_file_paths.retain(|selected_rom_file_path| selected_rom_file_path.is_file());
+}
+
+pub(crate) fn build_direct_rom_file_selection_details(rom_file_path: &Path) -> AppDesktopMainWindowDirectRomSelectionDetails {
+    let save_file_path = rom_file_path.with_extension("sav");
+    let save_file_exists = save_file_path.is_file();
+
+    AppDesktopMainWindowDirectRomSelectionDetails {
+        display_title: rom_file_path
+            .file_name()
+            .and_then(|file_name| file_name.to_str())
+            .unwrap_or("Unnamed ROM")
+            .to_owned(),
+        primary_detail: format!("ROM: {}", rom_file_path.display()),
+        secondary_detail: format!("Save: {} ({})", save_file_path.display(), if save_file_exists { "present" } else { "missing" }),
+        trailing_text: if save_file_exists {
+            "Save present".to_owned()
+        } else {
+            "Save missing".to_owned()
+        },
+        save_file_exists,
+    }
 }
 
 pub(crate) fn build_selected_repo_rom_queries<'browse_catalog>(

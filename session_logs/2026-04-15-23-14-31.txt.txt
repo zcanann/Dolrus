@@ -1,0 +1,53 @@
+Session: 2026-04-15 23:14:31
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-23-01-16.txt.txt`
+- `session_logs/2026-04-15-22-59-21.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin the next concrete second-iteration stop-path divergence in the owner-ROM GBA startup bring-up by characterizing the seeded stop-request reentry surface before loop-front resumes.
+
+Why this task:
+- The prior handoff already established that the full startup-entry second iteration still returns without entering the real stop path, but the next blocker after the unseeded reentry-surface alignment work was still ambiguous.
+- The highest-leverage enabling move was to compare the real second-iteration reentry fallthrough against the staged loop-front harness with stop-request state already seeded, so future stop/IRQ debugging can target the first remaining surface difference instead of guessing deeper in the loop.
+- This stayed on the active GBA bootability/diagnostics milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Added a small `seed_owner_rom_stop_request_state` helper so the stop-request setup used by the second-iteration tests is expressed once.
+  - Added `owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes`.
+  - The new regression proves that, with real flag-service bytes present and stop-request state seeded before the second iteration, the real startup-entry path and the staged loop-front machine still agree on the fallthrough stack surface and stop-related memory/register state, but they no longer agree on `lr`.
+  - Pinned that `lr` difference explicitly: the real startup-entry path reaches `0x0801_7E28` with `lr = 0x0801_7E29`, while the staged loop-front machine still carries `lr = 0x0801_7E21`.
+  - Reused the shared stop-request seeding helper in the existing regression that still documents the current failure to enter the stop path from the real second-iteration reentry surface.
+
+Important finding:
+- The next concrete divergence after the previously aligned unseeded reentry fallthrough is not in the stack words or seeded stop-request MMIO state; it is the link register.
+- With stop-request state seeded, the real startup-entry path arrives at the second-iteration reentry fallthrough with `lr` already advanced to the iteration-return target, while the staged loop-front harness still holds the shared-loop prepare return target.
+- That means future debugging should focus on why the real second iteration rewrites `lr` before loop-front resumes, rather than rechecking the stack window or the flag-service seed values.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM second-iteration stop-path work now has a pinned, test-backed next state difference at the reentry fallthrough boundary, which should make the next stop/IRQ bring-up session more targeted.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_with_real_flag_service_bytes_still_returns_without_entering_the_stop_path_from_the_current_reentry_surface -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_loop_front_reentry_fallthrough_surface_matches_a_staged_second_iteration_after_reentry_staging -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated modified and untracked files before this session, including `app-desktop-deprecated`, other GBA machine/startup-path work, GBA memory cleanup files, earlier session logs, and generated verification directories.
+- I left the unrelated source changes in place and limited this session’s code change to the owner-ROM startup stop-wake regression area.

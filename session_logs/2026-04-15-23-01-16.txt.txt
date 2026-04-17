@@ -1,0 +1,49 @@
+Session: 2026-04-15 23:01:16
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-22-52-43.txt.txt`
+- `session_logs/2026-04-15-22-50-52.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split low-level JoyBus/status handling and address/window helpers out of `emulation-gba-memory`'s monolithic `gba_memory_map.rs`, and trim the crate's public surface so it no longer re-exports the cartridge-owned `GbaCartridgeGamePakInterruptRequest` type.
+
+Why this task:
+- The recent sessions were concentrated in GBA startup-path work inside `emulation-gba-machine`, and that area was already carrying concurrent edits. The next highest-leverage cleanup that still supports the active GBA milestone was to tighten one of the core crates that those machine-level paths depend on, without colliding with the in-flight startup harness work.
+- `emulation-gba-memory` sits directly in the current GBA bring-up path from CPU and MMIO access to cartridge, firmware, and JoyBus behavior, and its main memory-map file was still mixing core routing with unrelated utility code.
+- This stayed on the GBA/core milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added internal submodules for addressing and JoyBus-specific behavior.
+  - Removed the bottom-of-file utility pile for address classification, offset helpers, object/video RAM address helpers, JoyBus receive/transmit window checks, and JoyBus status mutation.
+  - Kept the main file focused on the actual GBA memory-map type and routing behavior.
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map/addressing.rs`.
+  - Moved address/window classification helpers and address construction helpers into a dedicated internal module.
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map/joybus_status.rs`.
+  - Moved JoyBus receive/transmit window detection, receive-status clearing, transfer-pending status updates, and the aligned JoyBus MMIO byte-load path into a dedicated internal module.
+  - Deduplicated the receive/transmit overlap checks through a shared register-window helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs`.
+  - Removed the unused public re-export of `GbaCartridgeGamePakInterruptRequest` so the memory crate no longer exposes a cartridge-specific type it does not own.
+
+Capability advanced:
+- GBA core bring-up and cleanup.
+- More specifically, the GBA memory crate now has clearer internal boundaries around address routing versus JoyBus MMIO/status behavior, which lowers friction for future MMIO and cartridge bring-up without pushing more incidental complexity into `gba_memory_map.rs`.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: hit the existing Windows linker lock on `target\debug\deps\emulation_gba_machine-5b5ba449b5759a7f.exe`.
+- From `C:\Projects\Dolrus\dolrus`: `CARGO_TARGET_DIR=C:\Projects\Dolrus\dolrus\target_verify_cleanup_20260415 cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated dirty and untracked changes before this cleanup, especially in `app-desktop-deprecated` and `emulation-gba-machine` startup-path files.
+- I left those concurrent changes in place and kept this unit isolated to `emulation-gba-memory`.

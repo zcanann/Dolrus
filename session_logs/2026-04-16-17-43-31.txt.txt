@@ -1,0 +1,55 @@
+Session: 2026-04-16 17:43:31
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-15-23-27-38.txt.txt`
+- `session_logs/2026-04-15-23-26-07.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Continue the active GBA owner-ROM stop-request diagnostics by restaging the repeated second-iteration loop-front handoff as a reusable test surface, then pin whether that normalized reentry is sufficient to reach the real flag-service `Stop` boundary.
+
+Why this task:
+- The previous handoff had already proven that, after fixing the seeded second-iteration `lr`, the real startup-entry path and the staged loop-front harness stay aligned through the next callback-return suffix.
+- That isolated the next likely blocker to the repeated loop-front stack handoff itself.
+- The highest-leverage next unit was therefore to make that repeated handoff restage reusable and prove whether the stop-path miss lives before or after the normalized reentry surface, without overlapping GC/Wii work.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - Factored the final loop-front reentry normalization into `stage_owner_rom_startup_entry_current_loop_front_reentry_surface`.
+  - Kept `stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface` as the higher-level helper that seeds the callback-return surface and then reuses the new current-surface restage.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_seeded_stop_request_still_misses_the_real_stop_boundary_even_though_the_restaged_reentry_surface_reaches_it`.
+    - This proves the real startup-entry path still fails to hit the real flag-service `Stop` boundary within a short bounded window even after its repeated handoff surface is matched to the staged reentry machine.
+    - In the same regression, the normalized staged reentry surface does reach the real `Stop` boundary and then executes the real `Stop` HLE call.
+  - Added `owner_rom_startup_entry_seeded_stop_request_reentry_surface_still_reaches_the_real_flag_service_stop_boundary_once_the_loop_front_handoff_is_restaged`.
+    - This pins the positive case directly on the isolated restaged reentry surface, showing that the normalized second-iteration loop-front entry itself is sufficient to drive the real flag-service `SoundBias(0)` setup and `Stop` call.
+
+Important finding:
+- The repeated loop-front reentry surface is now strong enough, by itself, to reach the real stop boundary and execute `Stop`.
+- The full owner-ROM startup-entry path still misses that same stop boundary even after the earlier callback-return and `lr` alignment work.
+- That narrows the remaining divergence to startup-entry carryover that happens outside the normalized reentry surface, rather than to the restaged loop-front body or the flag-service stop implementation itself.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM stop-request investigation now distinguishes between:
+  - a normalized second-iteration reentry surface that can reach the real `Stop` path, and
+  - the full startup-entry path, which still fails before that same stop boundary.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_still_misses_the_real_stop_boundary_even_though_the_restaged_reentry_surface_reaches_it -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reentry_surface_still_reaches_the_real_flag_service_stop_boundary_once_the_loop_front_handoff_is_restaged -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue from the new narrowed gap by comparing the full startup-entry machine against the restaged reentry surface immediately after the repeated handoff, looking for the remaining startup-entry-only carryover that prevents the full path from ever entering the real flag-service `Stop` boundary.
