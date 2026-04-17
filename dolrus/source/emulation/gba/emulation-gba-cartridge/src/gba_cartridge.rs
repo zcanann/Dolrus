@@ -567,6 +567,41 @@ impl GbaCartridge {
         Ok(())
     }
 
+    pub fn replace_rom_bytes_preserving_hardware_state_for_testing(
+        &mut self,
+        rom_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new(
+                "gba cartridge ROM replacement requires cartridge ROM bytes to be loaded first",
+            ));
+        }
+        if rom_bytes.is_empty() {
+            return Err(DolrusError::new("gba cartridge ROM must contain at least one byte"));
+        }
+        if rom_bytes.len() > GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT {
+            return Err(DolrusError::new(format!(
+                "gba cartridge ROMs larger than {GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT} bytes are not supported by the current cartridge slice"
+            )));
+        }
+
+        let parsed_header = GbaCartridgeHeader::from_rom_bytes(rom_bytes)?;
+        let replacement_detected_save_type = detect_save_type(rom_bytes);
+        let replacement_detected_rtc_gpio = detect_rtc_gpio(rom_bytes);
+        if replacement_detected_save_type != self.detected_save_type || replacement_detected_rtc_gpio != self.detected_rtc_gpio {
+            return Err(DolrusError::new(
+                "gba cartridge ROM replacement would change detected hardware state; use a fresh cartridge load instead",
+            ));
+        }
+
+        let (normalized_rom_bytes, visible_rom_byte_count) = normalize_rom_bytes(rom_bytes);
+        self.header = Some(parsed_header);
+        self.rom_bytes = normalized_rom_bytes;
+        self.pristine_rom_byte_count = rom_bytes.len();
+        self.visible_rom_byte_count = visible_rom_byte_count;
+        Ok(())
+    }
+
     pub fn read_rom_u8(
         &self,
         local_address: u32,

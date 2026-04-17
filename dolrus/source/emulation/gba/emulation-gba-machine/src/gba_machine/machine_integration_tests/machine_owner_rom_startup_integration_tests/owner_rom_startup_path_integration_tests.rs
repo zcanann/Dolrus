@@ -166,5 +166,7 @@ fn reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes
     write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
     copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
 
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(&rom_bytes)
+        .unwrap();
 }

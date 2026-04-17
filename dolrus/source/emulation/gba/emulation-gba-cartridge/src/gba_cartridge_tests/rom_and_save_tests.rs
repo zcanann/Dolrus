@@ -201,6 +201,28 @@ fn loads_rtc_backed_flash_save_bytes_with_an_appended_rtc_trailer() {
 }
 
 #[test]
+fn test_only_rom_replacement_preserves_loaded_save_and_rtc_hardware_state() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+    let rtc_time_bytes = [0x24, 0x12, 0x31, 0x02, 0x23, 0x59, 0x58];
+    let persistent_save_bytes = build_test_persistent_rtc_save_bytes(0x0002_0000, 0x40, rtc_time_bytes, GBA_RTC_SECOND_CYCLE_COUNT - 1);
+    let mut replacement_rom_bytes = rom_bytes.clone();
+    replacement_rom_bytes[0x0200] = 0x5A;
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.load_save_bytes(&persistent_save_bytes).unwrap();
+    cartridge
+        .replace_rom_bytes_preserving_hardware_state_for_testing(&replacement_rom_bytes)
+        .unwrap();
+
+    assert_eq!(cartridge.read_rom_u8(0x0000_0200).unwrap(), 0x5A);
+    assert_eq!(cartridge.rtc_control(), Some(0x40));
+    assert_eq!(cartridge.rtc_time_bytes(), Some(rtc_time_bytes));
+    assert_eq!(cartridge.save_bytes(), Some(persistent_save_bytes));
+    assert!(cartridge.provisioned_rtc_gpio());
+}
+
+#[test]
 fn writes_back_12_hour_rtc_persistent_save_bytes_with_midnight_rollover() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rtc_rom(0x0020_0000);

@@ -184,6 +184,15 @@ impl GbaMemoryMap {
         cartridge.load_rom_bytes(rom_bytes)
     }
 
+    pub fn replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(
+        &mut self,
+        rom_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.replace_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)
+    }
+
     pub fn latch_hle_software_interrupt_bios_prefetch_word(&mut self) -> Result<(), DolrusError> {
         self.firmware_mut()?
             .latch_hle_software_interrupt_prefetch_word();
