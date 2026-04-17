@@ -613,6 +613,7 @@ pub(super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stac
 
 pub(super) fn restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(machine: &mut GbaMachine) {
     machine.arm7tdmi_sequential_fetch_queue.clear();
+    machine.arm7tdmi_game_pak_prefetch_state = None;
     machine.arm7tdmi_next_instruction_fetch_is_sequential = true;
 }
 
