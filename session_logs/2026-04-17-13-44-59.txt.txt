@@ -1,0 +1,37 @@
+2026-04-17 13:44:59
+
+Summary
+- Followed the CODE CLEANUP runbook after rereading the milestone docs and the two recent session logs.
+- Chose the current `app-headless` GBA linked-session run path as the highest-leverage cleanup target because recent sessions had continued adding owner-visible GBA run behavior there and the core execution file had become a 700-line mixed-responsibility module.
+- Split private bootstrap/validation logic and private session-step/media-collection logic out of `headless_gba_linked_session_run_execution.rs` into dedicated sibling modules without changing the public run entry points or behavior.
+
+Why this task
+- The current milestone is still the owner-visible GBA path from app entry to usable output, and recent logs were both extending the same headless run surface.
+- The cleanup runbook explicitly calls for splitting monolithic files and improving folder responsibility boundaries.
+- This work stays in the active GBA/headless area, reduces maintenance friction for future porting, and avoids GC/Wii internals.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/run_preflight.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/session_step_execution.rs`
+
+Implementation notes
+- Kept `headless_gba_linked_session_run_execution.rs` focused on the public orchestration and entry-point overloads that callers use.
+- Moved direct-driver/bootstrap and owner-configuration validation into `run_preflight.rs`.
+- Moved step-loop execution helpers, visible-frame counting, and media/save snapshot collection into `session_step_execution.rs`.
+- Preserved existing behavior, including the recent visible-frame pre-count logic and owner-step application flow.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the GBA headless run surface is easier to extend safely as owner-visible launch and output behavior continues to grow.
+
+Architecture / scope notes
+- The work stayed inside `app-headless` and did not change crate layering.
+- No ADR was needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.

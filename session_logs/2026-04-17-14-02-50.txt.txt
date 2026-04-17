@@ -1,0 +1,45 @@
+2026-04-17 14:02:50
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the milestone docs, dependency rules, GBA porting order, and the two most recent session logs.
+- Chose the `app-headless` GBA program-media report surface as the next highest-leverage task instead of a third consecutive launcher-only session.
+- Exposed live GBA cartridge GPIO register state in the owner-facing headless machine-media formatter so cartridge/GPIO bring-up is easier to inspect from the existing real-client path.
+
+Why this task
+- The current milestone still prioritizes practical owner-visible launch and debug loops, not just UI polish.
+- Recent sessions already spent two turns on launch-path UX and cleanup, so switching to a core-adjacent debugging seam fit the anti-stall guidance better.
+- Repo state already captured cartridge GPIO register values in `GbaMachineCartridgeHardwareState`, but the formatted `app-headless` report omitted them, hiding useful state during RTC/rumble/gyro/e-reader hardware bring-up.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_field_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`
+
+Implementation notes
+- Added `gpio-control`, `gpio-direction`, and `gpio-data` fields to the shared cartridge-hardware formatter used by final machine-media lines and prefixed replacement snapshots.
+- Added formatter coverage for the new live GPIO output in final machine-media reporting.
+- Added formatter coverage for prefixed GPIO register reporting on applied program-load lines so replacement snapshots stay inspectable too.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the existing `app-headless` GBA run path now exposes live cartridge GPIO state directly in owner-facing output, improving visible inspection of cartridge hardware behavior without needing new UI.
+
+Architecture / scope notes
+- The work stayed in the app layer formatter surface and reused existing machine-media snapshot plumbing.
+- No ADR was needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree notes
+- Pre-existing uncommitted launcher-related work was still present when this session started and was left in place:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/`
+  - `session_logs/2026-04-17-13-44-59.txt.txt`
+  - `session_logs/2026-04-17-13-52-04.txt.txt`
+- I scoped this session to the formatter visibility improvement above and did not modify the pre-existing launcher cleanup/render-output work.

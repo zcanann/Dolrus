@@ -292,6 +292,15 @@ pub(super) fn format_machine_cartridge_hardware_fragment_with_prefix(
             decode_bcd_byte(rtc_time_bytes[6]),
         ));
     }
+    if let Some(gpio_control) = machine_cartridge_hardware_snapshot.gpio_control() {
+        fragment.push_str(&format!(" {prefix}gpio-control=0x{gpio_control:02X}"));
+    }
+    if let Some(gpio_direction) = machine_cartridge_hardware_snapshot.gpio_direction() {
+        fragment.push_str(&format!(" {prefix}gpio-direction=0x{gpio_direction:02X}"));
+    }
+    if let Some(gpio_data) = machine_cartridge_hardware_snapshot.gpio_data() {
+        fragment.push_str(&format!(" {prefix}gpio-data=0x{gpio_data:02X}"));
+    }
     if let Some(light_sensor_luminance_level) = machine_cartridge_hardware_snapshot.light_sensor_luminance_level() {
         fragment.push_str(&format!(" {prefix}light-sensor-luminance={light_sensor_luminance_level}"));
     }

@@ -1801,6 +1801,102 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
 }
 
 #[test]
+fn set_preferred_render_output_kind_updates_launch_plan_building_and_persists_the_choice() {
+    let temporary_repository_root = create_temporary_repository_layout("set-render-output-kind");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let browse_catalog = AppDesktopGbaBrowseCatalog {
+        rom_entries: vec![AppDesktopGbaBrowseEntry {
+            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
+            cartridge_rom_file_path: rom_file_path.clone(),
+            cartridge_save_file_path: rom_file_path.with_extension("sav"),
+            cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
+        }],
+        unavailable_reason: None,
+    };
+
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let mut main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+    main_window_state.last_copied_command_label = Some("desktop-selection");
+    main_window_state.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
+
+    let launch_plan = main_window_state
+        .build_launch_plan_for_selected_rom_file_paths(&[rom_file_path])
+        .unwrap();
+    let persisted_state = load_persisted_main_window_state(&state_file_path)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        main_window_state.preferred_render_output_kind(),
+        AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture
+    );
+    assert_eq!(main_window_state.last_copied_command_label, None);
+    assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
+    assert_eq!(
+        launch_plan.html_viewer_output_file_path(),
+        Some(
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.html")
+                .as_path()
+        )
+    );
+    assert_eq!(
+        launch_plan.bitmap_output_file_path(),
+        Some(
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.bmp")
+                .as_path()
+        )
+    );
+    assert_eq!(
+        persisted_state.preferred_render_output_kind,
+        AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture
+    );
+    assert_eq!(main_window_state.last_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn set_preferred_render_output_kind_removes_the_persisted_state_when_returning_to_the_default_mode() {
+    let temporary_repository_root = create_temporary_repository_layout("reset-render-output-kind");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let browse_catalog = AppDesktopGbaBrowseCatalog {
+        rom_entries: Vec::new(),
+        unavailable_reason: None,
+    };
+
+    let mut main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+
+    main_window_state.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewer);
+    assert!(state_file_path.is_file());
+
+    main_window_state.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::BitmapCapture);
+
+    assert_eq!(main_window_state.preferred_render_output_kind(), AppDesktopGbaRenderOutputKind::BitmapCapture);
+    assert!(!state_file_path.exists());
+    assert_eq!(main_window_state.last_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn app_new_restores_repo_relative_gba_paths_from_the_current_repository_root() {
     let temporary_repository_root = create_temporary_repository_layout("restore-gba-stale-repo-paths");
     let nested_working_directory = temporary_repository_root.join("dolrus");
