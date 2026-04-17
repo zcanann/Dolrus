@@ -1,0 +1,29 @@
+Session: 2026-04-17 15:37:26
+Lane: gc_wii
+Capability advanced: GC/Wii bootability and shared PowerPC exception-handler register coverage by adding privileged SPRG0-3 moves through the shared interpreter path, so low-memory trap handlers can now preserve scratch state through a real handler-visible register family instead of faulting on another adjacent control seam.
+
+Summary:
+- Extended the shared `emulation-powerpc-interpreter` SPR move surface with SPRG0-3 register indices plus shared getter/setter hooks, and kept the whole SPRG family privileged so user-mode `mfspr`/`mtspr` flows continue trapping through the modeled program exception vector.
+- Added SPRG0-3 storage to both Gekko and Broadway execution states, keeping the register ownership inside the per-console execution snapshots while reusing the same shared move semantics for both CPUs.
+- Added focused Broadway interpreter coverage plus GameCube and Wii MEM1 execution-surface tests proving supervisor-mode SPRG reads/writes work through real fetch surfaces and that user-mode SPRG access still enters the shared program-exception path.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_special_purpose_register_moves.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-15-37-26.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- No ADR was needed because this stayed inside the existing shared PowerPC interpreter boundary and extended the next adjacent handler-visible register family after the recent syscall/program-exception work.
+
+Most likely next step:
+- Continue the shared GC/Wii exception/control track with the next small low-memory handler seam that real trap code is likely to touch, such as another narrow privileged SPR family or another modeled program-exception cause that can reuse the current SRR/MSR/SPRG surface.

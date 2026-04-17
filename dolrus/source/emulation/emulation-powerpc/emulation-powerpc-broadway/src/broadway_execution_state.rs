@@ -16,6 +16,7 @@ pub struct BroadwayExecutionState {
     fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
     count_register: u32,
     link_register: u32,
+    sprg_registers: [u32; 4],
     srr0: u32,
     srr1: u32,
     program_counter: u32,
@@ -35,6 +36,7 @@ impl BroadwayExecutionState {
             fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
             count_register: 0,
             link_register,
+            sprg_registers: [0; 4],
             srr0: 0,
             srr1: 0,
             program_counter,
@@ -151,6 +153,29 @@ impl BroadwayExecutionState {
         link_register: u32,
     ) {
         self.link_register = link_register;
+    }
+
+    pub fn sprg_register(
+        &self,
+        sprg_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.sprg_registers
+            .get(sprg_register_index)
+            .copied()
+            .ok_or_else(|| DolrusError::new(format!("broadway execution state SPRG register index {sprg_register_index} is out of range")))
+    }
+
+    pub fn set_sprg_register(
+        &mut self,
+        sprg_register_index: usize,
+        sprg_register_value: u32,
+    ) -> Result<(), DolrusError> {
+        let sprg_register = self
+            .sprg_registers
+            .get_mut(sprg_register_index)
+            .ok_or_else(|| DolrusError::new(format!("broadway execution state SPRG register index {sprg_register_index} is out of range")))?;
+        *sprg_register = sprg_register_value;
+        Ok(())
     }
 
     pub const fn srr0(&self) -> u32 {
@@ -342,6 +367,13 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         self.srr1()
     }
 
+    fn sprg_register_value(
+        &self,
+        sprg_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.sprg_register(sprg_register_index)
+    }
+
     fn general_purpose_register_value(
         &self,
         register_index: usize,
@@ -382,6 +414,14 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         srr1: u32,
     ) {
         self.set_srr1(srr1);
+    }
+
+    fn set_sprg_register_value(
+        &mut self,
+        sprg_register_index: usize,
+        sprg_register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_sprg_register(sprg_register_index, sprg_register_value)
     }
 
     fn set_general_purpose_register_value(
@@ -571,6 +611,7 @@ mod tests {
         execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
         execution_state.set_count_register(0x8123_4567);
         execution_state.set_link_register(0x9000_0000);
+        execution_state.set_sprg_register(2, 0x2468_ACE0).unwrap();
         execution_state.set_srr0(0x8000_3100);
         execution_state.set_srr1(0x0000_4030);
         execution_state.set_program_counter(0x8000_3200);
@@ -587,6 +628,7 @@ mod tests {
         );
         assert_eq!(execution_state.count_register(), 0x8123_4567);
         assert_eq!(execution_state.link_register(), 0x9000_0000);
+        assert_eq!(execution_state.sprg_register(2).unwrap(), 0x2468_ACE0);
         assert_eq!(execution_state.srr0(), 0x8000_3100);
         assert_eq!(execution_state.srr1(), 0x0000_4030);
         assert_eq!(execution_state.program_counter(), 0x8000_3200);
