@@ -1,0 +1,43 @@
+Session: 2026-04-16 20:35:04
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-20-24-58.txt.txt`
+- `session_logs/2026-04-16-20-10-53.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM startup-entry stop/wake path comparison past the staged no-bios IRQ return and through the real loop-front resume completion boundary.
+
+Why this task:
+- The active GBA bootability lane is still the owner-ROM stop/wake investigation.
+- Recent sessions already proved the startup-entry machine and the restaged loop-front machine match through the real stop boundary and the staged no-bios IRQ return seam.
+- That made the next highest-leverage move the first post-return owner-ROM resume surface, instead of revisiting already-stable prefetch, flag-service entry, or IRQ-return checkpoints.
+- The loop-front completion boundary is the next concrete place where a hidden mismatch could have appeared in resumed owner-ROM execution.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Extended the shared stop/wake surface comparison helper to also validate the owner-ROM startup status flag.
+  - Added `owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_real_loop_front_resume_completion_boundary`.
+  - The new regression stages the synthetic no-bios IRQ thunk on both machines, drives both through the real `Stop` wake sequence, acknowledges the staged Game Pak IRQ, and proves they stay aligned at the real loop-front completion boundary after owner-ROM resume work has restored the stop-path state.
+  - Added concrete assertions at that boundary for restored `KEYCNT`, `IE`, `IF`, and `IME`, along with the expected `SoundBias(level=0x00000000)` and `SoundBias(level=0x00000001)` HLE activity.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup-entry stop/wake comparison lane now proves that the full startup-entry machine and the restaged loop-front machine remain aligned not just through IRQ return, but through the resumed loop-front completion boundary where the stop-path state is restored.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_real_loop_front_resume_completion_boundary -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Extend the same startup-entry vs. restaged-loop-front comparison one seam further into the post-loop-front path, likely through the iteration-return / loop-tail boundary, to locate the first later divergence after loop-front resume completion instead of revisiting the now-stable stop-entry, IRQ-return, or loop-front-completion seams.
