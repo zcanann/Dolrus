@@ -1,0 +1,24 @@
+Session: 2026-04-16 22:57:58
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible restore resilience by recovering persisted desktop disc/IPL selections after repo relocation instead of dropping them, while rewriting the recovered paths back into saved desktop state.
+
+Summary:
+- Changed desktop GC/Wii diagnostics selection restore to try the exact persisted file path first and then recover stale absolute disc/IPL paths by matching repo-relative suffixes under the current repository root.
+- Wired the main-window persisted-state restore flow through the new recovery-aware selection loader so the recovered GC/Wii selection becomes immediately usable from the dock without manual re-picking.
+- Added regression coverage for both the low-level selection recovery seam and the full main-window startup path that rewrites recovered GC/Wii disc/IPL paths back into persisted state.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii desktop restore behavior and closely related shared plumbing.
+- No ADR was needed; the change stayed inside `app/*`, reused existing repository-root discovery, and preserved the documented dependency direction.
+
+Most likely next step:
+- Extend the same repo-relocation recovery behavior to additional GC/Wii persisted desktop inputs that still rely on exact historical absolute media paths, or continue from diagnostics plumbing into the next owner-visible GC/Wii launch/boot seam if that becomes higher leverage.

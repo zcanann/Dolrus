@@ -1,7 +1,8 @@
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
+use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 use common_errors::DolrusError;
 use serde::{Deserialize, Serialize};
 
@@ -68,14 +69,16 @@ impl Default for AppDesktopMainWindowGcWiiDiagnosticsSelection {
 }
 
 impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
-    pub(crate) fn from_persisted_selection(persisted_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection) -> Self {
+    pub(crate) fn from_persisted_selection(
+        working_directory: &Path,
+        persisted_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection,
+    ) -> Self {
         let mut restored_selection = Self::default();
-        restored_selection.selected_disc_file_path = persisted_selection
-            .selected_disc_file_path
-            .filter(|selected_disc_file_path| selected_disc_file_path.is_file());
-        restored_selection.selected_gamecube_ipl_file_path = persisted_selection
-            .selected_gamecube_ipl_file_path
-            .filter(|selected_gamecube_ipl_file_path| selected_gamecube_ipl_file_path.is_file());
+        let repository_root = discover_repository_root(working_directory, current_executable_directory().as_deref());
+        restored_selection.selected_disc_file_path =
+            restore_persisted_gc_wii_selection_file_path(persisted_selection.selected_disc_file_path, repository_root.as_deref());
+        restored_selection.selected_gamecube_ipl_file_path =
+            restore_persisted_gc_wii_selection_file_path(persisted_selection.selected_gamecube_ipl_file_path, repository_root.as_deref());
         restored_selection.maximum_apploader_callback_instruction_count = persisted_selection.maximum_apploader_callback_instruction_count;
         restored_selection.set_main_dol_instruction_count(persisted_selection.main_dol_instruction_count);
         restored_selection.main_dol_trace_instruction_count = persisted_selection.main_dol_trace_instruction_count;
@@ -345,6 +348,46 @@ impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
     }
 }
 
+fn restore_persisted_gc_wii_selection_file_path(
+    persisted_file_path: Option<PathBuf>,
+    repository_root: Option<&Path>,
+) -> Option<PathBuf> {
+    let persisted_file_path = persisted_file_path?;
+    if persisted_file_path.is_file() {
+        return Some(persisted_file_path);
+    }
+
+    let repository_root = repository_root?;
+    recover_gc_wii_selection_file_path_from_repo_suffix(persisted_file_path.as_path(), repository_root)
+}
+
+fn recover_gc_wii_selection_file_path_from_repo_suffix(
+    persisted_file_path: &Path,
+    repository_root: &Path,
+) -> Option<PathBuf> {
+    let normal_components = persisted_file_path
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(component_name) => Some(component_name),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    for suffix_start_index in 0..normal_components.len() {
+        let mut relative_candidate_path = PathBuf::new();
+        for component_name in &normal_components[suffix_start_index..] {
+            relative_candidate_path.push(component_name);
+        }
+
+        let recovered_file_path = repository_root.join(relative_candidate_path);
+        if recovered_file_path.is_file() {
+            return Some(recovered_file_path);
+        }
+    }
+
+    None
+}
+
 pub(super) fn format_gc_wii_capture_limit(capture_limit: u64) -> String {
     if capture_limit == 0 {
         "unlimited".to_owned()
@@ -411,7 +454,7 @@ pub(super) fn parse_gc_wii_common_key_hex(common_key_hex_text: &str) -> Result<[
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
@@ -506,11 +549,50 @@ mod tests {
         diagnostics_selection.set_wii_common_key(1, [0x42; 16]);
         diagnostics_selection.set_wii_common_key(0, [0x11; 16]);
 
-        let restored_selection = AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(diagnostics_selection.to_persisted_selection());
+        let restored_selection =
+            AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(&temporary_directory, diagnostics_selection.to_persisted_selection());
 
         assert_eq!(restored_selection, diagnostics_selection);
 
         fs::remove_dir_all(temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn persisted_selection_recovers_stale_disc_and_ipl_paths_from_the_current_repo_root() {
+        let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-recover");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let recovered_disc_file_path = temporary_repository_root.join("discs").join("Mario Galaxy.iso");
+        let recovered_ipl_file_path = temporary_repository_root.join("bios").join("gc-ipl.bin");
+
+        fs::create_dir_all(recovered_disc_file_path.parent().unwrap()).unwrap();
+        fs::create_dir_all(recovered_ipl_file_path.parent().unwrap()).unwrap();
+        fs::write(&recovered_disc_file_path, [0x00; 32]).unwrap();
+        fs::write(&recovered_ipl_file_path, [0x11; 32]).unwrap();
+
+        let restored_selection = AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(
+            &working_directory,
+            AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+                selected_disc_file_path: Some(PathBuf::from("X:/old-root/discs/Mario Galaxy.iso")),
+                selected_gamecube_ipl_file_path: Some(PathBuf::from("X:/old-root/bios/gc-ipl.bin")),
+                maximum_apploader_callback_instruction_count: 144,
+                main_dol_instruction_count: 27,
+                main_dol_trace_instruction_count: 5,
+                main_dol_read_capture_limit: 9,
+                main_dol_write_capture_limit: 7,
+                main_dol_capture_address_range: Some((0x8000_3204, 0x8000_3214)),
+                wii_common_keys: vec![(1, [0x42; 16])],
+            },
+        );
+
+        assert_eq!(restored_selection.selected_disc_file_path(), Some(recovered_disc_file_path.as_path()));
+        assert_eq!(restored_selection.selected_gamecube_ipl_file_path(), Some(recovered_ipl_file_path.as_path()));
+        assert_eq!(restored_selection.maximum_apploader_callback_instruction_count(), 144);
+        assert_eq!(restored_selection.main_dol_instruction_count(), 27);
+        assert_eq!(restored_selection.main_dol_trace_instruction_count(), 5);
+        assert_eq!(restored_selection.main_dol_capture_address_range(), Some((0x8000_3204, 0x8000_3214)));
+        assert_eq!(restored_selection.wii_common_keys(), &[(1, [0x42; 16])]);
+
+        fs::remove_dir_all(temporary_repository_root).unwrap();
     }
 
     #[test]
@@ -519,8 +601,9 @@ mod tests {
         let missing_disc_file_path = temporary_directory.join("Missing.iso");
         let missing_ipl_file_path = temporary_directory.join("missing-ipl.bin");
 
-        let restored_selection =
-            AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+        let restored_selection = AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(
+            &temporary_directory,
+            AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
                 selected_disc_file_path: Some(missing_disc_file_path),
                 selected_gamecube_ipl_file_path: Some(missing_ipl_file_path),
                 maximum_apploader_callback_instruction_count: 144,
@@ -530,7 +613,8 @@ mod tests {
                 main_dol_write_capture_limit: 7,
                 main_dol_capture_address_range: Some((0x8000_3204, 0x8000_3214)),
                 wii_common_keys: vec![(1, [0x42; 16])],
-            });
+            },
+        );
 
         assert_eq!(restored_selection.selected_disc_file_path(), None);
         assert_eq!(restored_selection.selected_gamecube_ipl_file_path(), None);
@@ -557,5 +641,23 @@ mod tests {
         fs::create_dir_all(&temporary_directory).unwrap();
 
         temporary_directory
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> std::path::PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root = std::env::temp_dir().join(format!(
+            "dolrus-app-desktop-gc-wii-selection-repo-{test_name}-{}-{unique_suffix}",
+            std::process::id()
+        ));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+
+        temporary_repository_root
     }
 }

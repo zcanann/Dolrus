@@ -171,7 +171,7 @@ impl AppDesktopMainWindowState {
         );
         self.preferred_render_output_kind = persisted_state.preferred_render_output_kind;
         self.gc_wii_diagnostics_selection =
-            AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(persisted_state.gc_wii_diagnostics_selection);
+            AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(&self.working_directory, persisted_state.gc_wii_diagnostics_selection);
         if let Some(last_successful_launch_record) = persisted_state.last_successful_launch_record {
             self.restore_last_successful_launch_record(last_successful_launch_record);
         }

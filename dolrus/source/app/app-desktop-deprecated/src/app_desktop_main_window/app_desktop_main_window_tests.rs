@@ -1206,6 +1206,80 @@ fn app_new_restores_persisted_gc_wii_selection_and_drops_stale_ipl_paths() {
 }
 
 #[test]
+fn app_new_restores_persisted_gc_wii_selection_from_repo_relative_stale_paths() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-gc-wii-selection-stale-repo-paths");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let recovered_disc_file_path = temporary_repository_root.join("discs").join("Mario Galaxy.iso");
+    let recovered_ipl_file_path = temporary_repository_root.join("bios").join("gc-ipl.bin");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+
+    fs::create_dir_all(recovered_disc_file_path.parent().unwrap()).unwrap();
+    fs::create_dir_all(recovered_ipl_file_path.parent().unwrap()).unwrap();
+    fs::write(&recovered_disc_file_path, [0x00; 32]).unwrap();
+    fs::write(&recovered_ipl_file_path, [0x11; 32]).unwrap();
+    save_persisted_main_window_state(
+        &state_file_path,
+        &AppDesktopMainWindowPersistedState {
+            selected_repo_rom_file_paths: Vec::new(),
+            selected_direct_rom_file_paths: Vec::new(),
+            active_staged_selection_source: None,
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+                selected_disc_file_path: Some(PathBuf::from("X:/old-root/discs/Mario Galaxy.iso")),
+                selected_gamecube_ipl_file_path: Some(PathBuf::from("X:/old-root/bios/gc-ipl.bin")),
+                maximum_apploader_callback_instruction_count: 144,
+                main_dol_instruction_count: 27,
+                main_dol_trace_instruction_count: 5,
+                main_dol_read_capture_limit: 9,
+                main_dol_write_capture_limit: 7,
+                main_dol_capture_address_range: Some((0x8000_3204, 0x8000_3214)),
+                wii_common_keys: vec![(1, [0x42; 16])],
+            },
+            last_successful_launch_record: None,
+            last_successful_gc_wii_diagnostics_record: None,
+        },
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, build_test_browse_catalog());
+    let diagnostics_options = main_window_state
+        .build_current_gc_wii_diagnostics_options()
+        .unwrap();
+
+    assert_eq!(diagnostics_options.disc_file_path(), recovered_disc_file_path.as_path());
+    assert_eq!(diagnostics_options.gamecube_ipl_file_path(), Some(recovered_ipl_file_path.as_path()));
+    assert_eq!(diagnostics_options.maximum_apploader_callback_instruction_count(), 144);
+    assert_eq!(diagnostics_options.main_dol_instruction_count(), 27);
+    assert_eq!(diagnostics_options.main_dol_trace_instruction_count(), 5);
+    assert_eq!(diagnostics_options.main_dol_read_capture_limit(), 9);
+    assert_eq!(diagnostics_options.main_dol_write_capture_limit(), 7);
+    assert_eq!(diagnostics_options.main_dol_capture_address_range(), Some((0x8000_3204, 0x8000_3214)));
+    assert_eq!(diagnostics_options.wii_common_keys(), &[(1, [0x42; 16])]);
+    assert_eq!(main_window_state.last_gc_wii_error_message, None);
+
+    let reloaded_persisted_state = load_persisted_main_window_state(&state_file_path)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        reloaded_persisted_state
+            .gc_wii_diagnostics_selection
+            .selected_disc_file_path,
+        Some(recovered_disc_file_path)
+    );
+    assert_eq!(
+        reloaded_persisted_state
+            .gc_wii_diagnostics_selection
+            .selected_gamecube_ipl_file_path,
+        Some(recovered_ipl_file_path)
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn app_new_restores_the_last_successful_gc_wii_diagnostics_result_from_persisted_state() {
     let temporary_repository_root = create_temporary_repository_layout("restore-last-gc-wii-diagnostics-result");
     let nested_working_directory = temporary_repository_root.join("dolrus");
