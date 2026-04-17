@@ -1,0 +1,46 @@
+Session date: 2026-04-17 10:12:28
+
+Summary:
+- Followed the controlled-burn runbook in the active GBA lane and removed the last remaining redundant cartridge hardware readback methods from `GbaMachine`.
+- Switched the final external machine test call site over to the existing structured `cartridge_hardware_state()` snapshot.
+
+Why this task:
+- The current milestone still favors GBA bring-up and owner-visible launch/report correctness, but the recent lane work had already established `cartridge_hardware_state()` as the structured reporting seam for cartridge hardware.
+- `GbaMachine` still exposed direct RTC/light/gyro/tilt readback getters that duplicated the same snapshot data and were no longer needed by production callers.
+- That duplicate API surface made the machine layer harder to reason about and worked against the recent cleanup direction without advancing a distinct capability.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+
+Implementation details:
+- Deleted the remaining redundant `GbaMachine` cartridge readback getters for:
+  - RTC control byte.
+  - RTC time bytes.
+  - Light sensor luminance level.
+  - Gyro sample.
+  - Tilt sensor sample levels.
+- Left the lower-level `GbaMemoryMap` helpers intact because `cartridge_hardware_state()` still uses them to assemble the structured snapshot.
+- Updated `machine_step_advances_cartridge_rtc_from_elapsed_cycles` to assert against `machine.cartridge_hardware_state()?.unwrap().rtc_time_bytes()` instead of the removed narrow getter.
+
+Capability advanced:
+- Stabilization and GBA machine-surface hygiene.
+- More specifically, cartridge hardware reporting now stays concentrated on the structured snapshot seam instead of a mix of snapshot and piecemeal machine getters.
+
+Architecture / scope notes:
+- No dependency-boundary changes were introduced.
+- No ADR was needed because this was API burn-down inside the existing GBA machine layer.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree note:
+- The worktree already contained other uncommitted GBA-lane edits before this session in app, loader, session, and machine test files.
+- I limited this unit to the two files above and did not revert or reshape the pre-existing edits.
+
+Likely next step:
+- Continue the same controlled-burn lane by checking whether any remaining loader or machine tests still rely on unnecessarily narrow GBA machine inspection seams instead of structured state/report surfaces.

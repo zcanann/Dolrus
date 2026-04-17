@@ -69,7 +69,7 @@ pub(crate) fn build_selected_repo_rom_queries<'browse_catalog>(
                 .rom_entries()
                 .iter()
                 .find(|browse_entry| browse_entry.cartridge_rom_file_path() == selected_rom_file_path.as_path())
-                .map(|browse_entry| browse_entry.cartridge_rom_file_name())
+                .map(|browse_entry| browse_entry.cartridge_rom_query())
         })
         .collect()
 }

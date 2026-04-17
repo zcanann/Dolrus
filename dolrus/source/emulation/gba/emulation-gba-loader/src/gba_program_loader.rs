@@ -133,6 +133,7 @@ fn build_loaded_cartridge_metadata(machine: &GbaMachine) -> Result<Option<GbaCar
     let cartridge_header = machine.cartridge_header()?;
     let pristine_rom_byte_count = machine.cartridge_pristine_rom_byte_count()?;
     let visible_rom_byte_count = machine.cartridge_visible_rom_byte_count()?;
+    let cartridge_hardware_state = machine.cartridge_hardware_state()?.unwrap_or_default();
 
     match (cartridge_header, pristine_rom_byte_count, visible_rom_byte_count) {
         (Some(header), Some(pristine_rom_byte_count), Some(visible_rom_byte_count)) => Ok(Some(
@@ -144,14 +145,14 @@ fn build_loaded_cartridge_metadata(machine: &GbaMachine) -> Result<Option<GbaCar
                 visible_rom_byte_count,
             )
             .with_loaded_save_byte_count(machine.cartridge_loaded_save_byte_count()?)
-            .with_queued_e_reader_scan_card_count(machine.cartridge_queued_e_reader_scan_card_count()?)
+            .with_queued_e_reader_scan_card_count(cartridge_hardware_state.e_reader_queued_scan_card_count())
             .with_provisioned_save_type(machine.cartridge_provisioned_save_type()?)
-            .with_provisioned_rtc_backed_gpio(machine.cartridge_provisioned_rtc_gpio()?)
-            .with_provisioned_e_reader(machine.cartridge_provisioned_e_reader()?)
-            .with_provisioned_light_sensor(machine.cartridge_provisioned_light_sensor()?)
-            .with_provisioned_gyro_sensor(machine.cartridge_provisioned_gyro_sensor()?)
-            .with_provisioned_rumble(machine.cartridge_provisioned_rumble()?)
-            .with_provisioned_tilt_sensor(machine.cartridge_provisioned_tilt_sensor()?)
+            .with_provisioned_rtc_backed_gpio(cartridge_hardware_state.provisioned_rtc_gpio())
+            .with_provisioned_e_reader(cartridge_hardware_state.provisioned_e_reader())
+            .with_provisioned_light_sensor(cartridge_hardware_state.provisioned_light_sensor())
+            .with_provisioned_gyro_sensor(cartridge_hardware_state.provisioned_gyro_sensor())
+            .with_provisioned_rumble(cartridge_hardware_state.provisioned_rumble())
+            .with_provisioned_tilt_sensor(cartridge_hardware_state.provisioned_tilt_sensor())
             .with_required_hardware_features(
                 lookup_cartridge_override(&header)
                     .map(|cartridge_override| cartridge_override.required_hardware_features())

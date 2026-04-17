@@ -284,15 +284,16 @@ fn loaded_program_entry_resets_volatile_cartridge_hardware_state_while_preservin
         .memory_map
         .store(GBA_GPIO_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 0x08)
         .unwrap();
-    assert!(machine.cartridge_rumble_active().unwrap());
+    let pre_boot_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(pre_boot_hardware_state.rumble_active());
 
     let boot_path = machine.initialize_loaded_program_entry().unwrap();
-    let e_reader_scan_status = machine.cartridge_e_reader_scan_status().unwrap().unwrap();
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
 
     assert_eq!(boot_path, GbaMachineBootPath::SkipBios);
-    assert!(!machine.cartridge_rumble_active().unwrap());
-    assert!(!e_reader_scan_status.scan_enabled());
-    assert_eq!(e_reader_scan_status.queued_scan_card_count(), 1);
+    assert!(!cartridge_hardware_state.rumble_active());
+    assert!(!cartridge_hardware_state.e_reader_scan_enabled());
+    assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 1);
     assert_eq!(
         machine
             .memory_map

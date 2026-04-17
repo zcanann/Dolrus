@@ -1,0 +1,54 @@
+Session date: 2026-04-17 10:18:35
+
+Summary:
+- Continued the execution runbook on the GBA-first owner-visible launch path instead of returning to the recent cartridge-reset cleanup lane.
+- Added stable repo-relative GBA ROM queries for nested `game_library/gba` folders and wired the desktop browse/command surfaces to use those queries end to end.
+
+Why this task:
+- The README still prioritizes a practical browse/open path over more internal polish.
+- The most recent session already made nested repo GBA discovery work in the shared app library, but `app-desktop` was still collapsing repo selections back to bare filenames when building command previews and follow-up commands.
+- That left a real owner-facing gap: duplicate ROM names across nested folders were still ambiguous again from the desktop launcher surface even though the underlying library could now list those ROMs.
+
+Files changed:
+- `dolrus/source/app/app-gba-game-library/src/gba_game_library_media.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_browse_catalog.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_selection_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+
+Implementation details:
+- Extended `GbaGameLibraryRomEntry` with a stable `cartridge_rom_query` field derived from the ROM path relative to `game_library/gba`, normalized with `/` separators.
+- Updated repo GBA ROM query resolution to match against either exact filenames or exact repo-relative subpaths first, then allow substring matching across both normalized filenames and relative subpaths.
+- Added regression coverage for exact nested repo-relative queries like `RPG/Camelot/Golden Sun.gba`, plus nested browse-entry query generation.
+- Extended `AppDesktopGbaBrowseEntry` to retain the stable repo query and expose a `browse_title()` that shows nested relative paths when needed for disambiguation.
+- Switched desktop staged-selection command previews, failure follow-up commands, and repo inspection/open command generation from `cartridge_rom_file_name()` to the stable repo query.
+- Updated the desktop browse-state tests to assert repo-relative query behavior for nested selections.
+- Updated `app-headless` help text so `--game-library-gba-rom` documents repo-relative nested queries instead of describing filename-only behavior.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, nested repo GBA libraries now stay unambiguous and copyable through the desktop browse/launch flow and the shared headless query seam, which removes a real browse/open regression for organized libraries.
+
+Architecture / scope notes:
+- The change stayed inside the shared app-layer GBA library seam plus the existing desktop/headless app-layer consumers.
+- No dependency-boundary changes or ADR were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-gba-game-library`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree note:
+- The worktree already contained unrelated modified files from another in-progress lane when this session started, including recent cartridge-hardware cleanup changes.
+- An additional unrelated modification to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs` was present by the end of verification; I left that separate lane work alone and kept this session scoped to the app-layer nested-query task.
+
+Likely next step:
+- Surface the same repo-relative nested-path context in any remaining owner-facing browse or launch summaries that still rely on bare filenames, or move to the next practical GBA launch/debug friction point once that path is fully coherent.

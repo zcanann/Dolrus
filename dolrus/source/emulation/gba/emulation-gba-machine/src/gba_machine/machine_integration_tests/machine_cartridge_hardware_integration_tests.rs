@@ -244,7 +244,8 @@ fn disabling_e_reader_clears_machine_owned_game_pak_irq_state() {
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, None);
     assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
-    assert!(!machine.cartridge_provisioned_e_reader().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap_or_default();
+    assert!(!cartridge_hardware_state.provisioned_e_reader());
     machine
         .memory_map
         .with_io_register_bank(|register_bank| {
@@ -346,7 +347,8 @@ fn reprovisioning_save_type_away_from_flash1m_clears_machine_owned_game_pak_irq_
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(17));
     assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, Some(10));
     assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
-    assert!(machine.cartridge_provisioned_e_reader().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(cartridge_hardware_state.provisioned_e_reader());
 
     machine
         .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Sram))
@@ -356,7 +358,8 @@ fn reprovisioning_save_type_away_from_flash1m_clears_machine_owned_game_pak_irq_
     assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, None);
     assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
     assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Sram));
-    assert!(!machine.cartridge_provisioned_e_reader().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap_or_default();
+    assert!(!cartridge_hardware_state.provisioned_e_reader());
     machine
         .memory_map
         .with_io_register_bank(|register_bank| {

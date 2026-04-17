@@ -22,6 +22,7 @@ impl AppDesktopGbaBrowseCatalog {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppDesktopGbaBrowseEntry {
     pub(crate) cartridge_rom_file_name: String,
+    pub(crate) cartridge_rom_query: String,
     pub(crate) cartridge_rom_file_path: PathBuf,
     pub(crate) cartridge_save_file_path: PathBuf,
     pub(crate) cartridge_save_file_exists: bool,
@@ -32,6 +33,10 @@ pub struct AppDesktopGbaBrowseEntry {
 impl AppDesktopGbaBrowseEntry {
     pub fn cartridge_rom_file_name(&self) -> &str {
         &self.cartridge_rom_file_name
+    }
+
+    pub fn cartridge_rom_query(&self) -> &str {
+        &self.cartridge_rom_query
     }
 
     pub fn cartridge_rom_file_path(&self) -> &Path {
@@ -52,6 +57,14 @@ impl AppDesktopGbaBrowseEntry {
 
     pub fn inspection_error_message(&self) -> Option<&str> {
         self.inspection_error_message.as_deref()
+    }
+
+    pub fn browse_title(&self) -> &str {
+        if self.cartridge_rom_query.contains('/') {
+            self.cartridge_rom_query()
+        } else {
+            self.cartridge_rom_file_name()
+        }
     }
 
     pub fn browse_subtitle(&self) -> String {
@@ -155,6 +168,7 @@ pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<
         .into_iter()
         .map(|rom_entry| AppDesktopGbaBrowseEntry {
             cartridge_rom_file_name: rom_entry.cartridge_rom_file_name,
+            cartridge_rom_query: rom_entry.cartridge_rom_query,
             cartridge_rom_file_path: rom_entry.cartridge_rom_file_path,
             cartridge_save_file_path: rom_entry.cartridge_save_file_path,
             cartridge_save_file_exists: rom_entry.cartridge_save_file_exists,
@@ -211,6 +225,7 @@ mod tests {
         assert_eq!(browse_catalog.rom_entries().len(), 2);
         assert_eq!(browse_catalog.unavailable_reason(), None);
         assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_file_name(), "Golden Sun.gba");
+        assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_query(), "Golden Sun.gba");
         assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_file_path(), first_rom_file_path.as_path());
         assert_eq!(
             browse_catalog.rom_entries()[0].cartridge_save_file_path(),
@@ -232,6 +247,7 @@ mod tests {
                 .contains("Header checksum: valid")
         );
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_file_name(), "Metroid Fusion.gba");
+        assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_query(), "Metroid Fusion.gba");
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_save_file_path(), second_save_file_path.as_path());
         assert!(browse_catalog.rom_entries()[1].cartridge_save_file_exists());
@@ -260,6 +276,29 @@ mod tests {
                 .browse_hover_details()
                 .contains("Inspection: failed:")
         );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn load_gba_game_library_browse_catalog_preserves_repo_relative_queries_for_nested_entries() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-catalog-nested-query");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let nested_rom_directory = temporary_repository_root
+            .join("game_library")
+            .join("gba")
+            .join("RPG")
+            .join("Camelot");
+        let nested_rom_file_path = nested_rom_directory.join("Golden Sun.gba");
+
+        fs::create_dir_all(&nested_rom_directory).unwrap();
+        fs::write(&nested_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+
+        let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+
+        assert_eq!(browse_catalog.rom_entries().len(), 1);
+        assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_query(), "RPG/Camelot/Golden Sun.gba");
+        assert_eq!(browse_catalog.rom_entries()[0].browse_title(), "RPG/Camelot/Golden Sun.gba");
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

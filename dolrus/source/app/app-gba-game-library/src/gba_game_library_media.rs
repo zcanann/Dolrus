@@ -15,6 +15,7 @@ const MAX_AMBIGUOUS_MATCH_NAMES: usize = 5;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaGameLibraryRomEntry {
     pub cartridge_rom_file_name: String,
+    pub cartridge_rom_query: String,
     pub cartridge_rom_file_path: PathBuf,
     pub cartridge_save_file_path: PathBuf,
     pub cartridge_save_file_exists: bool,
@@ -160,17 +161,23 @@ fn resolve_game_library_gba_rom_query_with_context(
     }
 
     let available_rom_paths = list_game_library_gba_rom_paths(&gba_game_library_directory, CALLER_LABEL_HEADLESS)?;
-    let exact_matches = collect_matching_rom_paths(&available_rom_paths, rom_query, |file_name, query| file_name.eq_ignore_ascii_case(query));
+    let exact_matches = collect_matching_rom_paths(&gba_game_library_directory, &available_rom_paths, rom_query, |candidate, query| {
+        candidate == query
+    });
     if exact_matches.len() == 1 {
         return Ok(exact_matches[0].display().to_string());
     }
     if exact_matches.len() > 1 {
-        return Err(build_ambiguous_game_library_rom_error(rom_query, &exact_matches, query_context));
+        return Err(build_ambiguous_game_library_rom_error(
+            &gba_game_library_directory,
+            rom_query,
+            &exact_matches,
+            query_context,
+        ));
     }
 
-    let lowercased_query = rom_query.to_ascii_lowercase();
-    let substring_matches = collect_matching_rom_paths(&available_rom_paths, &lowercased_query, |file_name, lowered_query| {
-        file_name.to_ascii_lowercase().contains(lowered_query)
+    let substring_matches = collect_matching_rom_paths(&gba_game_library_directory, &available_rom_paths, rom_query, |candidate, query| {
+        candidate.contains(query)
     });
     if substring_matches.len() == 1 {
         return Ok(substring_matches[0].display().to_string());
@@ -182,7 +189,12 @@ fn resolve_game_library_gba_rom_query_with_context(
         )));
     }
 
-    Err(build_ambiguous_game_library_rom_error(rom_query, &substring_matches, query_context))
+    Err(build_ambiguous_game_library_rom_error(
+        &gba_game_library_directory,
+        rom_query,
+        &substring_matches,
+        query_context,
+    ))
 }
 
 pub fn resolve_game_library_gba_save_file_path_from_rom_path(
@@ -256,6 +268,7 @@ pub fn list_game_library_gba_rom_entries(working_directory: &Path) -> Result<Vec
                     ))
                 })?
                 .to_owned();
+            let cartridge_rom_query = build_game_library_gba_rom_query(&gba_game_library_directory, &cartridge_rom_file_path)?;
             let cartridge_save_file_path = derive_game_library_gba_save_file_path_from_rom_path(
                 working_directory,
                 CALLER_LABEL_GAME_LIBRARY,
@@ -271,6 +284,7 @@ pub fn list_game_library_gba_rom_entries(working_directory: &Path) -> Result<Vec
 
             Ok(GbaGameLibraryRomEntry {
                 cartridge_rom_file_name,
+                cartridge_rom_query,
                 cartridge_rom_file_path,
                 cartridge_save_file_path,
                 cartridge_save_file_exists,
@@ -407,36 +421,72 @@ fn derive_game_library_gba_save_file_path_from_rom_path(
         )));
     };
 
-    Ok(gba_game_library_directory.join(format!("{cartridge_rom_file_stem}.{GBA_CARTRIDGE_SAVE_FILE_EXTENSION}")))
+    let cartridge_rom_path = Path::new(cartridge_rom_file_path);
+    let save_directory = if cartridge_rom_path.is_absolute() {
+        cartridge_rom_path
+            .parent()
+            .filter(|parent_directory| !parent_directory.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| gba_game_library_directory.clone())
+    } else {
+        cartridge_rom_path
+            .parent()
+            .filter(|parent_directory| !parent_directory.as_os_str().is_empty())
+            .map(|parent_directory| gba_game_library_directory.join(parent_directory))
+            .unwrap_or_else(|| gba_game_library_directory.clone())
+    };
+
+    Ok(save_directory.join(format!("{cartridge_rom_file_stem}.{GBA_CARTRIDGE_SAVE_FILE_EXTENSION}")))
 }
 
 fn list_game_library_gba_rom_paths(
     gba_game_library_directory: &Path,
     caller_label: &str,
 ) -> Result<Vec<PathBuf>, DolrusError> {
-    let mut rom_paths = fs::read_dir(gba_game_library_directory)
-        .map_err(|error| {
-            DolrusError::new(format!(
-                "{caller_label} could not read the repo game-library GBA directory '{}': {error}",
-                gba_game_library_directory.display()
-            ))
-        })?
-        .filter_map(|directory_entry_result| directory_entry_result.ok())
-        .map(|directory_entry| directory_entry.path())
-        .filter(|entry_path| {
-            entry_path.is_file()
-                && entry_path
-                    .extension()
-                    .and_then(|extension| extension.to_str())
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("gba"))
-        })
-        .collect::<Vec<_>>();
-
-    rom_paths.sort_by(|left_path, right_path| left_path.file_name().cmp(&right_path.file_name()));
+    let mut rom_paths = Vec::new();
+    collect_game_library_gba_rom_paths(gba_game_library_directory, caller_label, &mut rom_paths)?;
+    rom_paths.sort();
     Ok(rom_paths)
 }
 
+fn collect_game_library_gba_rom_paths(
+    directory_path: &Path,
+    caller_label: &str,
+    rom_paths: &mut Vec<PathBuf>,
+) -> Result<(), DolrusError> {
+    let mut directory_entries = fs::read_dir(directory_path)
+        .map_err(|error| {
+            DolrusError::new(format!(
+                "{caller_label} could not read the repo game-library GBA directory '{}': {error}",
+                directory_path.display()
+            ))
+        })?
+        .filter_map(|directory_entry_result| directory_entry_result.ok())
+        .collect::<Vec<_>>();
+
+    directory_entries.sort_by_key(|directory_entry| directory_entry.file_name());
+
+    for directory_entry in directory_entries {
+        let entry_path = directory_entry.path();
+        if entry_path.is_dir() {
+            collect_game_library_gba_rom_paths(&entry_path, caller_label, rom_paths)?;
+            continue;
+        }
+
+        if entry_path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("gba"))
+        {
+            rom_paths.push(entry_path);
+        }
+    }
+
+    Ok(())
+}
+
 fn collect_matching_rom_paths<Matcher>(
+    gba_game_library_directory: &Path,
     available_rom_paths: &[PathBuf],
     query: &str,
     matcher: Matcher,
@@ -444,16 +494,41 @@ fn collect_matching_rom_paths<Matcher>(
 where
     Matcher: Fn(&str, &str) -> bool,
 {
+    let normalized_query = normalize_game_library_rom_query_for_matching(query);
+
     available_rom_paths
         .iter()
         .filter_map(|rom_path| {
-            let rom_file_name = rom_path.file_name()?.to_str()?;
-            matcher(rom_file_name, query).then_some(rom_path.clone())
+            let rom_file_name = normalize_game_library_rom_query_for_matching(rom_path.file_name()?.to_str()?);
+            let relative_rom_query =
+                normalize_game_library_rom_query_for_matching(&build_game_library_gba_rom_query(gba_game_library_directory, rom_path).ok()?);
+            (matcher(&rom_file_name, &normalized_query) || matcher(&relative_rom_query, &normalized_query)).then_some(rom_path.clone())
         })
         .collect()
 }
 
+fn build_game_library_gba_rom_query(
+    gba_game_library_directory: &Path,
+    cartridge_rom_file_path: &Path,
+) -> Result<String, DolrusError> {
+    let relative_rom_path = cartridge_rom_file_path
+        .strip_prefix(gba_game_library_directory)
+        .map_err(|_| {
+            DolrusError::new(format!(
+                "{CALLER_LABEL_GAME_LIBRARY} could not derive a repo-relative GBA ROM query for '{}'",
+                cartridge_rom_file_path.display()
+            ))
+        })?;
+
+    Ok(relative_rom_path.to_string_lossy().replace('\\', "/"))
+}
+
+fn normalize_game_library_rom_query_for_matching(query: &str) -> String {
+    query.trim().replace('\\', "/").to_ascii_lowercase()
+}
+
 fn build_ambiguous_game_library_rom_error(
+    gba_game_library_directory: &Path,
     rom_query: &str,
     matching_rom_paths: &[PathBuf],
     query_context: &str,
@@ -461,8 +536,7 @@ fn build_ambiguous_game_library_rom_error(
     let matching_names = matching_rom_paths
         .iter()
         .take(MAX_AMBIGUOUS_MATCH_NAMES)
-        .filter_map(|rom_path| rom_path.file_name())
-        .map(|file_name| format!("'{}'", file_name.to_string_lossy()))
+        .map(|rom_path| format_matching_rom_path_for_error(gba_game_library_directory, rom_path))
         .collect::<Vec<_>>();
     let remaining_match_count = matching_rom_paths
         .len()
@@ -478,6 +552,17 @@ fn build_ambiguous_game_library_rom_error(
         matching_names.join(", "),
         remaining_match_suffix
     ))
+}
+
+fn format_matching_rom_path_for_error(
+    gba_game_library_directory: &Path,
+    rom_path: &Path,
+) -> String {
+    let relative_rom_path = rom_path
+        .strip_prefix(gba_game_library_directory)
+        .unwrap_or(rom_path);
+
+    format!("'{}'", relative_rom_path.display())
 }
 
 #[cfg(test)]
@@ -553,6 +638,71 @@ mod tests {
     }
 
     #[test]
+    fn resolves_nested_repo_game_library_gba_rom_queries_from_a_nested_working_directory() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-resolution-nested");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let nested_rom_directory = gba_game_library_directory.join("RPG").join("Camelot");
+        let nested_rom_file_path = nested_rom_directory.join("Golden Sun.gba");
+
+        fs::create_dir_all(&nested_rom_directory).unwrap();
+        fs::write(&nested_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+
+        let rom_file_path = resolve_game_library_gba_rom_query(&nested_working_directory, 0, "golden", "--game-library-gba-rom").unwrap();
+
+        assert_eq!(rom_file_path, nested_rom_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn resolves_repo_relative_nested_gba_rom_queries_with_forward_slashes() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-resolution-nested-relative-query");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let nested_rom_directory = gba_game_library_directory.join("RPG").join("Camelot");
+        let nested_rom_file_path = nested_rom_directory.join("Golden Sun.gba");
+
+        fs::create_dir_all(&nested_rom_directory).unwrap();
+        fs::write(&nested_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+
+        let rom_file_path = resolve_game_library_gba_rom_query(&nested_working_directory, 0, "RPG/Camelot/Golden Sun.gba", "--game-library-gba-rom").unwrap();
+
+        assert_eq!(rom_file_path, nested_rom_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn rejects_ambiguous_nested_repo_game_library_gba_rom_queries_with_relative_paths() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-ambiguous-nested");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let first_nested_directory = gba_game_library_directory.join("USA");
+        let second_nested_directory = gba_game_library_directory.join("Japan");
+
+        fs::create_dir_all(&first_nested_directory).unwrap();
+        fs::create_dir_all(&second_nested_directory).unwrap();
+        fs::write(first_nested_directory.join("Pokemon Emerald.gba"), build_test_gba_rom_bytes()).unwrap();
+        fs::write(second_nested_directory.join("Pokemon Emerald.gba"), build_test_gba_rom_bytes()).unwrap();
+
+        let resolution_error = resolve_game_library_gba_rom_query(&nested_working_directory, 0, "Pokemon Emerald.gba", "--game-library-gba-rom").unwrap_err();
+        let first_relative_path = PathBuf::from("Japan").join("Pokemon Emerald.gba");
+        let second_relative_path = PathBuf::from("USA").join("Pokemon Emerald.gba");
+
+        assert_eq!(
+            resolution_error.message(),
+            format!(
+                "app-headless found multiple repo game-library GBA cartridge ROM matches for GBA console 0 from query 'Pokemon Emerald.gba': '{}', '{}'",
+                first_relative_path.display(),
+                second_relative_path.display()
+            )
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
     fn resolves_repo_game_library_gba_save_paths_from_rom_paths() {
         let temporary_repository_root = create_temporary_repository_layout("save-resolution");
         let nested_working_directory = temporary_repository_root.join("dolrus");
@@ -561,6 +711,34 @@ mod tests {
         let cartridge_save_file_path = gba_game_library_directory.join("Mario & Luigi - Superstar Saga (USA).sav");
 
         fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+        fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
+
+        let resolved_save_file_path = resolve_game_library_gba_save_file_path_from_rom_path(
+            &nested_working_directory,
+            0,
+            &cartridge_rom_file_path.display().to_string(),
+            "--game-library-gba-save",
+        )
+        .unwrap();
+
+        assert_eq!(resolved_save_file_path, cartridge_save_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn resolves_repo_game_library_gba_save_paths_from_nested_rom_paths() {
+        let temporary_repository_root = create_temporary_repository_layout("save-resolution-nested");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let nested_rom_directory = temporary_repository_root
+            .join("game_library")
+            .join("gba")
+            .join("Mario");
+        let cartridge_rom_file_path = nested_rom_directory.join("Mario & Luigi - Superstar Saga (USA).gba");
+        let cartridge_save_file_path = nested_rom_directory.join("Mario & Luigi - Superstar Saga (USA).sav");
+
+        fs::create_dir_all(&nested_rom_directory).unwrap();
+        fs::write(&cartridge_rom_file_path, build_test_gba_rom_bytes()).unwrap();
         fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
 
         let resolved_save_file_path = resolve_game_library_gba_save_file_path_from_rom_path(
@@ -640,6 +818,33 @@ mod tests {
     }
 
     #[test]
+    fn derives_repo_game_library_gba_save_output_paths_from_nested_rom_paths_even_before_the_save_exists() {
+        let temporary_repository_root = create_temporary_repository_layout("save-output-derivation-nested");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let nested_rom_directory = temporary_repository_root
+            .join("game_library")
+            .join("gba")
+            .join("Mario");
+        let cartridge_rom_file_path = nested_rom_directory.join("Mario & Luigi - Superstar Saga (USA).gba");
+        let cartridge_save_file_path = nested_rom_directory.join("Mario & Luigi - Superstar Saga (USA).sav");
+
+        fs::create_dir_all(&nested_rom_directory).unwrap();
+        fs::write(&cartridge_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+
+        let derived_save_output_file_path = derive_game_library_gba_save_output_file_path_from_rom_path(
+            &nested_working_directory,
+            0,
+            &cartridge_rom_file_path.display().to_string(),
+            "--game-library-gba-save-output",
+        )
+        .unwrap();
+
+        assert_eq!(derived_save_output_file_path, cartridge_save_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
     fn lists_repo_game_library_gba_rom_entries_with_derived_save_metadata() {
         let temporary_repository_root = create_temporary_repository_layout("rom-listing");
         let nested_working_directory = temporary_repository_root.join("dolrus");
@@ -656,6 +861,7 @@ mod tests {
 
         assert_eq!(rom_entries.len(), 2);
         assert_eq!(rom_entries[0].cartridge_rom_file_name, "Golden Sun.gba");
+        assert_eq!(rom_entries[0].cartridge_rom_query, "Golden Sun.gba");
         assert_eq!(rom_entries[0].cartridge_rom_file_path, first_rom_file_path);
         assert_eq!(rom_entries[0].cartridge_save_file_path, gba_game_library_directory.join("Golden Sun.sav"));
         assert!(!rom_entries[0].cartridge_save_file_exists);
@@ -671,6 +877,7 @@ mod tests {
         );
         assert!(rom_entries[0].inspection_error_message.is_none());
         assert_eq!(rom_entries[1].cartridge_rom_file_name, "Metroid Fusion.gba");
+        assert_eq!(rom_entries[1].cartridge_rom_query, "Metroid Fusion.gba");
         assert_eq!(rom_entries[1].cartridge_rom_file_path, second_rom_file_path);
         assert_eq!(rom_entries[1].cartridge_save_file_path, second_save_file_path);
         assert!(rom_entries[1].cartridge_save_file_exists);
@@ -683,6 +890,38 @@ mod tests {
             Some("Flash1M")
         );
         assert!(rom_entries[1].inspection_error_message.is_none());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn lists_repo_game_library_gba_rom_entries_from_nested_directories_with_nested_save_metadata() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-listing-nested");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let first_nested_directory = gba_game_library_directory.join("Mario");
+        let second_nested_directory = gba_game_library_directory.join("Metroid");
+        let first_rom_file_path = first_nested_directory.join("Golden Sun.gba");
+        let second_rom_file_path = second_nested_directory.join("Metroid Fusion.gba");
+        let second_save_file_path = second_nested_directory.join("Metroid Fusion.sav");
+
+        fs::create_dir_all(&first_nested_directory).unwrap();
+        fs::create_dir_all(&second_nested_directory).unwrap();
+        fs::write(&first_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+        fs::write(&second_rom_file_path, build_test_gba_rom_bytes_with_save_signature(b"FLASH1M_V")).unwrap();
+        fs::write(&second_save_file_path, [0x5A; 16]).unwrap();
+
+        let rom_entries = list_game_library_gba_rom_entries(&nested_working_directory).unwrap();
+
+        assert_eq!(rom_entries.len(), 2);
+        assert_eq!(rom_entries[0].cartridge_rom_query, "Mario/Golden Sun.gba");
+        assert_eq!(rom_entries[0].cartridge_rom_file_path, first_rom_file_path);
+        assert_eq!(rom_entries[0].cartridge_save_file_path, first_nested_directory.join("Golden Sun.sav"));
+        assert!(!rom_entries[0].cartridge_save_file_exists);
+        assert_eq!(rom_entries[1].cartridge_rom_query, "Metroid/Metroid Fusion.gba");
+        assert_eq!(rom_entries[1].cartridge_rom_file_path, second_rom_file_path);
+        assert_eq!(rom_entries[1].cartridge_save_file_path, second_save_file_path);
+        assert!(rom_entries[1].cartridge_save_file_exists);
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

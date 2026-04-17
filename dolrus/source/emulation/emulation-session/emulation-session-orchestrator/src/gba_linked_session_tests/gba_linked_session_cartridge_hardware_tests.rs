@@ -20,13 +20,13 @@ fn set_machine_cartridge_light_sensor_luminance_level_supports_loader_provisione
                     .unwrap()
                     .provisioned_light_sensor()
             );
-            assert!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_provisioned_light_sensor()
-                    .unwrap()
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(cartridge_hardware_state.provisioned_light_sensor());
 
             session
                 .set_machine_cartridge_light_sensor_luminance_level(1, 3)
@@ -57,13 +57,13 @@ fn set_machine_cartridge_gyro_sensor_sample_supports_loader_provisioned_gyro_car
                     .unwrap()
                     .provisioned_gyro_sensor()
             );
-            assert!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_provisioned_gyro_sensor()
-                    .unwrap()
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(cartridge_hardware_state.provisioned_gyro_sensor());
 
             session
                 .set_machine_cartridge_gyro_sensor_sample(1, 0x0ABC)
@@ -94,13 +94,13 @@ fn set_machine_cartridge_tilt_sensor_sample_levels_supports_loader_provisioned_t
                     .unwrap()
                     .provisioned_tilt_sensor()
             );
-            assert!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_provisioned_tilt_sensor()
-                    .unwrap()
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(cartridge_hardware_state.provisioned_tilt_sensor());
 
             session
                 .set_machine_cartridge_tilt_sensor_sample_levels(1, 0x0345, 0x0678)
