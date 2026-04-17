@@ -2,9 +2,9 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister};
 use emulation_powerpc_interpreter::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
-    PowerPcExceptionReturnExecutionState, PowerPcInstructionTimingExecutionState, PowerPcMachineStateRegisterMoveExecutionState,
-    PowerPcProgramExceptionExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState,
-    PowerPcSystemCallExecutionState,
+    PowerPcDecrementerExceptionExecutionState, PowerPcExceptionReturnExecutionState, PowerPcInstructionTimingExecutionState,
+    PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState,
+    PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
 };
 
 use crate::GekkoExecutionState;
@@ -115,6 +115,44 @@ impl PowerPcInstructionTimingExecutionState for GekkoExecutionState {
         time_base: u64,
     ) {
         self.set_time_base(time_base);
+    }
+}
+
+impl PowerPcDecrementerExceptionExecutionState for GekkoExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn program_counter_value(&self) -> u32 {
+        self.program_counter()
+    }
+
+    fn set_srr0_value(
+        &mut self,
+        srr0: u32,
+    ) {
+        self.set_srr0(srr0);
+    }
+
+    fn set_srr1_value(
+        &mut self,
+        srr1: u32,
+    ) {
+        self.set_srr1(srr1);
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
     }
 }
 

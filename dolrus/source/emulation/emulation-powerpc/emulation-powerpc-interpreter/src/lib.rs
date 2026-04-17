@@ -3,6 +3,7 @@ mod powerpc_capture_execution;
 mod powerpc_condition_register_fixed_point_exception_moves;
 mod powerpc_condition_register_logical;
 mod powerpc_condition_register_moves;
+mod powerpc_decrementer_exception;
 mod powerpc_exception_return;
 mod powerpc_instruction_timing;
 mod powerpc_interpreter_execution_capture;
@@ -27,6 +28,7 @@ pub use powerpc_condition_register_moves::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterMoveExecutionState, execute_move_condition_register_field,
     execute_move_from_condition_register, execute_move_to_condition_register_fields,
 };
+pub use powerpc_decrementer_exception::{POWERPC_DECREMENTER_VECTOR_ADDRESS, PowerPcDecrementerExceptionExecutionState, execute_pending_decrementer_exception};
 pub use powerpc_exception_return::{PowerPcExceptionReturnExecutionState, execute_return_from_interrupt};
 pub use powerpc_instruction_timing::{PowerPcInstructionTimingExecutionState, advance_powerpc_instruction_timing};
 pub use powerpc_interpreter_execution_capture::PowerPcInterpreterExecutionCapture;

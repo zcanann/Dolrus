@@ -1,0 +1,33 @@
+Session: 2026-04-17 16:43:31
+Lane: gc_wii
+Capability advanced: GC/Wii timing-adjacent bootability by adding the first shared decrementer exception delivery path for Gekko and Broadway, while also extending the minimal MSR model with the external-interrupt-enable bit so real GC/Wii boot flows keep running until interrupts are explicitly enabled.
+
+Summary:
+- Added a shared `emulation-powerpc-interpreter` decrementer exception helper that traps to `0x8000_0900` after a retired instruction underflows the decrementer from `0` to `0xFFFF_FFFF`, saving the already-retired next PC in `SRR0` and the current modeled MSR bits in `SRR1`.
+- Extended the shared `MachineStateRegister` model with the external-interrupt-enable bit and gated decrementer exception delivery on that bit, which fixed the first attempt’s regression where GC/Wii boot paths jumped into an unimplemented decrementer vector immediately from their default `DEC=0` state.
+- Wired the shared decrementer exception seam into both Broadway and Gekko post-instruction timing flow through new execution-state adapters, then added focused shared-interpreter and GC/Wii main-RAM fetch-surface tests that prove underflow-triggered exception capture only occurs when external interrupts are enabled.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-core/src/machine_state_register.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_decrementer_exception.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_dispatch.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-16-43-31.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- The first workspace test run caught a meaningful regression: without modeling MSR external-interrupt enable, decrementer exceptions fired immediately in GC/Wii boot paths because the boot-time decrementer starts at zero. The final patch resolves that by gating decrementer exception delivery on the newly modeled MSR EE bit.
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- The decrementer path is still intentionally minimal: it does not yet model pending interrupt state, interrupt prioritization against other asynchronous events, or the fuller PowerPC timer/interrupt control surface beyond the newly added MSR EE bit.
+
+Most likely next step:
+- Continue the same shared GC/Wii interrupt/timing seam by adding the next minimal asynchronous exception control needed for boot code, such as pending-decrementer behavior across already-entered exception vectors or the next modeled interrupt-status/control register path that early startup code is likely to touch.
