@@ -1,0 +1,40 @@
+2026-04-17 16:50:30
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Chose the remaining GBA output-dock retry gap as the next highest-leverage launcher task instead of moving into GC/Wii internals.
+- Added a native dock action for retrying the last failed GBA launch when that failure recorded a reusable launch plan, while keeping the existing successful-rerun path available.
+
+Why this task
+- The README still prioritizes a practical browse/open-to-visible-output path over low-value polish.
+- The two prior sessions already made the staged-selection and output docks more self-sufficient, and the most recent handoff called out failed-launch retry from the output dock as the next launcher-friction hotspot.
+- This was still the smallest owner-visible unblocker in the current desktop GBA path without drifting into GC/Wii work that may already be active elsewhere.
+
+Files changed
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_output_panel.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Implementation details
+- Added `launch_last_failed_gba_launch_again` and `build_last_failed_gba_launch_plan_for_retry` so the main window can rerun the recorded failed attempt directly from its stored `attempted_launch_plan` instead of rebuilding from live selection state.
+- Updated the Launch Output dock action bar to expose `Retry Failed Launch` whenever the most recent failure has a reusable launch plan, while preserving `Rerun Last Launch` / `Rerun Last Successful Launch` for the latest successful plan.
+- Tightened the output-dock action-bar description and failure-command copy so the dock is now the primary retry surface and clipboard commands are the outside-the-dock fallback.
+- Added focused tests covering failed-launch retry enablement in the dock and ensuring the retry path prefers the failed attempt plan over the older successful launch plan.
+
+Capability advanced
+- Usable launch path.
+- More specifically, failed GBA desktop launches can now be retried directly from the docked output surface instead of forcing the owner to drop to copied retry commands after a failed attempt.
+
+Architecture / scope notes
+- The work stayed inside `app-desktop-deprecated` and reused the existing docked workspace patterns.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Move to the next highest-leverage owner-visible gap outside this exact retry seam, likely tightening the remaining browse/open path around first-launch error recovery or shifting back to the next concrete GBA core bootability seam if launcher friction is no longer the best use of a session.

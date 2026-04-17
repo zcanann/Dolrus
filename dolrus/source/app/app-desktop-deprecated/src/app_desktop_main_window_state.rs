@@ -786,6 +786,18 @@ impl AppDesktopMainWindowState {
         self.start_launch_for_plan(launch_plan);
     }
 
+    pub fn launch_last_failed_gba_launch_again(&mut self) {
+        let launch_plan = match self.build_last_failed_gba_launch_plan_for_retry() {
+            Ok(launch_plan) => launch_plan,
+            Err(error) => {
+                self.last_error_message = Some(error.message().to_owned());
+                return;
+            }
+        };
+
+        self.start_launch_for_plan(launch_plan);
+    }
+
     fn remove_selected_direct_rom_file_path(
         &mut self,
         removed_rom_file_path: &Path,
@@ -846,6 +858,21 @@ impl AppDesktopMainWindowState {
             .as_ref()
             .map(|last_launch_result| last_launch_result.launch_plan.clone())
             .ok_or_else(|| DolrusError::new("app-desktop could not rerun the last GBA launch because no successful launch is available yet."))
+    }
+
+    fn build_last_failed_gba_launch_plan_for_retry(&self) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+        let Some(last_launch_failure) = self.last_launch_failure.as_ref() else {
+            return Err(DolrusError::new(
+                "app-desktop could not retry the last failed GBA launch because no failed launch is available yet.",
+            ));
+        };
+
+        last_launch_failure
+            .attempted_launch_plan
+            .clone()
+            .ok_or_else(|| {
+                DolrusError::new("app-desktop could not retry the last failed GBA launch because that attempt did not produce a reusable launch plan.")
+            })
     }
 
     fn build_current_gc_wii_diagnostics_options(&self) -> Option<crate::AppDesktopGcWiiDiscDiagnosticsOptions> {

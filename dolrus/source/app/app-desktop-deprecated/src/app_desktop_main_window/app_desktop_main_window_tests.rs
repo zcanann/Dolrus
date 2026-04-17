@@ -925,6 +925,31 @@ fn build_last_gc_wii_diagnostics_plan_for_rerun_returns_the_persisted_plan_witho
 }
 
 #[test]
+fn build_last_failed_gba_launch_plan_for_retry_prefers_the_failed_attempt_over_the_last_success() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let last_successful_launch_plan = build_test_launch_result().launch_plan;
+    let failed_attempt_launch_plan = build_test_html_launch_result().launch_plan;
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_launch_result = Some(AppDesktopMainWindowLaunchResult {
+        launch_plan: last_successful_launch_plan,
+        ..build_test_launch_result()
+    });
+    main_window_state.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure::new(
+        "headless bridge failed",
+        vec![PathBuf::from(
+            "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
+        )],
+        Some(failed_attempt_launch_plan.clone()),
+    ));
+
+    let retry_plan = main_window_state
+        .build_last_failed_gba_launch_plan_for_retry()
+        .unwrap();
+
+    assert_eq!(retry_plan, failed_attempt_launch_plan);
+}
+
+#[test]
 fn build_current_gc_wii_diagnostics_plan_comparison_summary_reports_a_matching_live_selection() {
     let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-match");
     let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());

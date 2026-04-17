@@ -57,7 +57,7 @@ impl AppDesktopMainWindowState {
                         show_workspace_section_header(
                             inner_user_interface,
                             "Failure Commands",
-                            "Retry or replay the failed launch attempt outside the dock.",
+                            "Copy-ready commands for retrying or replaying the failed launch attempt outside the dock.",
                         );
                         inner_user_interface.add_space(8.0);
                         for command_line in failure_command_lines {
@@ -172,13 +172,21 @@ impl AppDesktopMainWindowState {
         let bitmap_capture_launch_surface = self.current_bitmap_capture_launch_surface();
         let html_viewer_launch_surface = self.current_html_viewer_launch_surface();
 
-        show_workspace_section_header(
-            user_interface,
-            "Output Actions",
-            "Rerun the latest successful GBA launch or reopen its published viewer surfaces without leaving this dock.",
-        );
+        show_workspace_section_header(user_interface, "Output Actions", launch_output_actions_description(self));
         user_interface.add_space(8.0);
         user_interface.horizontal_wrapped(|user_interface| {
+            if draw_workspace_action_button(
+                user_interface,
+                "Retry Failed Launch",
+                launch_output_can_retry_failed_launch(self, background_task_in_progress),
+                false,
+            )
+            .clicked()
+            {
+                self.launch_last_failed_gba_launch_again();
+                context.request_repaint();
+            }
+
             if draw_workspace_action_button(
                 user_interface,
                 launch_output_rerun_button_label(self),
@@ -247,6 +255,26 @@ impl AppDesktopMainWindowState {
     }
 }
 
+fn launch_output_actions_description(main_window_state: &AppDesktopMainWindowState) -> &'static str {
+    if main_window_state.last_launch_failure.is_some() {
+        "Retry the failed GBA launch, rerun the latest successful launch, or reopen the latest published viewer surfaces without leaving this dock."
+    } else {
+        "Rerun the latest successful GBA launch or reopen its published viewer surfaces without leaving this dock."
+    }
+}
+
+fn launch_output_can_retry_failed_launch(
+    main_window_state: &AppDesktopMainWindowState,
+    background_task_in_progress: bool,
+) -> bool {
+    !background_task_in_progress
+        && main_window_state
+            .last_launch_failure
+            .as_ref()
+            .and_then(|launch_failure| launch_failure.attempted_launch_plan.as_ref())
+            .is_some()
+}
+
 fn launch_output_can_rerun_last_launch(
     main_window_state: &AppDesktopMainWindowState,
     background_task_in_progress: bool,
@@ -281,6 +309,32 @@ mod tests {
         main_window_state.last_launch_result = Some(build_test_launch_result());
         assert!(launch_output_can_rerun_last_launch(&main_window_state, false));
         assert!(!launch_output_can_rerun_last_launch(&main_window_state, true));
+    }
+
+    #[test]
+    fn launch_output_can_retry_failed_launch_requires_a_failed_launch_plan_and_idle_workspace() {
+        let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_empty_browse_catalog());
+
+        assert!(!launch_output_can_retry_failed_launch(&main_window_state, false));
+
+        main_window_state.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure::new(
+            "launch failed".to_owned(),
+            vec![PathBuf::from(
+                "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
+            )],
+            None,
+        ));
+        assert!(!launch_output_can_retry_failed_launch(&main_window_state, false));
+
+        main_window_state.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure::new(
+            "launch failed".to_owned(),
+            vec![PathBuf::from(
+                "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
+            )],
+            Some(build_test_launch_plan()),
+        ));
+        assert!(launch_output_can_retry_failed_launch(&main_window_state, false));
+        assert!(!launch_output_can_retry_failed_launch(&main_window_state, true));
     }
 
     #[test]
