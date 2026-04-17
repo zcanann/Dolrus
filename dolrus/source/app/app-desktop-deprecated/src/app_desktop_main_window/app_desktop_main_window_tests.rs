@@ -15,7 +15,8 @@ use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainW
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
 use super::app_desktop_main_window_persistence::{
-    AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, load_persisted_main_window_state, save_persisted_main_window_state,
+    AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
+    load_persisted_main_window_state, save_persisted_main_window_state,
 };
 use super::app_desktop_main_window_selection_state::{
     AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details,
@@ -378,6 +379,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: None,
+            last_successful_gc_wii_diagnostics_record: None,
         },
     )
     .unwrap();
@@ -542,6 +544,40 @@ fn build_persisted_state_includes_the_current_gc_wii_diagnostics_selection() {
 }
 
 #[test]
+fn build_persisted_state_includes_the_last_successful_gc_wii_diagnostics_record() {
+    let temporary_repository_root = create_temporary_repository_layout("persist-last-gc-wii-diagnostics-record");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    let last_gc_wii_diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "persisted-result",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        temporary_repository_root
+            .join("captures")
+            .join("gc-wii-persisted-result")
+            .display()
+            .to_string()
+            .as_str(),
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    main_window_state.last_gc_wii_diagnostics_result = Some(last_gc_wii_diagnostics_result.clone());
+
+    let persisted_state = main_window_state.build_persisted_state();
+
+    assert_eq!(
+        persisted_state.last_successful_gc_wii_diagnostics_record,
+        Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
+            diagnostics_plan: last_gc_wii_diagnostics_result.diagnostics_plan,
+            headless_output: last_gc_wii_diagnostics_result.headless_output,
+        })
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     let temporary_repository_root = create_temporary_repository_layout("restore-last-launch-result");
     let nested_working_directory = temporary_repository_root.join("dolrus");
@@ -600,6 +636,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
                 launch_plan: expected_launch_plan.clone(),
                 headless_output: "Published frames: 1.".to_owned(),
             }),
+            last_successful_gc_wii_diagnostics_record: None,
         },
     )
     .unwrap();
@@ -685,6 +722,7 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
                 launch_plan: persisted_html_launch_plan,
                 headless_output: "Published frames: 1.".to_owned(),
             }),
+            last_successful_gc_wii_diagnostics_record: None,
         },
     )
     .unwrap();
@@ -738,6 +776,7 @@ fn app_new_restores_persisted_gc_wii_selection_and_drops_stale_ipl_paths() {
                 wii_common_keys: vec![(0, [0x11; 16]), (1, [0x42; 16])],
             },
             last_successful_launch_record: None,
+            last_successful_gc_wii_diagnostics_record: None,
         },
     )
     .unwrap();
@@ -765,6 +804,142 @@ fn app_new_restores_persisted_gc_wii_selection_and_drops_stale_ipl_paths() {
             .gc_wii_diagnostics_selection
             .selected_gamecube_ipl_file_path,
         None
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn app_new_restores_the_last_successful_gc_wii_diagnostics_result_from_persisted_state() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-last-gc-wii-diagnostics-result");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let existing_disc_file_path = temporary_repository_root.join("discs").join("Mario Galaxy.iso");
+    let diagnostics_directory_path = create_gc_wii_diagnostics_bundle_directory(&temporary_repository_root, "restore-last-result");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+
+    fs::create_dir_all(existing_disc_file_path.parent().unwrap()).unwrap();
+    fs::write(&existing_disc_file_path, [0x00; 32]).unwrap();
+    let persisted_gc_wii_diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "restore-last-result",
+        existing_disc_file_path.clone(),
+        None,
+        &diagnostics_directory_path.display().to_string(),
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    save_persisted_main_window_state(
+        &state_file_path,
+        &AppDesktopMainWindowPersistedState {
+            selected_repo_rom_file_paths: Vec::new(),
+            selected_direct_rom_file_paths: Vec::new(),
+            active_staged_selection_source: None,
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+                selected_disc_file_path: Some(existing_disc_file_path),
+                ..AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
+            },
+            last_successful_launch_record: None,
+            last_successful_gc_wii_diagnostics_record: Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
+                diagnostics_plan: persisted_gc_wii_diagnostics_result.diagnostics_plan.clone(),
+                headless_output: persisted_gc_wii_diagnostics_result.headless_output.clone(),
+            }),
+        },
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, build_test_browse_catalog());
+    let restored_gc_wii_diagnostics_result = main_window_state
+        .last_gc_wii_diagnostics_result
+        .as_ref()
+        .unwrap();
+
+    assert_eq!(
+        restored_gc_wii_diagnostics_result.diagnostics_plan,
+        persisted_gc_wii_diagnostics_result.diagnostics_plan
+    );
+    assert_eq!(
+        restored_gc_wii_diagnostics_result
+            .diagnostics_summary
+            .console_name(),
+        "Wii"
+    );
+    assert_eq!(restored_gc_wii_diagnostics_result.diagnostics_summary.disc_id(), "RMGE01");
+    assert_eq!(
+        restored_gc_wii_diagnostics_result.headless_output,
+        "Dolrus headless GC/Wii disc diagnostics bundle completed."
+    );
+    assert!(
+        restored_gc_wii_diagnostics_result
+            .formatted_output
+            .contains("Mario Galaxy")
+    );
+    assert_eq!(main_window_state.last_gc_wii_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn app_new_drops_a_persisted_gc_wii_diagnostics_record_when_the_bundle_is_missing() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-missing-gc-wii-diagnostics-result");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let existing_disc_file_path = temporary_repository_root.join("discs").join("Mario Galaxy.iso");
+    let diagnostics_directory_path = temporary_repository_root
+        .join("captures")
+        .join("missing-gc-wii-result");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let persisted_gc_wii_diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+        &nested_working_directory,
+        &AppDesktopGcWiiDiscDiagnosticsOptions::new(existing_disc_file_path.clone()).with_diagnostics_directory_path(diagnostics_directory_path),
+    )
+    .unwrap();
+
+    fs::create_dir_all(existing_disc_file_path.parent().unwrap()).unwrap();
+    fs::write(&existing_disc_file_path, [0x00; 32]).unwrap();
+    save_persisted_main_window_state(
+        &state_file_path,
+        &AppDesktopMainWindowPersistedState {
+            selected_repo_rom_file_paths: Vec::new(),
+            selected_direct_rom_file_paths: Vec::new(),
+            active_staged_selection_source: None,
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+                selected_disc_file_path: Some(existing_disc_file_path),
+                ..AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
+            },
+            last_successful_launch_record: None,
+            last_successful_gc_wii_diagnostics_record: Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
+                diagnostics_plan: persisted_gc_wii_diagnostics_plan,
+                headless_output: "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
+            }),
+        },
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, build_test_browse_catalog());
+    let reloaded_persisted_state = load_persisted_main_window_state(&state_file_path)
+        .unwrap()
+        .unwrap();
+
+    assert!(main_window_state.last_gc_wii_diagnostics_result.is_none());
+    assert!(
+        main_window_state
+            .last_gc_wii_error_message
+            .as_deref()
+            .unwrap()
+            .contains("could not restore the last successful GC/Wii diagnostics run")
+    );
+    assert!(
+        reloaded_persisted_state
+            .last_successful_gc_wii_diagnostics_record
+            .is_none()
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -1605,8 +1780,11 @@ fn build_test_gc_wii_diagnostics_result(
         boot_state_json_file_path: boot_state_json_file_path.display().to_string(),
         main_dol_step_json_file_path: main_dol_step_json_file_path.display().to_string(),
     };
+    let manifest_json_file_path = GcWiiDiscDiagnosticsManifest::manifest_json_file_path(&diagnostics_directory_path);
+    fs::write(&manifest_json_file_path, serde_json::to_string_pretty(&diagnostics_manifest).unwrap()).unwrap();
     let diagnostics_summary: AppDesktopGcWiiDiscDiagnosticsSummary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest).unwrap();
     let mut diagnostics_options = AppDesktopGcWiiDiscDiagnosticsOptions::new(disc_file_path);
+    diagnostics_options = diagnostics_options.with_diagnostics_directory_path(diagnostics_directory_path.clone());
     if let Some(gamecube_ipl_file_path) = gamecube_ipl_file_path {
         diagnostics_options = diagnostics_options.with_gamecube_ipl_file_path(gamecube_ipl_file_path);
     }
@@ -1616,6 +1794,7 @@ fn build_test_gc_wii_diagnostics_result(
         diagnostics_plan,
         diagnostics_manifest,
         diagnostics_summary,
+        headless_output: "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
         formatted_output: "Dolrus desktop GC/Wii diagnostics completed.".to_owned(),
     }
 }

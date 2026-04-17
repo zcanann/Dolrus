@@ -2,6 +2,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use common_errors::DolrusError;
+use serde::{Deserialize, Serialize};
 
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 
@@ -152,7 +153,7 @@ impl AppDesktopGcWiiDiscDiagnosticsOptions {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AppDesktopGcWiiDiscDiagnosticsPlan {
     disc_file_path: PathBuf,
     diagnostics_directory_path: PathBuf,

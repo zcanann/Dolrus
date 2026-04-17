@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
 use super::app_desktop_main_window_selection_state::AppDesktopMainWindowStagedSelectionSource;
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
-use crate::{AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
+use crate::{AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiDiscDiagnosticsPlan};
 
 const DOLRUS_WORKSPACE_DIRECTORY_NAME: &str = "dolrus";
 const TARGET_DIRECTORY_NAME: &str = "target";
@@ -16,6 +16,12 @@ const MAIN_WINDOW_STATE_FILE_NAME: &str = "app-desktop-main-window-state.json";
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct AppDesktopMainWindowPersistedLaunchRecord {
     pub(crate) launch_plan: AppDesktopGbaLaunchPlan,
+    pub(crate) headless_output: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
+    pub(crate) diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
     pub(crate) headless_output: String,
 }
 
@@ -29,6 +35,8 @@ pub(crate) struct AppDesktopMainWindowPersistedState {
     #[serde(default)]
     pub(crate) gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection,
     pub(crate) last_successful_launch_record: Option<AppDesktopMainWindowPersistedLaunchRecord>,
+    #[serde(default)]
+    pub(crate) last_successful_gc_wii_diagnostics_record: Option<AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord>,
 }
 
 pub(crate) fn build_main_window_state_file_path(working_directory: &Path) -> Option<PathBuf> {
@@ -84,6 +92,9 @@ pub(crate) fn save_persisted_main_window_state(
         && persisted_state.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::BitmapCapture
         && persisted_state.gc_wii_diagnostics_selection == AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
         && persisted_state.last_successful_launch_record.is_none()
+        && persisted_state
+            .last_successful_gc_wii_diagnostics_record
+            .is_none()
     {
         if state_file_path.is_file() {
             fs::remove_file(state_file_path).map_err(|error| {
@@ -150,10 +161,14 @@ mod tests {
     use super::super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
     use super::super::app_desktop_main_window_selection_state::AppDesktopMainWindowStagedSelectionSource;
     use super::{
-        AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, build_main_window_state_file_path,
-        build_main_window_state_file_path_with_search_root, load_persisted_main_window_state, save_persisted_main_window_state,
+        AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
+        build_main_window_state_file_path, build_main_window_state_file_path_with_search_root, load_persisted_main_window_state,
+        save_persisted_main_window_state,
     };
-    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
+    use crate::{
+        AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiDiscDiagnosticsOptions,
+        AppDesktopGcWiiDiscDiagnosticsPlan, build_gc_wii_disc_diagnostics_plan,
+    };
 
     #[test]
     fn build_main_window_state_file_path_targets_the_workspace_target_directory() {
@@ -243,6 +258,10 @@ mod tests {
                 launch_plan: build_test_launch_plan(&temporary_repository_root),
                 headless_output: "Published frames: 2.".to_owned(),
             }),
+            last_successful_gc_wii_diagnostics_record: Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
+                diagnostics_plan: build_gc_wii_diagnostics_plan(&temporary_repository_root),
+                headless_output: "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
+            }),
         };
 
         save_persisted_main_window_state(&state_file_path, &persisted_state).unwrap();
@@ -274,6 +293,7 @@ mod tests {
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: None,
+            last_successful_gc_wii_diagnostics_record: None,
         };
 
         save_persisted_main_window_state(&state_file_path, &persisted_state).unwrap();
@@ -330,5 +350,19 @@ mod tests {
                 .join("captures")
                 .join("app-desktop-gba-session.bmp"),
         }
+    }
+
+    fn build_gc_wii_diagnostics_plan(temporary_repository_root: &Path) -> AppDesktopGcWiiDiscDiagnosticsPlan {
+        build_gc_wii_disc_diagnostics_plan(
+            &temporary_repository_root.join("dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(temporary_repository_root.join("discs").join("Mario Galaxy.iso"))
+                .with_diagnostics_directory_path(
+                    temporary_repository_root
+                        .join("captures")
+                        .join("app-desktop-gc-wii-disc-diagnostics"),
+                )
+                .with_main_dol_instruction_count(18),
+        )
+        .unwrap()
     }
 }

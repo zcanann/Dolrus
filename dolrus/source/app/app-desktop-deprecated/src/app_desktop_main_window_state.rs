@@ -35,6 +35,7 @@ use self::app_desktop_main_window_command_preview::{
 };
 use self::app_desktop_main_window_gc_wii_diagnostics_execution::{
     AppDesktopMainWindowGcWiiDiagnosticsResult, execute_gc_wii_disc_diagnostics_for_native_main_window,
+    restore_gc_wii_disc_diagnostics_result_from_plan_and_output,
 };
 use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
     AppDesktopMainWindowGcWiiDiagnosticsSelection, DEFAULT_WII_COMMON_KEY_INDEX, format_gc_wii_capture_address_range, format_gc_wii_capture_limit,
@@ -44,8 +45,8 @@ use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
 };
 use self::app_desktop_main_window_persistence::{
-    AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, build_main_window_state_file_path, load_persisted_main_window_state,
-    save_persisted_main_window_state,
+    AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
+    build_main_window_state_file_path, load_persisted_main_window_state, save_persisted_main_window_state,
 };
 use self::app_desktop_main_window_selection_state::{
     AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details,
@@ -167,6 +168,9 @@ impl AppDesktopMainWindowState {
         if let Some(last_successful_launch_record) = persisted_state.last_successful_launch_record {
             self.restore_last_successful_launch_record(last_successful_launch_record);
         }
+        if let Some(last_successful_gc_wii_diagnostics_record) = persisted_state.last_successful_gc_wii_diagnostics_record {
+            self.restore_last_successful_gc_wii_diagnostics_record(last_successful_gc_wii_diagnostics_record);
+        }
     }
 
     fn build_persisted_state(&self) -> AppDesktopMainWindowPersistedState {
@@ -182,6 +186,13 @@ impl AppDesktopMainWindowState {
                 .map(|last_launch_result| AppDesktopMainWindowPersistedLaunchRecord {
                     launch_plan: last_launch_result.launch_plan.clone(),
                     headless_output: last_launch_result.headless_output.clone(),
+                }),
+            last_successful_gc_wii_diagnostics_record: self
+                .last_gc_wii_diagnostics_result
+                .as_ref()
+                .map(|last_gc_wii_diagnostics_result| AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
+                    diagnostics_plan: last_gc_wii_diagnostics_result.diagnostics_plan.clone(),
+                    headless_output: last_gc_wii_diagnostics_result.headless_output.clone(),
                 }),
         }
     }
@@ -206,6 +217,28 @@ impl AppDesktopMainWindowState {
                 self.last_launch_result = None;
                 self.last_error_message = Some(format!(
                     "app-desktop could not restore the last successful native GBA launch: {}",
+                    error.message()
+                ));
+            }
+        }
+    }
+
+    fn restore_last_successful_gc_wii_diagnostics_record(
+        &mut self,
+        last_successful_gc_wii_diagnostics_record: AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord,
+    ) {
+        match restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
+            last_successful_gc_wii_diagnostics_record.diagnostics_plan,
+            last_successful_gc_wii_diagnostics_record.headless_output,
+        ) {
+            Ok(restored_gc_wii_diagnostics_result) => {
+                self.last_gc_wii_error_message = None;
+                self.last_gc_wii_diagnostics_result = Some(restored_gc_wii_diagnostics_result);
+            }
+            Err(error) => {
+                self.last_gc_wii_diagnostics_result = None;
+                self.last_gc_wii_error_message = Some(format!(
+                    "app-desktop could not restore the last successful GC/Wii diagnostics run: {}",
                     error.message()
                 ));
             }
@@ -769,6 +802,7 @@ impl AppDesktopMainWindowState {
                 self.last_gc_wii_error_message = None;
                 self.last_gc_wii_diagnostics_result = Some(diagnostics_result);
                 self.pending_gc_wii_diagnostics_receiver = None;
+                self.persist_current_state_or_record_error();
                 context.request_repaint();
             }
             Ok(Err(error)) => {

@@ -1,0 +1,27 @@
+Session: 2026-04-16 20:39:01
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by restoring the latest successful docked diagnostics run across desktop restarts, so the last manifest-backed result summary and output remain visible until the bundle disappears or a newer run replaces it.
+
+Summary:
+- Added a persisted GC/Wii diagnostics result record to the deprecated desktop main-window state, storing the diagnostics plan plus headless stdout alongside the already-persisted dock selection.
+- Extended the native GC/Wii diagnostics result model with persisted headless output and a restore path that reloads the manifest and bundle artifacts from disk, rebuilding the formatted desktop output from the stored plan and captured stdout.
+- Restored the latest successful GC/Wii diagnostics result during desktop startup, clearing stale persisted records automatically when the manifest bundle no longer exists instead of leaving the dock pointed at dead artifact handles.
+- Added regression coverage for persisted GC/Wii result round-tripping, successful startup restore, stale-bundle cleanup, and the lower-level restore helper so the restart behavior is locked down.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/...` untouched because this session stayed scoped to GC/Wii desktop diagnostics persistence and restore behavior.
+- No ADR was needed; the work stayed inside `app/*`, reused the shared GC/Wii diagnostics bundle format, and preserved dependency direction.
+
+Most likely next step:
+- Expose manifest and artifact reopen actions directly from the GC/Wii diagnostics dock so the restored latest-result card is not only persistent but immediately actionable for inspecting `manifest.json`, `inspection.json`, `boot-state.json`, and `main-dol-step.json`.

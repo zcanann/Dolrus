@@ -13,6 +13,7 @@ pub(crate) struct AppDesktopMainWindowGcWiiDiagnosticsResult {
     pub(crate) diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
     pub(crate) diagnostics_manifest: GcWiiDiscDiagnosticsManifest,
     pub(crate) diagnostics_summary: AppDesktopGcWiiDiscDiagnosticsSummary,
+    pub(crate) headless_output: String,
     pub(crate) formatted_output: String,
 }
 
@@ -37,6 +38,13 @@ where
 {
     let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(working_directory, &diagnostics_options)?;
     let headless_output = diagnostics_executor(working_directory, &diagnostics_plan)?;
+    restore_gc_wii_disc_diagnostics_result_from_plan_and_output(diagnostics_plan, headless_output)
+}
+
+pub(crate) fn restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
+    diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
+    headless_output: String,
+) -> Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError> {
     let diagnostics_manifest = GcWiiDiscDiagnosticsManifest::load_from_directory(diagnostics_plan.diagnostics_directory_path())?;
     let diagnostics_summary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest)?;
     let formatted_output = format_gc_wii_disc_diagnostics_execution(&diagnostics_plan, &diagnostics_manifest, &diagnostics_summary, &headless_output);
@@ -45,6 +53,7 @@ where
         diagnostics_plan,
         diagnostics_manifest,
         diagnostics_summary,
+        headless_output,
         formatted_output,
     })
 }
@@ -57,8 +66,8 @@ mod tests {
 
     use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
-    use super::execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor;
-    use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
+    use super::{execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor, restore_gc_wii_disc_diagnostics_result_from_plan_and_output};
+    use crate::{AppDesktopGcWiiDiscDiagnosticsOptions, build_gc_wii_disc_diagnostics_plan};
 
     #[test]
     fn execute_gc_wii_disc_diagnostics_for_native_main_window_loads_the_manifest_back_into_a_structured_result() {
@@ -82,6 +91,7 @@ mod tests {
         assert_eq!(diagnostics_result.diagnostics_summary.console_name(), "GameCube");
         assert_eq!(diagnostics_result.diagnostics_summary.disc_id(), "GZLE01");
         assert_eq!(diagnostics_result.diagnostics_summary.game_title(), "The Wind Waker");
+        assert_eq!(diagnostics_result.headless_output, "Dolrus headless GC/Wii disc diagnostics bundle completed.");
         assert_eq!(
             diagnostics_result
                 .diagnostics_manifest
@@ -97,6 +107,34 @@ mod tests {
                 .formatted_output
                 .contains("Dolrus desktop GC/Wii diagnostics completed.")
         );
+        assert!(
+            diagnostics_result
+                .formatted_output
+                .contains("copy-ready-command label=headless-launch")
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn restore_gc_wii_disc_diagnostics_result_from_plan_and_output_reloads_the_bundle_from_disk() {
+        let temporary_directory = create_temporary_diagnostics_directory("restore-native-main-window-result");
+        let diagnostics_directory_path = temporary_directory.join("captures");
+        write_diagnostics_bundle(&diagnostics_directory_path, "Wii", "RMGE01", "Mario Galaxy");
+        let diagnostics_plan = AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario Galaxy.iso"))
+            .with_diagnostics_directory_path(diagnostics_directory_path.clone())
+            .with_main_dol_instruction_count(18);
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(Path::new("C:/Projects/Dolrus/dolrus"), &diagnostics_plan).unwrap();
+
+        let diagnostics_result = restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
+            diagnostics_plan,
+            "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
+        )
+        .unwrap();
+
+        assert_eq!(diagnostics_result.diagnostics_summary.console_name(), "Wii");
+        assert_eq!(diagnostics_result.diagnostics_summary.disc_id(), "RMGE01");
+        assert_eq!(diagnostics_result.diagnostics_summary.game_title(), "Mario Galaxy");
         assert!(
             diagnostics_result
                 .formatted_output
