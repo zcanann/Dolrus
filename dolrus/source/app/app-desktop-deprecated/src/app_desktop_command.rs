@@ -1,5 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use app_gc_wii_game_library::resolve_game_library_gc_wii_disc_query;
 use common_errors::DolrusError;
 
 use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
@@ -28,7 +29,10 @@ pub enum AppDesktopCommand {
 }
 
 impl AppDesktopCommand {
-    pub fn parse(arguments: &[String]) -> Result<Self, DolrusError> {
+    pub fn parse(
+        arguments: &[String],
+        working_directory: &Path,
+    ) -> Result<Self, DolrusError> {
         if arguments.is_empty() {
             return Ok(Self::OpenMainWindow);
         }
@@ -53,7 +57,7 @@ impl AppDesktopCommand {
 
         if arguments[0] == "gc-wii-disc-diagnostics" {
             return Ok(Self::RunGcWiiDiscDiagnostics {
-                diagnostics_options: parse_gc_wii_disc_diagnostics_arguments(&arguments[1..])?,
+                diagnostics_options: parse_gc_wii_disc_diagnostics_arguments(&arguments[1..], working_directory)?,
             });
         }
 
@@ -156,7 +160,7 @@ pub fn format_app_desktop_help_text() -> String {
     help_text.push_str("  app-desktop\n");
     help_text
         .push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-html-file PATH | --render-bitmap-file PATH]\n\n");
-    help_text.push_str("  app-desktop gc-wii-disc-diagnostics --disc-file PATH [--diagnostics-directory PATH] [--gamecube-ipl-file PATH] [--wii-common-key INDEX=HEXKEY] [--max-apploader-callback-instructions N] [--main-dol-instructions N] [--main-dol-trace-instructions N] [--main-dol-read-capture-limit N] [--main-dol-write-capture-limit N] [--main-dol-capture-address-start ADDRESS] [--main-dol-capture-address-end ADDRESS]\n\n");
+    help_text.push_str("  app-desktop gc-wii-disc-diagnostics (--disc-file PATH | --game-library-gc-wii-disc QUERY) [--diagnostics-directory PATH] [--gamecube-ipl-file PATH] [--wii-common-key INDEX=HEXKEY] [--max-apploader-callback-instructions N] [--main-dol-instructions N] [--main-dol-trace-instructions N] [--main-dol-read-capture-limit N] [--main-dol-write-capture-limit N] [--main-dol-capture-address-start ADDRESS] [--main-dol-capture-address-end ADDRESS]\n\n");
     help_text.push_str("Behavior:\n");
     help_text.push_str(
         "  No arguments opens the native Dolrus desktop main window, which lists repo GBA ROMs in-window, supports multi-selection, allows direct ROM file picking, and renders the latest capture in that same docked workspace.\n",
@@ -173,8 +177,12 @@ pub fn format_app_desktop_help_text() -> String {
     help_text
 }
 
-fn parse_gc_wii_disc_diagnostics_arguments(arguments: &[String]) -> Result<AppDesktopGcWiiDiscDiagnosticsOptions, DolrusError> {
+fn parse_gc_wii_disc_diagnostics_arguments(
+    arguments: &[String],
+    working_directory: &Path,
+) -> Result<AppDesktopGcWiiDiscDiagnosticsOptions, DolrusError> {
     let mut disc_file_path = None;
+    let mut game_library_gc_wii_disc_query = None;
     let mut diagnostics_directory_path = None;
     let mut gamecube_ipl_file_path = None;
     let mut maximum_apploader_callback_instruction_count = None;
@@ -192,6 +200,20 @@ fn parse_gc_wii_disc_diagnostics_arguments(arguments: &[String]) -> Result<AppDe
             "--disc-file" => {
                 let value_index = argument_index + 1;
                 disc_file_path = Some(parse_path_argument(arguments, value_index, "GC/Wii disc file", "--disc-file")?);
+                argument_index = value_index + 1;
+            }
+            "--game-library-gc-wii-disc" => {
+                let value_index = argument_index + 1;
+                let disc_query = arguments
+                    .get(value_index)
+                    .ok_or_else(|| DolrusError::new("app-desktop expected a repo game-library GC/Wii disc query after --game-library-gc-wii-disc"))?;
+                if disc_query.is_empty() {
+                    return Err(DolrusError::new(
+                        "app-desktop expected a non-empty repo game-library GC/Wii disc query after --game-library-gc-wii-disc",
+                    ));
+                }
+
+                game_library_gc_wii_disc_query = Some(disc_query.to_owned());
                 argument_index = value_index + 1;
             }
             "--diagnostics-directory" => {
@@ -297,8 +319,31 @@ fn parse_gc_wii_disc_diagnostics_arguments(arguments: &[String]) -> Result<AppDe
         }
     }
 
-    let disc_file_path = disc_file_path.ok_or_else(|| DolrusError::new("app-desktop expected --disc-file PATH for gc-wii-disc-diagnostics"))?;
+    let (disc_file_path, game_library_gc_wii_disc_query) = match (disc_file_path, game_library_gc_wii_disc_query) {
+        (Some(_), Some(_)) => {
+            return Err(DolrusError::new(
+                "app-desktop expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-diagnostics",
+            ));
+        }
+        (Some(disc_file_path), None) => (disc_file_path, None),
+        (None, Some(game_library_gc_wii_disc_query)) => (
+            PathBuf::from(resolve_game_library_gc_wii_disc_query(
+                working_directory,
+                &game_library_gc_wii_disc_query,
+                "--game-library-gc-wii-disc",
+            )?),
+            Some(game_library_gc_wii_disc_query),
+        ),
+        (None, None) => {
+            return Err(DolrusError::new(
+                "app-desktop expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-diagnostics",
+            ));
+        }
+    };
     let mut diagnostics_options = AppDesktopGcWiiDiscDiagnosticsOptions::new(disc_file_path);
+    if let Some(game_library_gc_wii_disc_query) = game_library_gc_wii_disc_query {
+        diagnostics_options = diagnostics_options.with_game_library_gc_wii_disc_query(game_library_gc_wii_disc_query);
+    }
     if let Some(diagnostics_directory_path) = diagnostics_directory_path {
         diagnostics_options = diagnostics_options.with_diagnostics_directory_path(diagnostics_directory_path);
     }
@@ -442,28 +487,33 @@ fn parse_wii_common_key(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{AppDesktopCommand, AppDesktopGbaOpenTarget};
     use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
 
     #[test]
     fn parse_defaults_to_main_window_when_no_arguments_are_provided() {
-        let command = AppDesktopCommand::parse(&[]).unwrap();
+        let command = AppDesktopCommand::parse(&[], Path::new("C:/Projects/Dolrus/dolrus")).unwrap();
 
         assert_eq!(command, AppDesktopCommand::OpenMainWindow);
     }
 
     #[test]
     fn parse_collects_multiple_open_queries_and_an_html_output_override() {
-        let command = AppDesktopCommand::parse(&[
-            "--open-game-library-gba-rom".to_owned(),
-            "Golden Sun".to_owned(),
-            "--open-gba-rom-file".to_owned(),
-            "C:\\roms\\Metroid Fusion.gba".to_owned(),
-            "--render-html-file".to_owned(),
-            "..\\captures\\desktop-viewer.html".to_owned(),
-        ])
+        let command = AppDesktopCommand::parse(
+            &[
+                "--open-game-library-gba-rom".to_owned(),
+                "Golden Sun".to_owned(),
+                "--open-gba-rom-file".to_owned(),
+                "C:\\roms\\Metroid Fusion.gba".to_owned(),
+                "--render-html-file".to_owned(),
+                "..\\captures\\desktop-viewer.html".to_owned(),
+            ],
+            Path::new("C:/Projects/Dolrus/dolrus"),
+        )
         .unwrap();
 
         assert_eq!(
@@ -481,10 +531,13 @@ mod tests {
 
     #[test]
     fn parse_supports_internal_bitmap_viewer_mode() {
-        let command = AppDesktopCommand::parse(&[
-            "--view-gba-bitmap-file".to_owned(),
-            "..\\captures\\desktop-viewer.bmp".to_owned(),
-        ])
+        let command = AppDesktopCommand::parse(
+            &[
+                "--view-gba-bitmap-file".to_owned(),
+                "..\\captures\\desktop-viewer.bmp".to_owned(),
+            ],
+            Path::new("C:/Projects/Dolrus/dolrus"),
+        )
         .unwrap();
 
         assert_eq!(
@@ -497,17 +550,20 @@ mod tests {
 
     #[test]
     fn parse_supports_the_gc_wii_disc_diagnostics_subcommand() {
-        let command = AppDesktopCommand::parse(&[
-            "gc-wii-disc-diagnostics".to_owned(),
-            "--disc-file".to_owned(),
-            "C:\\roms\\Wind Waker.gcm".to_owned(),
-            "--diagnostics-directory".to_owned(),
-            "..\\captures\\gc-wii".to_owned(),
-            "--main-dol-instructions".to_owned(),
-            "18".to_owned(),
-            "--wii-common-key".to_owned(),
-            "1=42424242424242424242424242424242".to_owned(),
-        ])
+        let command = AppDesktopCommand::parse(
+            &[
+                "gc-wii-disc-diagnostics".to_owned(),
+                "--disc-file".to_owned(),
+                "C:\\roms\\Wind Waker.gcm".to_owned(),
+                "--diagnostics-directory".to_owned(),
+                "..\\captures\\gc-wii".to_owned(),
+                "--main-dol-instructions".to_owned(),
+                "18".to_owned(),
+                "--wii-common-key".to_owned(),
+                "1=42424242424242424242424242424242".to_owned(),
+            ],
+            Path::new("C:/Projects/Dolrus/dolrus"),
+        )
         .unwrap();
 
         assert_eq!(
@@ -522,11 +578,47 @@ mod tests {
     }
 
     #[test]
+    fn parse_supports_the_gc_wii_repo_disc_query_subcommand() {
+        let temporary_repository_root = create_temporary_repository_layout("gc-wii-repo-disc-query");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let repo_disc_file_path = temporary_repository_root
+            .join("game_library")
+            .join("Wind Waker.gcm");
+        fs::write(&repo_disc_file_path, [0x22; 32]).unwrap();
+
+        let command = AppDesktopCommand::parse(
+            &[
+                "gc-wii-disc-diagnostics".to_owned(),
+                "--game-library-gc-wii-disc".to_owned(),
+                "Wind Waker.gcm".to_owned(),
+                "--diagnostics-directory".to_owned(),
+                "..\\captures\\gc-wii".to_owned(),
+            ],
+            &working_directory,
+        )
+        .unwrap();
+
+        assert_eq!(
+            command,
+            AppDesktopCommand::RunGcWiiDiscDiagnostics {
+                diagnostics_options: AppDesktopGcWiiDiscDiagnosticsOptions::new(repo_disc_file_path.clone())
+                    .with_game_library_gc_wii_disc_query("Wind Waker.gcm")
+                    .with_diagnostics_directory_path(PathBuf::from("..\\captures\\gc-wii")),
+            }
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
     fn parse_rejects_render_output_override_without_an_open_query() {
-        let error = AppDesktopCommand::parse(&[
-            "--render-html-file".to_owned(),
-            "..\\captures\\desktop-viewer.html".to_owned(),
-        ])
+        let error = AppDesktopCommand::parse(
+            &[
+                "--render-html-file".to_owned(),
+                "..\\captures\\desktop-viewer.html".to_owned(),
+            ],
+            Path::new("C:/Projects/Dolrus/dolrus"),
+        )
         .unwrap_err();
 
         assert_eq!(
@@ -537,13 +629,16 @@ mod tests {
 
     #[test]
     fn parse_rejects_half_of_a_gc_wii_capture_address_range() {
-        let error = AppDesktopCommand::parse(&[
-            "gc-wii-disc-diagnostics".to_owned(),
-            "--disc-file".to_owned(),
-            "C:\\roms\\Galaxy.iso".to_owned(),
-            "--main-dol-capture-address-start".to_owned(),
-            "0x80003200".to_owned(),
-        ])
+        let error = AppDesktopCommand::parse(
+            &[
+                "gc-wii-disc-diagnostics".to_owned(),
+                "--disc-file".to_owned(),
+                "C:\\roms\\Galaxy.iso".to_owned(),
+                "--main-dol-capture-address-start".to_owned(),
+                "0x80003200".to_owned(),
+            ],
+            Path::new("C:/Projects/Dolrus/dolrus"),
+        )
         .unwrap_err();
 
         assert_eq!(
@@ -553,15 +648,38 @@ mod tests {
     }
 
     #[test]
+    fn parse_rejects_conflicting_gc_wii_disc_sources() {
+        let error = AppDesktopCommand::parse(
+            &[
+                "gc-wii-disc-diagnostics".to_owned(),
+                "--disc-file".to_owned(),
+                "C:\\roms\\Galaxy.iso".to_owned(),
+                "--game-library-gc-wii-disc".to_owned(),
+                "Wind Waker.gcm".to_owned(),
+            ],
+            Path::new("C:/Projects/Dolrus/dolrus"),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-desktop expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-diagnostics"
+        );
+    }
+
+    #[test]
     fn parse_rejects_conflicting_render_output_overrides() {
-        let error = AppDesktopCommand::parse(&[
-            "--open-gba-rom-file".to_owned(),
-            "C:\\roms\\Golden Sun.gba".to_owned(),
-            "--render-html-file".to_owned(),
-            "..\\captures\\desktop-viewer.html".to_owned(),
-            "--render-bitmap-file".to_owned(),
-            "..\\captures\\desktop-viewer.bmp".to_owned(),
-        ])
+        let error = AppDesktopCommand::parse(
+            &[
+                "--open-gba-rom-file".to_owned(),
+                "C:\\roms\\Golden Sun.gba".to_owned(),
+                "--render-html-file".to_owned(),
+                "..\\captures\\desktop-viewer.html".to_owned(),
+                "--render-bitmap-file".to_owned(),
+                "..\\captures\\desktop-viewer.bmp".to_owned(),
+            ],
+            Path::new("C:/Projects/Dolrus/dolrus"),
+        )
         .unwrap_err();
 
         assert_eq!(
@@ -572,27 +690,45 @@ mod tests {
 
     #[test]
     fn parse_rejects_missing_direct_rom_file_paths() {
-        let error = AppDesktopCommand::parse(&["--open-gba-rom-file".to_owned()]).unwrap_err();
+        let error = AppDesktopCommand::parse(&["--open-gba-rom-file".to_owned()], Path::new("C:/Projects/Dolrus/dolrus")).unwrap_err();
 
         assert_eq!(error.message(), "app-desktop expected a ROM file path after --open-gba-rom-file");
     }
 
     #[test]
     fn parse_rejects_unknown_options() {
-        let error = AppDesktopCommand::parse(&["--unknown-option".to_owned()]).unwrap_err();
+        let error = AppDesktopCommand::parse(&["--unknown-option".to_owned()], Path::new("C:/Projects/Dolrus/dolrus")).unwrap_err();
 
         assert_eq!(error.message(), "app-desktop does not recognize option '--unknown-option'");
     }
 
     #[test]
     fn parse_rejects_extra_arguments_in_internal_bitmap_viewer_mode() {
-        let error = AppDesktopCommand::parse(&[
-            "--view-gba-bitmap-file".to_owned(),
-            "..\\captures\\desktop-viewer.bmp".to_owned(),
-            "--open-gba-rom-file".to_owned(),
-        ])
+        let error = AppDesktopCommand::parse(
+            &[
+                "--view-gba-bitmap-file".to_owned(),
+                "..\\captures\\desktop-viewer.bmp".to_owned(),
+                "--open-gba-rom-file".to_owned(),
+            ],
+            Path::new("C:/Projects/Dolrus/dolrus"),
+        )
         .unwrap_err();
 
         assert_eq!(error.message(), "app-desktop expected only --view-gba-bitmap-file PATH for native viewer mode");
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-command-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("game_library")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+
+        temporary_repository_root
     }
 }

@@ -14,6 +14,16 @@ impl AppDesktopGcWiiBrowseCatalog {
         &self.disc_entries
     }
 
+    pub fn game_library_disc_query_for_path(
+        &self,
+        disc_file_path: &Path,
+    ) -> Option<&str> {
+        self.disc_entries
+            .iter()
+            .find(|browse_entry| browse_entry.disc_file_path() == disc_file_path)
+            .map(AppDesktopGcWiiBrowseEntry::disc_file_name)
+    }
+
     pub fn unavailable_reason(&self) -> Option<&str> {
         self.unavailable_reason.as_deref()
     }

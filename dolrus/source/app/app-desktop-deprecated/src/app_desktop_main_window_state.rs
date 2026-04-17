@@ -771,7 +771,19 @@ impl AppDesktopMainWindowState {
     }
 
     fn build_current_gc_wii_diagnostics_options(&self) -> Option<crate::AppDesktopGcWiiDiscDiagnosticsOptions> {
-        self.gc_wii_diagnostics_selection.build_diagnostics_options()
+        let mut diagnostics_options = self.gc_wii_diagnostics_selection.build_diagnostics_options()?;
+        if let Some(game_library_gc_wii_disc_query) = self
+            .gc_wii_diagnostics_selection
+            .selected_disc_file_path()
+            .and_then(|selected_disc_file_path| {
+                self.gc_wii_browse_catalog
+                    .game_library_disc_query_for_path(selected_disc_file_path)
+            })
+        {
+            diagnostics_options = diagnostics_options.with_game_library_gc_wii_disc_query(game_library_gc_wii_disc_query);
+        }
+
+        Some(diagnostics_options)
     }
 
     fn build_current_gc_wii_diagnostics_plan(&self) -> Option<AppDesktopGcWiiDiscDiagnosticsPlan> {

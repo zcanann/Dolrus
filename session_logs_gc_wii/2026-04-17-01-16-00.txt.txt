@@ -1,0 +1,29 @@
+Session: 2026-04-17 01:16:00
+Lane: gc_wii
+Capability advanced: GC/Wii owner-facing desktop launchability by letting the desktop diagnostics path resolve repo `game_library/` disc queries and preserve them through copy-ready desktop/headless commands.
+
+Summary:
+- Extended `app-desktop` GC/Wii diagnostics parsing to accept `--game-library-gc-wii-disc QUERY` as an alternative to `--disc-file PATH`, reusing the shared repo game-library resolver and matching the exact-one-source validation already present in headless.
+- Added optional repo-disc query tracking to `AppDesktopGcWiiDiscDiagnosticsOptions` and `AppDesktopGcWiiDiscDiagnosticsPlan` so desktop retry commands, headless bridge commands, and persisted diagnostics plans can keep repo-relative launch intent instead of flattening everything into absolute disc paths.
+- Reused the active GC/Wii browse catalog inside the native desktop window state so repo-selected discs now generate copy-ready diagnostics commands with `--game-library-gc-wii-disc "<exact file name>"`, which keeps the docked workflow aligned with the shared headless command surface.
+- Added focused tests for CLI parsing, diagnostics-plan argument formatting, and native-window command preview behavior for repo-selected GC/Wii discs.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_browse_catalog.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop/src/main.rs`
+- `session_logs_gc_wii/2026-04-17-01-16-00.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii desktop command-path unit.
+- Added `#[serde(default)]` to the new persisted GC/Wii diagnostics-plan repo-query field so older saved desktop state can still deserialize without a migration pass.
+
+Most likely next step:
+- Reuse the same repo-disc query seam for a non-diagnostics GC/Wii desktop inspect or boot-state flow so repo-selected discs can feed a more direct owner-facing browse/open path than the bundled diagnostics run alone.

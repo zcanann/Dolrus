@@ -11,6 +11,7 @@ const DEFAULT_DIAGNOSTICS_DIRECTORY_NAME: &str = "app-desktop-gc-wii-disc-diagno
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppDesktopGcWiiDiscDiagnosticsOptions {
     disc_file_path: PathBuf,
+    game_library_gc_wii_disc_query: Option<String>,
     diagnostics_directory_path: Option<PathBuf>,
     gamecube_ipl_file_path: Option<PathBuf>,
     maximum_apploader_callback_instruction_count: u64,
@@ -26,6 +27,7 @@ impl AppDesktopGcWiiDiscDiagnosticsOptions {
     pub fn new(disc_file_path: PathBuf) -> Self {
         Self {
             disc_file_path,
+            game_library_gc_wii_disc_query: None,
             diagnostics_directory_path: None,
             gamecube_ipl_file_path: None,
             maximum_apploader_callback_instruction_count: 0x100,
@@ -36,6 +38,17 @@ impl AppDesktopGcWiiDiscDiagnosticsOptions {
             main_dol_capture_address_range: None,
             wii_common_keys: Vec::new(),
         }
+    }
+
+    pub fn with_game_library_gc_wii_disc_query<DiscQuery>(
+        mut self,
+        game_library_gc_wii_disc_query: DiscQuery,
+    ) -> Self
+    where
+        DiscQuery: Into<String>,
+    {
+        self.game_library_gc_wii_disc_query = Some(game_library_gc_wii_disc_query.into());
+        self
     }
 
     pub fn with_diagnostics_directory_path(
@@ -116,6 +129,10 @@ impl AppDesktopGcWiiDiscDiagnosticsOptions {
         &self.disc_file_path
     }
 
+    pub fn game_library_gc_wii_disc_query(&self) -> Option<&str> {
+        self.game_library_gc_wii_disc_query.as_deref()
+    }
+
     pub fn diagnostics_directory_path(&self) -> Option<&Path> {
         self.diagnostics_directory_path.as_deref()
     }
@@ -156,6 +173,8 @@ impl AppDesktopGcWiiDiscDiagnosticsOptions {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AppDesktopGcWiiDiscDiagnosticsPlan {
     disc_file_path: PathBuf,
+    #[serde(default)]
+    game_library_gc_wii_disc_query: Option<String>,
     diagnostics_directory_path: PathBuf,
     gamecube_ipl_file_path: Option<PathBuf>,
     maximum_apploader_callback_instruction_count: u64,
@@ -170,6 +189,10 @@ pub struct AppDesktopGcWiiDiscDiagnosticsPlan {
 impl AppDesktopGcWiiDiscDiagnosticsPlan {
     pub fn disc_file_path(&self) -> &Path {
         &self.disc_file_path
+    }
+
+    pub fn game_library_gc_wii_disc_query(&self) -> Option<&str> {
+        self.game_library_gc_wii_disc_query.as_deref()
     }
 
     pub fn diagnostics_directory_path(&self) -> &Path {
@@ -209,13 +232,16 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
     }
 
     pub fn to_headless_command_arguments(&self) -> Vec<String> {
-        let mut command_arguments = vec![
-            "gc-wii-disc-diagnostics".to_owned(),
-            "--disc-file".to_owned(),
-            self.disc_file_path.display().to_string(),
-            "--diagnostics-directory".to_owned(),
-            self.diagnostics_directory_path.display().to_string(),
-        ];
+        let mut command_arguments = vec!["gc-wii-disc-diagnostics".to_owned()];
+        if let Some(game_library_gc_wii_disc_query) = &self.game_library_gc_wii_disc_query {
+            command_arguments.push("--game-library-gc-wii-disc".to_owned());
+            command_arguments.push(game_library_gc_wii_disc_query.clone());
+        } else {
+            command_arguments.push("--disc-file".to_owned());
+            command_arguments.push(self.disc_file_path.display().to_string());
+        }
+        command_arguments.push("--diagnostics-directory".to_owned());
+        command_arguments.push(self.diagnostics_directory_path.display().to_string());
 
         if let Some(gamecube_ipl_file_path) = &self.gamecube_ipl_file_path {
             command_arguments.push("--gamecube-ipl-file".to_owned());
@@ -290,6 +316,7 @@ fn build_gc_wii_disc_diagnostics_plan_with_search_root(
 
     Ok(AppDesktopGcWiiDiscDiagnosticsPlan {
         disc_file_path: options.disc_file_path().to_path_buf(),
+        game_library_gc_wii_disc_query: options.game_library_gc_wii_disc_query().map(str::to_owned),
         diagnostics_directory_path,
         gamecube_ipl_file_path: options.gamecube_ipl_file_path().map(PathBuf::from),
         maximum_apploader_callback_instruction_count: options.maximum_apploader_callback_instruction_count(),
@@ -426,6 +453,41 @@ mod tests {
                 "0x80003210".to_owned(),
                 "--wii-common-key".to_owned(),
                 "1=42424242424242424242424242424242".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn build_gc_wii_disc_diagnostics_plan_prefers_repo_disc_queries_in_headless_arguments() {
+        let plan = build_gc_wii_disc_diagnostics_plan_with_search_root(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Wind Waker.gcm"))
+                .with_game_library_gc_wii_disc_query("Wind Waker.gcm")
+                .with_diagnostics_directory_path(PathBuf::from("C:/captures/gc-wii")),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(plan.disc_file_path(), Path::new("C:/roms/Wind Waker.gcm"));
+        assert_eq!(plan.game_library_gc_wii_disc_query(), Some("Wind Waker.gcm"));
+        assert_eq!(
+            plan.to_headless_command_arguments(),
+            vec![
+                "gc-wii-disc-diagnostics".to_owned(),
+                "--game-library-gc-wii-disc".to_owned(),
+                "Wind Waker.gcm".to_owned(),
+                "--diagnostics-directory".to_owned(),
+                "C:/captures/gc-wii".to_owned(),
+                "--max-apploader-callback-instructions".to_owned(),
+                "256".to_owned(),
+                "--main-dol-instructions".to_owned(),
+                "1".to_owned(),
+                "--main-dol-trace-instructions".to_owned(),
+                "0".to_owned(),
+                "--main-dol-read-capture-limit".to_owned(),
+                "0".to_owned(),
+                "--main-dol-write-capture-limit".to_owned(),
+                "0".to_owned(),
             ]
         );
     }

@@ -81,7 +81,7 @@ where
     BitmapViewerWindowOpener: FnOnce(&Path) -> Result<(), DolrusError>,
     MainWindowOpener: FnOnce(&Path) -> Result<(), DolrusError>,
 {
-    let parsed_command = AppDesktopCommand::parse(arguments)
+    let parsed_command = AppDesktopCommand::parse(arguments, working_directory)
         .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "argument parsing", error, None, &[], None))?;
 
     match parsed_command {

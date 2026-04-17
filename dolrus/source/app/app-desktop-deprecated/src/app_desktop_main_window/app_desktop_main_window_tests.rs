@@ -2530,6 +2530,41 @@ fn build_gc_wii_diagnostics_command_lines_include_current_selection_and_last_suc
 }
 
 #[test]
+fn build_gc_wii_diagnostics_command_lines_prefer_repo_disc_queries_for_repo_selections() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-repo-command-preview");
+    let repo_disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Wind Waker.gcm");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    fs::write(&repo_disc_file_path, [0x22; 32]).unwrap();
+    main_window_state.refresh_gc_wii_browse_catalog().unwrap();
+    main_window_state.set_selected_gc_wii_disc_file_path(repo_disc_file_path.clone());
+
+    let diagnostics_options = main_window_state
+        .build_current_gc_wii_diagnostics_options()
+        .unwrap();
+    let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
+
+    assert_eq!(diagnostics_options.disc_file_path(), repo_disc_file_path.as_path());
+    assert_eq!(diagnostics_options.game_library_gc_wii_disc_query(), Some("Wind Waker.gcm"));
+    assert_eq!(command_lines.len(), 2);
+    assert!(
+        command_lines[0]
+            .command_line
+            .contains("--game-library-gc-wii-disc \"Wind Waker.gcm\"")
+    );
+    assert!(
+        command_lines[1]
+            .command_line
+            .contains("--game-library-gc-wii-disc \"Wind Waker.gcm\"")
+    );
+    assert!(!command_lines[0].command_line.contains("--disc-file"));
+    assert!(!command_lines[1].command_line.contains("--disc-file"));
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn build_gc_wii_diagnostics_command_lines_fall_back_to_the_last_successful_bundle_without_a_live_selection() {
     let temporary_repository_root = create_temporary_repository_layout("gc-wii-last-successful-command-preview");
     let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
