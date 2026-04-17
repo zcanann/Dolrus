@@ -12,6 +12,8 @@ mod app_desktop_main_window_gc_wii_diagnostics_selection;
 mod app_desktop_main_window_gc_wii_direct_artifact_summary;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs"]
 mod app_desktop_main_window_gc_wii_direct_execution;
+#[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_direct_output_formatter.rs"]
+mod app_desktop_main_window_gc_wii_direct_output_formatter;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_latest_result.rs"]
 mod app_desktop_main_window_gc_wii_latest_result;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_plan_comparison.rs"]
@@ -1103,7 +1105,7 @@ impl AppDesktopMainWindowState {
                     .pending_gc_wii_direct_execution_kind
                     .unwrap_or(AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection);
                 self.last_gc_wii_error_message = None;
-                self.last_gc_wii_output_text = Some(direct_execution_result.output_text);
+                self.last_gc_wii_output_text = Some(direct_execution_result.formatted_output);
                 self.last_gc_wii_output_kind = Some(AppDesktopMainWindowGcWiiOutputKind::Direct(direct_execution_kind));
                 match direct_execution_kind {
                     AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection => {}

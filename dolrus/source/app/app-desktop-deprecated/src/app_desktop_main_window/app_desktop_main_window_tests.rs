@@ -1262,7 +1262,9 @@ fn poll_pending_gc_wii_direct_execution_result_records_inspection_output_without
         Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection);
     direct_execution_sender
         .send(Ok(AppDesktopMainWindowGcWiiDirectExecutionResult {
-            output_text: "Dolrus headless GC/Wii disc inspection completed.".to_owned(),
+            headless_output: "Dolrus headless GC/Wii disc inspection completed.".to_owned(),
+            formatted_output:
+                "Dolrus desktop GC/Wii direct inspection completed.\ncopy-ready-command label=headless-inspect command=cargo run -q -p app-headless -- gc-wii-disc-inspect".to_owned(),
             launch_capture_json_file_path: None,
         }))
         .unwrap();
@@ -1270,9 +1272,17 @@ fn poll_pending_gc_wii_direct_execution_result_records_inspection_output_without
     main_window_state.poll_pending_gc_wii_direct_execution_result(&eframe::egui::Context::default());
 
     assert_eq!(main_window_state.last_gc_wii_diagnostics_result, Some(last_gc_wii_diagnostics_result));
-    assert_eq!(
-        main_window_state.last_gc_wii_output_text.as_deref(),
-        Some("Dolrus headless GC/Wii disc inspection completed.")
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains("Dolrus desktop GC/Wii direct inspection completed."))
+    );
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains("copy-ready-command label=headless-inspect"))
     );
     assert_eq!(
         main_window_state.last_gc_wii_output_kind,
@@ -1323,7 +1333,11 @@ fn poll_pending_gc_wii_direct_execution_result_records_boot_state_output_without
         Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::BootState);
     direct_execution_sender
         .send(Ok(AppDesktopMainWindowGcWiiDirectExecutionResult {
-            output_text: "Dolrus headless GC/Wii disc boot-state capture completed.".to_owned(),
+            headless_output: "Dolrus headless GC/Wii disc boot-state capture completed.".to_owned(),
+            formatted_output: format!(
+                "Dolrus desktop GC/Wii direct boot-state capture completed.\nlaunch-capture path={}\ncopy-ready-command label=headless-boot-state command=cargo run -q -p app-headless -- gc-wii-disc-boot-state",
+                direct_boot_state_artifact_file_path.display()
+            ),
             launch_capture_json_file_path: Some(direct_boot_state_artifact_file_path.clone()),
         }))
         .unwrap();
@@ -1331,9 +1345,23 @@ fn poll_pending_gc_wii_direct_execution_result_records_boot_state_output_without
     main_window_state.poll_pending_gc_wii_direct_execution_result(&eframe::egui::Context::default());
 
     assert_eq!(main_window_state.last_gc_wii_diagnostics_result, Some(last_gc_wii_diagnostics_result));
-    assert_eq!(
-        main_window_state.last_gc_wii_output_text.as_deref(),
-        Some("Dolrus headless GC/Wii disc boot-state capture completed.")
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains("Dolrus desktop GC/Wii direct boot-state capture completed."))
+    );
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains("copy-ready-command label=headless-boot-state"))
+    );
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains(&direct_boot_state_artifact_file_path.display().to_string()))
     );
     assert_eq!(
         main_window_state.last_gc_wii_output_kind,
@@ -1387,7 +1415,11 @@ fn poll_pending_gc_wii_direct_execution_result_records_main_dol_output_without_r
     main_window_state.pending_gc_wii_direct_execution_kind = Some(AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep);
     direct_execution_sender
         .send(Ok(AppDesktopMainWindowGcWiiDirectExecutionResult {
-            output_text: "Dolrus headless GC/Wii disc main-DOL step completed.".to_owned(),
+            headless_output: "Dolrus headless GC/Wii disc main-DOL step completed.".to_owned(),
+            formatted_output: format!(
+                "Dolrus desktop GC/Wii direct main-DOL step completed.\nlaunch-capture path={}\ncopy-ready-command label=headless-main-dol-step command=cargo run -q -p app-headless -- gc-wii-disc-main-dol-step",
+                direct_main_dol_artifact_file_path.display()
+            ),
             launch_capture_json_file_path: Some(direct_main_dol_artifact_file_path.clone()),
         }))
         .unwrap();
@@ -1395,9 +1427,23 @@ fn poll_pending_gc_wii_direct_execution_result_records_main_dol_output_without_r
     main_window_state.poll_pending_gc_wii_direct_execution_result(&eframe::egui::Context::default());
 
     assert_eq!(main_window_state.last_gc_wii_diagnostics_result, Some(last_gc_wii_diagnostics_result));
-    assert_eq!(
-        main_window_state.last_gc_wii_output_text.as_deref(),
-        Some("Dolrus headless GC/Wii disc main-DOL step completed.")
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains("Dolrus desktop GC/Wii direct main-DOL step completed."))
+    );
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains("copy-ready-command label=headless-main-dol-step"))
+    );
+    assert!(
+        main_window_state
+            .last_gc_wii_output_text
+            .as_deref()
+            .is_some_and(|output_text| output_text.contains(&direct_main_dol_artifact_file_path.display().to_string()))
     );
     assert_eq!(
         main_window_state.last_gc_wii_output_kind,

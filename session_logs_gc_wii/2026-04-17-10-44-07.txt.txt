@@ -1,0 +1,31 @@
+Session: 2026-04-17 10:44:07
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability by making direct inspection, boot-state capture, and main-DOL step results self-describing in the docked desktop output, with replayable command lines and direct-artifact paths instead of raw headless text only.
+
+Summary:
+- Added a dedicated GC/Wii direct-output formatter for the deprecated desktop main window that wraps direct inspection, boot-state, and main-DOL headless output in desktop-facing summaries.
+- Included copy-ready direct replay commands in those summaries so the output dock now reports the exact `app-headless` rerun command for inspection, boot-state capture, and main-DOL stepping.
+- Included direct launch-capture artifact paths in boot-state and main-DOL desktop output so the docked output text matches the separate direct-artifact reopen surface.
+- Updated the direct execution result model and native main-window polling path to store the formatted desktop output while still preserving the latest successful diagnostics bundle separately.
+- Extended GC/Wii desktop tests to cover the new formatter and to assert that direct-result polling records the desktop-formatted output, command metadata, and artifact references.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_output_formatter.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-10-44-07.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated format_gc_wii_direct_execution_output -- --nocapture` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated poll_pending_gc_wii_direct_execution_result -- --nocapture` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated execute_gc_wii_disc_direct_plan_for_native_main_window -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they pre-existed this GC/Wii unit and remain outside the requested area.
+- No ADR was needed because this change stayed inside the existing deprecated desktop GC/Wii execution/output seam and did not alter crate boundaries or dependency direction.
+
+Most likely next step:
+- Reuse the same GC/Wii direct-output formatting style anywhere else the desktop surface still surfaces raw direct-action headless text without command/artifact context, or persist the latest direct-action artifact reopen state if that becomes the next owner-visible friction point.
