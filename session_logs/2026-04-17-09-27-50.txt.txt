@@ -1,0 +1,39 @@
+Session date: 2026-04-17 09:27:50
+
+Summary:
+- Chose a direct GBA cartridge correctness task in the active boot/reset and relaunch lane instead of widening into GC/Wii work.
+- Preserved live GPIO register/device state across cartridge GPIO reprovisioning so retained devices no longer lose in-flight state when another GPIO-backed device is added or removed.
+
+Why this task:
+- The README still prioritizes GBA/core behavior that improves real launchability, relaunch correctness, and owner-visible hardware behavior over more cleanup-only work.
+- The two most recent session logs were already in the GBA cartridge reprovision/reset lane and had fixed preserved host configuration, but the next remaining seam was that reprovisioning still rebuilt the GPIO surface in a way that could drop live device/register state for retained devices.
+- This is a smaller enabling fix inside the current milestone that improves correctness for host-driven cartridge reconfiguration flows without drifting into GC/Wii internals.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/provisioning_tests.rs`
+
+Implementation details:
+- Updated `GbaCartridgeGpio::reconfigure_devices_preserving_external_configuration(...)` to preserve the existing GPIO register surface and retained device instances for devices that remain attached, instead of rebuilding the whole GPIO block from default state.
+- Kept removal handling so outputs driven only by removed devices are cleared instead of lingering in the visible pin state.
+- Added regression coverage proving reprovisioning preserves the visible GPIO register surface and retained rumble state when another GPIO-backed device is added.
+
+Capability advanced:
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, live cartridge GPIO state now survives owner- or tooling-driven reprovisioning of additional GPIO-backed devices, reducing avoidable hardware-state loss in real launch and lab-style workflows.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed; this stayed entirely inside `emulation-gba-cartridge`.
+- No ADR was needed because this is a local behavior/correctness fix inside the existing cartridge GPIO model.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-cartridge provisioning_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the active GBA relaunch/configuration lane and close the next concrete state-leak or hardware reprovision seam that still affects owner-visible launch reproducibility, rather than switching back to cleanup-only work.
