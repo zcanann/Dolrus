@@ -1,0 +1,46 @@
+Session date: 2026-04-17 01:46:56
+
+Summary:
+- Chose the next GBA bootability validation seam in the active owner-ROM stop/wake startup lane instead of moving into GC/Wii internals.
+- Expanded the shared stop/wake parity helper so aligned restaged-vs-real checkpoints now compare hidden execution carryover, visible-output surfaces, and recent HLE software interrupt history in addition to the existing runtime/register coverage.
+- Fixed a real restaging blind spot that the stronger helper exposed by seeding the staged second-iteration loop-front machine with the owner-ROM startup HLE software interrupt history already accumulated on the real machine before the stop/wake restage point.
+
+Why this task:
+- README priorities still put GBA/core bootability ahead of GC/Wii expansion while the GBA path remains the highest-leverage milestone lane.
+- The recent session logs had already tightened stop/wake parity across waitstate state, program-status state, and hidden banked registers, but the shared helper still skipped hidden carryover and owner-visible output surfaces.
+- Strengthening that helper immediately exposed a legitimate mismatch in the staged loop-front machine's retained HLE software interrupt history, so carrying that history through the restage seam was a concrete bootability fix rather than another abstract assertion pass.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`
+
+Implementation details:
+- `owner_rom_startup_path_stop_wake_resume_test_support.rs`
+  - Added shared stop/wake parity checks for `arm7tdmi_cycle_overrun`, pending audio MMIO replay carryover, staged multiboot byte count, `display_state()`, `visible_frame()`, `completed_frame()`, `next_completed_frame_index`, and recent HLE software interrupt history.
+- `owner_rom_startup_path_stop_wake_test_support.rs`
+  - Added a small restaging helper that copies the accumulated recent HLE software interrupt history from the real owner-ROM startup machine into the staged second-iteration loop-front machine before later stop/wake comparison work begins.
+- `arm7tdmi_execution_diagnostics.rs`
+  - Made the recent HLE software interrupt history structure cloneable and added test-only diagnostics helpers so test support can copy that history without breaking normal module privacy.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, owner-ROM stop/wake restage checkpoints now prove parity across hidden timing carryover, visible output state, and retained startup HLE software interrupt history, and the staged loop-front machine now carries the same pre-stop startup interrupt history as the real machine before resume validation continues.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside existing GBA machine integration coverage and test-support seams.
+- GC/Wii internals were intentionally avoided.
+- The workspace already had unrelated GBA cartridge/memory changes and session-log churn present in `git status`; I left those untouched and scoped this unit to the stop/wake machine files above.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_path_stop_wake -- --nocapture`
+  - Result: initially failed after the helper expansion because the stronger parity check exposed missing pre-restage HLE software interrupt history on the staged loop-front machine.
+  - Result after seeding that history into the staged machine: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the owner-ROM startup stop/wake lane by checking whether any other restaged comparison seams still omit hidden future-execution or visible-output surfaces, or move to the next direct GBA bootability seam if a behavior gap now outweighs more parity tightening.

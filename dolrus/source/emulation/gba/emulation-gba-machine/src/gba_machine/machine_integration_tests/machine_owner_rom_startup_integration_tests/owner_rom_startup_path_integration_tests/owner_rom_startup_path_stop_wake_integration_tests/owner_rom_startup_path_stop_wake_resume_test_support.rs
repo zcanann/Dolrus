@@ -64,6 +64,18 @@ fn assert_seeded_stop_request_machine_non_register_surfaces_match_internal(
         full_startup_entry_machine.pending_game_pak_irq_entry_delay_cycles, restaged_loop_front_machine.pending_game_pak_irq_entry_delay_cycles,
         "pending Game Pak IRQ delay diverged {comparison_context}"
     );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_cycle_overrun, restaged_loop_front_machine.arm7tdmi_cycle_overrun,
+        "ARM7TDMI cycle overrun diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_audio_mmio_replay_overrun, restaged_loop_front_machine.arm7tdmi_audio_mmio_replay_overrun,
+        "pending audio MMIO replay overrun diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.staged_multiboot_payload_byte_count, restaged_loop_front_machine.staged_multiboot_payload_byte_count,
+        "staged multiboot payload byte count diverged {comparison_context}"
+    );
     if include_program_status_surface {
         assert_eq!(
             full_startup_entry_machine
@@ -104,6 +116,34 @@ fn assert_seeded_stop_request_machine_non_register_surfaces_match_internal(
             "next-instruction fetch mode diverged {comparison_context}"
         );
     }
+    assert_eq!(
+        full_startup_entry_machine.display_state().unwrap(),
+        restaged_loop_front_machine.display_state().unwrap(),
+        "display state diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.visible_frame(),
+        restaged_loop_front_machine.visible_frame(),
+        "visible frame diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.completed_frame(),
+        restaged_loop_front_machine.completed_frame(),
+        "completed frame diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.next_completed_frame_index, restaged_loop_front_machine.next_completed_frame_index,
+        "next completed frame index diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap(),
+        restaged_loop_front_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap(),
+        "recent HLE software interrupt history diverged {comparison_context}"
+    );
     assert_eq!(
         read_halfword(full_startup_entry_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS),
         read_halfword(restaged_loop_front_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS),
@@ -486,5 +526,10 @@ pub(super) fn assert_seeded_stop_request_machine_surfaces_match(
         read_arm7tdmi_general_register_values(full_startup_entry_machine),
         read_arm7tdmi_general_register_values(restaged_loop_front_machine),
         "general registers diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_register_file(),
+        restaged_loop_front_machine.arm7tdmi_register_file(),
+        "full ARM7TDMI register file diverged {comparison_context}"
     );
 }

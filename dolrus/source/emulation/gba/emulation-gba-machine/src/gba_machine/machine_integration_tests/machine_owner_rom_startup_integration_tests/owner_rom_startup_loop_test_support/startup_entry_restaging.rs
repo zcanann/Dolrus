@@ -1,11 +1,14 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
+use emulation_arm_core::{
+    ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmPrivilegeMode, ArmProgramStatusRegister,
+};
 
 use super::super::super::super::GbaMachine;
 use super::super::super::machine_test_support::{write_halfword, write_word};
 use super::super::owner_rom_startup_addresses::{
-    OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS,
-    OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS,
-    OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, OWNER_ROM_STARTUP_STACK_POINTER,
+    OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS, OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS,
+    OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, OWNER_ROM_STARTUP_STACK_POINTER,
 };
 use super::super::owner_rom_startup_machine_state_support::seed_owner_rom_shared_startup_loop_entry_waitstate_surface;
 
@@ -42,6 +45,7 @@ pub(in super::super) fn stage_owner_rom_startup_entry_current_loop_front_registe
     const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
     const OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_FIRST_WORD_STARTUP_VALUE: u32 = 0x0000_0200;
 
+    seed_owner_rom_startup_entry_banked_register_surface(machine);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER)?;
@@ -98,6 +102,32 @@ fn seed_owner_rom_startup_entry_shared_loop_carryover_surface(machine: &mut GbaM
         .unwrap();
 
     write_word(machine, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER, 0x0000_0000);
+}
+
+fn seed_owner_rom_startup_entry_banked_register_surface(machine: &mut GbaMachine) {
+    const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
+    const OWNER_ROM_STARTUP_ENTRY_SYSTEM_BANKED_LINK_REGISTER: u32 = 0x0801_7B07;
+    const OWNER_ROM_STARTUP_ENTRY_SUPERVISOR_BANKED_LINK_REGISTER: u32 = OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS + 2;
+    const OWNER_ROM_STARTUP_ENTRY_SUPERVISOR_BANKED_SAVED_PROGRAM_STATUS_REGISTER_BITS: u32 = 0x0000_003F;
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let current_program_status_register = register_file.program_status_register();
+            let current_link_register = register_file.read_register(ARM_LINK_REGISTER_INDEX)?;
+            let mut supervisor_program_status_register = current_program_status_register;
+            supervisor_program_status_register.set_privilege_mode(ArmPrivilegeMode::Supervisor);
+
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_STARTUP_ENTRY_SYSTEM_BANKED_LINK_REGISTER)?;
+            register_file.apply_cpsr(supervisor_program_status_register)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_STARTUP_ENTRY_SUPERVISOR_BANKED_LINK_REGISTER)?;
+            register_file.set_saved_program_status_register(ArmProgramStatusRegister::from_bits(
+                OWNER_ROM_STARTUP_ENTRY_SUPERVISOR_BANKED_SAVED_PROGRAM_STATUS_REGISTER_BITS,
+            ))?;
+            register_file.apply_cpsr(current_program_status_register)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, current_link_register)
+        })
+        .unwrap();
 }
 
 fn seed_owner_rom_startup_entry_callback_return_restore_surface(machine: &mut GbaMachine) {

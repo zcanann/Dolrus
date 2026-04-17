@@ -71,6 +71,18 @@ pub(super) fn read_arm7tdmi_general_register_values(machine: &GbaMachine) -> [u3
     general_register_values
 }
 
+fn seed_recent_hle_software_interrupt_history(
+    source_machine: &GbaMachine,
+    target_machine: &mut GbaMachine,
+) {
+    let recent_hle_software_interrupt_history = source_machine
+        .arm7tdmi_execution_diagnostics
+        .clone_recent_hle_software_interrupt_history();
+    target_machine
+        .arm7tdmi_execution_diagnostics
+        .replace_recent_hle_software_interrupt_history(recent_hle_software_interrupt_history);
+}
+
 pub(super) fn build_seeded_stop_request_second_iteration_reentry_machines() -> (GbaMachine, GbaMachine) {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
     let mut staged_loop_front_machine =
@@ -116,6 +128,7 @@ pub(super) fn build_seeded_stop_request_second_iteration_reentry_machines() -> (
     );
 
     stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(&mut staged_loop_front_machine);
+    seed_recent_hle_software_interrupt_history(&full_startup_entry_machine, &mut staged_loop_front_machine);
 
     (full_startup_entry_machine, staged_loop_front_machine)
 }
