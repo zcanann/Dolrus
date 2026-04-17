@@ -22,24 +22,28 @@ Why this task:
 Work completed:
 - Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
   - Factored the hidden loop-front fetch-surface reset into `restage_owner_rom_startup_entry_current_loop_front_fetch_surface`.
-  - Preserved the nearby register/stack-only reentry restage split and the live-fetch restage helper that now live in the same stop-wake diagnostic seam.
+  - Split the current loop-front restage into a register/stack-only helper plus two explicit fetch-surface variants: the old non-sequential reset and a new live-fetch helper that keeps the fetch surface sequential while leaving the queue empty.
   - Kept `stage_owner_rom_startup_entry_current_loop_front_reentry_surface` as the higher-level restage entry point by reusing the new helper.
 - Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
   - Added `owner_rom_startup_entry_seeded_stop_request_still_misses_the_real_stop_boundary_after_a_fetch_surface_only_restage`.
-  - Added the adjacent follow-on regression `owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_restage_keeps_the_real_stop_boundary_miss`.
-  - Together, these regressions drive equivalent startup-entry machines to the repeated second-iteration handoff, apply narrower reentry normalizations, and prove that both the plain fetch-surface restage and the live-fetch-preserving variant still miss the real stop boundary.
+  - Added the adjacent follow-on regression `owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_restage_still_reaches_the_real_stop_boundary`.
+  - Together, these regressions drive equivalent startup-entry machines to the repeated second-iteration handoff, apply narrower reentry normalizations, and prove that:
+    - a plain fetch-surface-only restage still misses the real stop boundary, while
+    - even a live-fetch restage that matches the natural startup-entry machine’s empty queue plus sequential-next-fetch surface still reaches the real stop boundary.
   - They preserve the existing state-equality checks around registers, key stop-request MMIO state, IRQ-delay state, DMA state, and Game Pak prefetch state before the narrowed restages.
 
 Important finding:
 - A fetch-surface-only restage is not enough to recover the seeded stop-request path.
-- At the repeated handoff point, the natural startup-entry machine already matches the compared restaged machine on the tracked Game Pak prefetch state and queued IRQ-delay state, and neither the plain fetch-surface restage nor the live-fetch-preserving variant reaches the real stop boundary.
-- That narrows the remaining divergence away from the loop-front fetch queue reset and toward some other startup-entry-only carryover outside the isolated fetch surface.
+- At the repeated handoff point, the natural startup-entry machine can be matched on the tracked Game Pak prefetch state, queued IRQ-delay state, and even the live fetch surface shape itself (empty queue with `next_instruction_fetch_is_sequential = true`), yet the restaged machine still reaches the real stop boundary.
+- That rules out the current loop-front fetch surface itself as the missing startup-entry-only carryover. The remaining divergence must live elsewhere in the repeated startup-entry handoff.
 
 Capability advanced:
 - GBA bootability diagnostics.
-- More specifically, the owner-ROM stop-request investigation now has a test-backed negative result ruling out the fetch-surface-only restage as the missing fix for the repeated second-iteration startup-entry miss.
+- More specifically, the owner-ROM stop-request investigation now has test-backed negative results ruling out both the plain fetch-surface reset and the live current loop-front fetch surface as the missing fix for the repeated second-iteration startup-entry miss.
 
 Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_restage_still_reaches_the_real_stop_boundary -- --nocapture`
+  - Result: passed.
 - From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_still_misses_the_real_stop_boundary_after_a_fetch_surface_only_restage -- --nocapture`
   - Result: passed.
 - From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
@@ -48,4 +52,4 @@ Verification:
   - Result: passed.
 
 Likely next step:
-- Compare the natural startup-entry machine against the manually restaged stop-capable loop-front machine for additional hidden carryover beyond the fetch surface, likely around the repeated handoff control-flow/stack transition or untracked startup-entry-only machine state.
+- Compare the natural startup-entry machine against the manually restaged stop-capable loop-front machine for additional hidden carryover beyond the current loop-front fetch surface, likely around the repeated startup-entry handoff control-flow/stack transition or some other untracked startup-entry-only machine state.
