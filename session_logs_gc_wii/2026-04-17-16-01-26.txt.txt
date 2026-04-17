@@ -1,0 +1,30 @@
+Session: 2026-04-17 16:01:26
+Lane: gc_wii
+Capability advanced: GC/Wii shared PowerPC interpreter plumbing maintainability by separating execution-state storage from interpreter trait glue and unit tests, reducing churn risk in the current privileged-register bring-up track without changing behavior.
+
+Summary:
+- Split `GekkoExecutionState` and `BroadwayExecutionState` so the core state containers stay in their own files while the shared-interpreter trait adapters moved into dedicated `*_interpreter_execution_state.rs` modules.
+- Moved the execution-state unit tests into dedicated `*_execution_state_tests.rs` files and kept `lib.rs` limited to module declarations and re-exports, matching the cleanup runbook and dependency-rules file/module guidance.
+- Kept the public crate surface unchanged so the ongoing GC/Wii bootability work on SPR/MSR/exception handling can continue without touching unrelated layers.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/lib.rs`
+- `session_logs_gc_wii/2026-04-17-16-01-26.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- No ADR was needed because this was an internal file-responsibility cleanup inside existing GC/Wii PowerPC crate boundaries.
+
+Most likely next step:
+- Continue cleanup in the same shared PowerPC path by tightening execution-state visibility or extracting the next repeated GC/Wii interpreter-facing seam only if it reduces churn around the ongoing privileged-control register bring-up work.

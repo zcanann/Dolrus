@@ -13,6 +13,8 @@ pub const POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 274;
 pub const POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 275;
 pub const POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 26;
 pub const POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 27;
+pub const POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 284;
+pub const POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 285;
 
 pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn special_purpose_register_move_context(&self) -> &'static str;
@@ -28,6 +30,8 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn srr0_value(&self) -> u32;
 
     fn srr1_value(&self) -> u32;
+
+    fn time_base_value(&self) -> u64;
 
     fn sprg_register_value(
         &self,
@@ -67,6 +71,11 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn set_srr1_value(
         &mut self,
         srr1: u32,
+    );
+
+    fn set_time_base_value(
+        &mut self,
+        time_base: u64,
     );
 
     fn set_sprg_register_value(
@@ -116,6 +125,8 @@ where
         }
         POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.srr0_value(),
         POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.srr1_value(),
+        POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.time_base_value() as u32,
+        POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX => (execution_state.time_base_value() >> 32) as u32,
         _ => {
             return Err(unsupported_special_purpose_register_move_error(
                 execution_state.special_purpose_register_move_context(),
@@ -167,6 +178,14 @@ where
         POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX => {
             PowerPcSpecialPurposeRegisterMoveExecutionState::set_srr1_value(execution_state, source_register_value);
         }
+        POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            let next_time_base = (execution_state.time_base_value() & 0xFFFF_FFFF_0000_0000) | u64::from(source_register_value);
+            execution_state.set_time_base_value(next_time_base);
+        }
+        POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            let next_time_base = (u64::from(source_register_value) << 32) | (execution_state.time_base_value() & 0x0000_0000_FFFF_FFFF);
+            execution_state.set_time_base_value(next_time_base);
+        }
         _ => {
             return Err(unsupported_special_purpose_register_move_error(
                 execution_state.special_purpose_register_move_context(),
@@ -186,7 +205,7 @@ fn unsupported_special_purpose_register_move_error(
     current_instruction_address: u32,
 ) -> DolrusError {
     DolrusError::new(format!(
-        "{execution_context} only supports fixed-point exception register, count-register, decrementer, link-register, SPRG0-3, and SRR0/SRR1 special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        "{execution_context} only supports fixed-point exception register, count-register, decrementer, link-register, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
     ))
 }
 
@@ -200,5 +219,7 @@ fn special_purpose_register_move_requires_supervisor_privilege(special_purpose_r
             | POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
     )
 }

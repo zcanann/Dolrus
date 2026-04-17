@@ -1,0 +1,345 @@
+use common_errors::DolrusError;
+use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister};
+use emulation_powerpc_interpreter::{
+    PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
+    PowerPcExceptionReturnExecutionState, PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState,
+    PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
+};
+
+use crate::GekkoExecutionState;
+
+impl PowerPcConditionRegisterMoveExecutionState for GekkoExecutionState {
+    fn condition_register_value(&self) -> u32 {
+        self.condition_register()
+    }
+
+    fn set_general_purpose_register_value(
+        &mut self,
+        register_index: usize,
+        register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_general_purpose_register(register_index, register_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcConditionRegisterFieldMoveExecutionState for GekkoExecutionState {
+    fn condition_register_field_value(
+        &self,
+        field_index: usize,
+    ) -> Result<u8, DolrusError> {
+        self.condition_register_field(field_index)
+    }
+
+    fn general_purpose_register_value(
+        &self,
+        register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.general_purpose_register(register_index)
+    }
+
+    fn set_condition_register_field_value(
+        &mut self,
+        field_index: usize,
+        field_value: u8,
+    ) -> Result<(), DolrusError> {
+        self.set_condition_register_field(field_index, field_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcConditionRegisterLogicalExecutionState for GekkoExecutionState {
+    fn condition_register_bit_value(
+        &self,
+        bit_index: usize,
+    ) -> Result<bool, DolrusError> {
+        self.condition_register_bit(bit_index)
+    }
+
+    fn set_condition_register_bit_value(
+        &mut self,
+        bit_index: usize,
+        bit_value: bool,
+    ) -> Result<(), DolrusError> {
+        self.set_condition_register_bit(bit_index, bit_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcSynchronizationExecutionState for GekkoExecutionState {
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcProgramExceptionExecutionState for GekkoExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn set_srr0_value(
+        &mut self,
+        srr0: u32,
+    ) {
+        self.set_srr0(srr0);
+    }
+
+    fn set_srr1_value(
+        &mut self,
+        srr1: u32,
+    ) {
+        self.set_srr1(srr1);
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcSpecialPurposeRegisterMoveExecutionState for GekkoExecutionState {
+    fn special_purpose_register_move_context(&self) -> &'static str {
+        "gekko interpreter"
+    }
+
+    fn fixed_point_exception_register_value(&self) -> PowerPcFixedPointExceptionRegister {
+        self.fixed_point_exception_register()
+    }
+
+    fn count_register_value(&self) -> u32 {
+        self.count_register()
+    }
+
+    fn decrementer_value(&self) -> u32 {
+        self.decrementer()
+    }
+
+    fn link_register_value(&self) -> u32 {
+        self.link_register()
+    }
+
+    fn srr0_value(&self) -> u32 {
+        self.srr0()
+    }
+
+    fn srr1_value(&self) -> u32 {
+        self.srr1()
+    }
+
+    fn time_base_value(&self) -> u64 {
+        self.time_base()
+    }
+
+    fn sprg_register_value(
+        &self,
+        sprg_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.sprg_register(sprg_register_index)
+    }
+
+    fn general_purpose_register_value(
+        &self,
+        register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.general_purpose_register(register_index)
+    }
+
+    fn set_fixed_point_exception_register_value(
+        &mut self,
+        fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
+    ) {
+        self.set_fixed_point_exception_register(fixed_point_exception_register);
+    }
+
+    fn set_count_register_value(
+        &mut self,
+        count_register: u32,
+    ) {
+        self.set_count_register(count_register);
+    }
+
+    fn set_decrementer_value(
+        &mut self,
+        decrementer: u32,
+    ) {
+        self.set_decrementer(decrementer);
+    }
+
+    fn set_link_register_value(
+        &mut self,
+        link_register: u32,
+    ) {
+        self.set_link_register(link_register);
+    }
+
+    fn set_srr0_value(
+        &mut self,
+        srr0: u32,
+    ) {
+        self.set_srr0(srr0);
+    }
+
+    fn set_srr1_value(
+        &mut self,
+        srr1: u32,
+    ) {
+        self.set_srr1(srr1);
+    }
+
+    fn set_time_base_value(
+        &mut self,
+        time_base: u64,
+    ) {
+        self.set_time_base(time_base);
+    }
+
+    fn set_sprg_register_value(
+        &mut self,
+        sprg_register_index: usize,
+        sprg_register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_sprg_register(sprg_register_index, sprg_register_value)
+    }
+
+    fn set_general_purpose_register_value(
+        &mut self,
+        register_index: usize,
+        register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_general_purpose_register(register_index, register_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcMachineStateRegisterMoveExecutionState for GekkoExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn general_purpose_register_value(
+        &self,
+        register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.general_purpose_register(register_index)
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
+    }
+
+    fn set_general_purpose_register_value(
+        &mut self,
+        register_index: usize,
+        register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_general_purpose_register(register_index, register_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcExceptionReturnExecutionState for GekkoExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn srr0_value(&self) -> u32 {
+        self.srr0()
+    }
+
+    fn srr1_value(&self) -> u32 {
+        self.srr1()
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcSystemCallExecutionState for GekkoExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn set_srr0_value(
+        &mut self,
+        srr0: u32,
+    ) {
+        self.set_srr0(srr0);
+    }
+
+    fn set_srr1_value(
+        &mut self,
+        srr1: u32,
+    ) {
+        self.set_srr1(srr1);
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
