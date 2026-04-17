@@ -334,6 +334,36 @@ fn executes_move_from_condition_register_through_the_gamecube_machine_fetch_surf
 }
 
 #[test]
+fn executes_move_to_condition_register_fields_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[6] = 0x1234_5678;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_condition_register(0xA0B0_C0D0);
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_move_to_condition_register_fields_instruction(6, 0xA4))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x1030_C6D0);
+    assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x1234_5678);
+    assert_eq!(execution_state.program_counter(), 0x8000_3404);
+}
+
+#[test]
 fn captures_the_first_main_dol_mem1_reads_when_requested() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -460,6 +490,13 @@ fn encode_compare_logical_instruction(
 
 fn encode_move_from_condition_register_instruction(target_register_index: u32) -> u32 {
     (31 << 26) | (target_register_index << 21) | (19 << 1)
+}
+
+fn encode_move_to_condition_register_fields_instruction(
+    source_register_index: u32,
+    condition_register_field_mask: u8,
+) -> u32 {
+    (31 << 26) | (source_register_index << 21) | (u32::from(condition_register_field_mask) << 12) | (144 << 1)
 }
 
 fn encode_branch_conditional_instruction(

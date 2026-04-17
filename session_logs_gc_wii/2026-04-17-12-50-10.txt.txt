@@ -1,0 +1,32 @@
+Session: 2026-04-17 12:50:10
+Lane: gc_wii
+Capability advanced: GC/Wii shared PowerPC bring-up maintainability by removing duplicated `mfcr` execution plumbing so future CR/system-register work lands once in shared interpreter code instead of diverging across Gekko and Broadway.
+
+Summary:
+- Removed the duplicate per-console `mfcr` executor modules that the previous session had added under both Gekko and Broadway interpreter entry trees.
+- Added one shared PowerPC condition-register move helper in `emulation-powerpc-interpreter` and implemented the minimal execution-state trait hooks in both Gekko and Broadway execution states.
+- Rewired the Gekko and Broadway dispatch surfaces to decode the target GPR locally and call the shared helper, shrinking the per-console instruction plumbing without changing behavior or layering.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_condition_register_moves.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_condition_register_instructions.rs` (deleted)
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_condition_register_instructions.rs` (deleted)
+- `session_logs_gc_wii/2026-04-17-12-50-10.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii controlled-burn task.
+- No ADR was needed because this only removed duplicate implementation detail inside the existing shared PowerPC interpreter boundary.
+
+Most likely next step:
+- Continue controlled-burn cleanup in the same shared PowerPC area by removing the next obvious duplicated helper surface between Gekko and Broadway, or resume opcode expansion with the next CR/system-register instruction that benefits both consoles such as `mtcrf`.

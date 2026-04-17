@@ -27,6 +27,7 @@ pub(super) const POWERPC_PRIMARY_OPCODE_STHU: u32 = 45;
 pub(super) const POWERPC_BRANCH_CONDITIONAL_TO_LINK_SECONDARY_OPCODE: u32 = 16;
 pub(super) const POWERPC_BRANCH_CONDITIONAL_TO_COUNT_SECONDARY_OPCODE: u32 = 528;
 pub(super) const POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE: u32 = 19;
+pub(super) const POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE: u32 = 144;
 pub(super) const POWERPC_COMPARE_SECONDARY_OPCODE: u32 = 0;
 pub(super) const POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE: u32 = 32;
 pub(super) const POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 339;
@@ -45,6 +46,10 @@ pub(super) fn decode_target_register_index(instruction_word: u32) -> usize {
 
 pub(super) fn decode_source_register_index(instruction_word: u32) -> usize {
     ((instruction_word >> 21) & 0x1F) as usize
+}
+
+pub(super) fn decode_condition_register_field_mask(instruction_word: u32) -> u8 {
+    ((instruction_word >> 12) & 0xFF) as u8
 }
 
 pub(super) fn decode_base_register_index(instruction_word: u32) -> usize {

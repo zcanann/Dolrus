@@ -9,12 +9,12 @@ use crate::{BroadwayExecutionState, BroadwayMemoryAccess, execute_broadway_instr
 use super::broadway_decoder::{
     POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE,
-    POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
-    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
-    POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU,
-    POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
-    POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
-    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
+    POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE,
+    POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE, POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS,
+    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU,
+    POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB,
+    POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
 };
 
 #[test]
@@ -172,6 +172,29 @@ fn executes_move_from_condition_register_after_compare_updates() {
     assert_eq!(execution_state.condition_register(), 0x4000_0000);
     assert_eq!(execution_state.general_purpose_register(9).unwrap(), 0x4000_0000);
     assert_eq!(execution_state.program_counter(), 0x8000_3108);
+}
+
+#[test]
+fn executes_move_to_condition_register_fields_with_a_sparse_mask() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[6] = 0x1234_5678;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_condition_register(0xA0B0_C0D0);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_move_to_condition_register_fields_instruction(6, 0xA4))]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x1030_C6D0);
+    assert_eq!(execution_state.general_purpose_register(6).unwrap(), 0x1234_5678);
+    assert_eq!(execution_state.program_counter(), 0x8000_3104);
 }
 
 #[test]
@@ -782,6 +805,16 @@ fn encode_move_from_special_purpose_register_instruction(
 
 fn encode_move_from_condition_register_instruction(target_register_index: u32) -> u32 {
     (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (target_register_index << 21) | (POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE << 1)
+}
+
+fn encode_move_to_condition_register_fields_instruction(
+    source_register_index: u32,
+    condition_register_field_mask: u8,
+) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26)
+        | (source_register_index << 21)
+        | (u32::from(condition_register_field_mask) << 12)
+        | (POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE << 1)
 }
 
 fn encode_move_to_special_purpose_register_instruction(

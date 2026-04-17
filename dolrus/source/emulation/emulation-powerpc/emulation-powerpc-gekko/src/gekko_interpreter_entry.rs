@@ -1,5 +1,4 @@
 mod gekko_branch_instructions;
-mod gekko_condition_register_instructions;
 mod gekko_decoder;
 mod gekko_dispatch;
 mod gekko_immediate_instructions;

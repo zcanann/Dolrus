@@ -1,19 +1,21 @@
 use common_errors::DolrusError;
-use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
+use emulation_powerpc_interpreter::{
+    InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome, execute_move_from_condition_register, execute_move_to_condition_register_fields,
+};
 
 use crate::{GekkoExecutionState, GekkoMemoryAccess};
 
 use super::gekko_branch_instructions::{execute_branch_conditional_immediate, execute_branch_conditional_to_register, execute_branch_immediate};
-use super::gekko_condition_register_instructions::execute_move_from_condition_register;
 use super::gekko_decoder::{
     POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE,
-    POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
-    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE,
-    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE,
-    POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU,
-    POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
-    POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
-    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
+    POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE,
+    POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE, POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS,
+    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ,
+    POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU,
+    POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH,
+    POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, decode_condition_register_field_mask, decode_source_register_index,
+    decode_target_register_index,
 };
 use super::gekko_immediate_instructions::{
     execute_add_immediate, execute_add_immediate_shifted, execute_compare, execute_compare_immediate, execute_compare_logical,
@@ -103,8 +105,14 @@ fn execute_extended_opcode(
     match secondary_opcode {
         POWERPC_COMPARE_SECONDARY_OPCODE => execute_compare(execution_state, current_instruction_address, instruction_word),
         POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE => {
-            execute_move_from_condition_register(execution_state, current_instruction_address, instruction_word)
+            execute_move_from_condition_register(execution_state, current_instruction_address, decode_target_register_index(instruction_word))
         }
+        POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE => execute_move_to_condition_register_fields(
+            execution_state,
+            current_instruction_address,
+            decode_source_register_index(instruction_word),
+            decode_condition_register_field_mask(instruction_word),
+        ),
         POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE => execute_compare_logical(execution_state, current_instruction_address, instruction_word),
         POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE => {
             execute_move_from_special_purpose_register(execution_state, current_instruction_address, instruction_word)
