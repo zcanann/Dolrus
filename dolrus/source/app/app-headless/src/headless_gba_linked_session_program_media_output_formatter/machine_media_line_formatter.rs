@@ -3,8 +3,8 @@ use emulation_session_types::SessionId;
 
 use super::machine_media_field_formatter::{
     format_final_machine_display_fragment, format_final_machine_recent_hle_software_interrupt_fragment, format_final_machine_runtime_fragment,
-    format_machine_cartridge_hardware_fragment, format_optional_cartridge_rom_source_path_field, format_optional_program_load_report_fields,
-    format_optional_program_media_provenance_field, format_program_load_report_fields,
+    format_final_machine_serial_fragment, format_machine_cartridge_hardware_fragment, format_optional_cartridge_rom_source_path_field,
+    format_optional_program_load_report_fields, format_optional_program_media_provenance_field, format_program_load_report_fields,
 };
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
@@ -32,7 +32,7 @@ pub(crate) fn format_final_machine_media_line(
     final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
 ) -> String {
     format!(
-        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}{}{}{}",
+        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}{}{}{}{}",
         session_id.0,
         final_machine_media_view.console_index(),
         format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
@@ -40,6 +40,7 @@ pub(crate) fn format_final_machine_media_line(
         format_optional_cartridge_rom_source_path_field(final_machine_media_view.cartridge_rom_source_path()),
         format_final_machine_display_fragment(final_machine_media_view.machine_display_state()),
         format_final_machine_runtime_fragment(final_machine_media_view.machine_runtime_state()),
+        format_final_machine_serial_fragment(final_machine_media_view.machine_serial_port_snapshot()),
         format_final_machine_recent_hle_software_interrupt_fragment(final_machine_media_view.machine_recent_hle_software_interrupt_state()),
         format_machine_cartridge_hardware_fragment(final_machine_media_view.machine_cartridge_hardware_snapshot()),
     )

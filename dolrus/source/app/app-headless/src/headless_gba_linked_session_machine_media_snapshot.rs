@@ -3,10 +3,12 @@ use emulation_gba_machine::{
     GbaMachineCartridgeHardwareState, GbaMachineDisplayState, GbaMachineExecutionDiagnosticReport, GbaMachineRecentHleSoftwareInterruptState,
     GbaMachineRuntimeState,
 };
+use emulation_gba_serial::GbaSerialPortState;
 
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
 pub type HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot = GbaMachineCartridgeHardwareState;
+pub type HeadlessGbaLinkedSessionMachineSerialPortSnapshot = GbaSerialPortState;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionMachineMediaSnapshot {
@@ -15,6 +17,7 @@ pub struct HeadlessGbaLinkedSessionMachineMediaSnapshot {
     cartridge_rom_source_path: Option<String>,
     machine_display_state: Option<GbaMachineDisplayState>,
     machine_runtime_state: Option<GbaMachineRuntimeState>,
+    machine_serial_port_snapshot: Option<HeadlessGbaLinkedSessionMachineSerialPortSnapshot>,
     machine_execution_diagnostic_report: Option<GbaMachineExecutionDiagnosticReport>,
     machine_recent_hle_software_interrupt_state: Option<GbaMachineRecentHleSoftwareInterruptState>,
     machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
@@ -32,6 +35,7 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
             cartridge_rom_source_path,
             machine_display_state: None,
             machine_runtime_state: None,
+            machine_serial_port_snapshot: None,
             machine_execution_diagnostic_report: None,
             machine_recent_hle_software_interrupt_state: None,
             machine_cartridge_hardware_snapshot: None,
@@ -51,6 +55,14 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
         machine_runtime_state: Option<GbaMachineRuntimeState>,
     ) -> Self {
         self.machine_runtime_state = machine_runtime_state;
+        self
+    }
+
+    pub(crate) fn with_serial_port_snapshot(
+        mut self,
+        machine_serial_port_snapshot: Option<HeadlessGbaLinkedSessionMachineSerialPortSnapshot>,
+    ) -> Self {
+        self.machine_serial_port_snapshot = machine_serial_port_snapshot;
         self
     }
 
@@ -96,6 +108,10 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
 
     pub const fn machine_runtime_state(&self) -> Option<GbaMachineRuntimeState> {
         self.machine_runtime_state
+    }
+
+    pub fn machine_serial_port_snapshot(&self) -> Option<&HeadlessGbaLinkedSessionMachineSerialPortSnapshot> {
+        self.machine_serial_port_snapshot.as_ref()
     }
 
     pub fn machine_execution_diagnostic_report(&self) -> Option<&GbaMachineExecutionDiagnosticReport> {
@@ -150,6 +166,10 @@ impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
 
     pub const fn machine_runtime_state(&self) -> Option<GbaMachineRuntimeState> {
         self.machine_media_snapshot.machine_runtime_state()
+    }
+
+    pub fn machine_serial_port_snapshot(&self) -> Option<&'a HeadlessGbaLinkedSessionMachineSerialPortSnapshot> {
+        self.machine_media_snapshot.machine_serial_port_snapshot()
     }
 
     pub fn machine_execution_diagnostic_report(&self) -> Option<&'a GbaMachineExecutionDiagnosticReport> {

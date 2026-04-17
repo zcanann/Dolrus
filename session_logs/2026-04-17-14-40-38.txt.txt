@@ -1,0 +1,46 @@
+2026-04-17 14:40:38
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Moved away from a third consecutive desktop-summary-only pass and chose a GBA owner-diagnostic seam instead.
+- Surfaced live GBA serial state in headless `final-media` output so launches can report pending JoyBus work, unsupported serial activity, and active serial transfers from the existing owner-facing run path.
+
+Why this task
+- The last two sessions both improved the desktop launch summary surface. Per the README anti-stall guidance, another narrow summary-only pass was no longer the highest-leverage move.
+- Serial state was already tracked in the emulation layer, but final owner-facing machine snapshots dropped it entirely.
+- This was a bounded GBA/core-adjacent debugging improvement that helps diagnose stalled or partially working launches, especially around JoyBus and other serial-backed behavior, without touching GC/Wii internals.
+
+Files changed
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_field_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_line_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`
+- `dolrus/Cargo.lock`
+
+Implementation notes
+- Added a serial-port snapshot field to the headless final machine media snapshot and collected it from the linked-session machine media collection seam.
+- Added a focused `final-media` serial formatter that stays quiet for default idle serial state but emits a `serial(...)` fragment when the state is owner-visible.
+- Covered two high-signal cases:
+  - pending JoyBus host work with unsupported JoyBus activity and surfaced control/status/transmit state
+  - active multiplayer serial transfers with surfaced transfer progress and payload state
+- Kept cartridge save write-back reporting behavior unchanged after briefly testing serial snapshot propagation there; the final scope stayed on `final-media`.
+
+Capability advanced
+- Usable launch path.
+- More specifically, owner-facing GBA runs now preserve serial/JoyBus execution context in the same structured `final-media` surface that already carried display/runtime/HLE/cartridge state.
+
+Architecture / scope notes
+- The work stayed in the GBA/headless app path and reused existing emulation-layer serial state instead of introducing new cross-layer abstractions.
+- No ADR was needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless final_machine_media_formatter_reports_ -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.

@@ -1,6 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_gba_machine::{GbaMachineDisplayState, GbaMachineExecutionDiagnosticReport, GbaMachineRecentHleSoftwareInterruptState};
+use emulation_gba_serial::GbaSerialMode;
 use emulation_session_types::SessionId;
 
 use super::{
@@ -265,6 +266,47 @@ fn final_machine_media_formatter_reports_live_runtime_state() {
 
     assert!(formatted_line.contains("cpu(exec=0,pc=none,mode=Arm,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)"));
     assert!(formatted_line.ends_with("irq(ime=0x0000,ie=0x0000,if=0x0000,postflg=0x00)"));
+}
+
+#[test]
+fn final_machine_media_formatter_reports_pending_joybus_serial_state() {
+    let mut machine = emulation_gba_machine::GbaMachine::new().unwrap();
+    machine.write_serial_mode_control(0xC000).unwrap();
+    machine.write_serial_joybus_status(0x0030).unwrap();
+    machine.write_serial_joybus_transmit_data(0x1122_3344).unwrap();
+    let machine_media_snapshot =
+        HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_serial_port_snapshot(Some(machine.serial_port_state().unwrap()));
+
+    let formatted_line = format_final_machine_media_line(SessionId(228), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+    assert!(formatted_line.contains("serial(mode=JoyBus"));
+    assert!(formatted_line.contains("unsupported=JoyBus"));
+    assert!(formatted_line.contains("pending=Transfer"));
+    assert!(formatted_line.contains("joybus_control=0x0000"));
+    assert!(formatted_line.contains("joybus_status=0x0038"));
+    assert!(
+        formatted_line.ends_with("serial(mode=JoyBus,unsupported=JoyBus,pending=Transfer,joybus_control=0x0000,joybus_status=0x0038,joybus_tx=0x11223344)")
+    );
+}
+
+#[test]
+fn final_machine_media_formatter_reports_active_multiplayer_serial_transfers() {
+    let mut machine = emulation_gba_machine::GbaMachine::new().unwrap();
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.set_serial_connected_device_count(2).unwrap();
+    machine.write_serial_multiplayer_send_data(0xCAFE).unwrap();
+    machine.write_serial_control(0x2082).unwrap();
+    let serial_port_snapshot = machine.serial_port_state().unwrap();
+    assert_eq!(serial_port_snapshot.mode(), GbaSerialMode::Multiplayer);
+    let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_serial_port_snapshot(Some(serial_port_snapshot));
+
+    let formatted_line = format_final_machine_media_line(SessionId(229), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+    assert!(formatted_line.contains("serial(mode=Multiplayer"));
+    assert!(formatted_line.contains("transfer=Multiplayer(state=running,rem="));
+    assert!(formatted_line.contains("devices=2"));
+    assert!(formatted_line.contains("device_id=0"));
+    assert!(formatted_line.contains("send=0xCAFE)"));
 }
 
 #[test]

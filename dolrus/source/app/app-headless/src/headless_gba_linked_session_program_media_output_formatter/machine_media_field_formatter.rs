@@ -3,6 +3,7 @@ use emulation_gba_machine::{
     GbaCartridgeEepromCommandState, GbaCartridgeEepromState, GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRecentHleSoftwareInterruptState,
     GbaMachineRuntimeState,
 };
+use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
 
 use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
@@ -138,6 +139,73 @@ pub(super) fn format_final_machine_runtime_fragment(machine_runtime_state: Optio
     )
 }
 
+pub(super) fn format_final_machine_serial_fragment(machine_serial_port_snapshot: Option<&GbaSerialPortState>) -> String {
+    let Some(machine_serial_port_snapshot) = machine_serial_port_snapshot else {
+        return String::new();
+    };
+    if !serial_port_snapshot_has_owner_visible_surface(machine_serial_port_snapshot) {
+        return String::new();
+    }
+
+    let mut fragment = format!(" serial(mode={:?}", machine_serial_port_snapshot.mode());
+    if let Some(unsupported_activity) = machine_serial_port_snapshot.unsupported_activity() {
+        fragment.push_str(&format!(",unsupported={unsupported_activity:?}"));
+    }
+
+    if let Some(pending_joybus_host_command) = machine_serial_port_snapshot.pending_joybus_host_command() {
+        fragment.push_str(&format!(
+            ",pending={pending_joybus_host_command:?},joybus_control=0x{:04X},joybus_status=0x{:04X},joybus_tx=0x{:08X}",
+            machine_serial_port_snapshot.joybus_control(),
+            machine_serial_port_snapshot.joybus_status(),
+            machine_serial_port_snapshot.joybus_transmit_data(),
+        ));
+        if machine_serial_port_snapshot.joybus_receive_data() != 0 {
+            fragment.push_str(&format!(",joybus_rx=0x{:08X}", machine_serial_port_snapshot.joybus_receive_data()));
+        }
+    } else if matches!(machine_serial_port_snapshot.mode(), GbaSerialMode::JoyBus)
+        && (machine_serial_port_snapshot.joybus_control() != 0
+            || machine_serial_port_snapshot.joybus_status() != 0
+            || machine_serial_port_snapshot.joybus_transmit_data() != 0
+            || machine_serial_port_snapshot.joybus_receive_data() != 0)
+    {
+        fragment.push_str(&format!(
+            ",joybus_control=0x{:04X},joybus_status=0x{:04X},joybus_tx=0x{:08X}",
+            machine_serial_port_snapshot.joybus_control(),
+            machine_serial_port_snapshot.joybus_status(),
+            machine_serial_port_snapshot.joybus_transmit_data(),
+        ));
+        if machine_serial_port_snapshot.joybus_receive_data() != 0 {
+            fragment.push_str(&format!(",joybus_rx=0x{:08X}", machine_serial_port_snapshot.joybus_receive_data()));
+        }
+    }
+
+    if let Some(active_transfer) = machine_serial_port_snapshot.active_transfer() {
+        fragment.push_str(&format!(",transfer={}", format_serial_transfer_surface(&active_transfer)));
+    } else {
+        match machine_serial_port_snapshot.mode() {
+            GbaSerialMode::Multiplayer => {
+                fragment.push_str(&format!(
+                    ",devices={},device_id={},ready={},send=0x{:04X}",
+                    machine_serial_port_snapshot.connected_device_count(),
+                    machine_serial_port_snapshot.multiplayer_device_id(),
+                    enabled_to_binary_digit(machine_serial_port_snapshot.multiplayer_ready()),
+                    machine_serial_port_snapshot.multiplayer_send_data(),
+                ));
+            }
+            GbaSerialMode::Normal8 if machine_serial_port_snapshot.normal_8_data() != 0 => {
+                fragment.push_str(&format!(",send=0x{:02X}", machine_serial_port_snapshot.normal_8_data()));
+            }
+            GbaSerialMode::Normal32 if machine_serial_port_snapshot.normal_32_data() != 0 => {
+                fragment.push_str(&format!(",send=0x{:08X}", machine_serial_port_snapshot.normal_32_data()));
+            }
+            GbaSerialMode::Normal8 | GbaSerialMode::Normal32 | GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => {}
+        }
+    }
+
+    fragment.push(')');
+    fragment
+}
+
 pub(super) fn format_final_machine_recent_hle_software_interrupt_fragment(
     machine_recent_hle_software_interrupt_state: Option<&GbaMachineRecentHleSoftwareInterruptState>
 ) -> String {
@@ -175,6 +243,57 @@ fn format_low_power_state(low_power_state: GbaMachineLowPowerState) -> &'static 
     match low_power_state {
         GbaMachineLowPowerState::Halt => "Halt",
         GbaMachineLowPowerState::Stop => "Stop",
+    }
+}
+
+fn serial_port_snapshot_has_owner_visible_surface(machine_serial_port_snapshot: &GbaSerialPortState) -> bool {
+    machine_serial_port_snapshot.mode() != GbaSerialMode::Normal8
+        || machine_serial_port_snapshot.unsupported_activity().is_some()
+        || machine_serial_port_snapshot
+            .pending_joybus_host_command()
+            .is_some()
+        || machine_serial_port_snapshot.active_transfer().is_some()
+        || machine_serial_port_snapshot.joybus_control() != 0
+        || machine_serial_port_snapshot.joybus_status() != 0
+        || machine_serial_port_snapshot.joybus_transmit_data() != 0
+        || machine_serial_port_snapshot.joybus_receive_data() != 0
+        || machine_serial_port_snapshot.multiplayer_send_data() != 0
+        || machine_serial_port_snapshot.normal_8_data() != 0
+        || machine_serial_port_snapshot.normal_32_data() != 0
+        || machine_serial_port_snapshot.connected_device_count() != 1
+        || machine_serial_port_snapshot.multiplayer_device_id() != 0
+        || machine_serial_port_snapshot.multiplayer_ready()
+}
+
+fn format_serial_transfer_surface(active_transfer: &GbaSerialTransferRequest) -> String {
+    let transfer_state = if active_transfer.ready_to_finish() { "ready" } else { "running" };
+
+    match active_transfer {
+        GbaSerialTransferRequest::Multiplayer {
+            connected_device_count,
+            device_id,
+            send_data,
+            remaining_cycle_count,
+            total_cycle_count,
+        } => {
+            format!(
+                "Multiplayer(state={transfer_state},rem={remaining_cycle_count}/{total_cycle_count},devices={connected_device_count},device_id={device_id},send=0x{send_data:04X})"
+            )
+        }
+        GbaSerialTransferRequest::Normal8 {
+            send_data,
+            remaining_cycle_count,
+            total_cycle_count,
+        } => {
+            format!("Normal8(state={transfer_state},rem={remaining_cycle_count}/{total_cycle_count},send=0x{send_data:02X})")
+        }
+        GbaSerialTransferRequest::Normal32 {
+            send_data,
+            remaining_cycle_count,
+            total_cycle_count,
+        } => {
+            format!("Normal32(state={transfer_state},rem={remaining_cycle_count}/{total_cycle_count},send=0x{send_data:08X})")
+        }
     }
 }
 
