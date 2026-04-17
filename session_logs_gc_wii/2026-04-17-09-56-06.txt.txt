@@ -1,0 +1,29 @@
+Session: 2026-04-17 09:56:06
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability by exposing direct main-DOL step capture as a first-class dock action with its own reopenable JSON artifact, so the owner can move from disc selection into stepped execution output without routing through the full diagnostics bundle.
+
+Summary:
+- Added a dedicated app-desktop to app-headless bridge for `gc-wii-disc-main-dol-step`, including direct JSON artifact output alongside the existing direct inspection and boot-state seams.
+- Extended the GC/Wii direct-execution state model to track main-DOL step runs, status text, output-source labeling, artifact metadata, and artifact reopening without replacing the latest successful shared diagnostics bundle.
+- Added a `Main DOL` direct action to the docked GC/Wii selection row and surfaced the latest direct main-DOL artifact in the Output dock when that action is the latest direct result.
+- Expanded copy-ready GC/Wii command preview generation so both current-selection and last-successful sections now include direct main-DOL step commands with stable direct artifact paths.
+- Added focused tests for the new command argument shape, direct-execution result tracking, artifact reopening, status text, and command preview coverage.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-09-56-06.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii unit and were already present before this session.
+- No ADR was needed because this session only extended the existing direct GC/Wii desktop/headless seam and did not change crate boundaries or layer direction.
+
+Most likely next step:
+- Surface a slightly richer direct main-DOL output summary in the dock itself, so the owner can see stop reason and artifact availability at a glance before opening the JSON file.

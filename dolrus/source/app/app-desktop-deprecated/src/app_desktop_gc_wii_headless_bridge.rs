@@ -30,6 +30,18 @@ fn build_gc_wii_boot_state_headless_bridge_command_arguments(
     command_arguments
 }
 
+fn build_gc_wii_main_dol_step_headless_bridge_command_arguments(
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    launch_capture_json_file_path: &Path,
+) -> Vec<String> {
+    let mut command_arguments = build_gc_wii_headless_bridge_command_arguments_with_subcommand(diagnostics_plan, |diagnostics_plan| {
+        diagnostics_plan.to_headless_main_dol_step_command_arguments()
+    });
+    command_arguments.push("--launch-capture-json-file".to_owned());
+    command_arguments.push(launch_capture_json_file_path.display().to_string());
+    command_arguments
+}
+
 fn build_gc_wii_headless_bridge_command_arguments_with_subcommand<CommandArgumentBuilder>(
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
     command_argument_builder: CommandArgumentBuilder,
@@ -80,6 +92,19 @@ pub(crate) fn execute_gc_wii_disc_boot_state_through_headless_bridge(
     )
 }
 
+pub(crate) fn execute_gc_wii_disc_main_dol_step_through_headless_bridge(
+    working_directory: &Path,
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    launch_capture_json_file_path: &Path,
+) -> Result<String, DolrusError> {
+    execute_gc_wii_disc_main_dol_step_through_headless_bridge_with_executor(
+        working_directory,
+        diagnostics_plan,
+        launch_capture_json_file_path,
+        run_command_for_gc_wii_headless_bridge,
+    )
+}
+
 fn execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor<CommandExecutor>(
     working_directory: &Path,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
@@ -114,6 +139,19 @@ where
     CommandExecutor: FnOnce(&Path, &str, &[String]) -> Result<String, DolrusError>,
 {
     let command_arguments = build_gc_wii_boot_state_headless_bridge_command_arguments(diagnostics_plan, launch_capture_json_file_path);
+    command_executor(working_directory, HEADLESS_BRIDGE_PROGRAM, &command_arguments)
+}
+
+fn execute_gc_wii_disc_main_dol_step_through_headless_bridge_with_executor<CommandExecutor>(
+    working_directory: &Path,
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    launch_capture_json_file_path: &Path,
+    command_executor: CommandExecutor,
+) -> Result<String, DolrusError>
+where
+    CommandExecutor: FnOnce(&Path, &str, &[String]) -> Result<String, DolrusError>,
+{
+    let command_arguments = build_gc_wii_main_dol_step_headless_bridge_command_arguments(diagnostics_plan, launch_capture_json_file_path);
     command_executor(working_directory, HEADLESS_BRIDGE_PROGRAM, &command_arguments)
 }
 
@@ -171,8 +209,9 @@ mod tests {
 
     use super::{
         build_gc_wii_boot_state_headless_bridge_command_arguments, build_gc_wii_headless_bridge_command_arguments, build_gc_wii_headless_bridge_command_line,
-        build_gc_wii_inspection_headless_bridge_command_arguments, execute_gc_wii_disc_boot_state_through_headless_bridge_with_executor,
-        execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor, execute_gc_wii_disc_inspection_through_headless_bridge_with_executor,
+        build_gc_wii_inspection_headless_bridge_command_arguments, build_gc_wii_main_dol_step_headless_bridge_command_arguments,
+        execute_gc_wii_disc_boot_state_through_headless_bridge_with_executor, execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor,
+        execute_gc_wii_disc_inspection_through_headless_bridge_with_executor, execute_gc_wii_disc_main_dol_step_through_headless_bridge_with_executor,
     };
     use crate::{AppDesktopGcWiiDiscDiagnosticsOptions, build_gc_wii_disc_diagnostics_plan};
 
@@ -293,6 +332,59 @@ mod tests {
     }
 
     #[test]
+    fn build_gc_wii_main_dol_step_headless_bridge_command_arguments_prefixes_the_current_headless_main_dol_step_invocation() {
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario Galaxy.iso"))
+                .with_game_library_gc_wii_disc_query("Mario Galaxy.iso")
+                .with_gamecube_ipl_file_path(PathBuf::from("C:/roms/gc-ipl.bin"))
+                .with_maximum_apploader_callback_instruction_count(96)
+                .with_main_dol_instruction_count(18)
+                .with_main_dol_trace_instruction_count(4)
+                .with_main_dol_read_capture_limit(3)
+                .with_main_dol_write_capture_limit(2)
+                .with_main_dol_capture_address_range(0x8000_3200, 0x8000_3210)
+                .with_wii_common_key(1, [0x42; 16]),
+        )
+        .unwrap();
+        let launch_capture_json_file_path = Path::new("C:/captures/direct-main-dol-step.json");
+
+        assert_eq!(
+            build_gc_wii_main_dol_step_headless_bridge_command_arguments(&diagnostics_plan, launch_capture_json_file_path),
+            vec![
+                "run".to_owned(),
+                "-q".to_owned(),
+                "-p".to_owned(),
+                "app-headless".to_owned(),
+                "--".to_owned(),
+                "gc-wii-disc-main-dol-step".to_owned(),
+                "--game-library-gc-wii-disc".to_owned(),
+                "Mario Galaxy.iso".to_owned(),
+                "--gamecube-ipl-file".to_owned(),
+                "C:/roms/gc-ipl.bin".to_owned(),
+                "--max-apploader-callback-instructions".to_owned(),
+                "96".to_owned(),
+                "--main-dol-instructions".to_owned(),
+                "18".to_owned(),
+                "--main-dol-trace-instructions".to_owned(),
+                "4".to_owned(),
+                "--main-dol-read-capture-limit".to_owned(),
+                "3".to_owned(),
+                "--main-dol-write-capture-limit".to_owned(),
+                "2".to_owned(),
+                "--main-dol-capture-address-start".to_owned(),
+                "0x80003200".to_owned(),
+                "--main-dol-capture-address-end".to_owned(),
+                "0x80003210".to_owned(),
+                "--wii-common-key".to_owned(),
+                "1=42424242424242424242424242424242".to_owned(),
+                "--launch-capture-json-file".to_owned(),
+                "C:/captures/direct-main-dol-step.json".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
     fn execute_gc_wii_disc_diagnostics_through_headless_bridge_passes_the_expected_command_to_the_executor() {
         let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
             Path::new("C:/Projects/Dolrus/dolrus"),
@@ -370,5 +462,34 @@ mod tests {
         .unwrap();
 
         assert_eq!(headless_output, "Dolrus headless GC/Wii disc boot-state capture completed.");
+    }
+
+    #[test]
+    fn execute_gc_wii_disc_main_dol_step_through_headless_bridge_passes_the_expected_command_to_the_executor() {
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Galaxy.iso")).with_game_library_gc_wii_disc_query("Galaxy.iso"),
+        )
+        .unwrap();
+        let launch_capture_json_file_path = Path::new("C:/captures/direct-main-dol-step.json");
+
+        let headless_output = execute_gc_wii_disc_main_dol_step_through_headless_bridge_with_executor(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &diagnostics_plan,
+            launch_capture_json_file_path,
+            |working_directory, command_program, command_arguments| {
+                assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
+                assert_eq!(command_program, "cargo");
+                assert_eq!(command_arguments[0], "run");
+                assert_eq!(command_arguments[3], "app-headless");
+                assert_eq!(command_arguments[5], "gc-wii-disc-main-dol-step");
+                assert_eq!(command_arguments[18], "--launch-capture-json-file");
+                assert_eq!(command_arguments[19], "C:/captures/direct-main-dol-step.json");
+                Ok("Dolrus headless GC/Wii disc main-DOL step completed.".to_owned())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(headless_output, "Dolrus headless GC/Wii disc main-DOL step completed.");
     }
 }

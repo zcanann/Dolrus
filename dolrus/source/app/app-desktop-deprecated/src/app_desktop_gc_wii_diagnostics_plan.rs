@@ -296,6 +296,37 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
         command_arguments
     }
 
+    pub fn to_headless_main_dol_step_command_arguments(&self) -> Vec<String> {
+        let mut command_arguments = vec!["gc-wii-disc-main-dol-step".to_owned()];
+        append_gc_wii_disc_source_command_arguments(&mut command_arguments, &self.disc_file_path, self.game_library_gc_wii_disc_query.as_deref());
+
+        if let Some(gamecube_ipl_file_path) = &self.gamecube_ipl_file_path {
+            command_arguments.push("--gamecube-ipl-file".to_owned());
+            command_arguments.push(gamecube_ipl_file_path.display().to_string());
+        }
+
+        command_arguments.push("--max-apploader-callback-instructions".to_owned());
+        command_arguments.push(self.maximum_apploader_callback_instruction_count.to_string());
+        command_arguments.push("--main-dol-instructions".to_owned());
+        command_arguments.push(self.main_dol_instruction_count.to_string());
+        command_arguments.push("--main-dol-trace-instructions".to_owned());
+        command_arguments.push(self.main_dol_trace_instruction_count.to_string());
+        command_arguments.push("--main-dol-read-capture-limit".to_owned());
+        command_arguments.push(self.main_dol_read_capture_limit.to_string());
+        command_arguments.push("--main-dol-write-capture-limit".to_owned());
+        command_arguments.push(self.main_dol_write_capture_limit.to_string());
+
+        if let Some((start_address, end_address_exclusive)) = self.main_dol_capture_address_range {
+            command_arguments.push("--main-dol-capture-address-start".to_owned());
+            command_arguments.push(format!("{start_address:#010X}"));
+            command_arguments.push("--main-dol-capture-address-end".to_owned());
+            command_arguments.push(format!("{end_address_exclusive:#010X}"));
+        }
+
+        append_wii_common_key_command_arguments(&mut command_arguments, &self.wii_common_keys);
+        command_arguments
+    }
+
     pub(crate) fn with_restored_diagnostics_directory_path(
         mut self,
         diagnostics_directory_path: PathBuf,
@@ -539,7 +570,7 @@ mod tests {
     }
 
     #[test]
-    fn build_gc_wii_disc_diagnostics_plan_formats_headless_inspection_and_boot_state_arguments() {
+    fn build_gc_wii_disc_diagnostics_plan_formats_headless_inspection_boot_state_and_main_dol_step_arguments() {
         let plan = build_gc_wii_disc_diagnostics_plan_with_search_root(
             Path::new("C:/Projects/Dolrus/dolrus"),
             &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Galaxy.iso"))
@@ -575,6 +606,28 @@ mod tests {
                 "C:/roms/ipl.bin".to_owned(),
                 "--max-apploader-callback-instructions".to_owned(),
                 "64".to_owned(),
+                "--wii-common-key".to_owned(),
+                "1=42424242424242424242424242424242".to_owned(),
+            ]
+        );
+        assert_eq!(
+            plan.to_headless_main_dol_step_command_arguments(),
+            vec![
+                "gc-wii-disc-main-dol-step".to_owned(),
+                "--game-library-gc-wii-disc".to_owned(),
+                "Galaxy.iso".to_owned(),
+                "--gamecube-ipl-file".to_owned(),
+                "C:/roms/ipl.bin".to_owned(),
+                "--max-apploader-callback-instructions".to_owned(),
+                "64".to_owned(),
+                "--main-dol-instructions".to_owned(),
+                "18".to_owned(),
+                "--main-dol-trace-instructions".to_owned(),
+                "0".to_owned(),
+                "--main-dol-read-capture-limit".to_owned(),
+                "0".to_owned(),
+                "--main-dol-write-capture-limit".to_owned(),
+                "0".to_owned(),
                 "--wii-common-key".to_owned(),
                 "1=42424242424242424242424242424242".to_owned(),
             ]
