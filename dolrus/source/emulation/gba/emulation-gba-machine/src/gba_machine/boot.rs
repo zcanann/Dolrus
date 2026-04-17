@@ -40,8 +40,8 @@ impl GbaMachine {
     /// Initializes the loaded machine entry path, selecting BIOS, cartridge skip-BIOS, or multiboot boot.
     ///
     /// This currently resets machine-owned controller, IO, frame, and timing state while
-    /// preserving staged address-space contents such as loaded BIOS, cartridge ROM, and
-    /// explicitly staged multiboot payload bytes.
+    /// preserving staged address-space contents such as loaded BIOS, cartridge ROM, save media,
+    /// RTC-backed persistent state, and explicitly staged multiboot payload bytes.
     pub fn initialize_loaded_program_entry(&mut self) -> Result<GbaMachineBootPath, DolrusError> {
         self.reset_boot_coordinator_state()?;
 
@@ -187,6 +187,8 @@ impl GbaMachine {
         self.completed_frame = None;
         self.next_completed_frame_index = FrameIndex(0);
         self.visible_frame = Box::new(GbaMachineVisibleFrame::new());
+        self.memory_map
+            .reset_cartridge_volatile_hardware_state_preserving_media()?;
         self.clear_no_bios_irq_scratch_words()?;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             register_bank.reset_to_power_on_defaults();

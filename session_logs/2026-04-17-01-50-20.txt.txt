@@ -1,0 +1,58 @@
+Session date: 2026-04-17 01:50:20
+
+Summary:
+- Chose a GBA boot/reset correctness task instead of extending the recent stop/wake assertion lane again.
+- Added a cartridge-side volatile reset seam so program-entry initialization now clears live cartridge protocol/latch state while preserving loaded ROM/save media and host-configured peripheral provisioning.
+- Wired that reset into `GbaMachine::initialize_loaded_program_entry()` and added focused cartridge and machine regressions.
+
+Why this task:
+- README priorities still rank GBA/core bootability and owner-visible launch correctness above more narrow validation cleanup.
+- The current boot reset path rebuilt CPU, PPU, IO, timers, and other machine-owned state, but mutable cartridge hardware state could survive across launches.
+- That meant a fresh app launch could inherit stale flash bank selection, flash ID mode, rumble state, e-reader scan state, EEPROM command state, GPIO latches, or latched tilt samples from the previous run, which is a real bootability/reproducibility risk.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_eeprom_save_device.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_save_device.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/power_cycle_reset_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tilt_sensor.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+
+Implementation details:
+- Added `GbaCartridge::reset_volatile_hardware_state_preserving_media()` and used it as the cartridge crate boundary for boot-time reset.
+- Reset EEPROM protocol state while preserving stored EEPROM bytes.
+- Reset flash command/ID/bank state while preserving flash contents.
+- Reset GPIO latches and live device protocol state while preserving RTC persistent state plus host-configured light/gyro settings and provisioned devices.
+- Reset e-reader live scan/register state while re-queuing any active scan card back into the pending queue so launch reinitialization does not keep a half-consumed scan session alive.
+- Reset tilt-sensor volatile sampling state while preserving configured host sample levels.
+- Exposed the seam through `GbaMemoryMap` and invoked it from `reset_boot_coordinator_state()` so `initialize_loaded_program_entry()` now power-cycles cartridge-side volatile state together with the rest of the machine reset.
+- Added a cartridge regression proving media/configuration survives while flash ID/bank state, rumble, and live e-reader state are cleared.
+- Added a machine boot regression proving `initialize_loaded_program_entry()` actually applies that reset.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, repeated GBA launches now start from a cleaner cartridge hardware surface instead of inheriting stale flash/GPIO/e-reader state from the previous run, which improves real launch reproducibility from app entry to booted program state.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed; the new reset seam stays inside the existing GBA cartridge -> memory map -> machine layering.
+- No ADR was needed because this is a concrete correctness fix inside the current boot/reset model.
+- GC/Wii internals were intentionally avoided.
+- While writing the regression, I noticed an adjacent existing behavior where rebuilding GPIO provisioning can discard previously loaded RTC state; I did not widen this session into changing that path because the chosen unit was program-entry reset correctness.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-cartridge power_cycle_reset_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_resets_volatile_cartridge_hardware_state_while_preserving_media -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue from this cleaner program-entry reset surface by tightening other real relaunch/power-cycle seams that can still leak state into a fresh GBA start, or return to the owner-ROM startup lane only if the next step advances actual boot behavior rather than another narrow parity-only assertion pass.

@@ -177,6 +177,16 @@ impl GbaCartridgeEReader {
     pub(crate) fn advance_scanline_from_host(&mut self) -> GbaCartridgeGamePakInterruptRequest {
         self.write_control1(0x00)
     }
+
+    pub(crate) fn reset_volatile_state_preserving_queued_scan_cards(&mut self) {
+        let mut queued_scan_cards = std::mem::take(&mut self.queued_scan_cards);
+        if !self.active_scan_card_blocks.is_empty() {
+            queued_scan_cards.push_front(std::mem::take(&mut self.active_scan_card_blocks));
+        }
+
+        *self = Self::new();
+        self.queued_scan_cards = queued_scan_cards;
+    }
 }
 
 fn control_bit_is_set(

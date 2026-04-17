@@ -41,6 +41,14 @@ impl GbaCartridgeTiltSensor {
         (self.configured_x_sample, self.configured_y_sample)
     }
 
+    pub(crate) fn reset_volatile_state_preserving_configured_samples(&mut self) {
+        let (configured_x_sample, configured_y_sample) = self.configured_sample_levels();
+
+        *self = Self::new();
+        self.configured_x_sample = configured_x_sample;
+        self.configured_y_sample = configured_y_sample;
+    }
+
     pub(crate) fn read_u8(
         &self,
         local_address: u32,

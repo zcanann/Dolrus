@@ -185,6 +185,14 @@ impl GbaCartridgeSaveDevice {
 
         flash_device.initialize_region_if_erased(region_start_offset, region_byte_count, template_bytes)
     }
+
+    pub(crate) fn reset_volatile_state_preserving_storage(&mut self) {
+        match self {
+            Self::None | Self::Sram { .. } => {}
+            Self::Eeprom(eeprom_device) => eeprom_device.reset_volatile_state_preserving_storage(),
+            Self::Flash(flash_device) => flash_device.reset_volatile_state_preserving_storage(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -376,6 +384,12 @@ impl GbaCartridgeFlashSaveDevice {
         let template_end_offset = region_start_offset + template_bytes.len();
         self.storage_bytes[region_start_offset..template_end_offset].copy_from_slice(template_bytes);
         true
+    }
+
+    fn reset_volatile_state_preserving_storage(&mut self) {
+        self.flash_state = GbaCartridgeFlashState::Raw;
+        self.pending_command = GbaCartridgeFlashCommand::None;
+        self.current_bank_index = 0;
     }
 }
 

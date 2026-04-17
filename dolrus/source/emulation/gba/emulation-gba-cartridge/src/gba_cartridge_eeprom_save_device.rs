@@ -160,6 +160,14 @@ impl GbaCartridgeEepromSaveDevice {
         )
     }
 
+    pub(crate) fn reset_volatile_state_preserving_storage(&mut self) {
+        self.command = GbaCartridgeEepromCommand::None;
+        self.read_address = 0;
+        self.read_bits_remaining = 0;
+        self.settle_remaining_cycles = 0;
+        self.write_address = 0;
+    }
+
     fn ensure_storage_for_byte_index(
         &mut self,
         byte_index: usize,
