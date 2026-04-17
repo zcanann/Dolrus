@@ -1,0 +1,26 @@
+Session: 2026-04-17 11:09:50
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open maintainability by extracting the GC/Wii output dock rendering out of the deprecated main-window state monolith into a focused module while preserving the current direct-action and diagnostics output behavior.
+
+Summary:
+- Added `app_desktop_main_window_gc_wii_output.rs` to own the GC/Wii output dock section, including pending-status messaging, latest-output source labeling, direct-artifact reopen rows, and the scrollable output text surface.
+- Removed the corresponding GC/Wii output rendering block from `app_desktop_main_window_state.rs` and now delegate to the focused output module instead.
+- Added three small unit tests covering the extracted GC/Wii output message/source-label helpers so the direct-action and empty-state output text stays pinned during future refactors.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_output.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-11-09-50.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated gc_wii_output -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii desktop refactor unit.
+- The earlier uncommitted GC/Wii command-preview extraction already present in this lane worktree remains compatible with this output extraction and should be committed together as part of the same state-file reduction.
+- No ADR was needed because this stayed inside the existing deprecated desktop GC/Wii module boundary and did not change dependency direction.
+
+Most likely next step:
+- Continue shrinking `app_desktop_main_window_state.rs` by extracting another self-contained GC/Wii diagnostics UI slice, most likely the selected-disc/details controls block, while keeping current desktop behavior and test coverage stable.

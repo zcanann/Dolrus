@@ -1,0 +1,26 @@
+Session: 2026-04-17 10:55:19
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open maintainability by extracting the GC/Wii diagnostics command-preview builder out of the monolithic deprecated main-window state file into its own focused module without changing command behavior.
+
+Summary:
+- Added `app_desktop_main_window_gc_wii_command_preview.rs` to own GC/Wii diagnostics command-line assembly for the live selection and latest successful bundle.
+- Moved the `AppDesktopMainWindowState::build_gc_wii_diagnostics_command_lines` implementation and its per-plan direct-command helpers into that new module.
+- Removed the corresponding bottom-of-file helper implementations and now-unused imports from `app_desktop_main_window_state.rs`, reducing GC/Wii command-preview responsibility inside the main state monolith.
+- Kept the existing GC/Wii command-preview behavior unchanged so the current targeted tests continue to pin current-selection vs. latest-successful bundle handling.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_command_preview.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-10-55-19.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated build_gc_wii_diagnostics_command_lines -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated pre-existing untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii cleanup unit.
+- No ADR was needed because this change stayed within the existing deprecated desktop GC/Wii module boundary and did not change dependency direction.
+
+Most likely next step:
+- Continue shrinking `app_desktop_main_window_state.rs` by extracting another self-contained GC/Wii dock slice, most likely more of the large `show_gc_wii_diagnostics_contents` UI assembly, while keeping the current behavior covered by the existing desktop tests.
