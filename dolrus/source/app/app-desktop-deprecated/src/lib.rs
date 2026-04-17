@@ -13,6 +13,7 @@ mod app_desktop_gc_wii_diagnostics_plan;
 mod app_desktop_gc_wii_diagnostics_restore;
 mod app_desktop_gc_wii_diagnostics_summary;
 mod app_desktop_gc_wii_headless_bridge;
+mod app_desktop_gc_wii_path_recovery;
 mod app_desktop_headless_bridge;
 mod app_desktop_main_window_state;
 mod app_desktop_output_formatter;

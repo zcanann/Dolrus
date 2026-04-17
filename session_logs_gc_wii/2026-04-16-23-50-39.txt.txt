@@ -1,0 +1,26 @@
+Session: 2026-04-16 23:50:39
+Lane: gc_wii
+Capability advanced: GC/Wii diagnostics summary resilience after repo relocation by making both artifact loading and formatted output recover stale persisted bundle/media paths through the shared path-recovery seam.
+
+Summary:
+- Extended `app_desktop_gc_wii_diagnostics_summary` so GC/Wii diagnostics summaries no longer read or print raw persisted artifact/media paths directly when a bundle has moved with the repo.
+- Updated both the deprecated desktop path and the `app-desktop` entry point to pass the current working directory into summary loading/formatting so the shared repository-root discovery and path normalization helpers can recover stale repo-relative bundle paths before reading artifacts or displaying them.
+- Added regressions covering stale repo-relative summary loading/formatting, including recovered manifest/artifact path display once the current bundle exists under the active repo root.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop/src/main.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- This session intentionally built on the pre-existing lane-local GC/Wii path-recovery refactor already present in the worktree rather than reverting it.
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii-plumbing unit.
+- No ADR was needed; the change stayed in `app/*`, reused the existing shared recovery seam, and preserved the documented dependency direction.
+
+Most likely next step:
+- Apply the same recovered-path treatment to any remaining GC/Wii desktop summary/status surfaces that still deserialize or display persisted bundle paths without first flowing through the shared summary/path-recovery helpers.

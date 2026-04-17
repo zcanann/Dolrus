@@ -5,6 +5,8 @@ use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
 use crate::AppDesktopGcWiiDiscDiagnosticsPlan;
 use crate::app_desktop_gc_wii_diagnostics_plan::default_gc_wii_disc_diagnostics_directory_path;
+use crate::app_desktop_gc_wii_path_recovery::{normalize_gc_wii_file_path, normalize_optional_gc_wii_file_path};
+use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 
 pub fn load_gc_wii_disc_diagnostics_manifest_for_plan(
     working_directory: &Path,
@@ -17,9 +19,12 @@ pub fn load_gc_wii_disc_diagnostics_manifest_for_plan(
             if fallback_diagnostics_directory_path == diagnostics_plan.diagnostics_directory_path() {
                 return Err(original_error);
             }
+            let repository_root = discover_repository_root(working_directory, current_executable_directory().as_deref());
 
             match GcWiiDiscDiagnosticsManifest::load_from_directory(&fallback_diagnostics_directory_path) {
-                Ok(diagnostics_manifest) if manifest_matches_diagnostics_plan(&diagnostics_manifest, diagnostics_plan) => Ok(diagnostics_manifest),
+                Ok(diagnostics_manifest) if manifest_matches_diagnostics_plan(&diagnostics_manifest, diagnostics_plan, repository_root.as_deref()) => {
+                    Ok(diagnostics_manifest)
+                }
                 _ => Err(original_error),
             }
         }
@@ -29,12 +34,17 @@ pub fn load_gc_wii_disc_diagnostics_manifest_for_plan(
 fn manifest_matches_diagnostics_plan(
     diagnostics_manifest: &GcWiiDiscDiagnosticsManifest,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    repository_root: Option<&Path>,
 ) -> bool {
-    manifest_path_matches_plan_path(&diagnostics_manifest.disc_file_path, diagnostics_plan.disc_file_path())
-        && optional_manifest_path_matches_plan_path(
-            diagnostics_manifest.gamecube_ipl_file_path.as_deref(),
-            diagnostics_plan.gamecube_ipl_file_path(),
-        )
+    normalize_gc_wii_file_path(Path::new(&diagnostics_manifest.disc_file_path), repository_root)
+        == normalize_gc_wii_file_path(diagnostics_plan.disc_file_path(), repository_root)
+        && normalize_optional_gc_wii_file_path(
+            diagnostics_manifest
+                .gamecube_ipl_file_path
+                .as_deref()
+                .map(Path::new),
+            repository_root,
+        ) == normalize_optional_gc_wii_file_path(diagnostics_plan.gamecube_ipl_file_path(), repository_root)
         && diagnostics_manifest.maximum_apploader_callback_instruction_count == diagnostics_plan.maximum_apploader_callback_instruction_count()
         && diagnostics_manifest.main_dol_instruction_count == diagnostics_plan.main_dol_instruction_count()
         && diagnostics_manifest.main_dol_trace_instruction_count == diagnostics_plan.main_dol_trace_instruction_count()
@@ -60,27 +70,6 @@ fn manifest_matches_diagnostics_plan(
                 .iter()
                 .map(|(common_key_index, _)| *common_key_index)
                 .collect::<Vec<_>>()
-}
-
-fn manifest_path_matches_plan_path(
-    manifest_file_path: &str,
-    planned_file_path: &Path,
-) -> bool {
-    match (Path::new(manifest_file_path).file_name(), planned_file_path.file_name()) {
-        (Some(manifest_file_name), Some(planned_file_name)) => manifest_file_name == planned_file_name,
-        _ => Path::new(manifest_file_path) == planned_file_path,
-    }
-}
-
-fn optional_manifest_path_matches_plan_path(
-    manifest_file_path: Option<&str>,
-    planned_file_path: Option<&Path>,
-) -> bool {
-    match (manifest_file_path, planned_file_path) {
-        (Some(manifest_file_path), Some(planned_file_path)) => manifest_path_matches_plan_path(manifest_file_path, planned_file_path),
-        (None, None) => true,
-        _ => false,
-    }
 }
 
 #[cfg(test)]
@@ -165,6 +154,57 @@ mod tests {
                 gamecube_ipl_file_path: None,
                 maximum_apploader_callback_instruction_count: 0x100,
                 main_dol_instruction_count: 9,
+                main_dol_trace_instruction_count: 0,
+                main_dol_read_capture_limit: 0,
+                main_dol_write_capture_limit: 0,
+                main_dol_capture_address_range_start_hex: None,
+                main_dol_capture_address_range_end_exclusive_hex: None,
+                wii_common_key_indexes: Vec::new(),
+                inspection_json_file_path: "inspection.json".to_owned(),
+                boot_state_json_file_path: "boot-state.json".to_owned(),
+                main_dol_step_json_file_path: "main-dol-step.json".to_owned(),
+            },
+        );
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            &working_directory,
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(temporary_repository_root.join("discs").join("Mario Galaxy.iso"))
+                .with_diagnostics_directory_path(PathBuf::from("X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics"))
+                .with_main_dol_instruction_count(18),
+        )
+        .unwrap();
+
+        let error = load_gc_wii_disc_diagnostics_manifest_for_plan(&working_directory, &diagnostics_plan).unwrap_err();
+
+        assert!(
+            error
+                .message()
+                .contains("could not read the GC/Wii diagnostics manifest")
+        );
+        assert!(
+            error
+                .message()
+                .contains("X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics")
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn load_gc_wii_disc_diagnostics_manifest_for_plan_rejects_an_unrelated_same_name_disc_in_the_default_bundle() {
+        let temporary_repository_root = create_temporary_repository_layout("reject-same-name-default-bundle");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let fallback_diagnostics_directory_path = temporary_repository_root
+            .join("captures")
+            .join("app-desktop-gc-wii-disc-diagnostics");
+        write_diagnostics_bundle(
+            &fallback_diagnostics_directory_path,
+            &GcWiiDiscDiagnosticsManifest {
+                capture_format_version: 1,
+                disc_file_path: "X:/archive/Mario Galaxy.iso".to_owned(),
+                diagnostics_directory_path: "X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics".to_owned(),
+                gamecube_ipl_file_path: None,
+                maximum_apploader_callback_instruction_count: 0x100,
+                main_dol_instruction_count: 18,
                 main_dol_trace_instruction_count: 0,
                 main_dol_read_capture_limit: 0,
                 main_dol_write_capture_limit: 0,

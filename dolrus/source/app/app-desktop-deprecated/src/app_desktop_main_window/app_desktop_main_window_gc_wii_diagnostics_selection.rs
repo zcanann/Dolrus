@@ -1,8 +1,8 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use super::app_desktop_main_window_gc_wii_path_recovery::restore_gc_wii_file_path;
 use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
+use crate::app_desktop_gc_wii_path_recovery::restore_gc_wii_file_path;
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 use common_errors::DolrusError;
 use serde::{Deserialize, Serialize};
@@ -76,10 +76,9 @@ impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
     ) -> Self {
         let mut restored_selection = Self::default();
         let repository_root = discover_repository_root(working_directory, current_executable_directory().as_deref());
-        restored_selection.selected_disc_file_path =
-            restore_persisted_gc_wii_selection_file_path(persisted_selection.selected_disc_file_path, repository_root.as_deref());
+        restored_selection.selected_disc_file_path = restore_gc_wii_file_path(persisted_selection.selected_disc_file_path, repository_root.as_deref());
         restored_selection.selected_gamecube_ipl_file_path =
-            restore_persisted_gc_wii_selection_file_path(persisted_selection.selected_gamecube_ipl_file_path, repository_root.as_deref());
+            restore_gc_wii_file_path(persisted_selection.selected_gamecube_ipl_file_path, repository_root.as_deref());
         restored_selection.maximum_apploader_callback_instruction_count = persisted_selection.maximum_apploader_callback_instruction_count;
         restored_selection.set_main_dol_instruction_count(persisted_selection.main_dol_instruction_count);
         restored_selection.main_dol_trace_instruction_count = persisted_selection.main_dol_trace_instruction_count;
@@ -347,13 +346,6 @@ impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
                 diagnostics_options
             })
     }
-}
-
-fn restore_persisted_gc_wii_selection_file_path(
-    persisted_file_path: Option<PathBuf>,
-    repository_root: Option<&Path>,
-) -> Option<PathBuf> {
-    restore_gc_wii_file_path(persisted_file_path, repository_root)
 }
 
 pub(super) fn format_gc_wii_capture_limit(capture_limit: u64) -> String {

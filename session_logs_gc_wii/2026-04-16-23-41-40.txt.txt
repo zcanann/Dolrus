@@ -1,0 +1,31 @@
+Session: 2026-04-16 23:41:40
+Lane: gc_wii
+Capability advanced: GC/Wii latest-result artifact and bundle open resilience after repo relocation by resolving stale persisted manifest paths through the shared path-recovery seam before the desktop displays or opens them.
+
+Summary:
+- Reused the shared `app_desktop_gc_wii_path_recovery` normalization helpers in the GC/Wii artifact-open path so latest-result rows and open actions resolve stale repo-relocated diagnostics directories and artifact files back to the current repo bundle before checking presence or launching the host opener.
+- Updated the latest-result section to request its manifest, diagnostics directory, and per-artifact paths through that recovered target resolver instead of reading the persisted manifest paths directly.
+- Added regressions that cover recovered target-path display/mapping and opener dispatch when a stored GC/Wii diagnostics manifest still points at an old repo root.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_restore.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_path_recovery.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_artifact_open.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_latest_result.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_plan_comparison.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- Deleted `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_path_recovery.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii latest-result/open recovery plumbing.
+- No ADR was needed; the change stayed inside `app/*`, reused the existing shared GC/Wii recovery seam, and preserved the documented dependency direction.
+
+Most likely next step:
+- Extend the same recovered-target display/open treatment to any remaining GC/Wii desktop status/output surfaces that still print or launch persisted manifest paths directly instead of going through the centralized resolver.

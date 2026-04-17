@@ -1,6 +1,6 @@
 use std::path::{Component, Path, PathBuf};
 
-pub(super) fn restore_gc_wii_file_path(
+pub(crate) fn restore_gc_wii_file_path(
     persisted_file_path: Option<PathBuf>,
     repository_root: Option<&Path>,
 ) -> Option<PathBuf> {
@@ -13,7 +13,7 @@ pub(super) fn restore_gc_wii_file_path(
     recover_gc_wii_path_from_repo_suffix(persisted_file_path.as_path(), repository_root, Path::is_file)
 }
 
-pub(super) fn restore_gc_wii_directory_path(
+pub(crate) fn restore_gc_wii_directory_path(
     persisted_directory_path: Option<PathBuf>,
     repository_root: Option<&Path>,
 ) -> Option<PathBuf> {
@@ -26,7 +26,7 @@ pub(super) fn restore_gc_wii_directory_path(
     recover_gc_wii_path_from_repo_suffix(persisted_directory_path.as_path(), repository_root, Path::is_dir)
 }
 
-pub(super) fn restore_first_gc_wii_file_path<'path>(
+pub(crate) fn restore_first_gc_wii_file_path<'path>(
     persisted_file_paths: impl IntoIterator<Item = &'path Path>,
     repository_root: Option<&Path>,
 ) -> Option<PathBuf> {
@@ -37,6 +37,27 @@ pub(super) fn restore_first_gc_wii_file_path<'path>(
     }
 
     None
+}
+
+pub(crate) fn normalize_gc_wii_file_path(
+    file_path: &Path,
+    repository_root: Option<&Path>,
+) -> PathBuf {
+    restore_gc_wii_file_path(Some(file_path.to_path_buf()), repository_root).unwrap_or_else(|| file_path.to_path_buf())
+}
+
+pub(crate) fn normalize_optional_gc_wii_file_path(
+    file_path: Option<&Path>,
+    repository_root: Option<&Path>,
+) -> Option<PathBuf> {
+    file_path.map(|file_path| normalize_gc_wii_file_path(file_path, repository_root))
+}
+
+pub(crate) fn normalize_gc_wii_directory_path(
+    directory_path: &Path,
+    repository_root: Option<&Path>,
+) -> PathBuf {
+    restore_gc_wii_directory_path(Some(directory_path.to_path_buf()), repository_root).unwrap_or_else(|| directory_path.to_path_buf())
 }
 
 fn recover_gc_wii_path_from_repo_suffix<PathMatcher>(
@@ -76,7 +97,10 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{restore_first_gc_wii_file_path, restore_gc_wii_directory_path, restore_gc_wii_file_path};
+    use super::{
+        normalize_gc_wii_file_path, normalize_optional_gc_wii_file_path, restore_first_gc_wii_file_path, restore_gc_wii_directory_path,
+        restore_gc_wii_file_path,
+    };
 
     #[test]
     fn restore_gc_wii_file_path_prefers_an_existing_path() {
@@ -155,6 +179,35 @@ mod tests {
         );
 
         assert_eq!(restored_file_path, Some(recovered_file_path));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn normalize_gc_wii_file_path_leaves_unrelated_same_name_paths_distinct() {
+        let temporary_repository_root = create_temporary_repository_layout("normalize-unrelated-same-name");
+        let current_disc_file_path = temporary_repository_root.join("discs").join("Mario Galaxy.iso");
+        fs::write(&current_disc_file_path, [0x00; 32]).unwrap();
+
+        let normalized_manifest_path = normalize_gc_wii_file_path(Path::new("X:/archive/Mario Galaxy.iso"), Some(temporary_repository_root.as_path()));
+
+        assert_eq!(normalized_manifest_path, PathBuf::from("X:/archive/Mario Galaxy.iso"));
+        assert_ne!(normalized_manifest_path, current_disc_file_path);
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn normalize_optional_gc_wii_file_path_recovers_stale_repo_relative_optional_paths() {
+        let temporary_repository_root = create_temporary_repository_layout("normalize-optional-path");
+        let recovered_file_path = temporary_repository_root.join("bios").join("gc-ipl.bin");
+        fs::create_dir_all(recovered_file_path.parent().unwrap()).unwrap();
+        fs::write(&recovered_file_path, [0x11; 32]).unwrap();
+
+        let normalized_file_path =
+            normalize_optional_gc_wii_file_path(Some(Path::new("X:/old-root/bios/gc-ipl.bin")), Some(temporary_repository_root.as_path()));
+
+        assert_eq!(normalized_file_path, Some(recovered_file_path));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

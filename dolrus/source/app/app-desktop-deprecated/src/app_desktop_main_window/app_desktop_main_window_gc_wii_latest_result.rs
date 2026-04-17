@@ -63,6 +63,7 @@ impl AppDesktopMainWindowState {
             Some(&format!(
                 "Manifest: {}",
                 gc_wii_open_target_path(
+                    &self.working_directory,
                     &last_gc_wii_diagnostics_result,
                     AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Manifest),
                 )
@@ -98,7 +99,7 @@ impl AppDesktopMainWindowState {
         }
 
         let diagnostics_directory_target = AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory;
-        let diagnostics_directory_path = gc_wii_open_target_path(&last_gc_wii_diagnostics_result, diagnostics_directory_target);
+        let diagnostics_directory_path = gc_wii_open_target_path(&self.working_directory, &last_gc_wii_diagnostics_result, diagnostics_directory_target);
         let diagnostics_directory_exists = diagnostics_directory_path.is_dir();
         let diagnostics_directory_row = draw_workspace_detail_row(
             user_interface,
@@ -121,7 +122,7 @@ impl AppDesktopMainWindowState {
 
         for artifact_kind in GC_WII_ARTIFACT_BUTTON_ORDER {
             let artifact_target = AppDesktopMainWindowGcWiiOpenTarget::Artifact(artifact_kind);
-            let artifact_file_path = gc_wii_open_target_path(&last_gc_wii_diagnostics_result, artifact_target);
+            let artifact_file_path = gc_wii_open_target_path(&self.working_directory, &last_gc_wii_diagnostics_result, artifact_target);
             let artifact_row = draw_workspace_detail_row(
                 user_interface,
                 artifact_kind.button_label(),

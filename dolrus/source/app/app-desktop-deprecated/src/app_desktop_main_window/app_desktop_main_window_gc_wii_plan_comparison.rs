@@ -1,7 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use super::app_desktop_main_window_gc_wii_path_recovery::{restore_gc_wii_directory_path, restore_gc_wii_file_path};
 use crate::AppDesktopGcWiiDiscDiagnosticsPlan;
+use crate::app_desktop_gc_wii_path_recovery::{normalize_gc_wii_directory_path, normalize_gc_wii_file_path, normalize_optional_gc_wii_file_path};
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 
 pub(super) fn gc_wii_diagnostics_plans_match(
@@ -58,25 +58,4 @@ pub(super) fn build_gc_wii_diagnostics_plan_difference_labels(
     }
 
     difference_labels
-}
-
-fn normalize_gc_wii_file_path(
-    file_path: &Path,
-    repository_root: Option<&Path>,
-) -> PathBuf {
-    restore_gc_wii_file_path(Some(file_path.to_path_buf()), repository_root).unwrap_or_else(|| file_path.to_path_buf())
-}
-
-fn normalize_optional_gc_wii_file_path(
-    file_path: Option<&Path>,
-    repository_root: Option<&Path>,
-) -> Option<PathBuf> {
-    file_path.map(|file_path| normalize_gc_wii_file_path(file_path, repository_root))
-}
-
-fn normalize_gc_wii_directory_path(
-    directory_path: &Path,
-    repository_root: Option<&Path>,
-) -> PathBuf {
-    restore_gc_wii_directory_path(Some(directory_path.to_path_buf()), repository_root).unwrap_or_else(|| directory_path.to_path_buf())
 }

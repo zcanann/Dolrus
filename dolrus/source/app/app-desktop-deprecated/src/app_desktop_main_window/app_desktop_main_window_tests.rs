@@ -2608,7 +2608,8 @@ pub(super) fn build_test_gc_wii_diagnostics_result(
     };
     let manifest_json_file_path = GcWiiDiscDiagnosticsManifest::manifest_json_file_path(&diagnostics_directory_path);
     fs::write(&manifest_json_file_path, serde_json::to_string_pretty(&diagnostics_manifest).unwrap()).unwrap();
-    let diagnostics_summary: AppDesktopGcWiiDiscDiagnosticsSummary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest).unwrap();
+    let diagnostics_summary: AppDesktopGcWiiDiscDiagnosticsSummary =
+        load_gc_wii_disc_diagnostics_summary(temporary_repository_root.join("dolrus").as_path(), &diagnostics_manifest).unwrap();
     let mut diagnostics_options = AppDesktopGcWiiDiscDiagnosticsOptions::new(disc_file_path);
     diagnostics_options = diagnostics_options.with_diagnostics_directory_path(diagnostics_directory_path.clone());
     if let Some(gamecube_ipl_file_path) = gamecube_ipl_file_path {

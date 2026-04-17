@@ -3,7 +3,7 @@ use std::path::Path;
 use common_errors::DolrusError;
 use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
-use super::app_desktop_main_window_gc_wii_path_recovery::restore_first_gc_wii_file_path;
+use crate::app_desktop_gc_wii_path_recovery::restore_first_gc_wii_file_path;
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 use crate::{
     AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, AppDesktopGcWiiDiscDiagnosticsSummary, build_gc_wii_disc_diagnostics_plan,
@@ -98,8 +98,14 @@ pub(crate) fn restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
     } else {
         diagnostics_plan
     };
-    let diagnostics_summary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest)?;
-    let formatted_output = format_gc_wii_disc_diagnostics_execution(&diagnostics_plan, &diagnostics_manifest, &diagnostics_summary, &headless_output);
+    let diagnostics_summary = load_gc_wii_disc_diagnostics_summary(working_directory, &diagnostics_manifest)?;
+    let formatted_output = format_gc_wii_disc_diagnostics_execution(
+        working_directory,
+        &diagnostics_plan,
+        &diagnostics_manifest,
+        &diagnostics_summary,
+        &headless_output,
+    );
 
     Ok(AppDesktopMainWindowGcWiiDiagnosticsResult {
         diagnostics_plan,

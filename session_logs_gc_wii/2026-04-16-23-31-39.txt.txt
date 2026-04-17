@@ -1,0 +1,29 @@
+Session: 2026-04-16 23:31:39
+Lane: gc_wii
+Capability advanced: GC/Wii diagnostics restore correctness and cleanup by removing an over-permissive default-bundle fallback that treated unrelated same-name discs as matching after repo relocation.
+
+Summary:
+- Promoted GC/Wii repo-relative path recovery out of the deprecated desktop main-window submodule into a shared `app_desktop_gc_wii_path_recovery` module so restore, selection recovery, execution restore, and plan comparison all use the same normalization rules.
+- Removed the filename-only fallback matcher from `app_desktop_gc_wii_diagnostics_restore.rs` and replaced it with normalized path comparison against the current repo root, which prevents unrelated `Mario Galaxy.iso`-style collisions from being accepted as the latest successful bundle.
+- Deleted the now-redundant main-window-local path-recovery module and a thin persisted-selection wrapper, and added regressions that cover shared normalization plus rejection of unrelated same-name fallback bundles.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_restore.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_path_recovery.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_plan_comparison.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- Deleted `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_path_recovery.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii desktop diagnostics restore/plumbing cleanup.
+- No ADR was needed; the cleanup stayed inside `app/*`, reduced duplicate path-recovery code, and preserved the documented dependency direction.
+
+Most likely next step:
+- Apply the same shared normalized-path seam to any remaining GC/Wii manifest or artifact-open flows that still rely on direct persisted absolute-path comparisons instead of the centralized recovery helpers.

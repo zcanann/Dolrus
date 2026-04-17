@@ -137,8 +137,14 @@ where
     let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(working_directory, diagnostics_options)?;
     let headless_output = gc_wii_diagnostics_executor(working_directory, &diagnostics_plan)?;
     let diagnostics_manifest = load_gc_wii_disc_diagnostics_manifest_for_plan(working_directory, &diagnostics_plan)?;
-    let diagnostics_summary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest)?;
-    let formatted_output = format_gc_wii_disc_diagnostics_execution(&diagnostics_plan, &diagnostics_manifest, &diagnostics_summary, &headless_output);
+    let diagnostics_summary = load_gc_wii_disc_diagnostics_summary(working_directory, &diagnostics_manifest)?;
+    let formatted_output = format_gc_wii_disc_diagnostics_execution(
+        working_directory,
+        &diagnostics_plan,
+        &diagnostics_manifest,
+        &diagnostics_summary,
+        &headless_output,
+    );
 
     write_output(output_writer, &formatted_output)
 }
