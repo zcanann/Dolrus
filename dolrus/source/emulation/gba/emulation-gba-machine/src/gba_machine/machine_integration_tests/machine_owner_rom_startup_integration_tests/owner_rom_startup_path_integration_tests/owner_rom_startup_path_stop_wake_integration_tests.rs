@@ -12,7 +12,8 @@ use super::super::owner_rom_startup_addresses::{
     OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
 use super::super::owner_rom_startup_loop_test_support::{
-    align_owner_rom_startup_entry_second_iteration_reentry_link_register, build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers,
+    align_owner_rom_startup_entry_second_iteration_reentry_link_register,
+    build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface,
     restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface, stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface,
     stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
 };
@@ -46,7 +47,10 @@ fn read_arm7tdmi_general_register_values(machine: &GbaMachine) -> [u32; 16] {
 #[test]
 fn owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes() {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut staged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut staged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -267,7 +271,10 @@ fn owner_rom_startup_entry_second_iteration_with_real_flag_service_bytes_still_r
 fn owner_rom_startup_entry_seeded_stop_request_reentry_matches_a_staged_loop_front_machine_through_the_next_callback_return_suffix_once_the_link_register_is_aligned()
  {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut staged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut staged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -439,7 +446,9 @@ fn owner_rom_startup_entry_seeded_stop_request_reentry_matches_a_staged_loop_fro
 
 #[test]
 fn owner_rom_startup_entry_seeded_stop_request_reentry_surface_still_reaches_the_real_flag_service_stop_boundary_once_the_loop_front_handoff_is_restaged() {
-    let mut machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+        false, false, false, true,
+    );
 
     seed_owner_rom_stop_request_state(&mut machine);
     stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(&mut machine);
@@ -510,7 +519,10 @@ fn owner_rom_startup_entry_seeded_stop_request_aligned_loop_front_handoff_alread
     const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -665,7 +677,10 @@ fn owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_dive
     const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -878,7 +893,10 @@ fn owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_dive
 #[test]
 fn owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_alone_still_reaches_the_real_stop_boundary() {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -1063,7 +1081,10 @@ fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_diverg
     const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -1243,7 +1264,10 @@ fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_con
     const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -1384,7 +1408,10 @@ fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_con
 #[test]
 fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitcnt_recreation_still_reaches_the_real_stop_boundary() {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
