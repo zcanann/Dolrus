@@ -2,8 +2,8 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcConditionRegister, PowerPcFixedPointExceptionRegister};
 use emulation_powerpc_interpreter::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
-    PowerPcExceptionReturnExecutionState, PowerPcMachineStateRegisterMoveExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState,
-    PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
+    PowerPcExceptionReturnExecutionState, PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState,
+    PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
 };
 
 use crate::GekkoLaunchState;
@@ -16,8 +16,8 @@ pub struct GekkoExecutionState {
     fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
     count_register: u32,
     link_register: u32,
-    save_restore_register_zero: u32,
-    save_restore_register_one: u32,
+    srr0: u32,
+    srr1: u32,
     program_counter: u32,
 }
 
@@ -35,8 +35,8 @@ impl GekkoExecutionState {
             fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
             count_register: 0,
             link_register,
-            save_restore_register_zero: 0,
-            save_restore_register_one: 0,
+            srr0: 0,
+            srr1: 0,
             program_counter,
         }
     }
@@ -153,26 +153,26 @@ impl GekkoExecutionState {
         self.link_register = link_register;
     }
 
-    pub const fn save_restore_register_zero(&self) -> u32 {
-        self.save_restore_register_zero
+    pub const fn srr0(&self) -> u32 {
+        self.srr0
     }
 
-    pub fn set_save_restore_register_zero(
+    pub fn set_srr0(
         &mut self,
-        save_restore_register_zero: u32,
+        srr0: u32,
     ) {
-        self.save_restore_register_zero = save_restore_register_zero;
+        self.srr0 = srr0;
     }
 
-    pub const fn save_restore_register_one(&self) -> u32 {
-        self.save_restore_register_one
+    pub const fn srr1(&self) -> u32 {
+        self.srr1
     }
 
-    pub fn set_save_restore_register_one(
+    pub fn set_srr1(
         &mut self,
-        save_restore_register_one: u32,
+        srr1: u32,
     ) {
-        self.save_restore_register_one = save_restore_register_one;
+        self.srr1 = srr1;
     }
 
     pub const fn program_counter(&self) -> u32 {
@@ -283,6 +283,40 @@ impl PowerPcSynchronizationExecutionState for GekkoExecutionState {
     }
 }
 
+impl PowerPcProgramExceptionExecutionState for GekkoExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn set_srr0_value(
+        &mut self,
+        srr0: u32,
+    ) {
+        self.set_srr0(srr0);
+    }
+
+    fn set_srr1_value(
+        &mut self,
+        srr1: u32,
+    ) {
+        self.set_srr1(srr1);
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
 impl PowerPcSpecialPurposeRegisterMoveExecutionState for GekkoExecutionState {
     fn special_purpose_register_move_context(&self) -> &'static str {
         "gekko interpreter"
@@ -300,12 +334,12 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for GekkoExecutionState {
         self.link_register()
     }
 
-    fn save_restore_register_zero_value(&self) -> u32 {
-        self.save_restore_register_zero()
+    fn srr0_value(&self) -> u32 {
+        self.srr0()
     }
 
-    fn save_restore_register_one_value(&self) -> u32 {
-        self.save_restore_register_one()
+    fn srr1_value(&self) -> u32 {
+        self.srr1()
     }
 
     fn general_purpose_register_value(
@@ -336,18 +370,18 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for GekkoExecutionState {
         self.set_link_register(link_register);
     }
 
-    fn set_save_restore_register_zero_value(
+    fn set_srr0_value(
         &mut self,
-        save_restore_register_zero: u32,
+        srr0: u32,
     ) {
-        self.set_save_restore_register_zero(save_restore_register_zero);
+        self.set_srr0(srr0);
     }
 
-    fn set_save_restore_register_one_value(
+    fn set_srr1_value(
         &mut self,
-        save_restore_register_one: u32,
+        srr1: u32,
     ) {
-        self.set_save_restore_register_one(save_restore_register_one);
+        self.set_srr1(srr1);
     }
 
     fn set_general_purpose_register_value(
@@ -406,12 +440,12 @@ impl PowerPcExceptionReturnExecutionState for GekkoExecutionState {
         self.machine_state_register()
     }
 
-    fn save_restore_register_zero_value(&self) -> u32 {
-        self.save_restore_register_zero()
+    fn srr0_value(&self) -> u32 {
+        self.srr0()
     }
 
-    fn save_restore_register_one_value(&self) -> u32 {
-        self.save_restore_register_one()
+    fn srr1_value(&self) -> u32 {
+        self.srr1()
     }
 
     fn set_machine_state_register_value(
@@ -434,18 +468,18 @@ impl PowerPcSystemCallExecutionState for GekkoExecutionState {
         self.machine_state_register()
     }
 
-    fn set_save_restore_register_zero_value(
+    fn set_srr0_value(
         &mut self,
-        save_restore_register_zero: u32,
+        srr0: u32,
     ) {
-        self.set_save_restore_register_zero(save_restore_register_zero);
+        self.set_srr0(srr0);
     }
 
-    fn set_save_restore_register_one_value(
+    fn set_srr1_value(
         &mut self,
-        save_restore_register_one: u32,
+        srr1: u32,
     ) {
-        self.set_save_restore_register_one(save_restore_register_one);
+        self.set_srr1(srr1);
     }
 
     fn set_machine_state_register_value(
@@ -537,8 +571,8 @@ mod tests {
         execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
         execution_state.set_count_register(0x8123_4567);
         execution_state.set_link_register(0x9000_0000);
-        execution_state.set_save_restore_register_zero(0x8000_3100);
-        execution_state.set_save_restore_register_one(0x0000_4030);
+        execution_state.set_srr0(0x8000_3100);
+        execution_state.set_srr1(0x0000_4030);
         execution_state.set_program_counter(0x8000_3200);
 
         assert_eq!(
@@ -553,8 +587,8 @@ mod tests {
         );
         assert_eq!(execution_state.count_register(), 0x8123_4567);
         assert_eq!(execution_state.link_register(), 0x9000_0000);
-        assert_eq!(execution_state.save_restore_register_zero(), 0x8000_3100);
-        assert_eq!(execution_state.save_restore_register_one(), 0x0000_4030);
+        assert_eq!(execution_state.srr0(), 0x8000_3100);
+        assert_eq!(execution_state.srr1(), 0x0000_4030);
         assert_eq!(execution_state.program_counter(), 0x8000_3200);
         assert_eq!(execution_state.general_purpose_registers().len(), 32);
     }

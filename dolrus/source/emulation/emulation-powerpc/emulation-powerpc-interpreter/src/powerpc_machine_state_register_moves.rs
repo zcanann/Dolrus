@@ -1,5 +1,7 @@
 use common_errors::DolrusError;
-use emulation_powerpc_core::MachineStateRegister;
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
+
+use crate::{PowerPcProgramExceptionExecutionState, execute_privileged_instruction_program_exception};
 
 pub trait PowerPcMachineStateRegisterMoveExecutionState {
     fn machine_state_register_value(&self) -> MachineStateRegister;
@@ -32,10 +34,18 @@ pub fn execute_move_from_machine_state_register<ExecutionState>(
     target_register_index: usize,
 ) -> Result<(), DolrusError>
 where
-    ExecutionState: PowerPcMachineStateRegisterMoveExecutionState,
+    ExecutionState: PowerPcMachineStateRegisterMoveExecutionState + PowerPcProgramExceptionExecutionState,
 {
-    execution_state.set_general_purpose_register_value(target_register_index, execution_state.machine_state_register_value().to_powerpc_bits())?;
-    execution_state.set_program_counter_value(current_instruction_address.wrapping_add(4));
+    if PowerPcProgramExceptionExecutionState::machine_state_register_value(execution_state).privilege_level == PowerPcPrivilegeLevel::User {
+        execute_privileged_instruction_program_exception(execution_state, current_instruction_address);
+        return Ok(());
+    }
+
+    execution_state.set_general_purpose_register_value(
+        target_register_index,
+        PowerPcMachineStateRegisterMoveExecutionState::machine_state_register_value(execution_state).to_powerpc_bits(),
+    )?;
+    PowerPcMachineStateRegisterMoveExecutionState::set_program_counter_value(execution_state, current_instruction_address.wrapping_add(4));
     Ok(())
 }
 
@@ -45,10 +55,18 @@ pub fn execute_move_to_machine_state_register<ExecutionState>(
     source_register_index: usize,
 ) -> Result<(), DolrusError>
 where
-    ExecutionState: PowerPcMachineStateRegisterMoveExecutionState,
+    ExecutionState: PowerPcMachineStateRegisterMoveExecutionState + PowerPcProgramExceptionExecutionState,
 {
+    if PowerPcProgramExceptionExecutionState::machine_state_register_value(execution_state).privilege_level == PowerPcPrivilegeLevel::User {
+        execute_privileged_instruction_program_exception(execution_state, current_instruction_address);
+        return Ok(());
+    }
+
     let source_register_value = execution_state.general_purpose_register_value(source_register_index)?;
-    execution_state.set_machine_state_register_value(MachineStateRegister::from_powerpc_bits(source_register_value));
-    execution_state.set_program_counter_value(current_instruction_address.wrapping_add(4));
+    PowerPcMachineStateRegisterMoveExecutionState::set_machine_state_register_value(
+        execution_state,
+        MachineStateRegister::from_powerpc_bits(source_register_value),
+    );
+    PowerPcMachineStateRegisterMoveExecutionState::set_program_counter_value(execution_state, current_instruction_address.wrapping_add(4));
     Ok(())
 }

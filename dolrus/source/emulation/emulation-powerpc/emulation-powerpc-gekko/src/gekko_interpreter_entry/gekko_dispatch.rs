@@ -186,7 +186,7 @@ fn execute_primary_opcode_19(
             decode_right_source_condition_register_bit_index(instruction_word),
         ),
         POWERPC_RETURN_FROM_INTERRUPT_SECONDARY_OPCODE => {
-            execute_return_from_interrupt(execution_state);
+            execute_return_from_interrupt(execution_state, current_instruction_address);
             Ok(())
         }
         POWERPC_ISYNC_SECONDARY_OPCODE => execute_synchronization_barrier(execution_state, current_instruction_address),

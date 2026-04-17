@@ -1,0 +1,31 @@
+Session: 2026-04-17 15:09:46
+Lane: gc_wii
+Capability advanced: GC/Wii bootability and shared PowerPC exception-control maintainability by removing the duplicate save-restore naming surface and keeping SRR0/SRR1 as the single vocabulary for the shared `rfi`, `sc`, and SPR move paths.
+
+Summary:
+- Removed the redundant `POWERPC_SAVE_RESTORE_REGISTER_ZERO/ONE_*` aliases from the shared PowerPC interpreter and kept the real architectural `SRR0/SRR1` constants as the only exposed SPR names.
+- Renamed the shared exception-return, system-call, and SPR move execution-state traits to read and write `srr0`/`srr1` directly, then updated both Gekko and Broadway execution states to store and expose those registers under the same names.
+- Updated the GC/Wii interpreter and machine execution tests to use `SRR0/SRR1` consistently, including the unsupported-SPR error expectation, so the next adjacent exception work no longer has to reason about two labels for the same state.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_exception_return.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_special_purpose_register_moves.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_system_call.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-15-09-46.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- No ADR was needed because this was a controlled-burn removal of duplicate naming inside the existing shared PowerPC interpreter boundary rather than a new architecture choice.
+
+Most likely next step:
+- Continue the shared GC/Wii privileged-control track with the next small boot-relevant exception seam, now that the SRR register surface is no longer split across duplicate names.
