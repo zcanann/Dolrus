@@ -1700,44 +1700,35 @@ impl AppDesktopMainWindowState {
     }
 
     fn build_gc_wii_diagnostics_command_lines(&self) -> Vec<AppDesktopMainWindowCommandLine> {
-        let diagnostics_plan = self.build_current_gc_wii_diagnostics_plan().or_else(|| {
-            self.last_gc_wii_diagnostics_result
+        let current_diagnostics_plan = self.build_current_gc_wii_diagnostics_plan();
+        let last_successful_diagnostics_plan = self
+            .last_gc_wii_diagnostics_result
+            .as_ref()
+            .map(|last_gc_wii_diagnostics_result| last_gc_wii_diagnostics_result.diagnostics_plan.clone());
+        let mut command_lines = Vec::new();
+
+        if let Some(current_diagnostics_plan) = current_diagnostics_plan.as_ref() {
+            command_lines.extend(build_gc_wii_diagnostics_command_lines_for_plan(
+                current_diagnostics_plan,
+                "desktop-current-selection",
+                "headless-current-selection",
+            ));
+        }
+
+        if let Some(last_successful_diagnostics_plan) = last_successful_diagnostics_plan.as_ref() {
+            let should_include_last_successful_commands = current_diagnostics_plan
                 .as_ref()
-                .map(|last_gc_wii_diagnostics_result| last_gc_wii_diagnostics_result.diagnostics_plan.clone())
-        });
+                .map_or(true, |current_diagnostics_plan| current_diagnostics_plan != last_successful_diagnostics_plan);
+            if should_include_last_successful_commands {
+                command_lines.extend(build_gc_wii_diagnostics_command_lines_for_plan(
+                    last_successful_diagnostics_plan,
+                    "desktop-last-successful",
+                    "headless-last-successful",
+                ));
+            }
+        }
 
-        let Some(diagnostics_plan) = diagnostics_plan else {
-            return Vec::new();
-        };
-
-        vec![
-            AppDesktopMainWindowCommandLine {
-                label: "desktop-retry",
-                command_line: build_command_line_from_tokens(
-                    ["cargo", "run", "-q", "-p", "app-desktop", "--"]
-                        .into_iter()
-                        .chain(
-                            diagnostics_plan
-                                .to_headless_command_arguments()
-                                .iter()
-                                .map(String::as_str),
-                        ),
-                ),
-            },
-            AppDesktopMainWindowCommandLine {
-                label: "headless-launch",
-                command_line: build_command_line_from_tokens(
-                    ["cargo", "run", "-q", "-p", "app-headless", "--"]
-                        .into_iter()
-                        .chain(
-                            diagnostics_plan
-                                .to_headless_command_arguments()
-                                .iter()
-                                .map(String::as_str),
-                        ),
-                ),
-            },
-        ]
+        command_lines
     }
 
     pub(crate) fn show_gc_wii_diagnostics_contents(
@@ -2524,7 +2515,7 @@ impl AppDesktopMainWindowState {
                 show_workspace_section_header(
                     user_interface,
                     "Diagnostics Commands",
-                    "Copy-ready commands for the current GC/Wii diagnostics selection.",
+                    "Copy-ready commands for the live GC/Wii selection and, when it differs, the latest successful diagnostics bundle.",
                 );
                 user_interface.add_space(8.0);
                 for command_line in &command_lines {
@@ -2869,6 +2860,41 @@ fn build_gc_wii_diagnostics_plan_difference_labels(
     }
 
     difference_labels
+}
+
+fn build_gc_wii_diagnostics_command_lines_for_plan(
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    desktop_label: &'static str,
+    headless_label: &'static str,
+) -> Vec<AppDesktopMainWindowCommandLine> {
+    vec![
+        AppDesktopMainWindowCommandLine {
+            label: desktop_label,
+            command_line: build_command_line_from_tokens(
+                ["cargo", "run", "-q", "-p", "app-desktop", "--"]
+                    .into_iter()
+                    .chain(
+                        diagnostics_plan
+                            .to_headless_command_arguments()
+                            .iter()
+                            .map(String::as_str),
+                    ),
+            ),
+        },
+        AppDesktopMainWindowCommandLine {
+            label: headless_label,
+            command_line: build_command_line_from_tokens(
+                ["cargo", "run", "-q", "-p", "app-headless", "--"]
+                    .into_iter()
+                    .chain(
+                        diagnostics_plan
+                            .to_headless_command_arguments()
+                            .iter()
+                            .map(String::as_str),
+                    ),
+            ),
+        },
+    ]
 }
 
 impl eframe::App for AppDesktopMainWindowState {

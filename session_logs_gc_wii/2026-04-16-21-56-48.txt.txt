@@ -1,0 +1,25 @@
+Session: 2026-04-16 21:56:48
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by making the docked diagnostics command preview explicit about whether copied commands target the live selection or the latest successful bundle, so stale rerun vs current-selection decisions are visible before launch.
+
+Summary:
+- Split the deprecated desktop GC/Wii diagnostics command preview so it now emits copy-ready commands for the live selection and, when the plans differ, a second pair for the latest successful diagnostics bundle.
+- Kept the existing rerun behavior intact while removing the previous ambiguity where copied commands silently collapsed to one plan even when the current selection had drifted from the persisted successful bundle.
+- Updated the diagnostics command section copy to explain that the dock can now surface both command groups when needed.
+- Added regression coverage for the three relevant command-preview states: differing live selection vs last successful bundle, last-successful-only fallback, and matching live-selection deduplication.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated --lib` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii diagnostics and closely related desktop command-preview plumbing.
+- No ADR was needed; the work stayed in `app/*`, reused the existing GC/Wii diagnostics plan model, and preserved the documented dependency direction.
+
+Most likely next step:
+- Add one small dock action that applies the comparison result directly, such as a labeled “Run Current Selection” alongside the persisted “Run Again” path when the live selection differs from the last successful diagnostics bundle.

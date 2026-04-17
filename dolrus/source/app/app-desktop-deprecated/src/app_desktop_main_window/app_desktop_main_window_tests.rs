@@ -1682,7 +1682,7 @@ fn build_main_window_command_lines_return_no_commands_without_a_launch_attempt()
 }
 
 #[test]
-fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_stale_last_result() {
+fn build_gc_wii_diagnostics_command_lines_include_current_selection_and_last_successful_bundle_when_they_differ() {
     let temporary_repository_root = create_temporary_repository_layout("gc-wii-current-selection-command-preview");
     let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
     let stale_result = build_test_gc_wii_diagnostics_result(
@@ -1715,7 +1715,11 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
-    assert_eq!(command_lines.len(), 2);
+    assert_eq!(command_lines.len(), 4);
+    assert_eq!(command_lines[0].label, "desktop-current-selection");
+    assert_eq!(command_lines[1].label, "headless-current-selection");
+    assert_eq!(command_lines[2].label, "desktop-last-successful");
+    assert_eq!(command_lines[3].label, "headless-last-successful");
     assert!(
         command_lines[0]
             .command_line
@@ -1768,6 +1772,18 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
             .command_line
             .contains("--wii-common-key 1=42424242424242424242424242424242")
     );
+    assert!(command_lines[2].command_line.contains("Stale Disc.gcm"));
+    assert!(command_lines[3].command_line.contains("Stale Disc.gcm"));
+    assert!(
+        !command_lines[2]
+            .command_line
+            .contains(&current_disc_file_path.display().to_string())
+    );
+    assert!(
+        !command_lines[3]
+            .command_line
+            .contains(&current_disc_file_path.display().to_string())
+    );
     assert!(
         !command_lines[1]
             .command_line
@@ -1792,6 +1808,78 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
         !command_lines[1]
             .command_line
             .contains("--main-dol-write-capture-limit 0 ")
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_diagnostics_command_lines_fall_back_to_the_last_successful_bundle_without_a_live_selection() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-last-successful-command-preview");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.last_gc_wii_diagnostics_result = Some(build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "last-successful",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        Some(PathBuf::from("C:/roms/gc-ipl.bin")),
+        "C:/captures/last-successful",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    ));
+
+    let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
+
+    assert_eq!(command_lines.len(), 2);
+    assert_eq!(command_lines[0].label, "desktop-last-successful");
+    assert_eq!(command_lines[1].label, "headless-last-successful");
+    assert!(command_lines[0].command_line.contains("Mario Galaxy.iso"));
+    assert!(command_lines[1].command_line.contains("Mario Galaxy.iso"));
+    assert!(command_lines[0].command_line.contains("--gamecube-ipl-file"));
+    assert!(command_lines[1].command_line.contains("--gamecube-ipl-file"));
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_diagnostics_command_lines_do_not_duplicate_the_last_successful_bundle_when_the_live_selection_matches() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-matching-command-preview");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    let matching_disc_file_path = PathBuf::from("C:/roms/Mario Galaxy.iso");
+    let matching_ipl_file_path = PathBuf::from("C:/roms/gc-ipl.bin");
+    let mut diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "matching-last-successful",
+        matching_disc_file_path.clone(),
+        Some(matching_ipl_file_path.clone()),
+        "C:/captures/matching-last-successful",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    diagnostics_result.diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+        &temporary_repository_root.join("dolrus"),
+        &AppDesktopGcWiiDiscDiagnosticsOptions::new(matching_disc_file_path.clone()).with_gamecube_ipl_file_path(matching_ipl_file_path.clone()),
+    )
+    .unwrap();
+    main_window_state.last_gc_wii_diagnostics_result = Some(diagnostics_result);
+    main_window_state.set_selected_gc_wii_disc_file_path(matching_disc_file_path);
+    main_window_state.set_selected_gamecube_ipl_file_path(matching_ipl_file_path);
+
+    let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
+
+    assert_eq!(command_lines.len(), 2);
+    assert_eq!(command_lines[0].label, "desktop-current-selection");
+    assert_eq!(command_lines[1].label, "headless-current-selection");
+    assert!(
+        !command_lines
+            .iter()
+            .any(|command_line| command_line.label == "desktop-last-successful")
+    );
+    assert!(
+        !command_lines
+            .iter()
+            .any(|command_line| command_line.label == "headless-last-successful")
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
