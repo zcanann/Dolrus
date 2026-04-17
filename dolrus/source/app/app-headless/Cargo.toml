@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 app-gba-game-library.workspace = true
+app-gc-wii-game-library.workspace = true
 common-errors.workspace = true
 common-filesystem.workspace = true
 common-logging.workspace = true

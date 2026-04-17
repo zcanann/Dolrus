@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use app_gc_wii_game_library::resolve_game_library_gc_wii_disc_query;
 use common_errors::DolrusError;
 
 use super::HeadlessAppCommand;
@@ -9,10 +10,11 @@ use crate::headless_gc_wii_disc_main_dol_step::HeadlessGcWiiDiscMainDolStepReque
 
 pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
     arguments: &[String],
-    _working_directory: &Path,
+    working_directory: &Path,
 ) -> Result<HeadlessAppCommand, DolrusError> {
     let mut argument_index = 0;
     let mut disc_file_path = None;
+    let mut game_library_gc_wii_disc_query = None;
     let mut gamecube_ipl_file_path = None;
     let mut maximum_apploader_callback_instruction_count = None;
     let mut main_dol_instruction_count = None;
@@ -32,6 +34,15 @@ pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
             "-h" | "--help" => return Ok(HeadlessAppCommand::HelpRequested),
             "--disc-file" => {
                 disc_file_path = Some(parse_path_argument(arguments, value_index, "disc file", "--disc-file")?);
+                argument_index += 2;
+            }
+            "--game-library-gc-wii-disc" => {
+                game_library_gc_wii_disc_query = Some(parse_path_argument(
+                    arguments,
+                    value_index,
+                    "repo game-library GC/Wii disc query",
+                    "--game-library-gc-wii-disc",
+                )?);
                 argument_index += 2;
             }
             "--gamecube-ipl-file" => {
@@ -128,7 +139,20 @@ pub(super) fn parse_gc_wii_disc_main_dol_step_arguments(
         }
     }
 
-    let disc_file_path = disc_file_path.ok_or_else(|| DolrusError::new("app-headless expected --disc-file PATH for gc-wii-disc-main-dol-step"))?;
+    let disc_file_path = match (disc_file_path, game_library_gc_wii_disc_query) {
+        (Some(_), Some(_)) => {
+            return Err(DolrusError::new(
+                "app-headless expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-main-dol-step",
+            ));
+        }
+        (Some(disc_file_path), None) => disc_file_path,
+        (None, Some(disc_query)) => resolve_game_library_gc_wii_disc_query(working_directory, &disc_query, "--game-library-gc-wii-disc")?,
+        (None, None) => {
+            return Err(DolrusError::new(
+                "app-headless expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-main-dol-step",
+            ));
+        }
+    };
     let mut step_request = HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path);
     if let Some(gamecube_ipl_file_path) = gamecube_ipl_file_path {
         step_request = step_request.with_gamecube_ipl_file_path(gamecube_ipl_file_path);

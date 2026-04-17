@@ -169,10 +169,60 @@ fn parse_gc_wii_disc_inspect_command_accepts_optional_ipl_wii_common_keys_and_in
 }
 
 #[test]
+fn parse_gc_wii_disc_inspect_command_accepts_repo_game_library_disc_queries() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-inspect-game-library");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Metroid Prime.iso");
+
+    fs::write(&disc_file_path, [0x5A; 32]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gc-wii-disc-inspect".to_owned(),
+            "--game-library-gc-wii-disc".to_owned(),
+            "metroid".to_owned(),
+        ],
+        &nested_working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::InspectGcWiiDisc {
+            inspection_request: HeadlessGcWiiDiscInspectionRequest::new(disc_file_path.display().to_string()),
+        }
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn parse_gc_wii_disc_inspect_command_rejects_missing_disc_media() {
     let error = HeadlessAppCommand::parse(&["gc-wii-disc-inspect".to_owned()]).unwrap_err();
 
-    assert_eq!(error.message(), "app-headless expected --disc-file PATH for gc-wii-disc-inspect");
+    assert_eq!(
+        error.message(),
+        "app-headless expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-inspect"
+    );
+}
+
+#[test]
+fn parse_gc_wii_disc_inspect_command_rejects_conflicting_disc_source_flags() {
+    let error = HeadlessAppCommand::parse(&[
+        "gc-wii-disc-inspect".to_owned(),
+        "--disc-file".to_owned(),
+        "C:\\roms\\game.iso".to_owned(),
+        "--game-library-gc-wii-disc".to_owned(),
+        "metroid".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-inspect"
+    );
 }
 
 #[test]
@@ -222,10 +272,43 @@ fn parse_gc_wii_disc_boot_state_command_accepts_optional_ipl_common_keys_instruc
 }
 
 #[test]
+fn parse_gc_wii_disc_boot_state_command_accepts_repo_game_library_disc_queries() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-boot-state-game-library");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Mario Galaxy.iso");
+
+    fs::write(&disc_file_path, [0x42; 32]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gc-wii-disc-boot-state".to_owned(),
+            "--game-library-gc-wii-disc".to_owned(),
+            "galaxy".to_owned(),
+        ],
+        &nested_working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::BootGcWiiDiscState {
+            boot_state_request: HeadlessGcWiiDiscBootStateRequest::new(disc_file_path.display().to_string()),
+        }
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn parse_gc_wii_disc_boot_state_command_rejects_missing_disc_media() {
     let error = HeadlessAppCommand::parse(&["gc-wii-disc-boot-state".to_owned()]).unwrap_err();
 
-    assert_eq!(error.message(), "app-headless expected --disc-file PATH for gc-wii-disc-boot-state");
+    assert_eq!(
+        error.message(),
+        "app-headless expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-boot-state"
+    );
 }
 
 #[test]
@@ -271,6 +354,38 @@ fn parse_gc_wii_disc_diagnostics_command_accepts_bundled_gc_wii_options() {
                 .with_main_dol_capture_address_range(0x8000_3204, 0x8000_3206),
         }
     );
+}
+
+#[test]
+fn parse_gc_wii_disc_diagnostics_command_accepts_repo_game_library_disc_queries() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-diagnostics-game-library");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Wind Waker.gcm");
+
+    fs::write(&disc_file_path, [0x24; 32]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gc-wii-disc-diagnostics".to_owned(),
+            "--game-library-gc-wii-disc".to_owned(),
+            "wind".to_owned(),
+            "--diagnostics-directory".to_owned(),
+            "C:\\captures\\gc-wii".to_owned(),
+        ],
+        &nested_working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGcWiiDiscDiagnostics {
+            diagnostics_request: HeadlessGcWiiDiscDiagnosticsRequest::new(disc_file_path.display().to_string(), "C:\\captures\\gc-wii".to_owned(),),
+        }
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]
@@ -354,6 +469,36 @@ fn parse_gc_wii_disc_main_dol_step_command_accepts_optional_ipl_common_keys_and_
 }
 
 #[test]
+fn parse_gc_wii_disc_main_dol_step_command_accepts_repo_game_library_disc_queries() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-main-dol-step-game-library");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Resident Evil 4.wbfs");
+
+    fs::write(&disc_file_path, [0x11; 32]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gc-wii-disc-main-dol-step".to_owned(),
+            "--game-library-gc-wii-disc".to_owned(),
+            "resident evil 4".to_owned(),
+        ],
+        &nested_working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::StepGcWiiDiscMainDol {
+            step_request: HeadlessGcWiiDiscMainDolStepRequest::new(disc_file_path.display().to_string()),
+        }
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn parse_gc_wii_disc_main_dol_step_command_rejects_partial_capture_address_ranges() {
     let error = HeadlessAppCommand::parse(&[
         "gc-wii-disc-main-dol-step".to_owned(),
@@ -374,7 +519,10 @@ fn parse_gc_wii_disc_main_dol_step_command_rejects_partial_capture_address_range
 fn parse_gc_wii_disc_main_dol_step_command_rejects_missing_disc_media() {
     let error = HeadlessAppCommand::parse(&["gc-wii-disc-main-dol-step".to_owned()]).unwrap_err();
 
-    assert_eq!(error.message(), "app-headless expected --disc-file PATH for gc-wii-disc-main-dol-step");
+    assert_eq!(
+        error.message(),
+        "app-headless expected exactly one of --disc-file or --game-library-gc-wii-disc for gc-wii-disc-main-dol-step"
+    );
 }
 
 #[test]

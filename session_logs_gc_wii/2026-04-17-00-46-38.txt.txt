@@ -1,0 +1,33 @@
+Session: 2026-04-17 00:46:38
+Lane: gc_wii
+Capability advanced: GC/Wii owner-facing launchability by adding repo `game_library/` disc-query support to the headless GC/Wii inspect, boot-state, stepped main-DOL, and diagnostics commands through a reusable app-layer resolver crate.
+
+Summary:
+- Added a new `app-gc-wii-game-library` crate that discovers the repo root, scans `game_library/` for `.iso`, `.gcm`, `.wbfs`, and `.ciso` media, and resolves unique case-insensitive exact-or-substring disc queries.
+- Wired `app-headless` GC/Wii command parsing to accept `--game-library-gc-wii-disc QUERY` as an alternative to `--disc-file PATH` for `gc-wii-disc-inspect`, `gc-wii-disc-boot-state`, `gc-wii-disc-main-dol-step`, and `gc-wii-disc-diagnostics`.
+- Updated GC/Wii headless help text and parser coverage so the new repo game-library flow, exact-one-source validation, and conflict behavior are all documented and regression-tested.
+
+Files changed this session:
+- `dolrus/Cargo.toml`
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_boot_state_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_diagnostics_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_inspection_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gc_wii_disc_main_dol_step_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-gc-wii-game-library/Cargo.toml`
+- `dolrus/source/app/app-gc-wii-game-library/src/lib.rs`
+- `dolrus/source/app/app-gc-wii-game-library/src/gc_wii_game_library_media.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii command-path unit.
+- The new resolver intentionally lives in `app/*` so repo game-library conventions stay out of lower emulation/common layers and remain reusable for future owner-facing GC/Wii entry points.
+
+Most likely next step:
+- Reuse `app-gc-wii-game-library` from the non-deprecated desktop path so GC/Wii browse/open flows can select repo library discs without pasting raw filesystem paths.
