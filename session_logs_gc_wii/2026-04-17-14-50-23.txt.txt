@@ -1,0 +1,34 @@
+Session: 2026-04-17 14:50:23
+Lane: gc_wii
+Capability advanced: GC/Wii bootability and shared PowerPC exception-return coverage by adding a shared `rfi` path that restores the modeled machine state and return address from SRR0/SRR1-compatible interpreter state, so early Gekko/Broadway code can now exit interrupt setup without faulting on the next privileged control seam.
+
+Summary:
+- Added a shared `powerpc_exception_return` helper in `emulation-powerpc-interpreter` and routed opcode `19/50` through both Gekko and Broadway dispatch layers so `rfi` behavior lives once in the shared PowerPC path.
+- Extended the shared SPR move surface with explicit SRR0/SRR1 aliases on top of the existing modeled register indices, then reused the current execution-state storage to drive `rfi` without broadening the current MSR model beyond privilege and relocation bits.
+- Added focused Broadway interpreter coverage plus GameCube and Wii MEM1 execution-surface tests proving `rfi` restores the modeled MSR from SRR1, aligns the restored program counter from SRR0, and advances execution to the expected return target.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_exception_return.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_special_purpose_register_moves.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-14-50-23.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- No ADR was needed because this stayed inside the existing shared PowerPC interpreter boundary and extended the next adjacent boot-relevant privileged control seam.
+
+Most likely next step:
+- Continue the shared GC/Wii privileged-control track with the next narrow boot-relevant seam adjacent to exception return, such as refining SRR naming/storage across the execution-state surface or adding another small exception/control instruction needed by real early boot code.

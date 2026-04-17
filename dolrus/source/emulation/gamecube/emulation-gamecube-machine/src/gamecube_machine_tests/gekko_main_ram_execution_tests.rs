@@ -2,7 +2,7 @@ use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionReg
 use emulation_powerpc_gekko::GekkoExecutionState;
 use emulation_powerpc_interpreter::{
     InterpreterStopReason, POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX,
-    PowerPcInterpreterRunOutcome,
+    POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
 };
 
 use crate::{GameCubeMachine, GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineApploaderTransferRequest};
@@ -477,6 +477,47 @@ fn executes_machine_state_register_moves_through_the_gamecube_machine_fetch_surf
 }
 
 #[test]
+fn executes_return_from_interrupt_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_save_restore_register_zero(0x8123_4567);
+    execution_state.set_save_restore_register_one(0xFFFF_4030);
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_return_from_interrupt_instruction())
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            0x8123_4564,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            0x8123_4568,
+            encode_move_from_special_purpose_register_instruction(13, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8123_4564);
+}
+
+#[test]
 fn executes_fixed_point_exception_register_moves_through_the_gamecube_machine_fetch_surface() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -809,6 +850,10 @@ fn encode_condition_register_logical_instruction(
 
 fn encode_isync_instruction() -> u32 {
     (19 << 26) | (150 << 1)
+}
+
+fn encode_return_from_interrupt_instruction() -> u32 {
+    (19 << 26) | (50 << 1)
 }
 
 fn encode_move_to_special_purpose_register_instruction(

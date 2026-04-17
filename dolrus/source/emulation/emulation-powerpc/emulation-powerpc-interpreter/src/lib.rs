@@ -3,6 +3,7 @@ mod powerpc_capture_execution;
 mod powerpc_condition_register_fixed_point_exception_moves;
 mod powerpc_condition_register_logical;
 mod powerpc_condition_register_moves;
+mod powerpc_exception_return;
 mod powerpc_interpreter_execution_capture;
 mod powerpc_interpreter_run_outcome;
 mod powerpc_machine_state_register_moves;
@@ -23,6 +24,7 @@ pub use powerpc_condition_register_moves::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterMoveExecutionState, execute_move_condition_register_field,
     execute_move_from_condition_register, execute_move_to_condition_register_fields,
 };
+pub use powerpc_exception_return::{PowerPcExceptionReturnExecutionState, execute_return_from_interrupt};
 pub use powerpc_interpreter_execution_capture::PowerPcInterpreterExecutionCapture;
 pub use powerpc_interpreter_run_outcome::PowerPcInterpreterRunOutcome;
 pub use powerpc_machine_state_register_moves::{
@@ -35,7 +37,8 @@ pub use powerpc_main_ram_write_capture::PowerPcMainRamWriteCapture;
 pub use powerpc_special_purpose_register_moves::{
     POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcSpecialPurposeRegisterMoveExecutionState,
-    execute_move_from_special_purpose_register, execute_move_to_special_purpose_register,
+    POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_from_special_purpose_register,
+    execute_move_to_special_purpose_register,
 };
 pub use powerpc_synchronization::{PowerPcSynchronizationExecutionState, execute_synchronization_barrier};

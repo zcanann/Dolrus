@@ -2,7 +2,8 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcConditionRegister, PowerPcFixedPointExceptionRegister};
 use emulation_powerpc_interpreter::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
-    PowerPcMachineStateRegisterMoveExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState,
+    PowerPcExceptionReturnExecutionState, PowerPcMachineStateRegisterMoveExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState,
+    PowerPcSynchronizationExecutionState,
 };
 
 use crate::GekkoLaunchState;
@@ -390,6 +391,34 @@ impl PowerPcMachineStateRegisterMoveExecutionState for GekkoExecutionState {
         register_value: u32,
     ) -> Result<(), DolrusError> {
         self.set_general_purpose_register(register_index, register_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcExceptionReturnExecutionState for GekkoExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn save_restore_register_zero_value(&self) -> u32 {
+        self.save_restore_register_zero()
+    }
+
+    fn save_restore_register_one_value(&self) -> u32 {
+        self.save_restore_register_one()
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
     }
 
     fn set_program_counter_value(

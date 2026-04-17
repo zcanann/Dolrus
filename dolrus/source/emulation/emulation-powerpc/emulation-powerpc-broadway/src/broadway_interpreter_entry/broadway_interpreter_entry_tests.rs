@@ -6,7 +6,7 @@ use emulation_powerpc_interpreter::{
     InterpreterStepBudget, InterpreterStopReason, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX,
-    PowerPcInterpreterRunOutcome,
+    POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
 };
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess, execute_broadway_instructions};
@@ -24,7 +24,7 @@ use super::broadway_decoder::{
     POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU,
     POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB,
     POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
-    POWERPC_SYNC_SECONDARY_OPCODE,
+    POWERPC_RETURN_FROM_INTERRUPT_SECONDARY_OPCODE, POWERPC_SYNC_SECONDARY_OPCODE,
 };
 
 #[test]
@@ -642,7 +642,7 @@ fn rejects_non_link_register_special_purpose_moves_until_more_sprs_are_modeled()
 
     assert_eq!(
         execution_error.message(),
-        "broadway interpreter only supports fixed-point exception register, count-register, link-register, and save-restore register special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
+        "broadway interpreter only supports fixed-point exception register, count-register, link-register, and save-restore register 0/1 special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
     );
 }
 
@@ -674,6 +674,38 @@ fn executes_machine_state_register_moves_through_general_purpose_registers() {
         MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, false)
     );
     assert_eq!(execution_state.program_counter(), 0x8000_310C);
+}
+
+#[test]
+fn executes_return_from_interrupt_with_srr_restoration() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_save_restore_register_zero(0x8123_4567);
+    execution_state.set_save_restore_register_one(0xFFFF_4030);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (0x8000_3100, encode_return_from_interrupt_instruction()),
+        (
+            0x8000_3104,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_3108,
+            encode_move_from_special_purpose_register_instruction(13, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8123_4564);
 }
 
 #[test]
@@ -1100,6 +1132,10 @@ fn encode_condition_register_logical_instruction(
 
 fn encode_isync_instruction() -> u32 {
     (POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER << 26) | (POWERPC_ISYNC_SECONDARY_OPCODE << 1)
+}
+
+fn encode_return_from_interrupt_instruction() -> u32 {
+    (POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER << 26) | (POWERPC_RETURN_FROM_INTERRUPT_SECONDARY_OPCODE << 1)
 }
 
 fn encode_move_to_special_purpose_register_instruction(
