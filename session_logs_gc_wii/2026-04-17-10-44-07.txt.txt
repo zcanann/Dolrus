@@ -22,6 +22,7 @@ Verification:
 - Ran `cargo test -p app-desktop-deprecated poll_pending_gc_wii_direct_execution_result -- --nocapture` from `dolrus/`.
 - Ran `cargo test -p app-desktop-deprecated execute_gc_wii_disc_direct_plan_for_native_main_window -- --nocapture` from `dolrus/`.
 - Ran `cargo test --workspace` from `dolrus/`.
+- Fetched and merged `origin/master` into `agent-loop/gc_wii`, removed one merged-tip unused import in `app_desktop_main_window_state.rs`, and reran `cargo test --workspace` from `dolrus/`.
 
 Notes:
 - Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they pre-existed this GC/Wii unit and remain outside the requested area.

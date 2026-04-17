@@ -85,7 +85,6 @@ use self::app_desktop_main_window_workspace_widgets::{
     WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, draw_workspace_list_row, fit_bitmap_into_available_space,
     show_workspace_section_header,
 };
-use crate::app_desktop_command_line::build_command_line_from_tokens;
 use crate::app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process_for_file_path;
 use crate::app_desktop_gc_wii_headless_bridge::{
     build_gc_wii_boot_state_headless_bridge_command_line, build_gc_wii_desktop_retry_command_line, build_gc_wii_headless_bridge_command_line,
