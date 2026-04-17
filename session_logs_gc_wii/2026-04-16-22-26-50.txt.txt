@@ -1,0 +1,23 @@
+Session: 2026-04-16 22:26:50
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible diagnostics workflow and desktop maintainability by moving the latest-result summary, action, and persisted-artifact presentation helpers out of the monolithic dock state file while preserving the direct rerun and live-selection diagnostics actions.
+
+Summary:
+- Added a dedicated `app_desktop_main_window_gc_wii_latest_result.rs` helper module for the GC/Wii diagnostics latest-result section, including action availability, live-vs-persisted comparison summaries, summary trailing-text formatting, and persisted bundle artifact rows.
+- Replaced the inlined latest-result block in `app_desktop_main_window_state.rs` with a single helper call so the main window state file no longer owns that GC/Wii result presentation logic directly.
+- Kept the existing regression seam intact by preserving the helper methods used by the desktop tests for latest-result actions and comparison summaries.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_latest_result.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii desktop diagnostics and closely related app plumbing.
+- No ADR was needed; the work stayed inside `app/*`, reduced state-file responsibility sprawl, and preserved the documented dependency direction.
+
+Most likely next step:
+- Continue the same GC/Wii diagnostics cleanup track by extracting the remaining latest-result row descriptor formatting or command-preview labeling helpers if the dock keeps expanding, or pivot to the next owner-visible GC/Wii diagnostics behavior seam once this cleanup track stops unlocking maintainability.
