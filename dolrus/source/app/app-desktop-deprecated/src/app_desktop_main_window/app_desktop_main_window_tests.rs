@@ -1103,6 +1103,9 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
     main_window_state.enable_gc_wii_main_dol_capture_address_range();
     main_window_state.set_gc_wii_main_dol_capture_address_range_start(0x8000_3204);
     main_window_state.set_gc_wii_main_dol_capture_address_range_end_exclusive(0x8000_320C);
+    main_window_state.gc_wii_common_key_input_index = 1;
+    main_window_state.gc_wii_common_key_input_hex = "0x4242_4242_4242_4242_4242_4242_4242_4242".to_owned();
+    main_window_state.add_or_update_gc_wii_common_key_from_input();
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
@@ -1155,6 +1158,11 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
             .contains("--main-dol-capture-address-end 0x8000320C")
     );
     assert!(
+        command_lines[1]
+            .command_line
+            .contains("--wii-common-key 1=42424242424242424242424242424242")
+    );
+    assert!(
         !command_lines[1]
             .command_line
             .contains("--max-apploader-callback-instructions 256 ")
@@ -1195,6 +1203,9 @@ fn build_current_gc_wii_diagnostics_options_include_the_selected_main_dol_contro
     main_window_state.enable_gc_wii_main_dol_capture_address_range();
     main_window_state.set_gc_wii_main_dol_capture_address_range_start(0x8000_3204);
     main_window_state.set_gc_wii_main_dol_capture_address_range_end_exclusive(0x8000_3214);
+    main_window_state.gc_wii_common_key_input_index = 1;
+    main_window_state.gc_wii_common_key_input_hex = "42424242424242424242424242424242".to_owned();
+    main_window_state.add_or_update_gc_wii_common_key_from_input();
 
     let diagnostics_options = main_window_state
         .build_current_gc_wii_diagnostics_options()
@@ -1207,6 +1218,24 @@ fn build_current_gc_wii_diagnostics_options_include_the_selected_main_dol_contro
     assert_eq!(diagnostics_options.main_dol_read_capture_limit(), 9);
     assert_eq!(diagnostics_options.main_dol_write_capture_limit(), 7);
     assert_eq!(diagnostics_options.main_dol_capture_address_range(), Some((0x8000_3204, 0x8000_3214)));
+    assert_eq!(diagnostics_options.wii_common_keys(), &[(1, [0x42; 16])]);
+}
+
+#[test]
+fn add_or_update_gc_wii_common_key_from_input_replaces_existing_indexes_and_normalizes_hex() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+
+    main_window_state.gc_wii_common_key_input_index = 1;
+    main_window_state.gc_wii_common_key_input_hex = "0x4242_4242_4242_4242_4242_4242_4242_4242".to_owned();
+    main_window_state.add_or_update_gc_wii_common_key_from_input();
+
+    assert_eq!(main_window_state.gc_wii_diagnostics_selection.wii_common_keys(), &[(1, [0x42; 16])]);
+    assert_eq!(main_window_state.gc_wii_common_key_input_hex, "42424242424242424242424242424242");
+
+    main_window_state.gc_wii_common_key_input_hex = "43434343434343434343434343434343".to_owned();
+    main_window_state.add_or_update_gc_wii_common_key_from_input();
+
+    assert_eq!(main_window_state.gc_wii_diagnostics_selection.wii_common_keys(), &[(1, [0x43; 16])]);
 }
 
 #[test]

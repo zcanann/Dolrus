@@ -1,0 +1,31 @@
+Session: 2026-04-16 20:11:03
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by exposing Wii common-key entry and review directly in the docked desktop diagnostics surface so Wii partition decryption runs no longer require dropping back to CLI-only flags.
+
+Summary:
+- Extended the focused GC/Wii diagnostics selection model to store Wii common keys by index, replace existing entries deterministically, format key/index summaries for the dock, and thread those keys through the shared `AppDesktopGcWiiDiscDiagnosticsOptions` builder.
+- Added a docked Wii common-key editor to the deprecated desktop main window with indexed add-or-replace behavior, hex normalization, per-key removal, clear-all support, and current-key listing so the owner can prepare Wii diagnostics runs from the same docked workflow as the other shared overrides.
+- Updated the current desktop command preview and latest-result summary coverage so the current GC/Wii diagnostics selection now asserts the emitted `--wii-common-key` arguments and the loaded manifest key indexes instead of silently remaining a CLI-only capability.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` and hit the same unrelated pre-existing `emulation-gba-machine` failures in `owner_rom_startup_path_stop_wake_integration_tests.rs`:
+  - `owner_rom_startup_entry_seeded_stop_request_aligned_loop_front_handoff_already_carries_visible_waitcnt_before_the_later_prefetch_split`
+  - `owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_diverges_four_instructions_later_only_in_game_pak_prefetch_credit`
+  - `owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_control_recreation_match_the_next_instruction_timing`
+  - `owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_diverges_immediately_when_waitstate_control_is_not_mirrored`
+  - `owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_alone_still_reaches_the_real_stop_boundary`
+
+Notes:
+- Left the pre-existing unrelated modified file `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs` untouched.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched.
+- No ADR was needed; the work stayed inside `app/*`, reused the existing shared GC/Wii diagnostics plan and headless bridge path, and preserved dependency direction.
+
+Most likely next step:
+- Persist the GC/Wii diagnostics dock selection, especially the Wii common-key set and related budgets, so repeated Wii diagnostics runs survive desktop restarts without re-entering the same owner-facing launch-debug inputs.

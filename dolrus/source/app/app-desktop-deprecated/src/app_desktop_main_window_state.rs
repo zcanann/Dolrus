@@ -37,7 +37,8 @@ use self::app_desktop_main_window_gc_wii_diagnostics_execution::{
     AppDesktopMainWindowGcWiiDiagnosticsResult, execute_gc_wii_disc_diagnostics_for_native_main_window,
 };
 use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
-    AppDesktopMainWindowGcWiiDiagnosticsSelection, format_gc_wii_capture_address_range, format_gc_wii_capture_limit,
+    AppDesktopMainWindowGcWiiDiagnosticsSelection, DEFAULT_WII_COMMON_KEY_INDEX, format_gc_wii_capture_address_range, format_gc_wii_capture_limit,
+    format_gc_wii_common_key_bytes, format_gc_wii_common_key_indexes, parse_gc_wii_common_key_hex,
 };
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
@@ -85,6 +86,8 @@ pub struct AppDesktopMainWindowState {
     selected_repo_rom_file_paths: Vec<PathBuf>,
     selected_direct_rom_file_paths: Vec<PathBuf>,
     gc_wii_diagnostics_selection: AppDesktopMainWindowGcWiiDiagnosticsSelection,
+    gc_wii_common_key_input_index: u8,
+    gc_wii_common_key_input_hex: String,
     active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     last_attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     last_launch_result: Option<AppDesktopMainWindowLaunchResult>,
@@ -113,6 +116,8 @@ impl AppDesktopMainWindowState {
             selected_repo_rom_file_paths: Vec::new(),
             selected_direct_rom_file_paths: Vec::new(),
             gc_wii_diagnostics_selection: AppDesktopMainWindowGcWiiDiagnosticsSelection::default(),
+            gc_wii_common_key_input_index: DEFAULT_WII_COMMON_KEY_INDEX,
+            gc_wii_common_key_input_hex: String::new(),
             active_staged_selection_source: None,
             last_attempted_launch_plan: None,
             last_launch_result: None,
@@ -464,6 +469,54 @@ impl AppDesktopMainWindowState {
             .gc_wii_diagnostics_selection
             .set_main_dol_capture_address_range_end_exclusive(end_address_exclusive)
         {
+            return;
+        }
+
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    fn add_or_update_gc_wii_common_key_from_input(&mut self) {
+        let common_key_bytes = match parse_gc_wii_common_key_hex(&self.gc_wii_common_key_input_hex) {
+            Ok(common_key_bytes) => common_key_bytes,
+            Err(error) => {
+                self.last_gc_wii_error_message = Some(error.message().to_owned());
+                return;
+            }
+        };
+
+        if !self
+            .gc_wii_diagnostics_selection
+            .set_wii_common_key(self.gc_wii_common_key_input_index, common_key_bytes)
+        {
+            self.last_gc_wii_error_message = None;
+            self.last_copied_command_label = None;
+            self.gc_wii_common_key_input_hex = format_gc_wii_common_key_bytes(common_key_bytes);
+            return;
+        }
+
+        self.gc_wii_common_key_input_hex = format_gc_wii_common_key_bytes(common_key_bytes);
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    fn remove_gc_wii_common_key(
+        &mut self,
+        common_key_index: u8,
+    ) {
+        if !self
+            .gc_wii_diagnostics_selection
+            .remove_wii_common_key(common_key_index)
+        {
+            return;
+        }
+
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    fn clear_gc_wii_common_keys(&mut self) {
+        if !self.gc_wii_diagnostics_selection.clear_wii_common_keys() {
             return;
         }
 
@@ -1675,6 +1728,120 @@ impl AppDesktopMainWindowState {
                     .corner_radius(CornerRadius::ZERO)
                     .inner_margin(Margin::same(8))
                     .show(user_interface, |user_interface| {
+                        let configured_wii_common_key_indexes = self
+                            .gc_wii_diagnostics_selection
+                            .wii_common_keys()
+                            .iter()
+                            .map(|(common_key_index, _)| *common_key_index)
+                            .collect::<Vec<_>>();
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(
+                                RichText::new("Wii Common Keys")
+                                    .strong()
+                                    .color(workspace_theme.foreground),
+                            );
+                            user_interface.add_space(user_interface.available_width());
+                            user_interface.label(
+                                RichText::new(format!(
+                                    "indexes={}",
+                                    format_gc_wii_common_key_indexes(&configured_wii_common_key_indexes)
+                                ))
+                                .color(workspace_theme.foreground),
+                            );
+                        });
+                        user_interface.add_space(6.0);
+                        user_interface.label(
+                            RichText::new(
+                                "Optional partition decryption keys for Wii optical media. Add or replace by key index. GameCube discs ignore these values. Hex accepts 32 digits with optional 0x prefixes or underscores.",
+                            )
+                            .color(workspace_theme.foreground_preview),
+                        );
+                        user_interface.add_space(6.0);
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(RichText::new("Index").color(workspace_theme.foreground));
+                            let index_response = user_interface.add_enabled(
+                                !background_task_in_progress,
+                                egui::DragValue::new(&mut self.gc_wii_common_key_input_index)
+                                    .range(0..=u8::MAX)
+                                    .speed(1.0),
+                            );
+                            if index_response.changed() {
+                                self.last_gc_wii_error_message = None;
+                                self.last_copied_command_label = None;
+                            }
+
+                            user_interface.add_space(12.0);
+                            user_interface.label(RichText::new("Key").color(workspace_theme.foreground));
+                            let key_edit_response = user_interface.add_enabled(
+                                !background_task_in_progress,
+                                egui::TextEdit::singleline(&mut self.gc_wii_common_key_input_hex)
+                                    .desired_width(280.0)
+                                    .hint_text("42424242424242424242424242424242"),
+                            );
+                            if key_edit_response.changed() {
+                                self.last_gc_wii_error_message = None;
+                                self.last_copied_command_label = None;
+                            }
+                        });
+                        user_interface.add_space(6.0);
+                        user_interface.horizontal_wrapped(|user_interface| {
+                            if draw_workspace_action_button(
+                                user_interface,
+                                "Add Or Replace Key",
+                                !background_task_in_progress,
+                                !self.gc_wii_common_key_input_hex.trim().is_empty(),
+                            )
+                            .clicked()
+                            {
+                                self.add_or_update_gc_wii_common_key_from_input();
+                            }
+                            if draw_workspace_action_button(
+                                user_interface,
+                                "Clear Keys",
+                                !background_task_in_progress && !self.gc_wii_diagnostics_selection.wii_common_keys().is_empty(),
+                                false,
+                            )
+                            .clicked()
+                            {
+                                self.clear_gc_wii_common_keys();
+                            }
+                        });
+
+                        if self.gc_wii_diagnostics_selection.wii_common_keys().is_empty() {
+                            user_interface.add_space(6.0);
+                            user_interface.label(
+                                RichText::new(
+                                    "No Wii common keys are configured yet. Add one here to let the shared diagnostics bundle decrypt Wii partitions without leaving the dock.",
+                                )
+                                .color(workspace_theme.foreground_preview),
+                            );
+                        } else {
+                            let configured_wii_common_keys = self.gc_wii_diagnostics_selection.wii_common_keys().to_vec();
+                            for (common_key_index, common_key_bytes) in configured_wii_common_keys {
+                                user_interface.add_space(6.0);
+                                let row_response = draw_workspace_detail_row(
+                                    user_interface,
+                                    &format!("Wii Common Key {common_key_index}"),
+                                    &format!("Key: {}", format_gc_wii_common_key_bytes(common_key_bytes)),
+                                    Some("Included in the shared GC/Wii diagnostics command line and manifest as an index-only record."),
+                                    "Configured",
+                                    false,
+                                    true,
+                                    &[WorkspaceActionButton::new("Remove", !background_task_in_progress, false)],
+                                );
+                                if row_response.button_clicked("Remove") {
+                                    self.remove_gc_wii_common_key(common_key_index);
+                                }
+                            }
+                        }
+                    });
+                user_interface.add_space(8.0);
+                Frame::new()
+                    .fill(workspace_theme.background_panel)
+                    .stroke(Stroke::new(1.0, workspace_theme.background_control_secondary_dark))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(8))
+                    .show(user_interface, |user_interface| {
                         user_interface.horizontal(|user_interface| {
                             user_interface.label(
                                 RichText::new("Apploader Callback Budget")
@@ -1977,8 +2144,13 @@ impl AppDesktopMainWindowState {
                     }
                     _ => "disabled".to_owned(),
                 };
+                let common_key_indexes_text = format_gc_wii_common_key_indexes(
+                    &last_gc_wii_diagnostics_result
+                        .diagnostics_manifest
+                        .wii_common_key_indexes,
+                );
                 let summary_trailing_text = format!(
-                    "{} | {} | ap{} | {} instr | tr{} | r{} w{} | {}",
+                    "{} | {} | ap{} | {} instr | tr{} | r{} w{} | {} | keys={}",
                     last_gc_wii_diagnostics_result.diagnostics_summary.boot_program_counter_hex(),
                     last_gc_wii_diagnostics_result.diagnostics_summary.main_dol_stop_reason(),
                     last_gc_wii_diagnostics_result
@@ -1989,6 +2161,7 @@ impl AppDesktopMainWindowState {
                     format_gc_wii_capture_limit(last_gc_wii_diagnostics_result.diagnostics_manifest.main_dol_read_capture_limit),
                     format_gc_wii_capture_limit(last_gc_wii_diagnostics_result.diagnostics_manifest.main_dol_write_capture_limit),
                     capture_address_range_text,
+                    common_key_indexes_text,
                 );
                 draw_workspace_detail_row(
                     user_interface,
@@ -2044,7 +2217,7 @@ impl AppDesktopMainWindowState {
             show_workspace_section_header(
                 user_interface,
                 "Output",
-                "This dock supports the selected disc, an optional GameCube IPL file, the apploader callback budget, the main-DOL instruction count, the main-DOL trace count, read/write capture limits, and optional capture-address overrides. Wii common keys remain on the CLI for now.",
+                "This dock supports the selected disc, an optional GameCube IPL file, Wii common keys, the apploader callback budget, the main-DOL instruction count, the main-DOL trace count, read/write capture limits, and optional capture-address overrides.",
             );
             user_interface.add_space(8.0);
 
