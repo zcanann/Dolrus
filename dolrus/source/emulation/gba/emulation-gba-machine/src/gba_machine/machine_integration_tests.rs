@@ -1,6 +1,7 @@
 mod machine_audio_timed_replay_integration_tests;
 mod machine_cartridge_hardware_integration_tests;
 mod machine_display_input_integration_tests;
+mod machine_e_reader_test_support;
 mod machine_interrupt_integration_tests;
 mod machine_io_surface_integration_tests;
 mod machine_owner_rom_startup_integration_tests;

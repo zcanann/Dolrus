@@ -1,0 +1,52 @@
+2026-04-17 15:25:07
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and recent session logs.
+- Stayed in the active GBA headless/reporting lane instead of switching back to launcher polish or GC/Wii internals.
+- Fixed `app-headless` JoyBus host-work servicing so stale queued completed-frame publications are discarded before later drain/report surfaces can observe them.
+
+Why this task
+- The README and recent logs still prioritize owner-visible GBA launchability, usable reporting, and trustworthy debugging surfaces over lower-value polish.
+- The earlier headless cleanup work had already closed several out-of-band owner-state update paths, but JoyBus host-work servicing still mutated machine state without clearing pre-existing queued completed-frame publications.
+- That left an adjacent owner-visible correctness gap where old frame publications could leak across a host-service boundary and show up in later drains even though the driver had already crossed into a new state.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+
+Implementation details
+- Renamed the helper that clears queued completed-frame publications after out-of-band state changes so it no longer reads as owner-only.
+- Reused that cleanup path across the headless driver’s JoyBus host-work seams, including:
+  - direct pending-batch service,
+  - blocked JoyBus host-work service, and
+  - wait-and-service batch handling before newly waited frame publications are appended.
+- Kept the fix narrow: no emulation timing or JoyBus protocol behavior changed, only stale completed-frame publication retention across host-service boundaries.
+- Updated the existing single-command service test helper to route through the real batch-service path so the regression coverage exercises the same cleanup seam used in production.
+- Added focused regressions proving that stale queued completed-frame publications are discarded when:
+  - a waited pending JoyBus host batch is serviced,
+  - an already-pending JoyBus host batch is serviced directly, and
+  - blocked JoyBus host work is serviced from a blocked step report.
+
+Capability advanced
+- GBA launch/debug/reporting correctness in the owner-facing headless path.
+- More specifically, pre-service completed-frame publications no longer leak into later drains after JoyBus host-work servicing mutates the linked-session machine state.
+
+Architecture / scope notes
+- The change stayed entirely inside `app-headless` and respected the existing architecture boundaries.
+- No GC/Wii internals were touched.
+- Separate uncommitted `emulation-gba-machine` test-fixture changes from the immediately previous lane session were already present in the workspace and were left intact.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless wait_for_and_service_pending_joybus_host_command_batch_discards_stale_completed_frame_publications_before_servicing_pending_host_work -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless service_pending_joybus_host_command_batch_discards_stale_completed_frame_publications -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless service_blocked_joybus_host_work_discards_stale_completed_frame_publications -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Stay in the same GBA owner-facing lane and inspect the next headless or launch-path out-of-band mutation seam where machine state changes can still leave stale queued reporting artifacts behind.

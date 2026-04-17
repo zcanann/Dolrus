@@ -3,6 +3,10 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmPrivilegeMode};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{GBA_IO_REGISTER_HALTCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET};
 
+use super::super::machine_e_reader_test_support::{
+    GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS, GBA_GAME_PAK_EREADER_CONTROL1_ADDRESS, configure_e_reader_led_scaled_game_pak_delay,
+    provision_e_reader_test_cartridge,
+};
 use super::super::machine_test_support::{
     GBA_IO_START_ADDRESS, initialize_arm7tdmi_instruction_execution, step_machine_until_executed_arm7tdmi_instruction_count,
 };
@@ -22,9 +26,6 @@ const ARM_OPCODE_BRANCH_TO_SELF: u32 = 0xEAFF_FFFE;
 const HALT_SAME_STEP_CPU_GAME_PAK_REQUEST_CYCLE_COUNT: u32 = 8;
 const PENDING_CONFIGURED_GAME_PAK_DELAY_CYCLE_COUNT: u32 = CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 7;
 const CPU_LED_LOW_VALUE: u8 = 5;
-const GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS: u32 = 0x0E00_FFB0;
-const GBA_GAME_PAK_EREADER_CONTROL1_ADDRESS: u32 = 0x0E00_FFB1;
-const GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS: u32 = 0x0E00_FFB2;
 const STOP_SAME_STEP_CPU_GAME_PAK_REQUEST_CYCLE_COUNT: u32 = 10;
 
 fn build_halt_same_step_game_pak_replacement_machine() -> GbaMachine {
@@ -55,7 +56,7 @@ fn build_same_step_game_pak_replacement_machine(bios_bytes: &[u8; GBA_BIOS_BYTE_
     let mut machine = GbaMachine::new().unwrap();
     machine.load_bios_bytes(bios_bytes).unwrap();
     provision_e_reader_test_cartridge(&mut machine);
-    configure_led_scaled_game_pak_delay(&mut machine, CPU_LED_LOW_VALUE);
+    configure_e_reader_led_scaled_game_pak_delay(&mut machine, CPU_LED_LOW_VALUE);
     prepare_cpu_scanline_advance_request(&mut machine);
     initialize_arm7tdmi_instruction_execution(&mut machine, GBA_BIOS_SYSTEM_CONTROL_REQUEST_INSTRUCTION_ADDRESS);
     machine
@@ -80,22 +81,6 @@ fn enable_game_pak_interrupt_preserving_current_ime(machine: &mut GbaMachine) {
         .unwrap();
 }
 
-fn provision_e_reader_test_cartridge(machine: &mut GbaMachine) {
-    machine
-        .load_cartridge_rom_bytes(&build_test_e_reader_cartridge_rom())
-        .unwrap();
-    machine.provision_cartridge_e_reader(true).unwrap();
-}
-
-fn configure_led_scaled_game_pak_delay(
-    machine: &mut GbaMachine,
-    led_low_value: u8,
-) {
-    machine
-        .with_arm7tdmi_memory(|memory| memory.store(GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, u32::from(led_low_value)))
-        .unwrap();
-}
-
 fn prepare_cpu_scanline_advance_request(machine: &mut GbaMachine) {
     machine
         .with_arm7tdmi_memory(|memory| {
@@ -104,32 +89,6 @@ fn prepare_cpu_scanline_advance_request(machine: &mut GbaMachine) {
         })
         .unwrap();
     clear_interrupt_request_via_cpu_store(machine, GbaInterruptKind::GamePak.bit_mask());
-}
-
-fn build_test_e_reader_cartridge_rom() -> Vec<u8> {
-    let mut rom_bytes = vec![0xFF; 0x0002_0000];
-
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
-    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"E-READER\0\0\0\0");
-    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"PSAE");
-    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
-    rom_bytes[0x00B2] = 0x96;
-    rom_bytes[0x00B3] = 0x00;
-    rom_bytes[0x00B4] = 0x00;
-    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
-    rom_bytes[0x00BC] = 3;
-    rom_bytes[0x00BD] = compute_test_cartridge_header_checksum(&rom_bytes);
-    rom_bytes[0x0100..0x0109].copy_from_slice(b"FLASH1M_V");
-
-    rom_bytes
-}
-
-fn compute_test_cartridge_header_checksum(rom_bytes: &[u8]) -> u8 {
-    let header_sum = rom_bytes[0x00A0..=0x00BC]
-        .iter()
-        .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
-
-    0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
 }
 
 fn assert_game_pak_irq_entry_after_cpu_irq_is_unmasked(

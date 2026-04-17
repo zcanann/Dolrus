@@ -219,7 +219,7 @@ impl HeadlessGbaLinkedSessionDriver {
             .get_mut(console_index)
             .ok_or_else(|| DolrusError::new(format!("gba linked session expected GBA console {console_index} to exist")))?;
         *machine_cartridge_rom_source_path_slot = None;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -232,7 +232,7 @@ impl HeadlessGbaLinkedSessionDriver {
         let refreshed_load_report = self
             .linked_session
             .update_machine_cartridge_state(console_index, cartridge_save_bytes, queued_e_reader_scan_card_bytes)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(refreshed_load_report)
     }
 
@@ -243,7 +243,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_light_sensor_luminance_level(console_index, luminance_level)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -254,7 +254,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_gyro_sensor_sample(console_index, sample)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -266,7 +266,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_tilt_sensor_sample_levels(console_index, x_sample, y_sample)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -277,7 +277,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_e_reader_scan_enabled(console_index, scan_enabled)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -288,7 +288,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_e_reader_scan_height(console_index, configured_scan_height)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -298,7 +298,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .advance_machine_cartridge_e_reader_scanline(console_index)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -308,7 +308,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .reset_machine_cartridge_e_reader(console_index)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -320,7 +320,7 @@ impl HeadlessGbaLinkedSessionDriver {
         let keypad_irq_requested = self
             .linked_session
             .set_pressed_keys(console_index, pressed_keys_mask)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(keypad_irq_requested)
     }
 
@@ -356,7 +356,7 @@ impl HeadlessGbaLinkedSessionDriver {
         let joybus_response = self
             .linked_session
             .execute_joybus_command_packet(console_index, command_packet)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(joybus_response)
     }
 
@@ -368,7 +368,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_game_boy_player_joybus_mode(console_index, joybus_control, joybus_status)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -381,7 +381,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_game_boy_player_joybus_host_transfer_request(console_index, joybus_control, joybus_status, joybus_transmit_data)?;
-        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         Ok(())
     }
 
@@ -428,6 +428,10 @@ impl HeadlessGbaLinkedSessionDriver {
             .step_and_service_blocked_joybus_host_command_batch(elapsed_cycles)?;
         let (step_outcome, blocked_joybus_host_work_batch) = stepped_outcome.into_parts();
 
+        if blocked_joybus_host_work_batch.is_some() {
+            self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
+        }
+
         self.queued_completed_frame_publications
             .extend(step_outcome.completed_frame_publications().iter().cloned());
 
@@ -445,7 +449,6 @@ impl HeadlessGbaLinkedSessionDriver {
     #[cfg(test)]
     fn service_next_pending_joybus_host_command(&mut self) -> Result<Option<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
         let Some(serviced_command) = self
-            .linked_session
             .service_pending_joybus_host_command_batch(1)?
             .into_iter()
             .next()
@@ -461,11 +464,13 @@ impl HeadlessGbaLinkedSessionDriver {
         &mut self,
         target_request_count: usize,
     ) -> Result<Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
-        Ok(self
+        let serviced_commands = self
             .linked_session
             .service_pending_joybus_host_command_batch(target_request_count)?
             .into_iter()
-            .collect())
+            .collect();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
+        Ok(serviced_commands)
     }
 
     #[cfg(test)]
@@ -473,8 +478,11 @@ impl HeadlessGbaLinkedSessionDriver {
         &mut self,
         step_report: &HeadlessGbaLinkedSessionStepReport,
     ) -> Result<GbaLinkedSessionBlockedJoybusHostWorkBatch, DolrusError> {
-        self.linked_session
-            .service_blocked_joybus_host_command_batch(step_report.pending_joybus_host_command_requests())
+        let blocked_joybus_host_work_batch = self
+            .linked_session
+            .service_blocked_joybus_host_command_batch(step_report.pending_joybus_host_command_requests())?;
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
+        Ok(blocked_joybus_host_work_batch)
     }
 
     pub(crate) fn wait_for_and_service_pending_joybus_host_command_batch(&mut self) -> Result<GbaLinkedSessionBlockedJoybusHostWorkBatch, DolrusError> {
@@ -482,6 +490,7 @@ impl HeadlessGbaLinkedSessionDriver {
             .linked_session
             .wait_for_and_service_pending_joybus_host_command_batch()?;
         let (completed_frame_publications, blocked_joybus_host_work_batch) = waited_batch.into_parts();
+        self.discard_queued_completed_frame_publications_after_out_of_band_state_update();
         self.queued_completed_frame_publications
             .extend(completed_frame_publications);
 
@@ -493,7 +502,7 @@ impl HeadlessGbaLinkedSessionDriver {
         self.queued_completed_frame_publications.len()
     }
 
-    fn discard_queued_completed_frame_publications_after_owner_state_update(&mut self) {
+    fn discard_queued_completed_frame_publications_after_out_of_band_state_update(&mut self) {
         self.queued_completed_frame_publications.clear();
     }
 
