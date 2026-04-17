@@ -1,0 +1,46 @@
+2026-04-17 13:27:36
+
+Summary
+- Continued the in-flight GBA e-Reader save-reload work after rereading the runbook, milestone docs, and recent session logs.
+- Kept the existing machine-side fix that clears stale machine-owned Game Pak IRQ state when owner code reloads save bytes into an e-Reader-backed cartridge.
+- Added an app-headless regression so the owner-facing cartridge-update path now proves save reloads preserve live e-Reader scan visibility instead of only covering the lower-level machine seam.
+
+Why this task
+- The current milestone is still the practical GBA launch and visible-output path, and recent sessions had already finished another round of frame-queue correctness.
+- Repo state already contained a bounded GBA-machine fix for e-Reader save reloads, but the owner-facing headless update path did not yet have matching regression coverage for preserved live scan state.
+- This keeps the current real-client bridge honest while avoiding GC/Wii internals.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+- `session_logs/2026-04-17-13-21-19.txt.txt`
+
+Implementation notes
+- `GbaMachine::load_cartridge_save_bytes` now clears machine-owned Game Pak IRQ state when save bytes are reloaded while e-Reader hardware is provisioned, without dropping the visible e-Reader scan state.
+- The machine integration coverage now asserts that an active e-Reader scan keeps its live visibility while stale IRQ state and pending IRQ-entry delays are cleared after save reload.
+- Added an app-headless program-update regression that reloads e-Reader-backed save bytes through the owner-facing cartridge-state update path and verifies the live scan remains visible in the resulting hardware snapshots.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the owner-facing GBA cartridge-update bridge is better aligned with underlying machine behavior when e-Reader-backed save bytes are reloaded mid-session.
+
+Architecture / scope notes
+- The work stayed inside existing `app-headless` and `emulation-gba-machine` boundaries.
+- No ADR was needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_reloads_e_reader_backed_save_bytes_without_dropping_live_scan_visibility -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loading_e_reader_backed_save_bytes_clears_machine_owned_game_pak_irq_state_without_dropping_live_scan_visibility -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree notes
+- An untracked prior session log, `session_logs/2026-04-17-13-21-19.txt.txt`, was already present when this session started. I kept it and included it with this unit because it documents the immediately preceding headless GBA visible-frame-target fix that remains part of the current branch state.

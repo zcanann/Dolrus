@@ -1,0 +1,31 @@
+2026-04-17 13:21:19
+
+Summary
+- Picked the next GBA/headless milestone seam after re-reading the runbook, README priorities, dependency rules, GBA porting order, and the two most recent session logs.
+- Implemented a headless runner fix so visible-frame targets count pre-run queued visible frame publications before consuming any additional session step budget.
+- Added a regression that preloads a driver with a queued visible frame and verifies a `target_visible_frame_publication_count(1)` run with `max_session_step_count(0)` terminates immediately with the initial batch.
+
+Why this task
+- The current README priority is the real-client GBA path from app entry to visible output.
+- Recent sessions had already covered stale owner-update frame invalidation in app-headless, and the e-reader save-reload IRQ regression/fix was already present in-tree.
+- `UntilVisibleFramePublicationCount` still had a concrete owner-visible gap: a run could ignore already-queued visible frames recorded before the main stepping loop and spend an unnecessary extra step.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+
+Implementation notes
+- Seeded `run_until_visible_frame_publication_count_with_scripts` from the already-recorded completed-frame batch when any loaded machine is currently unblanked, and check that count before the max-step guard.
+- Added a regression that uses a direct `HeadlessGbaLinkedSessionDriver`, loads an unblanking multiboot payload, pre-steps one completed-frame handoff, then confirms the run exits on the initial visible publication batch with `session_step_count() == 0` and a `None` batch step index.
+
+Verification
+- `cargo test -p app-headless visible_frame_targets_count_pre_run_visible_publications -- --nocapture`
+- `cargo test -p app-headless visible_frame_targets_wait_for_loaded_unblanked_output -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Worktree notes
+- While finishing this unit, I observed unrelated uncommitted GBA-machine changes already present in the worktree:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+- I did not modify or revert those files in this session.

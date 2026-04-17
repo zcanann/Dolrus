@@ -829,6 +829,128 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
 }
 
 #[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_reloads_e_reader_backed_save_bytes_without_dropping_live_scan_visibility() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-program-e-reader-save-update-step-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(123);
+            let initial_cartridge_save_bytes = vec![0x11; 0x0002_0000];
+            let replacement_cartridge_save_bytes = vec![0x22; 0x0002_0000];
+            let mut driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                1,
+                &[Some(
+                    HeadlessOwnedGbaProgramLoadRequest::new()
+                        .with_cartridge_rom_bytes(build_e_reader_test_cartridge_rom(0x0002_0000))
+                        .with_cartridge_save_bytes(initial_cartridge_save_bytes),
+                )],
+            )
+            .unwrap();
+            driver
+                .update_machine_cartridge_state(0, None, &[&[0x12, 0x34, 0x56]])
+                .unwrap();
+            driver
+                .set_machine_cartridge_e_reader_scan_height(0, 14)
+                .unwrap();
+            driver
+                .set_machine_cartridge_e_reader_scan_enabled(0, true)
+                .unwrap();
+
+            let initial_hardware_snapshot = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(initial_hardware_snapshot.provisioned_e_reader());
+            assert!(initial_hardware_snapshot.e_reader_scan_enabled());
+            assert_eq!(initial_hardware_snapshot.e_reader_configured_scan_height(), 14);
+            assert_eq!(initial_hardware_snapshot.e_reader_activated_scan_card_count(), 1);
+            assert_eq!(initial_hardware_snapshot.e_reader_queued_scan_card_count(), 0);
+            assert!(initial_hardware_snapshot.e_reader_current_scanline_block_loaded());
+
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 0, Some(replacement_cartridge_save_bytes.clone()), Vec::new()).into(),
+                )
+                .unwrap();
+
+            let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_session_step_count(1)
+                    .with_elapsed_cycles_per_step(0),
+                driver,
+                program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap();
+
+            assert_eq!(run_outcome.applied_program_update_count(), 1);
+            match &run_outcome.applied_program_updates()[0] {
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::UpdateCartridgeState(applied_program_update_cartridge_state) => {
+                    assert_eq!(applied_program_update_cartridge_state.session_step_index(), 0);
+                    assert_eq!(applied_program_update_cartridge_state.console_index(), 0);
+                    assert!(applied_program_update_cartridge_state.replaced_cartridge_save());
+                    assert_eq!(applied_program_update_cartridge_state.queued_scan_card_count(), 0);
+                    assert_eq!(
+                        applied_program_update_cartridge_state.machine_media_provenance(),
+                        HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided
+                    );
+                    assert!(
+                        applied_program_update_cartridge_state
+                            .machine_load_report()
+                            .cartridge_metadata()
+                            .unwrap()
+                            .provisioned_e_reader()
+                    );
+
+                    let hardware_snapshot = applied_program_update_cartridge_state
+                        .machine_cartridge_hardware_snapshot()
+                        .expect("expected e-reader hardware snapshot");
+                    assert!(hardware_snapshot.provisioned_e_reader());
+                    assert!(hardware_snapshot.e_reader_scan_enabled());
+                    assert_eq!(hardware_snapshot.e_reader_configured_scan_height(), 14);
+                    assert_eq!(hardware_snapshot.e_reader_activated_scan_card_count(), 1);
+                    assert_eq!(hardware_snapshot.e_reader_queued_scan_card_count(), 0);
+                    assert!(hardware_snapshot.e_reader_current_scanline_block_loaded());
+                }
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(_) | HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(_) => {
+                    panic!("expected a cartridge state update")
+                }
+            }
+
+            assert_eq!(run_outcome.cartridge_save_bytes(0).unwrap(), replacement_cartridge_save_bytes);
+            let final_hardware_snapshot = run_outcome.final_machine_media_views()[0]
+                .machine_cartridge_hardware_snapshot()
+                .expect("expected final e-reader hardware snapshot");
+            assert!(final_hardware_snapshot.provisioned_e_reader());
+            assert!(final_hardware_snapshot.e_reader_scan_enabled());
+            assert_eq!(final_hardware_snapshot.e_reader_configured_scan_height(), 14);
+            assert_eq!(final_hardware_snapshot.e_reader_activated_scan_card_count(), 1);
+            assert_eq!(final_hardware_snapshot.e_reader_queued_scan_card_count(), 0);
+            assert!(final_hardware_snapshot.e_reader_current_scanline_block_loaded());
+            assert_eq!(
+                run_outcome.final_machine_media_views()[0]
+                    .machine_load_report()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::SkipBios
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_reloads_rtc_backed_persistent_save_bytes_without_reloading_media() {
     std::thread::Builder::new()
         .name("app-headless-gba-runner-program-rtc-save-update-step-test".to_owned())

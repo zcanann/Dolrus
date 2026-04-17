@@ -513,6 +513,11 @@ fn run_until_visible_frame_publication_count_with_scripts(
         return Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
     }
 
+    let mut visible_frame_publication_count = currently_visible_completed_frame_publication_count(linked_session_driver, run_report)?;
+    if visible_frame_publication_count >= target_visible_frame_publication_count {
+        return Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
+    }
+
     if max_session_step_count.is_some_and(|max_session_step_count| run_report.session_step_count() >= max_session_step_count) {
         return Ok(HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
     }
@@ -523,7 +528,6 @@ fn run_until_visible_frame_publication_count_with_scripts(
         )));
     }
 
-    let mut visible_frame_publication_count = 0;
     while visible_frame_publication_count < target_visible_frame_publication_count {
         if max_session_step_count.is_some_and(|max_session_step_count| run_report.session_step_count() >= max_session_step_count) {
             return Ok(HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
@@ -546,6 +550,21 @@ fn run_until_visible_frame_publication_count_with_scripts(
     }
 
     Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached)
+}
+
+fn currently_visible_completed_frame_publication_count(
+    linked_session_driver: &HeadlessGbaLinkedSessionDriver,
+    run_report: &HeadlessGbaLinkedSessionRunReport,
+) -> Result<usize, DolrusError> {
+    if run_report.completed_frame_publication_count() == 0 {
+        return Ok(0);
+    }
+
+    if any_loaded_machine_display_unblanked(linked_session_driver)? {
+        return Ok(run_report.completed_frame_publication_count());
+    }
+
+    Ok(0)
 }
 
 fn run_for_session_step_count_with_scripts(

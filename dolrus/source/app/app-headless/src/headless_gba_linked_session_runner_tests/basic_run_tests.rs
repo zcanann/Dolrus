@@ -1,10 +1,14 @@
+use emulation_gba_loader::GbaProgramLoadRequest;
 use emulation_session_types::SessionId;
 
 use super::super::{
-    HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session, run_gba_linked_session_program_load_requests,
+    HeadlessGbaLinkedSessionDriver, HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session,
+    run_gba_linked_session_program_load_requests, run_gba_linked_session_with_driver,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
+
+const GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
 
 #[test]
 fn run_gba_linked_session_returns_frame_details_when_publications_are_requested() {
@@ -126,6 +130,50 @@ fn run_gba_linked_session_visible_frame_targets_ignore_blank_probe_publications(
     assert_eq!(run_outcome.completed_frame_publication_count(), 1);
     assert_eq!(run_outcome.session_step_count(), 1);
     assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
+}
+
+#[test]
+fn run_gba_linked_session_visible_frame_targets_count_pre_run_visible_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-initial-visible-frame-target-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(41);
+            let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_session_id(session_id)
+                .with_target_visible_frame_publication_count(1)
+                .with_max_session_step_count(0);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+            let multiboot_payload_bytes = build_unblanked_backdrop_multiboot_payload();
+            driver
+                .load_machine_program(0, GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes))
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+            assert!(
+                !driver
+                    .linked_session()
+                    .machine(0)
+                    .unwrap()
+                    .display_state()
+                    .unwrap()
+                    .forced_blank()
+            );
+
+            let run_outcome = run_gba_linked_session_with_driver(configuration, driver).unwrap();
+
+            assert_eq!(run_outcome.completed_frame_publication_count(), 1);
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports().len(), 1);
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports()[0].session_step_index(), None);
+            assert_eq!(run_outcome.session_step_count(), 0);
+            assert_eq!(run_outcome.first_frame_index(), Some(0));
+            assert_eq!(run_outcome.last_frame_index(), Some(0));
+            assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]

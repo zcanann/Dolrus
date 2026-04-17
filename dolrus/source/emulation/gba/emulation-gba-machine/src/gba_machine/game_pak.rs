@@ -33,7 +33,13 @@ impl GbaMachine {
         &mut self,
         save_bytes: &[u8],
     ) -> Result<(), DolrusError> {
-        self.memory_map.load_cartridge_save_bytes(save_bytes)
+        let e_reader_was_provisioned = self.memory_map.cartridge_provisioned_e_reader()?;
+        self.memory_map.load_cartridge_save_bytes(save_bytes)?;
+        if e_reader_was_provisioned {
+            self.clear_machine_owned_game_pak_interrupt_state()?;
+        }
+
+        Ok(())
     }
 
     pub fn provision_cartridge_save_type(
