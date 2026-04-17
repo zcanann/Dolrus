@@ -1,0 +1,27 @@
+Session: 2026-04-16 19:44:01
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by extracting the docked diagnostics selection state into focused shared main-window plumbing so future GC/Wii diagnostics controls stop expanding the desktop state monolith.
+
+Summary:
+- Added `app_desktop_main_window_gc_wii_diagnostics_selection.rs` to own the current GC/Wii diagnostics selection model: selected disc, optional GameCube IPL, apploader callback budget, main-DOL instruction budget, and read/write capture limits.
+- Rewired `AppDesktopMainWindowState` to hold that focused GC/Wii selection object instead of raw fields, while keeping the existing launch, command-preview, and dock UI behavior intact.
+- Updated the GC/Wii diagnostics tests to use the state mutation helpers rather than reaching into raw selection fields, and added focused unit coverage for the extracted selection module.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` and hit pre-existing unrelated `emulation-gba-machine` failures in `owner_rom_startup_path_stop_wake_integration_tests.rs`.
+- Ran `cargo test -p app-desktop-deprecated` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated modified file `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs` untouched.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched.
+- Left the pre-existing lane session log `session_logs_gc_wii/2026-04-16-19-26-23.txt.txt` untouched.
+- No ADR was needed; the cleanup stayed inside `app/*`, preserved dependency direction, and narrowed a GC/Wii-specific responsibility inside the desktop main-window module tree.
+
+Most likely next step:
+- Split the remaining GC/Wii diagnostics dock rendering block out of `app_desktop_main_window_state.rs` into a dedicated view/helper module now that the selection state and option-building seam exists.

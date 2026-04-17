@@ -1,0 +1,26 @@
+Session: 2026-04-16 19:26:23
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by exposing the shared apploader callback instruction budget in the docked desktop diagnostics surface so stepped runs can tune pre-main-DOL boot depth without dropping to CLI-only overrides.
+
+Summary:
+- Added GC/Wii dock state for the apploader callback instruction budget and threaded it through the existing shared `AppDesktopGcWiiDiscDiagnosticsOptions` builder instead of creating a desktop-only diagnostics path.
+- Added a docked `DragValue` control for the apploader callback instruction budget ahead of the existing main-DOL controls so the owner can tune apploader execution depth from the same workspace diagnostics surface.
+- Updated the latest-result trailing summary and dock copy text so the desktop surface now reflects the apploader callback budget alongside the selected disc, optional GameCube IPL file, main-DOL instruction count, and read/write capture limits.
+- Extended regression coverage so GC/Wii command previews prefer the current apploader callback selection over a stale prior result, and so the current diagnostics options carry the selected apploader budget.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` and hit pre-existing unrelated `emulation-gba-machine` failures in `owner_rom_startup_path_stop_wake_integration_tests.rs`.
+- Ran `cargo test -p app-desktop-deprecated` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated modified file `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs` untouched.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched.
+- No ADR was needed; the work stayed in `app/*`, reused the existing shared GC/Wii diagnostics plan/command seam, and preserved dependency direction.
+
+Most likely next step:
+- Expose one more high-value shared GC/Wii diagnostics override through the same docked surface, likely a repeatable Wii common-key entry flow or main-DOL trace-count control, now that the dock already covers the disc selection, optional GameCube IPL file, apploader callback budget, main-DOL instruction count, and main-DOL memory capture limits.

@@ -1093,11 +1093,13 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
     let current_ipl_file_path = PathBuf::from("C:/roms/gc-ipl.bin");
 
     main_window_state.last_gc_wii_diagnostics_result = Some(stale_result);
-    main_window_state.selected_gc_wii_disc_file_path = Some(current_disc_file_path.clone());
-    main_window_state.selected_gamecube_ipl_file_path = Some(current_ipl_file_path.clone());
-    main_window_state.gc_wii_main_dol_instruction_count = 18;
-    main_window_state.gc_wii_main_dol_read_capture_limit = 6;
-    main_window_state.gc_wii_main_dol_write_capture_limit = 4;
+    main_window_state.set_selected_gc_wii_disc_file_path(current_disc_file_path.clone());
+    main_window_state.set_selected_gamecube_ipl_file_path(current_ipl_file_path.clone());
+    main_window_state.set_gc_wii_maximum_apploader_callback_instruction_count(42);
+    main_window_state.set_gc_wii_main_dol_instruction_count(18);
+    main_window_state.set_gc_wii_main_dol_trace_instruction_count(5);
+    main_window_state.set_gc_wii_main_dol_read_capture_limit(6);
+    main_window_state.set_gc_wii_main_dol_write_capture_limit(4);
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
@@ -1117,7 +1119,17 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
     assert!(
         command_lines[1]
             .command_line
+            .contains("--max-apploader-callback-instructions 42")
+    );
+    assert!(
+        command_lines[1]
+            .command_line
             .contains("--main-dol-instructions 18")
+    );
+    assert!(
+        command_lines[1]
+            .command_line
+            .contains("--main-dol-trace-instructions 5")
     );
     assert!(
         command_lines[1]
@@ -1132,7 +1144,17 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
     assert!(
         !command_lines[1]
             .command_line
+            .contains("--max-apploader-callback-instructions 256 ")
+    );
+    assert!(
+        !command_lines[1]
+            .command_line
             .contains("--main-dol-instructions 1 ")
+    );
+    assert!(
+        !command_lines[1]
+            .command_line
+            .contains("--main-dol-trace-instructions 0 ")
     );
     assert!(
         !command_lines[1]
@@ -1151,17 +1173,21 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
 #[test]
 fn build_current_gc_wii_diagnostics_options_include_the_selected_main_dol_controls() {
     let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
-    main_window_state.selected_gc_wii_disc_file_path = Some(PathBuf::from("C:/roms/Mario Galaxy.iso"));
-    main_window_state.gc_wii_main_dol_instruction_count = 27;
-    main_window_state.gc_wii_main_dol_read_capture_limit = 9;
-    main_window_state.gc_wii_main_dol_write_capture_limit = 7;
+    main_window_state.set_selected_gc_wii_disc_file_path(PathBuf::from("C:/roms/Mario Galaxy.iso"));
+    main_window_state.set_gc_wii_maximum_apploader_callback_instruction_count(144);
+    main_window_state.set_gc_wii_main_dol_instruction_count(27);
+    main_window_state.set_gc_wii_main_dol_trace_instruction_count(5);
+    main_window_state.set_gc_wii_main_dol_read_capture_limit(9);
+    main_window_state.set_gc_wii_main_dol_write_capture_limit(7);
 
     let diagnostics_options = main_window_state
         .build_current_gc_wii_diagnostics_options()
         .unwrap();
 
     assert_eq!(diagnostics_options.disc_file_path(), Path::new("C:/roms/Mario Galaxy.iso"));
+    assert_eq!(diagnostics_options.maximum_apploader_callback_instruction_count(), 144);
     assert_eq!(diagnostics_options.main_dol_instruction_count(), 27);
+    assert_eq!(diagnostics_options.main_dol_trace_instruction_count(), 5);
     assert_eq!(diagnostics_options.main_dol_read_capture_limit(), 9);
     assert_eq!(diagnostics_options.main_dol_write_capture_limit(), 7);
 }
