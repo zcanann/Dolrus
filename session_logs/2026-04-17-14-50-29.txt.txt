@@ -1,0 +1,48 @@
+2026-04-17 14:50:29
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Moved off the recent launcher/headless summary-only passes and back into the active GBA core relaunch/configuration lane.
+- Fixed host-driven e-reader scan-height reconfiguration so it clears stale machine-owned Game Pak interrupt state and IRQ-entry delay bookkeeping instead of leaving the old scan-start interrupt armed.
+
+Why this task
+- The last two sessions both improved owner-facing reporting surfaces, and the README anti-stall guidance says to switch once a narrow UX area is no longer the highest-leverage move.
+- Recent GBA relaunch/configuration logs had already closed adjacent machine-owned Game Pak state leaks for ROM replacement, e-reader teardown, save reload, reset, and scan-disable.
+- `GbaMachine::set_cartridge_e_reader_scan_height(...)` was the next obvious host-driven e-reader control seam: it changes scan configuration but previously left an already-latched Game Pak IF bit and extra IRQ-entry delay state untouched.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation details
+- Updated `GbaMachine::set_cartridge_e_reader_scan_height(...)` to reuse the narrow machine-owned Game Pak interrupt cleanup path after the cartridge-side scan-height write succeeds.
+- Kept the fix intentionally narrow:
+  - it clears machine-owned Game Pak IF state plus active/pending extra IRQ-entry delay bookkeeping,
+  - but it does not perform the broader cartridge-runtime reset used for ROM replacement or full e-reader reset paths.
+- Added a machine integration regression proving that:
+  - enabling e-reader scan can still arm the LED-scaled Game Pak IRQ delay,
+  - a later host-driven scan-height change clears that stale machine-owned interrupt state, and
+  - visible e-reader state remains inspectable afterward.
+- During the first focused test run, the regression exposed real existing cartridge behavior: scan-height changes go through the e-reader serial control seam and clear the active scan-enable bit. I updated the regression to lock that observed behavior instead of asserting that scan stayed enabled.
+
+Capability advanced
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, host-driven e-reader scan-height updates no longer leave stale Game Pak interrupt state armed in the machine after the active scan configuration changes.
+
+Architecture / scope notes
+- The change stayed inside `emulation-gba-machine` and reused the existing machine-owned Game Pak interrupt cleanup seam.
+- No dependency-boundary changes or ADRs were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine changing_e_reader_scan_height_clears_machine_owned_game_pak_irq_state_without_dropping_visible_e_reader_state -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Stay in the same GBA relaunch/configuration lane and inspect the next host-driven e-reader restaging seam, likely queued-scan-card restaging while Game Pak IRQ state is already armed.

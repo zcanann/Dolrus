@@ -154,7 +154,9 @@ impl GbaMachine {
         configured_scan_height: u16,
     ) -> Result<(), DolrusError> {
         self.memory_map
-            .set_cartridge_e_reader_scan_height(configured_scan_height)
+            .set_cartridge_e_reader_scan_height(configured_scan_height)?;
+        self.clear_machine_owned_game_pak_interrupt_state()?;
+        Ok(())
     }
 
     pub fn advance_cartridge_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
