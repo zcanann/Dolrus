@@ -14,7 +14,8 @@ use crate::headless_gba_linked_session_driver_reporting::{
 };
 use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
 use crate::headless_gba_test_media::{
-    build_branch_to_self_multiboot_payload, build_e_reader_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
+    build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_e_reader_test_cartridge_rom,
+    build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
 };
 
 use super::HeadlessGbaLinkedSessionDriver;
@@ -457,6 +458,88 @@ fn clear_machine_program_discards_existing_load_state_and_stale_frame_publicatio
             assert!(driver.current_machine_load_report(0).unwrap().is_none());
             assert!(driver.cartridge_save_bytes(0).unwrap().is_none());
             assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn set_machine_cartridge_e_reader_scan_enabled_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-e-reader-hardware-publication-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(131);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&build_e_reader_test_cartridge_rom(0x0002_0000)),
+                )
+                .unwrap();
+            driver
+                .update_machine_cartridge_state(0, None, &[&[0x12, 0x34]])
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver
+                .set_machine_cartridge_e_reader_scan_enabled(0, true)
+                .unwrap();
+
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(cartridge_hardware_state.e_reader_scan_enabled());
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 0);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn set_machine_cartridge_light_sensor_luminance_level_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-light-sensor-hardware-publication-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(132);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&build_boktai_test_cartridge_rom(0x0002_0000)),
+                )
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver
+                .set_machine_cartridge_light_sensor_luminance_level(0, 3)
+                .unwrap();
+
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.light_sensor_luminance_level(), Some(3));
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
         })
         .unwrap()
         .join()

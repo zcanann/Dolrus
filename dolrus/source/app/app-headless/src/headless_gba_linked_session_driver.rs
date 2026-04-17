@@ -242,7 +242,9 @@ impl HeadlessGbaLinkedSessionDriver {
         luminance_level: u8,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .set_machine_cartridge_light_sensor_luminance_level(console_index, luminance_level)
+            .set_machine_cartridge_light_sensor_luminance_level(console_index, luminance_level)?;
+        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        Ok(())
     }
 
     pub(crate) fn set_machine_cartridge_gyro_sensor_sample(
@@ -251,7 +253,9 @@ impl HeadlessGbaLinkedSessionDriver {
         sample: u16,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .set_machine_cartridge_gyro_sensor_sample(console_index, sample)
+            .set_machine_cartridge_gyro_sensor_sample(console_index, sample)?;
+        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        Ok(())
     }
 
     pub(crate) fn set_machine_cartridge_tilt_sensor_sample_levels(
@@ -261,7 +265,9 @@ impl HeadlessGbaLinkedSessionDriver {
         y_sample: u16,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .set_machine_cartridge_tilt_sensor_sample_levels(console_index, x_sample, y_sample)
+            .set_machine_cartridge_tilt_sensor_sample_levels(console_index, x_sample, y_sample)?;
+        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        Ok(())
     }
 
     pub(crate) fn set_machine_cartridge_e_reader_scan_enabled(
@@ -270,7 +276,9 @@ impl HeadlessGbaLinkedSessionDriver {
         scan_enabled: bool,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .set_machine_cartridge_e_reader_scan_enabled(console_index, scan_enabled)
+            .set_machine_cartridge_e_reader_scan_enabled(console_index, scan_enabled)?;
+        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        Ok(())
     }
 
     pub(crate) fn set_machine_cartridge_e_reader_scan_height(
@@ -279,7 +287,9 @@ impl HeadlessGbaLinkedSessionDriver {
         configured_scan_height: u16,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .set_machine_cartridge_e_reader_scan_height(console_index, configured_scan_height)
+            .set_machine_cartridge_e_reader_scan_height(console_index, configured_scan_height)?;
+        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        Ok(())
     }
 
     pub(crate) fn advance_machine_cartridge_e_reader_scanline(
@@ -287,7 +297,9 @@ impl HeadlessGbaLinkedSessionDriver {
         console_index: usize,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .advance_machine_cartridge_e_reader_scanline(console_index)
+            .advance_machine_cartridge_e_reader_scanline(console_index)?;
+        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        Ok(())
     }
 
     pub(crate) fn reset_machine_cartridge_e_reader(
@@ -295,7 +307,9 @@ impl HeadlessGbaLinkedSessionDriver {
         console_index: usize,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .reset_machine_cartridge_e_reader(console_index)
+            .reset_machine_cartridge_e_reader(console_index)?;
+        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        Ok(())
     }
 
     pub(crate) fn set_pressed_keys(
@@ -467,6 +481,10 @@ impl HeadlessGbaLinkedSessionDriver {
     #[cfg(test)]
     pub(crate) fn queued_completed_frame_publication_count(&self) -> usize {
         self.queued_completed_frame_publications.len()
+    }
+
+    fn discard_queued_completed_frame_publications_after_cartridge_hardware_update(&mut self) {
+        self.queued_completed_frame_publications.clear();
     }
 
     #[cfg(test)]

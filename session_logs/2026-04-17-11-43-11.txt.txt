@@ -1,0 +1,48 @@
+Session date: 2026-04-17 11:43:11
+
+Summary:
+- Followed the execution runbook, read the requested docs and recent logs, and stayed in the active GBA/headless owner-update lane instead of drifting into GC/Wii internals.
+- Fixed `app-headless` driver bookkeeping so host-side GBA cartridge hardware updates discard stale queued completed-frame publications before later reporting/draining.
+
+Why this task:
+- The README still prioritizes a practical owner-visible launch/debug path and real GBA behavior over shallow polish.
+- Recent sessions had already tightened host-driven e-reader reset/teardown/scan-disable correctness inside the machine layer, which made the next adjacent gap the headless owner-update surface that applies those controls in real runs.
+- `HeadlessGbaLinkedSessionDriver` already cleared queued completed-frame publications for program/media replacement, but not for host-side cartridge hardware mutations such as e-reader scan enable/reset or light-sensor updates.
+- That is a real reporting/debugging correctness issue because queued frame publications can describe pre-update machine state even after the owner has changed cartridge hardware before the next drain/report boundary.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+- `session_logs/2026-04-17-11-43-11.txt.txt`
+
+Implementation details:
+- Added a small driver-local helper that clears queued completed-frame publications after host-side cartridge hardware updates.
+- Routed the following `HeadlessGbaLinkedSessionDriver` mutations through that cleanup:
+  - `set_machine_cartridge_light_sensor_luminance_level`
+  - `set_machine_cartridge_gyro_sensor_sample`
+  - `set_machine_cartridge_tilt_sensor_sample_levels`
+  - `set_machine_cartridge_e_reader_scan_enabled`
+  - `set_machine_cartridge_e_reader_scan_height`
+  - `advance_machine_cartridge_e_reader_scanline`
+  - `reset_machine_cartridge_e_reader`
+- Added regressions proving that:
+  - enabling e-reader scan after a queued frame publication clears stale pre-update publications while still applying the hardware update, and
+  - changing Boktai light-sensor luminance through the same owner path also clears stale publications.
+
+Capability advanced:
+- Usable launch path and GBA relaunch/debug correctness.
+- More specifically, owner-driven headless cartridge hardware updates no longer leak stale pre-update frame publications into later reporting/drain points.
+
+Architecture / scope notes:
+- This stayed inside `app-headless` driver bookkeeping and did not change layer direction or crate boundaries.
+- No `mod.rs`/`lib.rs` implementations were introduced.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue tightening the owner-update GBA path by checking whether any other out-of-band headless mutations, especially around JoyBus/bootstrap or non-cartridge hardware controls, should also discard stale queued completed-frame publications before later reporting.
