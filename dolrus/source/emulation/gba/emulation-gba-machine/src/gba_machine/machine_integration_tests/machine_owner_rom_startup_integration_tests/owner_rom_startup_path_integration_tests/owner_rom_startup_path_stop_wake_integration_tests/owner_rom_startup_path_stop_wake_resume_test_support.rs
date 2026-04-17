@@ -487,4 +487,9 @@ pub(super) fn assert_seeded_stop_request_machine_surfaces_match(
         read_arm7tdmi_general_register_values(restaged_loop_front_machine),
         "general registers diverged {comparison_context}"
     );
+    assert_eq!(
+        full_startup_entry_machine.arm7tdmi_register_file(),
+        restaged_loop_front_machine.arm7tdmi_register_file(),
+        "full ARM7TDMI register file diverged {comparison_context}"
+    );
 }

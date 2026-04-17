@@ -1,0 +1,54 @@
+Session date: 2026-04-17 01:34:25
+
+Summary:
+- Chose the next GBA stop/wake validation unit in the active owner-ROM startup lane instead of moving into GC/Wii internals.
+- Kept the adjacent startup-entry restaging work that seeds the privileged banked ARM7TDMI surface for the restaged loop-front machine.
+- Tightened the shared stop/wake parity helper so aligned comparisons now require the full ARM7TDMI register file, not only general registers plus CPSR/SPSR.
+
+Why this task:
+- README priorities still rank GBA/core bootability and real machine-surface validation ahead of more UI polish or GC/Wii expansion.
+- The recent stop/wake logs had already expanded parity coverage across runtime state, waitstate/prefetch surfaces, and visible ARM status registers, but the shared helper still allowed hidden banked-register drift to escape.
+- The highest-leverage next step was to make the restaged stop/wake surface prove full register-file parity once the startup-entry restaging code seeded the corresponding banked state.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support/startup_entry_restaging.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`
+
+Implementation details:
+- `startup_entry_restaging.rs`
+  - Added `seed_owner_rom_startup_entry_banked_register_surface(...)` and called it from `stage_owner_rom_startup_entry_current_loop_front_register_surface(...)`.
+  - Seeded the startup-entry restaged machine's banked system/supervisor link-register surface and supervisor saved-PSR surface so the restaged loop-front machine matches the real startup-entry machine more completely.
+- `owner_rom_startup_path_stop_wake_resume_test_support.rs`
+  - Strengthened `assert_seeded_stop_request_machine_surfaces_match(...)` to compare the full `arm7tdmi_register_file()` after the existing non-register and general-register assertions.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, the owner-ROM stop/wake startup lane now verifies that the real machine and the restaged loop-front machine agree on privileged banked ARM7TDMI state as well as visible registers, which closes a real CPU-state blind spot in the aligned resume coverage.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside existing GBA machine integration coverage and restaging helpers.
+- GC/Wii internals were intentionally avoided.
+
+Workspace note:
+- `master` was already behind `origin/master` before this session.
+- The startup-entry banked-register seeding change was already present in the worktree as adjacent stop/wake lane work; I kept it and validated it because the new full-register parity assertion depends on that restaged banked surface being correct.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_staged_no_bios_irq_return_boundary -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_following_real_tail_prepare_return_boundary_after_the_next_real_shared_loop_callback_return_after_stop_wake_resume -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- An earlier focused test attempt reported a contradictory banked-register mismatch while several parallel Cargo invocations were contending on the same Windows test artifact and `link.exe` was intermittently failing with `LNK1104` on `target\debug\deps\emulation_gba_machine-5b5ba449b5759a7f.exe`.
+- After clearing the stale local test executable and rerunning sequentially against the final source state, the staged stop/wake boundary, later aligned resume boundary, reentry fallthrough boundary, and full workspace suite all passed. The final result indicates the mismatch was stale-artifact noise rather than a real remaining divergence in the validated lane.
+
+Likely next step:
+- Continue the owner-ROM stop/wake lane by checking whether any other restaged startup-entry or aligned resume checkpoints still compare only a subset of ARM7TDMI state and should now be upgraded to full register-file parity, unless a more direct GBA bootability seam overtakes that work.
