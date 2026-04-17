@@ -469,6 +469,45 @@ fn executes_condition_register_logical_instructions_through_the_wii_machine_fetc
 }
 
 #[test]
+fn executes_machine_state_register_moves_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0xFFFF_4020;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_move_from_machine_state_register_instruction(12))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_move_to_machine_state_register_instruction(4))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3408, encode_move_from_machine_state_register_instruction(13))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 3)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x0010);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x4020);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, false)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8000_340C);
+}
+
+#[test]
 fn executes_synchronization_barriers_through_the_wii_machine_fetch_surface() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -634,6 +673,10 @@ fn encode_move_from_condition_register_instruction(target_register_index: u32) -
     (31 << 26) | (target_register_index << 21) | (19 << 1)
 }
 
+fn encode_move_from_machine_state_register_instruction(target_register_index: u32) -> u32 {
+    (31 << 26) | (target_register_index << 21) | (83 << 1)
+}
+
 fn encode_move_to_condition_register_fields_instruction(
     source_register_index: u32,
     condition_register_field_mask: u8,
@@ -659,6 +702,10 @@ fn encode_condition_register_logical_instruction(
 
 fn encode_isync_instruction() -> u32 {
     (19 << 26) | (150 << 1)
+}
+
+fn encode_move_to_machine_state_register_instruction(source_register_index: u32) -> u32 {
+    (31 << 26) | (source_register_index << 21) | (146 << 1)
 }
 
 fn encode_sync_instruction() -> u32 {

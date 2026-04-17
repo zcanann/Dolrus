@@ -4,6 +4,7 @@ mod powerpc_condition_register_logical;
 mod powerpc_condition_register_moves;
 mod powerpc_interpreter_execution_capture;
 mod powerpc_interpreter_run_outcome;
+mod powerpc_machine_state_register_moves;
 mod powerpc_main_ram_capture_address_range;
 mod powerpc_main_ram_capture_buffer;
 mod powerpc_main_ram_read_capture;
@@ -21,6 +22,9 @@ pub use powerpc_condition_register_moves::{
 };
 pub use powerpc_interpreter_execution_capture::PowerPcInterpreterExecutionCapture;
 pub use powerpc_interpreter_run_outcome::PowerPcInterpreterRunOutcome;
+pub use powerpc_machine_state_register_moves::{
+    PowerPcMachineStateRegisterMoveExecutionState, execute_move_from_machine_state_register, execute_move_to_machine_state_register,
+};
 pub use powerpc_main_ram_capture_address_range::PowerPcMainRamCaptureAddressRange;
 pub use powerpc_main_ram_capture_buffer::PowerPcMainRamCaptureBuffer;
 pub use powerpc_main_ram_read_capture::PowerPcMainRamReadCapture;

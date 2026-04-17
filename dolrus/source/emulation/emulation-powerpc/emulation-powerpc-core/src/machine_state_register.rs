@@ -12,6 +12,10 @@ pub struct MachineStateRegister {
 }
 
 impl MachineStateRegister {
+    pub const POWERPC_DATA_RELOCATION_BIT: u32 = 0x0010;
+    pub const POWERPC_INSTRUCTION_RELOCATION_BIT: u32 = 0x0020;
+    pub const POWERPC_PROBLEM_STATE_BIT: u32 = 0x4000;
+
     pub fn new(
         privilege_level: PowerPcPrivilegeLevel,
         instruction_relocation_enabled: bool,
@@ -22,6 +26,33 @@ impl MachineStateRegister {
             instruction_relocation_enabled,
             data_relocation_enabled,
         }
+    }
+
+    pub const fn from_powerpc_bits(powerpc_bits: u32) -> Self {
+        Self {
+            privilege_level: if (powerpc_bits & Self::POWERPC_PROBLEM_STATE_BIT) != 0 {
+                PowerPcPrivilegeLevel::User
+            } else {
+                PowerPcPrivilegeLevel::Supervisor
+            },
+            instruction_relocation_enabled: (powerpc_bits & Self::POWERPC_INSTRUCTION_RELOCATION_BIT) != 0,
+            data_relocation_enabled: (powerpc_bits & Self::POWERPC_DATA_RELOCATION_BIT) != 0,
+        }
+    }
+
+    pub const fn to_powerpc_bits(self) -> u32 {
+        let privilege_level_bits = match self.privilege_level {
+            PowerPcPrivilegeLevel::User => Self::POWERPC_PROBLEM_STATE_BIT,
+            PowerPcPrivilegeLevel::Supervisor => 0,
+        };
+        let instruction_relocation_bits = if self.instruction_relocation_enabled {
+            Self::POWERPC_INSTRUCTION_RELOCATION_BIT
+        } else {
+            0
+        };
+        let data_relocation_bits = if self.data_relocation_enabled { Self::POWERPC_DATA_RELOCATION_BIT } else { 0 };
+
+        privilege_level_bits | instruction_relocation_bits | data_relocation_bits
     }
 }
 
@@ -36,5 +67,21 @@ mod tests {
         assert_eq!(machine_state_register.privilege_level, PowerPcPrivilegeLevel::Supervisor);
         assert!(machine_state_register.instruction_relocation_enabled);
         assert!(!machine_state_register.data_relocation_enabled);
+    }
+
+    #[test]
+    fn decodes_powerpc_machine_state_bits_into_the_minimal_shared_representation() {
+        let machine_state_register = MachineStateRegister::from_powerpc_bits(0xFFFF_4030);
+
+        assert_eq!(machine_state_register.privilege_level, PowerPcPrivilegeLevel::User);
+        assert!(machine_state_register.instruction_relocation_enabled);
+        assert!(machine_state_register.data_relocation_enabled);
+    }
+
+    #[test]
+    fn encodes_only_the_currently_modeled_powerpc_machine_state_bits() {
+        let machine_state_register = MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, false);
+
+        assert_eq!(machine_state_register.to_powerpc_bits(), 0x4020);
     }
 }

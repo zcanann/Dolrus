@@ -535,6 +535,36 @@ fn rejects_non_link_register_special_purpose_moves_until_more_sprs_are_modeled()
 }
 
 #[test]
+fn executes_machine_state_register_moves_through_general_purpose_registers() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0xFFFF_4020;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3100,
+    );
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (0x8000_3100, encode_move_from_machine_state_register_instruction(12)),
+        (0x8000_3104, encode_move_to_machine_state_register_instruction(4)),
+        (0x8000_3108, encode_move_from_machine_state_register_instruction(13)),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(3), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x0010);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x4020);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, false)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8000_310C);
+}
+
+#[test]
 fn executes_record_form_logical_or_and_updates_condition_register_zero() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -913,6 +943,10 @@ fn encode_move_from_condition_register_instruction(target_register_index: u32) -
     (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (target_register_index << 21) | (POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE << 1)
 }
 
+fn encode_move_from_machine_state_register_instruction(target_register_index: u32) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (target_register_index << 21) | (83 << 1)
+}
+
 fn encode_move_to_condition_register_fields_instruction(
     source_register_index: u32,
     condition_register_field_mask: u8,
@@ -958,6 +992,10 @@ fn encode_move_to_special_purpose_register_instruction(
         | (source_register_index << 21)
         | encode_special_purpose_register_field(special_purpose_register_index)
         | (POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE << 1)
+}
+
+fn encode_move_to_machine_state_register_instruction(source_register_index: u32) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (source_register_index << 21) | (146 << 1)
 }
 
 fn encode_sync_instruction() -> u32 {

@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
 use emulation_powerpc_interpreter::{
     InterpreterStepBudget, InterpreterStopReason, PowerPcConditionRegisterLogicalExecution, PowerPcInterpreterRunOutcome, execute_condition_register_logical,
-    execute_move_condition_register_field, execute_move_from_condition_register, execute_move_to_condition_register_fields, execute_synchronization_barrier,
+    execute_move_condition_register_field, execute_move_from_condition_register, execute_move_from_machine_state_register,
+    execute_move_to_condition_register_fields, execute_move_to_machine_state_register, execute_synchronization_barrier,
 };
 
 use crate::{GekkoExecutionState, GekkoMemoryAccess};
@@ -13,7 +14,8 @@ use super::gekko_decoder::{
     POWERPC_CONDITION_REGISTER_NOR_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_COMPLEMENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_SECONDARY_OPCODE,
     POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE, POWERPC_EIEIO_SECONDARY_OPCODE, POWERPC_ISYNC_SECONDARY_OPCODE,
     POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE, POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE,
-    POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE,
+    POWERPC_MOVE_FROM_MACHINE_STATE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE,
+    POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE, POWERPC_MOVE_TO_MACHINE_STATE_REGISTER_SECONDARY_OPCODE,
     POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE, POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS,
     POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
     POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ,
@@ -193,6 +195,9 @@ fn execute_extended_opcode(
         POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE => {
             execute_move_from_condition_register(execution_state, current_instruction_address, decode_target_register_index(instruction_word))
         }
+        POWERPC_MOVE_FROM_MACHINE_STATE_REGISTER_SECONDARY_OPCODE => {
+            execute_move_from_machine_state_register(execution_state, current_instruction_address, decode_target_register_index(instruction_word))
+        }
         POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE => execute_move_to_condition_register_fields(
             execution_state,
             current_instruction_address,
@@ -205,6 +210,9 @@ fn execute_extended_opcode(
         }
         POWERPC_OR_SECONDARY_OPCODE => execute_logical_or(execution_state, current_instruction_address, instruction_word),
         POWERPC_SYNC_SECONDARY_OPCODE | POWERPC_EIEIO_SECONDARY_OPCODE => execute_synchronization_barrier(execution_state, current_instruction_address),
+        POWERPC_MOVE_TO_MACHINE_STATE_REGISTER_SECONDARY_OPCODE => {
+            execute_move_to_machine_state_register(execution_state, current_instruction_address, decode_source_register_index(instruction_word))
+        }
         POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE => {
             execute_move_to_special_purpose_register(execution_state, current_instruction_address, instruction_word)
         }
