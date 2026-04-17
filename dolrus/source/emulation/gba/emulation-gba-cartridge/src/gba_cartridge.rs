@@ -231,6 +231,7 @@ impl GbaCartridge {
         }
 
         self.gpio = build_provisioned_gpio(
+            self.gpio.as_ref(),
             rtc_backed_gpio_enabled,
             self.provisioned_gyro_sensor(),
             self.provisioned_light_sensor(),
@@ -254,6 +255,7 @@ impl GbaCartridge {
         }
 
         self.gpio = build_provisioned_gpio(
+            self.gpio.as_ref(),
             self.provisioned_rtc_gpio(),
             self.provisioned_gyro_sensor(),
             light_sensor_enabled,
@@ -277,6 +279,7 @@ impl GbaCartridge {
         }
 
         self.gpio = build_provisioned_gpio(
+            self.gpio.as_ref(),
             self.provisioned_rtc_gpio(),
             gyro_sensor_enabled,
             self.provisioned_light_sensor(),
@@ -300,6 +303,7 @@ impl GbaCartridge {
         }
 
         self.gpio = build_provisioned_gpio(
+            self.gpio.as_ref(),
             self.provisioned_rtc_gpio(),
             self.provisioned_gyro_sensor(),
             self.provisioned_light_sensor(),
@@ -757,11 +761,21 @@ impl GbaCartridge {
 }
 
 fn build_provisioned_gpio(
+    existing_gpio: Option<&GbaCartridgeGpio>,
     rtc_backed_gpio_enabled: bool,
     gyro_sensor_enabled: bool,
     light_sensor_enabled: bool,
     rumble_enabled: bool,
 ) -> Option<GbaCartridgeGpio> {
+    if let Some(existing_gpio) = existing_gpio {
+        return existing_gpio.reconfigure_devices_preserving_external_configuration(
+            rtc_backed_gpio_enabled,
+            gyro_sensor_enabled,
+            light_sensor_enabled,
+            rumble_enabled,
+        );
+    }
+
     GbaCartridgeGpio::new_with_devices(rtc_backed_gpio_enabled, gyro_sensor_enabled, light_sensor_enabled, rumble_enabled)
 }
 

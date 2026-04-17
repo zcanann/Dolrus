@@ -1,0 +1,42 @@
+Session date: 2026-04-17 02:02:55
+
+Summary:
+- Chose a direct GBA cartridge correctness task in the active boot/reset lane instead of widening into GC/Wii work or another narrow cleanup-only pass.
+- Fixed GPIO reprovisioning so retained cartridge-side GPIO devices keep their existing external configuration when another GPIO-backed device is toggled on or off.
+
+Why this task:
+- The README still ranks GBA/core bootability and reproducible launch behavior above lower-value polish.
+- The most recent session log explicitly called out an adjacent correctness gap where rebuilding GPIO provisioning could discard previously loaded RTC state.
+- `GbaCartridge::provision_rtc_backed_gpio`, `provision_light_sensor`, `provision_gyro_sensor`, and `provision_rumble` all rebuilt `GbaCartridgeGpio` from booleans, which meant adding a new GPIO-backed device could wipe RTC save-backed state and retained light/gyro host configuration for devices that were still supposed to remain attached.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/provisioning_tests.rs`
+
+Implementation details:
+- Added `GbaCartridgeGpio::reconfigure_devices_preserving_external_configuration(...)` as the crate-local seam for rebuilding GPIO device composition while preserving RTC persistent state plus retained light-sensor luminance and gyro sample configuration.
+- Updated the cartridge provisioning helpers that rebuild GPIO-backed devices to pass the existing GPIO instance into the reprovision helper instead of always constructing a fresh device tree from scratch.
+- Added a regression proving that loading RTC-backed persistent save data and then enabling another GPIO-backed device no longer resets the loaded RTC control/time state.
+- Added a regression proving that retained light-sensor and gyro host configuration survive a later GPIO reprovision that adds rumble.
+
+Capability advanced:
+- GBA bootability and relaunch correctness.
+- More specifically, host-side cartridge reprovisioning no longer drops retained RTC/light/gyro state for still-attached GPIO devices, which improves reproducibility for real launch and reconfiguration flows.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed; this stayed inside `emulation-gba-cartridge`.
+- No ADR was needed because this is a local correctness fix inside the existing cartridge provisioning model.
+- GC/Wii internals were intentionally avoided.
+- Pre-existing cartridge save-device split changes from the previous lane session were left intact and re-verified rather than reverted.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-cartridge provisioning_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the active GBA cartridge/machine lane and close the next concrete relaunch or startup state-leak seam that affects owner-visible launch reproducibility, rather than returning to another cleanup-only split unless it unlocks a real behavior fix.

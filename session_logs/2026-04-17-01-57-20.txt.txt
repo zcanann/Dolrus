@@ -1,0 +1,39 @@
+Session date: 2026-04-17 01:57:20
+
+Summary:
+- Chose a code-cleanup task in the active GBA cartridge lane instead of widening into new GC/Wii work or another narrow startup assertion pass.
+- Split the Flash save-chip implementation out of `gba_cartridge_save_device.rs` into its own dedicated module so the generic save-device layer now focuses on dispatch/provisioning while Flash hardware behavior lives behind a file name that actually describes it.
+
+Why this task:
+- The README still ranks GBA/core work as the highest-leverage milestone, and the two most recent session logs both touched GBA cartridge and boot/reset seams.
+- `emulation-gba-cartridge` is still part of the active bootability path, and `gba_cartridge_save_device.rs` had grown into a mixed-responsibility file containing both the top-level save-device enum and the full Flash chip protocol/state machine.
+- The CODE CLEANUP runbook specifically calls for splitting monolithic files and improving responsibility boundaries without drifting away from current milestone work.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_flash_save_device.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_save_device.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`
+
+Implementation details:
+- Added `gba_cartridge_flash_save_device.rs` and moved the Flash-specific storage sizing, command/state enums, bank switching, erase/program behavior, load/save handling, and volatile reset behavior there.
+- Kept `gba_cartridge_save_device.rs` as the cartridge save-device dispatch boundary over `None`, `Eeprom`, `Flash`, and `Sram`, with only the generic routing and SRAM-specific storage logic remaining in that file.
+- Replaced direct construction through an exposed Flash chip-kind enum with narrower `new_flash512()` / `new_flash1m()` constructors so the generic save-device layer no longer needs to know Flash-internal type details.
+- Registered the new internal module in `lib.rs` without changing the crate's public API surface.
+
+Capability advanced:
+- GBA bootability, indirectly.
+- More specifically, the currently active cartridge boot/reset lane now has a clearer structural seam for future behavior work around Flash-backed saves without keeping generic provisioning and Flash protocol internals jammed into one file.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed; this stayed entirely inside `emulation-gba-cartridge`.
+- No ADR was needed because this was a local responsibility split, not a new architecture decision.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the same cleanup pass inside active GBA crates by extracting the next obviously mixed-responsibility cartridge or machine file only if it improves a real bring-up seam; otherwise return to the next direct GBA bootability behavior gap now that the cartridge save boundary is cleaner.

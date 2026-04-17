@@ -4,6 +4,7 @@ mod gba_cartridge_e_reader;
 mod gba_cartridge_e_reader_scan_status;
 mod gba_cartridge_eeprom_save_device;
 mod gba_cartridge_eeprom_state;
+mod gba_cartridge_flash_save_device;
 mod gba_cartridge_game_pak_interrupt_request;
 mod gba_cartridge_gpio;
 mod gba_cartridge_gyro_sensor;
