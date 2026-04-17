@@ -2,7 +2,6 @@ use eframe::egui::Color32;
 
 #[derive(Clone, Copy)]
 pub(crate) struct AppDesktopWorkspaceTheme {
-    pub(crate) border_blue: Color32,
     pub(crate) background_primary: Color32,
     pub(crate) background_panel: Color32,
     pub(crate) background_control_primary: Color32,
@@ -20,7 +19,6 @@ pub(crate) struct AppDesktopWorkspaceTheme {
 impl Default for AppDesktopWorkspaceTheme {
     fn default() -> Self {
         Self {
-            border_blue: Color32::from_rgb(0x00, 0x7A, 0xCC),
             background_primary: Color32::from_rgb(0x2B, 0x2B, 0x2B),
             background_panel: Color32::from_rgb(0x1F, 0x22, 0x25),
             background_control_primary: Color32::from_rgb(0x1E, 0x54, 0x92),

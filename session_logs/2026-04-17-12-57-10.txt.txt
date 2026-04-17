@@ -1,0 +1,45 @@
+Session date: 2026-04-17 12:57:10
+
+Summary:
+- Followed the CONTROLLED BURN runbook, reread the requested docs and recent lane logs, and stayed out of GC/Wii emulation internals while working in the shared desktop app surface.
+- Removed the obsolete standalone native window shell that still lived inside `app-desktop-deprecated` even though the real desktop and TAS apps now provide their own docked shell layers.
+- Removed the follow-on shell-only status/toolbar/theme helpers and their tests once that dead shell path was gone, leaving the crate focused on still-live panel state and launch/restore behavior.
+
+Why this task:
+- The last two sessions were both narrow app-desktop persistence passes, and the current milestone remains GBA-first browse/open usability rather than expanding legacy shell code.
+- Repo state showed `app-desktop` and `app-tas-studio` already own the real docked shell, while `app-desktop-deprecated` still carried an older full-window shell implementation and shell-only helper logic that nothing in the active apps invoked.
+- That dead shell surface was actively increasing maintenance cost and making the deprecated crate look broader than it really is, which is exactly the kind of unnecessary code the controlled burn runbook says to delete.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_selection_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_workspace_theme.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `session_logs/2026-04-17-12-57-10.txt.txt`
+
+Implementation details:
+- Deleted the old standalone `eframe::App` implementation and its legacy title-bar, footer, resize-handle, left-dock-tab, and bottom-dock shell code from `AppDesktopMainWindowState`.
+- Removed the shell-only state fields and constants that existed only to support that deleted standalone window path.
+- Removed shell-only helper functions from selection/direct-execution/theme modules:
+  - launch/status label builders that were only used by the deleted toolbar/footer shell,
+  - the direct GC/Wii pending-status string helper used only by the deleted shell status line,
+  - the old shell border color field that was no longer consumed anywhere.
+- Deleted the now-obsolete tests that only validated the removed shell/status/toolbar helpers, while keeping the still-relevant panel, launch, restore, persistence, and command-preview coverage intact.
+
+Capability advanced:
+- Stabilization.
+- More specifically, the desktop app surface is less misleading and less redundant: the deprecated crate now reflects its live responsibility more honestly instead of pretending to still own a full standalone shell beside the current docked apps.
+
+Architecture / scope notes:
+- This stayed within `app-desktop-deprecated` and removed redundant app-layer code only; no layer boundaries changed and no ADR was needed.
+- GC/Wii emulation internals were intentionally avoided. The only GC/Wii-related deletion was dead app-shell helper code in the shared desktop crate.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue controlled burn in the same app surface by trimming any remaining deprecated app-desktop UI helpers that are now only test-kept, or switch back to the next owner-visible GBA browse/open gap once the redundant desktop scaffolding is no longer the highest-friction code in the way.

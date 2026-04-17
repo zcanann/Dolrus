@@ -78,14 +78,6 @@ pub(crate) enum AppDesktopMainWindowGcWiiDirectExecutionKind {
 }
 
 impl AppDesktopMainWindowGcWiiDirectExecutionKind {
-    pub(crate) const fn pending_status_line(self) -> &'static str {
-        match self {
-            Self::Inspection => "Running GC/Wii inspection through app-headless...",
-            Self::BootState => "Running GC/Wii boot-state capture through app-headless...",
-            Self::MainDolStep => "Running GC/Wii main-DOL step through app-headless...",
-        }
-    }
-
     pub(crate) const fn pending_output_message(self) -> &'static str {
         match self {
             Self::Inspection => "Running GC/Wii inspection...",
