@@ -562,12 +562,9 @@ pub(super) fn stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_
     machine.execute_next_arm7tdmi_instruction().unwrap();
     machine.execute_next_arm7tdmi_instruction().unwrap();
     machine.execute_next_arm7tdmi_instruction().unwrap();
-    stage_owner_rom_startup_entry_current_loop_front_reentry_surface(machine);
-}
-
-pub(super) fn stage_owner_rom_startup_entry_current_loop_front_reentry_surface(machine: &mut GbaMachine) {
     stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine);
-    restage_owner_rom_startup_entry_current_loop_front_fetch_surface(machine);
+    machine.arm7tdmi_sequential_fetch_queue.clear();
+    machine.arm7tdmi_next_instruction_fetch_is_sequential = false;
 }
 
 pub(super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine: &mut GbaMachine) {
@@ -585,11 +582,6 @@ pub(super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stac
         OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER - 0x04,
         OWNER_ROM_SHARED_STARTUP_LOOP_PREPARE_RETURN_ADDRESS | 1,
     );
-}
-
-pub(super) fn restage_owner_rom_startup_entry_current_loop_front_fetch_surface(machine: &mut GbaMachine) {
-    machine.arm7tdmi_sequential_fetch_queue.clear();
-    machine.arm7tdmi_next_instruction_fetch_is_sequential = false;
 }
 
 pub(super) fn restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(machine: &mut GbaMachine) {

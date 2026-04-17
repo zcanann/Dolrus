@@ -1,0 +1,55 @@
+Session: 2026-04-16 18:37:03
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-18-29-22.txt.txt`
+- `session_logs/2026-04-16-18-18-23.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove obsolete owner-ROM stop/wake diagnostics that were superseded by the later live-fetch, prefetch-credit, and WAITCNT regressions.
+
+Why this task:
+- The current GBA milestone is still owner-ROM startup/stop-path diagnostics, but the hot test file had accumulated intermediate exploratory checks that no longer carried the sharpest signal.
+- Two older seams were now redundant:
+  - the coarse non-live loop-front reentry comparison, and
+  - the fetch-surface-only restage path.
+- Both were older waypoints on the investigation and were already outclassed by the later regressions that pin the first post-alignment divergence to Game Pak prefetch credit and then to missing `WAITCNT`.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Removed `owner_rom_startup_entry_seeded_stop_request_still_misses_the_real_stop_boundary_even_though_the_restaged_reentry_surface_reaches_it`.
+  - Removed `owner_rom_startup_entry_seeded_stop_request_still_misses_the_real_stop_boundary_after_a_fetch_surface_only_restage`.
+  - Dropped the now-unused imports tied to those non-live restage paths.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - Deleted `stage_owner_rom_startup_entry_current_loop_front_reentry_surface`.
+  - Deleted `restage_owner_rom_startup_entry_current_loop_front_fetch_surface`.
+  - Inlined the surviving non-live fetch reset directly into `stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface`, which remains needed by the still-relevant staged stop-boundary test.
+
+Important finding:
+- No architecture gap was exposed by this burn. The remaining owner-ROM stop/wake coverage still preserves the meaningful diagnostic ladder:
+  - the staged loop-front reentry surface can still reach the real stop boundary,
+  - the more accurate live-fetch restage still reproduces the stop-boundary split,
+  - the first later divergence is rebuilt Game Pak prefetch credit, and
+  - mirroring prefetch credit alone still diverges immediately on missing `WAITCNT`.
+- The removed tests were therefore redundant historical scaffolding rather than unique regression protection.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup stop/wake regression surface is now smaller and more focused on the currently causal seams instead of carrying older non-live restage experiments forward.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the live startup-entry stop-request investigation by comparing where `WAITCNT = 0x4014` first materializes on the natural startup-entry path, rather than spending more time on removed non-live restage variants.
