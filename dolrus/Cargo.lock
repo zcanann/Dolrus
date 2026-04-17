@@ -1536,6 +1536,9 @@ dependencies = [
 [[package]]
 name = "emulation-powerpc-core"
 version = "0.1.0"
+dependencies = [
+ "common-errors",
+]
 
 [[package]]
 name = "emulation-powerpc-gekko"

@@ -10,8 +10,8 @@ use super::broadway_decoder::{
     POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_AND_COMPLEMENT_SECONDARY_OPCODE,
     POWERPC_CONDITION_REGISTER_AND_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_EQUIVALENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_NAND_SECONDARY_OPCODE,
     POWERPC_CONDITION_REGISTER_NOR_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_COMPLEMENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_SECONDARY_OPCODE,
-    POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE,
+    POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_EIEIO_SECONDARY_OPCODE,
+    POWERPC_ISYNC_SECONDARY_OPCODE, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE,
     POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE,
     POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
     POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE,
@@ -19,6 +19,7 @@ use super::broadway_decoder::{
     POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU,
     POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB,
     POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
+    POWERPC_SYNC_SECONDARY_OPCODE,
 };
 
 #[test]
@@ -375,6 +376,38 @@ fn executes_count_register_special_purpose_moves_through_general_purpose_registe
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x9000_0001);
     assert_eq!(execution_state.count_register(), 0x9000_0001);
     assert_eq!(execution_state.program_counter(), 0x8000_3108);
+}
+
+#[test]
+fn executes_synchronization_barriers_as_pc_advancing_no_ops() {
+    let original_execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0x1234_5678;
+            general_purpose_registers
+        },
+        0x8123_4567,
+        0x8000_3100,
+    );
+    let mut execution_state = original_execution_state.clone();
+    execution_state.set_condition_register(0xA5A5_0000);
+    execution_state.set_count_register(0x9000_0001);
+    let mut expected_execution_state = execution_state.clone();
+    expected_execution_state.set_program_counter(0x8000_310C);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (0x8000_3100, encode_isync_instruction()),
+        (0x8000_3104, encode_sync_instruction()),
+        (0x8000_3108, encode_eieio_instruction()),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(3), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state, expected_execution_state);
+    assert!(memory_access.writes().is_empty());
+    assert!(memory_access.byte_writes().is_empty());
+    assert!(memory_access.halfword_writes().is_empty());
 }
 
 #[test]
@@ -913,6 +946,10 @@ fn encode_condition_register_logical_instruction(
         | (secondary_opcode << 1)
 }
 
+fn encode_isync_instruction() -> u32 {
+    (POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER << 26) | (POWERPC_ISYNC_SECONDARY_OPCODE << 1)
+}
+
 fn encode_move_to_special_purpose_register_instruction(
     source_register_index: u32,
     special_purpose_register_index: u32,
@@ -921,6 +958,14 @@ fn encode_move_to_special_purpose_register_instruction(
         | (source_register_index << 21)
         | encode_special_purpose_register_field(special_purpose_register_index)
         | (POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE << 1)
+}
+
+fn encode_sync_instruction() -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (POWERPC_SYNC_SECONDARY_OPCODE << 1)
+}
+
+fn encode_eieio_instruction() -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (POWERPC_EIEIO_SECONDARY_OPCODE << 1)
 }
 
 fn encode_logical_or_instruction(

@@ -8,6 +8,7 @@ mod powerpc_main_ram_capture_address_range;
 mod powerpc_main_ram_capture_buffer;
 mod powerpc_main_ram_read_capture;
 mod powerpc_main_ram_write_capture;
+mod powerpc_synchronization;
 
 pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};
 pub use powerpc_capture_execution::{PowerPcCaptureMemoryAccess, execute_powerpc_instructions_with_capture};
@@ -24,3 +25,4 @@ pub use powerpc_main_ram_capture_address_range::PowerPcMainRamCaptureAddressRang
 pub use powerpc_main_ram_capture_buffer::PowerPcMainRamCaptureBuffer;
 pub use powerpc_main_ram_read_capture::PowerPcMainRamReadCapture;
 pub use powerpc_main_ram_write_capture::PowerPcMainRamWriteCapture;
+pub use powerpc_synchronization::{PowerPcSynchronizationExecutionState, execute_synchronization_barrier};

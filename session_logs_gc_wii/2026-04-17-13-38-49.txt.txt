@@ -1,0 +1,29 @@
+Session: 2026-04-17 13:38:49
+Lane: gc_wii
+Capability advanced: GC/Wii bootability and shared PowerPC control-state maintainability by consolidating duplicated condition-register bit/field behavior into shared PowerPC core plumbing, so future Gekko/Broadway CR work lands once instead of diverging across both console execution states.
+
+Summary:
+- Added a dedicated shared `PowerPcConditionRegister` type in `emulation-powerpc-core` to own CR value storage plus validated bit/field reads and writes, keeping the crate root re-export-only and moving the implementation into a descriptive file.
+- Replaced the duplicated raw-`u32` condition-register plumbing in both `GekkoExecutionState` and `BroadwayExecutionState` with delegation to the new shared core type, preserving the existing console-facing execution-state surface for the rest of GC/Wii bring-up.
+- Moved the shared CR bit/field behavior tests into `emulation-powerpc-core` and updated the per-console execution-state tests to assert against the new shared error surface rather than duplicating the same CR validation logic twice.
+- Let Cargo refresh `dolrus/Cargo.lock` for the new `common-errors` dependency on `emulation-powerpc-core`.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-core/Cargo.toml`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-core/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-core/src/powerpc_condition_register.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `session_logs_gc_wii/2026-04-17-13-38-49.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii cleanup unit and appear to belong to other in-flight work.
+- No ADR was needed because this was a local cleanup inside the existing shared PowerPC crate boundary and reduced duplication without changing layer direction.
+
+Most likely next step:
+- Continue the shared GC/Wii PowerPC cleanup/bring-up track by extracting another duplicated control-state seam or by implementing the next boot-relevant shared opcode-19/control instruction group on top of the now-centralized CR representation.

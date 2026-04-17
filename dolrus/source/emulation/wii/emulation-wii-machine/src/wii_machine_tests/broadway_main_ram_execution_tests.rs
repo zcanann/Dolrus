@@ -469,6 +469,51 @@ fn executes_condition_register_logical_instructions_through_the_wii_machine_fetc
 }
 
 #[test]
+fn executes_synchronization_barriers_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_condition_register(0xA5A5_0000);
+    execution_state.set_count_register(0x9000_0001);
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_isync_instruction())
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_sync_instruction())
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3408, encode_eieio_instruction())
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_340C, encode_add_immediate_instruction(5, 0, 0x1234))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 4)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0xA5A5_0000);
+    assert_eq!(execution_state.count_register(), 0x9000_0001);
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0x1234);
+    assert_eq!(execution_state.program_counter(), 0x8000_3410);
+}
+
+fn encode_add_immediate_instruction(
+    destination_register_index: u32,
+    base_register_index: u32,
+    immediate_value: i16,
+) -> u32 {
+    (14 << 26) | (destination_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+}
+
+#[test]
 fn captures_the_first_main_dol_mem1_reads_when_requested() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -610,4 +655,16 @@ fn encode_condition_register_logical_instruction(
     secondary_opcode: u32,
 ) -> u32 {
     (19 << 26) | (destination_bit_index << 21) | (left_source_bit_index << 16) | (right_source_bit_index << 11) | (secondary_opcode << 1)
+}
+
+fn encode_isync_instruction() -> u32 {
+    (19 << 26) | (150 << 1)
+}
+
+fn encode_sync_instruction() -> u32 {
+    (31 << 26) | (598 << 1)
+}
+
+fn encode_eieio_instruction() -> u32 {
+    (31 << 26) | (854 << 1)
 }

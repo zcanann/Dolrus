@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
-use emulation_powerpc_core::MachineStateRegister;
+use emulation_powerpc_core::{MachineStateRegister, PowerPcConditionRegister};
 use emulation_powerpc_interpreter::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
+    PowerPcSynchronizationExecutionState,
 };
 
 use crate::GekkoLaunchState;
@@ -10,7 +11,7 @@ use crate::GekkoLaunchState;
 pub struct GekkoExecutionState {
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
-    condition_register: u32,
+    condition_register: PowerPcConditionRegister,
     count_register: u32,
     link_register: u32,
     program_counter: u32,
@@ -26,7 +27,7 @@ impl GekkoExecutionState {
         Self {
             machine_state_register,
             general_purpose_registers,
-            condition_register: 0,
+            condition_register: PowerPcConditionRegister::new(),
             count_register: 0,
             link_register,
             program_counter,
@@ -49,7 +50,7 @@ impl GekkoExecutionState {
     }
 
     pub const fn condition_register(&self) -> u32 {
-        self.condition_register
+        self.condition_register.value()
     }
 
     pub fn general_purpose_register(
@@ -79,20 +80,14 @@ impl GekkoExecutionState {
         &mut self,
         condition_register: u32,
     ) {
-        self.condition_register = condition_register;
+        self.condition_register.set_value(condition_register);
     }
 
     pub fn condition_register_bit(
         &self,
         bit_index: usize,
     ) -> Result<bool, DolrusError> {
-        if bit_index >= 32 {
-            return Err(DolrusError::new(format!(
-                "gekko execution state condition register bit index {bit_index} is out of range"
-            )));
-        }
-
-        Ok(((self.condition_register >> (31 - bit_index)) & 1) != 0)
+        self.condition_register.bit(bit_index)
     }
 
     pub fn set_condition_register_bit(
@@ -100,34 +95,14 @@ impl GekkoExecutionState {
         bit_index: usize,
         bit_value: bool,
     ) -> Result<(), DolrusError> {
-        if bit_index >= 32 {
-            return Err(DolrusError::new(format!(
-                "gekko execution state condition register bit index {bit_index} is out of range"
-            )));
-        }
-
-        let bit_mask = 1u32 << (31 - bit_index);
-        if bit_value {
-            self.condition_register |= bit_mask;
-        } else {
-            self.condition_register &= !bit_mask;
-        }
-
-        Ok(())
+        self.condition_register.set_bit(bit_index, bit_value)
     }
 
     pub fn condition_register_field(
         &self,
         field_index: usize,
     ) -> Result<u8, DolrusError> {
-        if field_index >= 8 {
-            return Err(DolrusError::new(format!(
-                "gekko execution state condition register field index {field_index} is out of range"
-            )));
-        }
-
-        let shift = 28 - (field_index * 4);
-        Ok(((self.condition_register >> shift) & 0xF) as u8)
+        self.condition_register.field(field_index)
     }
 
     pub fn set_condition_register_field(
@@ -135,15 +110,7 @@ impl GekkoExecutionState {
         field_index: usize,
         field_value: u8,
     ) -> Result<(), DolrusError> {
-        if field_index >= 8 {
-            return Err(DolrusError::new(format!(
-                "gekko execution state condition register field index {field_index} is out of range"
-            )));
-        }
-
-        let shift = 28 - (field_index * 4);
-        self.condition_register = (self.condition_register & !(0xFu32 << shift)) | ((u32::from(field_value) & 0xF) << shift);
-        Ok(())
+        self.condition_register.set_field(field_index, field_value)
     }
 
     pub const fn link_register(&self) -> u32 {
@@ -259,6 +226,15 @@ impl PowerPcConditionRegisterLogicalExecutionState for GekkoExecutionState {
         self.set_condition_register_bit(bit_index, bit_value)
     }
 
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcSynchronizationExecutionState for GekkoExecutionState {
     fn set_program_counter_value(
         &mut self,
         program_counter: u32,
@@ -407,7 +383,7 @@ mod tests {
             .set_condition_register_field(8, 0xF)
             .unwrap_err();
 
-        assert_eq!(bit_error.message(), "gekko execution state condition register bit index 32 is out of range");
-        assert_eq!(field_error.message(), "gekko execution state condition register field index 8 is out of range");
+        assert_eq!(bit_error.message(), "powerpc condition register bit index 32 is out of range");
+        assert_eq!(field_error.message(), "powerpc condition register field index 8 is out of range");
     }
 }
