@@ -517,8 +517,102 @@ fn build_current_gc_wii_diagnostics_plan_comparison_summary_lists_changed_fields
     assert!(!comparison_summary.is_ok);
     assert_eq!(
         comparison_summary.secondary_detail.as_deref(),
-        Some("Changed: disc, main-DOL instructions, Wii common keys.")
+        Some(
+            "Changed: disc, main-DOL instructions, Wii common keys. Run Current Selection uses the live dock state; Run Again reuses the latest successful bundle."
+        )
     );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_latest_result_actions_offer_run_current_selection_when_the_live_selection_differs() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-latest-result-actions-different");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_gc_wii_diagnostics_result = Some(build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-latest-result-actions-different",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        "C:/captures/gc-wii-latest-result-actions-different",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    ));
+    main_window_state.set_selected_gc_wii_disc_file_path(PathBuf::from("C:/roms/Wind Waker.gcm"));
+
+    let action_labels = main_window_state
+        .build_gc_wii_latest_result_actions(false)
+        .into_iter()
+        .map(|action| action.label)
+        .collect::<Vec<_>>();
+
+    assert_eq!(action_labels, vec!["Run Current Selection", "Run Again"]);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_latest_result_actions_skip_run_current_selection_without_a_live_disc() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-latest-result-actions-missing-live");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_gc_wii_diagnostics_result = Some(build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-latest-result-actions-missing-live",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        "C:/captures/gc-wii-latest-result-actions-missing-live",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    ));
+
+    let action_labels = main_window_state
+        .build_gc_wii_latest_result_actions(false)
+        .into_iter()
+        .map(|action| action.label)
+        .collect::<Vec<_>>();
+
+    assert_eq!(action_labels, vec!["Run Again"]);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_gc_wii_latest_result_actions_skip_run_current_selection_when_the_live_selection_matches() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-latest-result-actions-match");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    let matching_disc_file_path = PathBuf::from("C:/roms/Mario Galaxy.iso");
+    let matching_ipl_file_path = PathBuf::from("C:/roms/gc-ipl.bin");
+    let mut diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-latest-result-actions-match",
+        matching_disc_file_path.clone(),
+        Some(matching_ipl_file_path.clone()),
+        "C:/captures/gc-wii-latest-result-actions-match",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    diagnostics_result.diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+        &temporary_repository_root.join("dolrus"),
+        &AppDesktopGcWiiDiscDiagnosticsOptions::new(matching_disc_file_path.clone()).with_gamecube_ipl_file_path(matching_ipl_file_path.clone()),
+    )
+    .unwrap();
+    main_window_state.last_gc_wii_diagnostics_result = Some(diagnostics_result);
+    main_window_state.set_selected_gc_wii_disc_file_path(matching_disc_file_path);
+    main_window_state.set_selected_gamecube_ipl_file_path(matching_ipl_file_path);
+
+    let action_labels = main_window_state
+        .build_gc_wii_latest_result_actions(false)
+        .into_iter()
+        .map(|action| action.label)
+        .collect::<Vec<_>>();
+
+    assert_eq!(action_labels, vec!["Run Again"]);
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }

@@ -1,0 +1,24 @@
+Session: 2026-04-16 22:16:05
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible diagnostics workflow by giving the dock a direct `Run Current Selection` action whenever the staged live disc/settings differ from the latest successful diagnostics bundle, so operators can choose between rerunning the persisted bundle and launching the live selection without leaving the dock.
+
+Summary:
+- Added a small GC/Wii diagnostics action-selection seam in `app_desktop_main_window_state.rs` that detects when the live staged diagnostics plan differs from the last successful bundle and exposes a dedicated emphasized `Run Current Selection` button alongside `Run Again`.
+- Kept `Run Again` bound to the persisted successful bundle while wiring the new action to the existing live-selection launch path, preserving the distinction introduced by the recent command-preview work.
+- Updated the comparison summary copy for divergent live selections so the dock explicitly explains that `Run Current Selection` uses the live dock state while `Run Again` reuses the latest successful bundle.
+- Added regression coverage for the three latest-result action states: differing live selection, missing live selection, and matching live selection.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii diagnostics and closely related desktop plumbing.
+- No ADR was needed; the work remained inside `app/*`, reused the existing GC/Wii diagnostics launch paths, and preserved the documented dependency direction.
+
+Most likely next step:
+- Continue the GC/Wii diagnostics workflow by extracting the remaining summary/result presentation helpers out of `app_desktop_main_window_state.rs`, or add one focused regression seam around latest-result row composition now that it carries multiple action states.

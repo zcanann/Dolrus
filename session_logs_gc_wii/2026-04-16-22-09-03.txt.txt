@@ -1,0 +1,23 @@
+Session: 2026-04-16 22:09:03
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible diagnostics workflow and desktop maintainability by removing duplicated tuning cards from the docked diagnostics surface and splitting the advanced diagnostics controls out of the monolithic main window state file.
+
+Summary:
+- Moved the GC/Wii diagnostics tuning-card rendering for apploader budget, main-DOL trace budget, main-DOL instruction budget, memory capture limits, and capture-address range into a dedicated `app_desktop_main_window_gc_wii_diagnostics_controls.rs` module.
+- Replaced the inlined advanced-controls block in `app_desktop_main_window_state.rs` with a single call into the new module so the giant state file no longer carries that UI responsibility directly.
+- Removed an accidental duplicate render pass for the apploader-budget and main-DOL-trace-budget cards, which was causing those sections to appear twice in the docked GC/Wii diagnostics workflow.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_controls.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii desktop diagnostics cleanup and closely related shared desktop plumbing.
+- No ADR was needed; the work stayed inside `app/*`, reduced file responsibility sprawl, and preserved the documented dependency direction.
+
+Most likely next step:
+- Continue the same cleanup track in the GC/Wii diagnostics dock by extracting the remaining comparison/result presentation helpers out of `app_desktop_main_window_state.rs`, or add a focused UI-level regression seam around diagnostics section composition if the dock keeps growing.
