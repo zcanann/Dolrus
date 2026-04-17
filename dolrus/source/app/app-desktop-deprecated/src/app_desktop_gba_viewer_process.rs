@@ -12,7 +12,14 @@ pub fn spawn_gba_bitmap_viewer_process(
     current_executable_path: &Path,
     launch_plan: &AppDesktopGbaLaunchPlan,
 ) -> Result<String, DolrusError> {
-    let command_arguments = build_gba_bitmap_viewer_process_command_arguments(launch_plan);
+    spawn_gba_bitmap_viewer_process_for_file_path(current_executable_path, launch_plan.bitmap_output_file_path())
+}
+
+pub(crate) fn spawn_gba_bitmap_viewer_process_for_file_path(
+    current_executable_path: &Path,
+    bitmap_file_path: &Path,
+) -> Result<String, DolrusError> {
+    let command_arguments = build_gba_bitmap_viewer_process_command_arguments_for_file_path(bitmap_file_path);
 
     Command::new(current_executable_path)
         .args(&command_arguments)
@@ -21,26 +28,29 @@ pub fn spawn_gba_bitmap_viewer_process(
             DolrusError::new(format!(
                 "app-desktop could not spawn the native GBA bitmap viewer process '{}' from bitmap capture '{}': {error}",
                 current_executable_path.display(),
-                launch_plan.bitmap_output_file_path().display(),
+                bitmap_file_path.display(),
             ))
         })?;
 
-    Ok(build_gba_bitmap_viewer_process_command_line(current_executable_path, launch_plan))
+    Ok(build_gba_bitmap_viewer_process_command_line_for_file_path(
+        current_executable_path,
+        bitmap_file_path,
+    ))
 }
 
-fn build_gba_bitmap_viewer_process_command_arguments(launch_plan: &AppDesktopGbaLaunchPlan) -> Vec<String> {
+fn build_gba_bitmap_viewer_process_command_arguments_for_file_path(bitmap_file_path: &Path) -> Vec<String> {
     vec![
         VIEW_BITMAP_CAPTURE_ARGUMENT.to_owned(),
-        launch_plan.bitmap_output_file_path().display().to_string(),
+        bitmap_file_path.display().to_string(),
     ]
 }
 
-pub(crate) fn build_gba_bitmap_viewer_process_command_line(
+pub(crate) fn build_gba_bitmap_viewer_process_command_line_for_file_path(
     current_executable_path: &Path,
-    launch_plan: &AppDesktopGbaLaunchPlan,
+    bitmap_file_path: &Path,
 ) -> String {
     let current_executable_path = current_executable_path.display().to_string();
-    let command_arguments = build_gba_bitmap_viewer_process_command_arguments(launch_plan);
+    let command_arguments = build_gba_bitmap_viewer_process_command_arguments_for_file_path(bitmap_file_path);
     build_command_line_from_tokens(std::iter::once(current_executable_path.as_str()).chain(command_arguments.iter().map(String::as_str)))
 }
 
@@ -48,25 +58,15 @@ pub(crate) fn build_gba_bitmap_viewer_process_command_line(
 mod tests {
     use std::path::Path;
 
-    use super::build_gba_bitmap_viewer_process_command_line;
-    use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
+    use super::build_gba_bitmap_viewer_process_command_line_for_file_path;
 
     #[test]
-    fn build_gba_bitmap_viewer_process_command_line_quotes_paths_with_spaces() {
-        let launch_plan = AppDesktopGbaLaunchPlan {
-            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
-                console_index: 0,
-                bios_file_path: Some("C:/Projects/Dolrus/game_library/gba_bios.bin".into()),
-                cartridge_rom_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".into(),
-                cartridge_save_file_path: Some("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into()),
-                cartridge_save_output_file_path: "C:/Projects/Dolrus/game_library/gba/Golden Sun.sav".into(),
-            }],
-            render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
-            render_output_file_path: "C:/Projects/Dolrus/captures/app desktop session.bmp".into(),
-        };
-
+    fn build_gba_bitmap_viewer_process_command_line_for_file_path_quotes_paths_with_spaces() {
         assert_eq!(
-            build_gba_bitmap_viewer_process_command_line(Path::new("C:/Projects/Dolrus/dolrus/target/debug/app desktop.exe"), &launch_plan),
+            build_gba_bitmap_viewer_process_command_line_for_file_path(
+                Path::new("C:/Projects/Dolrus/dolrus/target/debug/app desktop.exe"),
+                Path::new("C:/Projects/Dolrus/captures/app desktop session.bmp"),
+            ),
             "\"C:/Projects/Dolrus/dolrus/target/debug/app desktop.exe\" --view-gba-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\""
         );
     }

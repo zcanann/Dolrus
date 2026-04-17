@@ -378,6 +378,46 @@ fn current_html_viewer_launch_surface_ignores_bitmap_launches() {
 }
 
 #[test]
+fn current_bitmap_capture_launch_surface_returns_reopen_metadata_for_bitmap_launches() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.last_launch_result = Some(build_test_launch_result());
+
+    assert_eq!(
+        main_window_state.current_bitmap_capture_launch_surface(),
+        Some((
+            PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+            480,
+            320,
+            None,
+            "Open Bitmap Viewer",
+        ))
+    );
+
+    if let Some(last_launch_result) = main_window_state.last_launch_result.as_mut() {
+        last_launch_result.bitmap_viewer_open_error_message = Some("viewer unavailable".to_owned());
+    }
+
+    assert_eq!(
+        main_window_state.current_bitmap_capture_launch_surface(),
+        Some((
+            PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+            480,
+            320,
+            Some("viewer unavailable".to_owned()),
+            "Open Bitmap Viewer",
+        ))
+    );
+}
+
+#[test]
+fn current_bitmap_capture_launch_surface_ignores_html_launches() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.last_launch_result = Some(build_test_html_launch_result());
+
+    assert_eq!(main_window_state.current_bitmap_capture_launch_surface(), None);
+}
+
+#[test]
 fn build_launch_result_summary_lines_reports_bitmap_launch_metadata() {
     assert_eq!(
         build_launch_result_summary_lines(&build_test_launch_result()),
@@ -387,6 +427,21 @@ fn build_launch_result_summary_lines_reports_bitmap_launch_metadata() {
             "Console 1: C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
             "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
             "Bitmap capture: 480 x 320 pixels.".to_owned(),
+        ]
+    );
+
+    let mut failed_launch_result = build_test_launch_result();
+    failed_launch_result.bitmap_viewer_open_error_message = Some("viewer unavailable".to_owned());
+
+    assert_eq!(
+        build_launch_result_summary_lines(&failed_launch_result),
+        vec![
+            "Last launch: 2 games.".to_owned(),
+            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "Console 1: C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
+            "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+            "Bitmap capture: 480 x 320 pixels.".to_owned(),
+            "Bitmap viewer open failed: viewer unavailable".to_owned(),
         ]
     );
 }
@@ -547,6 +602,60 @@ fn reopen_last_html_viewer_output_with_opener_records_browser_failures_without_s
     let last_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
     assert_eq!(last_launch_result.opened_html_viewer_file_path, None);
     assert_eq!(last_launch_result.html_viewer_open_error_message.as_deref(), Some("browser unavailable"));
+}
+
+#[test]
+fn open_last_bitmap_capture_in_native_viewer_with_dependencies_clears_stale_errors_on_success() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_launch_result = Some(build_test_launch_result());
+    main_window_state.last_error_message = Some("stale error".to_owned());
+    if let Some(last_launch_result) = main_window_state.last_launch_result.as_mut() {
+        last_launch_result.bitmap_viewer_open_error_message = Some("stale viewer error".to_owned());
+    }
+
+    main_window_state.open_last_bitmap_capture_in_native_viewer_with_dependencies(
+        || Ok(PathBuf::from("C:/Projects/Dolrus/dolrus/target/debug/app-desktop.exe")),
+        |current_executable_path, bitmap_file_path| {
+            assert_eq!(current_executable_path, Path::new("C:/Projects/Dolrus/dolrus/target/debug/app-desktop.exe"));
+            assert_eq!(bitmap_file_path, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"));
+            Ok("spawned viewer".to_owned())
+        },
+    );
+
+    assert_eq!(main_window_state.last_error_message, None);
+    assert_eq!(
+        main_window_state
+            .last_launch_result
+            .as_ref()
+            .unwrap()
+            .bitmap_viewer_open_error_message,
+        None
+    );
+}
+
+#[test]
+fn open_last_bitmap_capture_in_native_viewer_with_dependencies_records_spawn_failures_without_setting_a_global_error() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_launch_result = Some(build_test_launch_result());
+    main_window_state.last_error_message = Some("stale error".to_owned());
+
+    main_window_state.open_last_bitmap_capture_in_native_viewer_with_dependencies(
+        || Ok(PathBuf::from("C:/Projects/Dolrus/dolrus/target/debug/app-desktop.exe")),
+        |_current_executable_path, _bitmap_file_path| Err(DolrusError::new("viewer unavailable")),
+    );
+
+    assert_eq!(main_window_state.last_error_message, None);
+    assert_eq!(
+        main_window_state
+            .last_launch_result
+            .as_ref()
+            .unwrap()
+            .bitmap_viewer_open_error_message
+            .as_deref(),
+        Some("viewer unavailable")
+    );
 }
 
 #[test]
@@ -3480,6 +3589,7 @@ fn build_test_launch_result() -> AppDesktopMainWindowLaunchResult {
             320,
             vec![0u8; 480 * 320 * 4],
         )),
+        bitmap_viewer_open_error_message: None,
         opened_html_viewer_file_path: None,
         html_viewer_open_error_message: None,
     }
@@ -3500,6 +3610,7 @@ fn build_test_html_launch_result() -> AppDesktopMainWindowLaunchResult {
         },
         headless_output: "Published frames: 1.".to_owned(),
         bitmap_capture: None,
+        bitmap_viewer_open_error_message: None,
         opened_html_viewer_file_path: None,
         html_viewer_open_error_message: None,
     }

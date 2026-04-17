@@ -1,0 +1,49 @@
+Session date: 2026-04-17 10:40:30
+
+Summary:
+- Followed the execution runbook, read the requested architecture docs and recent session logs, and stayed on the owner-visible GBA launch path instead of touching GC/Wii internals.
+- Improved the docked desktop bitmap path so a published GBA BMP capture can be reopened directly from the workspace without blocking the main window.
+
+Why this task:
+- The README still prioritizes a practical browse/open path from app entry to visible output.
+- Recent sessions improved the BMP artifact itself and clarified repo-relative ROM selection, but the desktop shell still treated bitmap launches as a dock-only image with no reopen action, while the HTML path already exposed explicit reopen controls.
+- The highest-leverage next move from repo state was to close that desktop launch-loop gap in `app-desktop-deprecated`, which is the behavior seam currently hosted by the docked `app-desktop` shell.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_viewer_process.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Implementation details:
+- Added a reusable non-blocking bitmap-viewer process helper that can reopen an already-published BMP capture from a file path instead of only from a fresh launch plan.
+- Extended `AppDesktopMainWindowLaunchResult` with bitmap-viewer reopen error tracking so the desktop surface can report bitmap reopen failures alongside existing HTML reopen state.
+- Added bitmap capture surface metadata queries in the main-window state and wired them into both the Capture dock and the Launch Output dock.
+- The Capture dock now shows the published BMP dimensions and path plus an `Open Bitmap Viewer` action before the docked image preview.
+- The Launch Output dock now includes a dedicated `Bitmap Capture` section with the same reopen action and any bitmap-viewer failure message.
+- Added regression coverage for bitmap surface metadata, bitmap summary failure reporting, and bitmap viewer reopen success/failure handling.
+
+Capability advanced:
+- Usable launch path and owner-visible output inspection.
+- More specifically, the docked desktop GBA path can now reopen the richer BMP artifact in a separate native viewer directly from the workspace, instead of forcing command-line replay or leaving the bitmap trapped in the dock.
+
+Architecture / scope notes:
+- This stayed in the app layer, inside the current desktop shell plus the shared deprecated launch/viewer seam that `app-desktop` is hosting.
+- No dependency-boundary changes or ADR were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree note:
+- While finalizing this session, a separate concurrent GBA/app-headless unit appeared in the shared workspace:
+  - `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+  - `session_logs/2026-04-17-10-33-46.txt.txt`
+- I left that concurrent work intact and kept this session scoped to the desktop bitmap-viewer changes above.
+
+Likely next step:
+- Expose paired HTML+BMP launches from the docked desktop launch controls now that the headless parser supports combined artifact requests and the desktop shell can reopen the BMP artifact directly.

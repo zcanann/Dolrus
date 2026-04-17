@@ -1,0 +1,45 @@
+Session date: 2026-04-17 10:42:19
+
+Summary:
+- Followed the execution runbook, confirmed the current milestone context, and finished the in-progress desktop GBA launch-output unit instead of starting a separate lane.
+- Finalized the docked bitmap-viewer reopen workflow in `app-desktop-deprecated` and cleaned up the remaining dead helper wrappers so the feature lands without warnings.
+
+Why this task:
+- The README still prioritizes a practical app-entry browse/open path with visible output.
+- Repo state already contained a partially applied owner-visible desktop bitmap-viewer task plus a rebase conflict on the main-window shell, so the highest-leverage move was to finish and verify that unit cleanly.
+- This stayed out of GC/Wii internals while still improving a real owner-facing launch/debug loop.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_viewer_process.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs/2026-04-17-10-42-19.txt.txt`
+
+Implementation details:
+- Kept the bitmap reopen integration in both the Capture dock and the Launch Output dock, including inline failure reporting on the last launch result.
+- Resolved the rebase-index conflict in `app_desktop_main_window_state.rs` by preserving both the bitmap-viewer reopen plumbing and the concurrent GC/Wii retry-command import/use already present in the working tree.
+- Removed the now-unused launch-plan-specific bitmap viewer command wrappers from `app_desktop_gba_viewer_process.rs`, leaving the reusable file-path helper as the single command-builder surface.
+- Left the concurrent paired HTML+BMP headless parser work intact and scoped this session to finishing the desktop side cleanly.
+
+Capability advanced:
+- Usable launch path and owner-visible output inspection.
+- More specifically, the docked desktop GBA flow now lands as a cleanly verified unit that can reopen published BMP captures in a separate native viewer directly from the workspace.
+
+Architecture / scope notes:
+- This stayed in the app layer and did not change dependency boundaries or require an ADR.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree note:
+- The repository was mid interactive rebase (`git status` reported `interactive rebase in progress; onto 56467e36`) when this session finalized the desktop unit.
+- The working tree content compiled and tested cleanly before continuing that rebase.
+
+Likely next step:
+- Expose paired HTML+BMP launches from the docked desktop launch controls so one desktop-triggered run can request both artifact surfaces now that the parser seam supports combined outputs.
