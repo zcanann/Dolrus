@@ -51,6 +51,34 @@ impl GbaCartridgeGpio {
         (rtc_enabled || gyro_sensor_enabled || light_sensor_enabled || rumble_enabled).then_some(gpio)
     }
 
+    pub(crate) fn reconfigure_devices_preserving_external_configuration(
+        &self,
+        rtc_enabled: bool,
+        gyro_sensor_enabled: bool,
+        light_sensor_enabled: bool,
+        rumble_enabled: bool,
+    ) -> Option<Self> {
+        let mut reconfigured_gpio = Self::new_with_devices(rtc_enabled, gyro_sensor_enabled, light_sensor_enabled, rumble_enabled)?;
+
+        if rtc_enabled {
+            if let Some(rtc_persistent_state) = self.rtc_persistent_state() {
+                let _ = reconfigured_gpio.load_rtc_persistent_state(rtc_persistent_state);
+            }
+        }
+        if light_sensor_enabled {
+            if let Some(light_sensor_luminance_level) = self.light_sensor_luminance_level() {
+                let _ = reconfigured_gpio.set_light_sensor_luminance_level(light_sensor_luminance_level);
+            }
+        }
+        if gyro_sensor_enabled {
+            if let Some(gyro_sensor_sample) = self.gyro_sensor_sample() {
+                let _ = reconfigured_gpio.set_gyro_sensor_sample(gyro_sensor_sample);
+            }
+        }
+
+        Some(reconfigured_gpio)
+    }
+
     pub(crate) fn has_rtc(&self) -> bool {
         self.rtc.is_some()
     }

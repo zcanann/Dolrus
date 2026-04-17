@@ -1,6 +1,6 @@
 use emulation_common_bus::BusDevice;
 
-use super::test_support::{build_test_rom, build_test_rtc_rom};
+use super::test_support::{build_test_persistent_rtc_save_bytes, build_test_rom, build_test_rtc_rom};
 use crate::gba_cartridge_gpio::GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS;
 use crate::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeSaveType};
 
@@ -84,6 +84,41 @@ fn can_add_light_sensor_support_without_removing_provisioned_rtc_gpio() {
 
     assert!(cartridge.provisioned_rtc_gpio());
     assert!(cartridge.provisioned_light_sensor());
+}
+
+#[test]
+fn preserves_loaded_rtc_state_when_rebuilding_gpio_to_add_another_device() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+    let persistent_save_bytes = build_test_persistent_rtc_save_bytes(0x0001_0000, 0x40, [0x24, 0x12, 0x31, 0x02, 0x91, 0x59, 0x58], 0);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash512))
+        .unwrap();
+    cartridge.load_save_bytes(&persistent_save_bytes).unwrap();
+    cartridge.provision_light_sensor(true).unwrap();
+
+    assert_eq!(cartridge.rtc_control(), Some(0x40));
+    assert_eq!(cartridge.rtc_time_bytes(), Some([0x24, 0x12, 0x31, 0x02, 0x91, 0x59, 0x58]));
+    assert!(cartridge.provisioned_light_sensor());
+}
+
+#[test]
+fn preserves_retained_host_gpio_configuration_when_rebuilding_gpio() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_light_sensor(true).unwrap();
+    cartridge.provision_gyro_sensor(true).unwrap();
+    cartridge.set_light_sensor_luminance_level(3).unwrap();
+    cartridge.set_gyro_sensor_sample(0x0ABC).unwrap();
+    cartridge.provision_rumble(true).unwrap();
+
+    assert_eq!(cartridge.light_sensor_luminance_level(), Some(3));
+    assert_eq!(cartridge.gyro_sensor_sample(), Some(0x0ABC));
+    assert!(cartridge.provisioned_rumble());
 }
 
 #[test]
