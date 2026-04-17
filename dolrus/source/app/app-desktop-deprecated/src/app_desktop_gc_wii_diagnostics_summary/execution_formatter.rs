@@ -5,8 +5,7 @@ use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
 use super::summary_data::AppDesktopGcWiiDiscDiagnosticsSummary;
 use crate::AppDesktopGcWiiDiscDiagnosticsPlan;
-use crate::app_desktop_command_line::build_command_line_from_tokens;
-use crate::app_desktop_gc_wii_headless_bridge::build_gc_wii_headless_bridge_command_line;
+use crate::app_desktop_gc_wii_headless_bridge::{build_gc_wii_desktop_retry_command_line, build_gc_wii_headless_bridge_command_line};
 use crate::app_desktop_gc_wii_path_recovery::{normalize_gc_wii_directory_path, normalize_gc_wii_file_path};
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 
@@ -71,19 +70,6 @@ pub fn format_gc_wii_disc_diagnostics_execution(
     }
 
     formatted_output
-}
-
-fn build_gc_wii_desktop_retry_command_line(diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan) -> String {
-    build_command_line_from_tokens(
-        ["cargo", "run", "-q", "-p", "app-desktop", "--"]
-            .into_iter()
-            .chain(
-                diagnostics_plan
-                    .to_headless_command_arguments()
-                    .iter()
-                    .map(String::as_str),
-            ),
-    )
 }
 
 fn format_capture_address_range(diagnostics_manifest: &GcWiiDiscDiagnosticsManifest) -> String {

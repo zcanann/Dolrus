@@ -83,10 +83,9 @@ use self::app_desktop_main_window_workspace_widgets::{
     WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, draw_workspace_list_row, fit_bitmap_into_available_space,
     show_workspace_section_header,
 };
-use crate::app_desktop_command_line::build_command_line_from_tokens;
 use crate::app_desktop_gc_wii_headless_bridge::{
-    build_gc_wii_boot_state_headless_bridge_command_line, build_gc_wii_headless_bridge_command_line, build_gc_wii_inspection_headless_bridge_command_line,
-    build_gc_wii_main_dol_step_headless_bridge_command_line,
+    build_gc_wii_boot_state_headless_bridge_command_line, build_gc_wii_desktop_retry_command_line, build_gc_wii_headless_bridge_command_line,
+    build_gc_wii_inspection_headless_bridge_command_line, build_gc_wii_main_dol_step_headless_bridge_command_line,
 };
 use crate::{
     AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiBrowseCatalog, AppDesktopGcWiiDiscDiagnosticsPlan,
@@ -2732,16 +2731,7 @@ fn build_gc_wii_diagnostics_command_lines_for_plan(
     let mut command_lines = vec![
         AppDesktopMainWindowCommandLine {
             label: desktop_label,
-            command_line: build_command_line_from_tokens(
-                ["cargo", "run", "-q", "-p", "app-desktop", "--"]
-                    .into_iter()
-                    .chain(
-                        diagnostics_plan
-                            .to_headless_command_arguments()
-                            .iter()
-                            .map(String::as_str),
-                    ),
-            ),
+            command_line: build_gc_wii_desktop_retry_command_line(diagnostics_plan),
         },
         AppDesktopMainWindowCommandLine {
             label: headless_label,

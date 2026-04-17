@@ -1,0 +1,28 @@
+Session: 2026-04-17 10:30:19
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability and maintainability by removing the last duplicated desktop retry command assembly, so diagnostics summaries and the docked command preview now reuse one shared GC/Wii retry-command seam.
+
+Summary:
+- Added a shared GC/Wii desktop retry command builder in `app_desktop_gc_wii_headless_bridge.rs` beside the existing headless command builders, with focused tests for argument shape and shell-sensitive quoting.
+- Updated the GC/Wii diagnostics execution formatter to use the shared retry command builder instead of reconstructing `cargo run -p app-desktop -- gc-wii-disc-diagnostics ...` locally.
+- Updated the deprecated desktop main-window GC/Wii diagnostics command preview to use the same shared retry command builder, keeping the docked preview aligned with the formatted diagnostics summary.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary/execution_formatter.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-10-30-19.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated build_gc_wii_desktop_retry_command_line -- --nocapture` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated build_gc_wii_diagnostics_command_lines -- --nocapture` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated format_gc_wii_disc_diagnostics_execution -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they pre-existed this GC/Wii unit and remain outside the requested area.
+- No ADR was needed because this change stayed inside the existing deprecated desktop GC/Wii command-preview and diagnostics-summary seam without changing layering or crate boundaries.
+
+Most likely next step:
+- Reuse the same GC/Wii shared command-builder seam anywhere else the deprecated desktop surface still reconstructs replayable diagnostics commands ad hoc, or move on to the next GC/Wii owner-visible browse/open blocker if no other duplicate command surfaces remain.
