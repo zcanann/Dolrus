@@ -18,9 +18,11 @@ Files changed this session:
 Verification:
 - Ran `cargo fmt --all` from `dolrus/`.
 - Ran `cargo test --workspace` from `dolrus/`.
+- After merging the latest `origin/master` into the GC/Wii lane branch as required by the runbook, reran `cargo test --workspace` from `dolrus/`; the final merged tree passed.
 
 Notes:
 - Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii direct-inspection unit.
+- The required `origin/master` merge brought in unrelated upstream GBA work plus main-lane session logs; no conflicts landed in the GC/Wii desktop inspect files.
 
 Most likely next step:
 - Add a similarly direct in-dock `gc-wii-disc-boot-state` execution action so the owner can step from inspection into launch-register capture without needing the full diagnostics bundle path first.
