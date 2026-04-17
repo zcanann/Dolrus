@@ -1,0 +1,30 @@
+Session: 2026-04-17 01:00:06
+Lane: gc_wii
+Capability advanced: GC/Wii owner-facing desktop launchability by wiring repo `game_library/` disc browsing into the active docked diagnostics path through shared app-layer listing support.
+
+Summary:
+- Extended `app-gc-wii-game-library` with a reusable repo-disc listing API so desktop and headless GC/Wii entry points can share the same repository-root and media-extension rules instead of duplicating scan logic.
+- Added an `app-desktop-deprecated` GC/Wii browse-catalog seam with unavailable-state handling, then loaded it into `AppDesktopMainWindowState` so the active `app-desktop` path can see repo GC/Wii discs at startup and on refresh.
+- Updated the docked GC/Wii diagnostics panel to show repo `game_library/` discs, refresh them in-place, and select or clear the current diagnostics target directly from the list without requiring a raw file picker path.
+- Added focused tests for the shared listing API, desktop browse-catalog loading, and native main-window refresh/selection behavior.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-desktop-deprecated/Cargo.toml`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_browse_catalog.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- `dolrus/source/app/app-gc-wii-game-library/src/gc_wii_game_library_media.rs`
+- `dolrus/source/app/app-gc-wii-game-library/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii desktop browse/open unit.
+- Tightened GC/Wii repo-root discovery in the shared game-library crate so the desktop can distinguish “repo found but `game_library/` missing” from “not launched inside the repo.”
+
+Most likely next step:
+- Reuse the same GC/Wii browse-catalog seam for a richer non-diagnostics desktop launch or inspection flow so repo-selected discs can feed more than the bundled diagnostics path.

@@ -73,8 +73,9 @@ use self::app_desktop_main_window_workspace_widgets::{
 };
 use crate::app_desktop_command_line::build_command_line_from_tokens;
 use crate::{
-    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiDiscDiagnosticsPlan, build_gba_open_bitmap_launch_plan,
-    build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan, load_gba_game_library_browse_catalog,
+    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiBrowseCatalog, AppDesktopGcWiiDiscDiagnosticsPlan,
+    build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan, load_gba_game_library_browse_catalog,
+    load_gc_wii_game_library_browse_catalog,
 };
 
 const MAIN_WINDOW_TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -97,6 +98,7 @@ pub struct AppDesktopMainWindowState {
     working_directory: PathBuf,
     main_window_state_file_path: Option<PathBuf>,
     browse_catalog: AppDesktopGbaBrowseCatalog,
+    gc_wii_browse_catalog: AppDesktopGcWiiBrowseCatalog,
     selected_repo_rom_file_paths: Vec<PathBuf>,
     selected_direct_rom_file_paths: Vec<PathBuf>,
     gc_wii_diagnostics_selection: AppDesktopMainWindowGcWiiDiagnosticsSelection,
@@ -123,10 +125,15 @@ impl AppDesktopMainWindowState {
         browse_catalog: AppDesktopGbaBrowseCatalog,
     ) -> Self {
         let main_window_state_file_path = build_main_window_state_file_path(&working_directory);
+        let (gc_wii_browse_catalog, last_gc_wii_error_message) = match load_gc_wii_game_library_browse_catalog(&working_directory) {
+            Ok(gc_wii_browse_catalog) => (gc_wii_browse_catalog, None),
+            Err(error) => (AppDesktopGcWiiBrowseCatalog::default(), Some(error.message().to_owned())),
+        };
         let mut main_window_state = Self {
             working_directory,
             main_window_state_file_path,
             browse_catalog,
+            gc_wii_browse_catalog,
             selected_repo_rom_file_paths: Vec::new(),
             selected_direct_rom_file_paths: Vec::new(),
             gc_wii_diagnostics_selection: AppDesktopMainWindowGcWiiDiagnosticsSelection::default(),
@@ -136,7 +143,7 @@ impl AppDesktopMainWindowState {
             last_attempted_launch_plan: None,
             last_launch_result: None,
             last_error_message: None,
-            last_gc_wii_error_message: None,
+            last_gc_wii_error_message,
             last_gc_wii_diagnostics_result: None,
             last_copied_command_label: None,
             pending_launch_receiver: None,
@@ -287,6 +294,20 @@ impl AppDesktopMainWindowState {
         }
     }
 
+    pub(crate) fn refresh_gc_wii_browse_catalog(&mut self) -> Result<(), DolrusError> {
+        self.gc_wii_browse_catalog = load_gc_wii_game_library_browse_catalog(&self.working_directory)?;
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
+        Ok(())
+    }
+
+    pub fn refresh_gc_wii_browse_catalog_or_record_error(&mut self) {
+        if let Err(error) = self.refresh_gc_wii_browse_catalog() {
+            self.last_gc_wii_error_message = Some(error.message().to_owned());
+        }
+    }
+
     pub fn launch_selected_repo_roms(&mut self) {
         let selected_rom_file_paths = self.selected_repo_rom_file_paths.clone();
         if selected_rom_file_paths.is_empty() {
@@ -377,6 +398,18 @@ impl AppDesktopMainWindowState {
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
         self.persist_current_state_or_record_error();
+    }
+
+    fn select_gc_wii_browse_catalog_disc(
+        &mut self,
+        selected_disc_file_path: &Path,
+    ) {
+        if self.gc_wii_diagnostics_selection.selected_disc_file_path() == Some(selected_disc_file_path) {
+            self.clear_selected_gc_wii_disc_file();
+            return;
+        }
+
+        self.set_selected_gc_wii_disc_file_path(selected_disc_file_path.to_path_buf());
     }
 
     fn set_selected_gc_wii_disc_file_path(
@@ -974,6 +1007,21 @@ impl AppDesktopMainWindowState {
         vec![
             "No repo GBA ROMs are currently available.".to_owned(),
             "Use Pick ROM Files to open ROMs outside the game library.".to_owned(),
+        ]
+    }
+
+    pub(crate) fn gc_wii_game_library_empty_state_lines(&self) -> Vec<String> {
+        if let Some(unavailable_reason) = self.gc_wii_browse_catalog.unavailable_reason() {
+            return vec![
+                "Repo GC/Wii library is currently unavailable.".to_owned(),
+                unavailable_reason.to_owned(),
+                "Use Pick Disc for a direct image, then Refresh Repo Discs after the repo library is restored.".to_owned(),
+            ];
+        }
+
+        vec![
+            "No repo GC/Wii disc images are currently available.".to_owned(),
+            "Add `.iso`, `.gcm`, `.wbfs`, or `.ciso` files under `game_library/`, or use Pick Disc for a direct image.".to_owned(),
         ]
     }
 
@@ -1746,6 +1794,10 @@ impl AppDesktopMainWindowState {
                     self.pick_gc_wii_disc_file_selection();
                 }
 
+                if draw_workspace_action_button(user_interface, "Refresh Repo Discs", !background_task_in_progress, false).clicked() {
+                    self.refresh_gc_wii_browse_catalog_or_record_error();
+                }
+
                 if draw_workspace_action_button(
                     user_interface,
                     "Pick GameCube IPL",
@@ -1805,6 +1857,40 @@ impl AppDesktopMainWindowState {
                     });
                 user_interface.add_space(8.0);
             }
+
+            show_workspace_section_header(
+                user_interface,
+                "Repo GC/Wii Discs",
+                "Choose a disc image from the repo game_library/ directory to fill the current diagnostics target without browsing for a raw path.",
+            );
+            user_interface.add_space(8.0);
+
+            if self.gc_wii_browse_catalog.disc_entries().is_empty() {
+                for empty_state_line in self.gc_wii_game_library_empty_state_lines() {
+                    user_interface.label(RichText::new(empty_state_line).color(workspace_theme.foreground_preview));
+                }
+            } else {
+                let browse_entries = self.gc_wii_browse_catalog.disc_entries().to_vec();
+                for browse_entry in browse_entries {
+                    let disc_file_path = browse_entry.disc_file_path().to_path_buf();
+                    let selected = self.gc_wii_diagnostics_selection.selected_disc_file_path() == Some(disc_file_path.as_path());
+                    if draw_workspace_list_row(
+                        user_interface,
+                        browse_entry.disc_file_name(),
+                        &browse_entry.browse_subtitle(),
+                        browse_entry.browse_status(),
+                        selected,
+                        true,
+                    )
+                    .on_hover_text(browse_entry.browse_hover_details())
+                    .clicked()
+                    {
+                        self.select_gc_wii_browse_catalog_disc(&disc_file_path);
+                    }
+                }
+            }
+
+            user_interface.add_space(8.0);
 
             if let Some(selected_gc_wii_disc_file_path) = self.gc_wii_diagnostics_selection.selected_disc_file_path() {
                 let diagnostics_directory_text = self
@@ -2003,7 +2089,7 @@ impl AppDesktopMainWindowState {
                 self.show_gc_wii_diagnostics_advanced_controls(user_interface, background_task_in_progress, workspace_theme);
             } else {
                 user_interface.label(
-                    RichText::new("No GC/Wii disc file is selected yet. Use Pick Disc to choose a GameCube or Wii image.")
+                    RichText::new("No GC/Wii disc file is selected yet. Use Pick Disc or choose a repo disc above to target a GameCube or Wii image.")
                         .color(workspace_theme.foreground_preview),
                 );
             }

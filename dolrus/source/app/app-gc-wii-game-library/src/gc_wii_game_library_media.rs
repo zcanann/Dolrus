@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use common_errors::DolrusError;
 
 const CALLER_LABEL_HEADLESS: &str = "app-headless";
-#[cfg(test)]
 const CALLER_LABEL_GAME_LIBRARY: &str = "app-gc-wii-game-library";
 const GAME_LIBRARY_DIRECTORY_NAME: &str = "game_library";
 const MAX_AMBIGUOUS_MATCH_NAMES: usize = 5;
@@ -21,7 +20,7 @@ pub fn resolve_game_library_gc_wii_disc_query(
         return Err(DolrusError::new(format!("{CALLER_LABEL_HEADLESS} expected a disc query after {flag}")));
     }
 
-    let available_disc_paths = list_game_library_gc_wii_disc_paths(&gc_wii_game_library_directory, CALLER_LABEL_HEADLESS)?;
+    let available_disc_paths = list_game_library_gc_wii_disc_paths_in_directory(&gc_wii_game_library_directory, CALLER_LABEL_HEADLESS)?;
     let exact_matches = collect_matching_disc_paths(&available_disc_paths, disc_query, |file_name, query| file_name.eq_ignore_ascii_case(query));
     if exact_matches.len() == 1 {
         return Ok(exact_matches[0].display().to_string());
@@ -45,6 +44,12 @@ pub fn resolve_game_library_gc_wii_disc_query(
     }
 
     Err(build_ambiguous_game_library_disc_error(disc_query, &substring_matches))
+}
+
+pub fn list_game_library_gc_wii_disc_paths(working_directory: &Path) -> Result<Vec<PathBuf>, DolrusError> {
+    let gc_wii_game_library_directory =
+        resolve_gc_wii_game_library_directory(working_directory, CALLER_LABEL_GAME_LIBRARY, "while listing repo game-library GC/Wii discs")?;
+    list_game_library_gc_wii_disc_paths_in_directory(&gc_wii_game_library_directory, CALLER_LABEL_GAME_LIBRARY)
 }
 
 fn resolve_gc_wii_game_library_directory(
@@ -90,8 +95,8 @@ fn discover_repository_root_from_search_roots<'path>(search_roots: impl IntoIter
     for search_root in search_roots {
         for candidate_directory in search_root.ancestors() {
             let agents_file_path = candidate_directory.join("AGENTS.md");
-            let game_library_directory = candidate_directory.join(GAME_LIBRARY_DIRECTORY_NAME);
-            if agents_file_path.is_file() && game_library_directory.is_dir() {
+            let workspace_directory = candidate_directory.join("dolrus");
+            if agents_file_path.is_file() && workspace_directory.is_dir() {
                 return Some(candidate_directory.to_path_buf());
             }
         }
@@ -100,7 +105,7 @@ fn discover_repository_root_from_search_roots<'path>(search_roots: impl IntoIter
     None
 }
 
-fn list_game_library_gc_wii_disc_paths(
+fn list_game_library_gc_wii_disc_paths_in_directory(
     gc_wii_game_library_directory: &Path,
     caller_label: &str,
 ) -> Result<Vec<PathBuf>, DolrusError> {
@@ -180,7 +185,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
-        CALLER_LABEL_GAME_LIBRARY, discover_repository_root_from_search_roots, list_game_library_gc_wii_disc_paths, resolve_game_library_gc_wii_disc_query,
+        CALLER_LABEL_GAME_LIBRARY, discover_repository_root_from_search_roots, list_game_library_gc_wii_disc_paths,
+        list_game_library_gc_wii_disc_paths_in_directory, resolve_game_library_gc_wii_disc_query,
     };
 
     #[test]
@@ -231,13 +237,35 @@ mod tests {
         fs::write(gc_wii_game_library_directory.join("Pikmin.ciso"), [0x44; 32]).unwrap();
         fs::write(gc_wii_game_library_directory.join("README.txt"), [0x55; 32]).unwrap();
 
-        let disc_paths = list_game_library_gc_wii_disc_paths(&gc_wii_game_library_directory, CALLER_LABEL_GAME_LIBRARY).unwrap();
+        let disc_paths = list_game_library_gc_wii_disc_paths_in_directory(&gc_wii_game_library_directory, CALLER_LABEL_GAME_LIBRARY).unwrap();
 
         assert_eq!(disc_paths.len(), 4);
         assert_eq!(disc_paths[0], gc_wii_game_library_directory.join("Animal Crossing.iso"));
         assert_eq!(disc_paths[1], gc_wii_game_library_directory.join("F-Zero GX.gcm"));
         assert_eq!(disc_paths[2], gc_wii_game_library_directory.join("Metroid Prime.wbfs"));
         assert_eq!(disc_paths[3], gc_wii_game_library_directory.join("Pikmin.ciso"));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn lists_repo_game_library_gc_wii_disc_paths_from_a_nested_working_directory() {
+        let temporary_repository_root = create_temporary_repository_layout("disc-listing-from-working-directory");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gc_wii_game_library_directory = temporary_repository_root.join("game_library");
+
+        fs::write(gc_wii_game_library_directory.join("Animal Crossing.iso"), [0x11; 32]).unwrap();
+        fs::write(gc_wii_game_library_directory.join("F-Zero GX.gcm"), [0x22; 32]).unwrap();
+
+        let disc_paths = list_game_library_gc_wii_disc_paths(&nested_working_directory).unwrap();
+
+        assert_eq!(
+            disc_paths,
+            vec![
+                gc_wii_game_library_directory.join("Animal Crossing.iso"),
+                gc_wii_game_library_directory.join("F-Zero GX.gcm"),
+            ]
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

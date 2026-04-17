@@ -9,6 +9,7 @@ mod app_desktop_gba_launch_plan;
 mod app_desktop_gba_launch_runner;
 mod app_desktop_gba_rom_file_path;
 mod app_desktop_gba_viewer_process;
+mod app_desktop_gc_wii_browse_catalog;
 mod app_desktop_gc_wii_diagnostics_plan;
 mod app_desktop_gc_wii_diagnostics_restore;
 mod app_desktop_gc_wii_diagnostics_summary;
@@ -31,6 +32,7 @@ pub use app_desktop_gba_launch_plan::{
 pub use app_desktop_gba_launch_runner::{AppDesktopGbaViewerOpenStatus, execute_gba_launch_plan_and_format_output};
 pub use app_desktop_gba_rom_file_path::resolve_direct_gba_rom_file_path;
 pub use app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process;
+pub use app_desktop_gc_wii_browse_catalog::{AppDesktopGcWiiBrowseCatalog, AppDesktopGcWiiBrowseEntry, load_gc_wii_game_library_browse_catalog};
 pub use app_desktop_gc_wii_diagnostics_plan::{AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gc_wii_disc_diagnostics_plan};
 pub use app_desktop_gc_wii_diagnostics_restore::load_gc_wii_disc_diagnostics_manifest_for_plan;
 pub use app_desktop_gc_wii_diagnostics_summary::{

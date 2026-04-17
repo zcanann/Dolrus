@@ -221,6 +221,7 @@ name = "app-desktop-deprecated"
 version = "0.1.0"
 dependencies = [
  "app-gba-game-library",
+ "app-gc-wii-game-library",
  "common-errors",
  "common-filesystem",
  "eframe",

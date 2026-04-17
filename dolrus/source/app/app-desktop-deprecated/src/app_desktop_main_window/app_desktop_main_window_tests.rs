@@ -122,6 +122,101 @@ fn build_direct_rom_file_selection_details_reports_a_missing_sibling_save() {
 }
 
 #[test]
+fn new_loads_gc_wii_repo_disc_entries_from_the_repo_game_library() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-browse-catalog-load");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Super Mario Sunshine.gcm");
+
+    fs::write(&disc_file_path, [0xC3; 32]).unwrap();
+    fs::write(
+        temporary_repository_root
+            .join("game_library")
+            .join("README.txt"),
+        [0x01; 8],
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(working_directory, build_test_browse_catalog());
+
+    assert_eq!(main_window_state.gc_wii_browse_catalog.disc_entries().len(), 1);
+    assert_eq!(
+        main_window_state.gc_wii_browse_catalog.disc_entries()[0].disc_file_path(),
+        disc_file_path.as_path()
+    );
+    assert_eq!(main_window_state.gc_wii_browse_catalog.disc_entries()[0].browse_status(), "GameCube");
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn refresh_gc_wii_browse_catalog_reloads_repo_disc_entries() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-browse-catalog-refresh");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let mut main_window_state = AppDesktopMainWindowState::new(working_directory, build_test_browse_catalog());
+    let disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Super Mario Galaxy.iso");
+
+    assert!(
+        main_window_state
+            .gc_wii_browse_catalog
+            .disc_entries()
+            .is_empty()
+    );
+
+    fs::write(&disc_file_path, [0xD4; 32]).unwrap();
+
+    main_window_state.refresh_gc_wii_browse_catalog().unwrap();
+
+    assert_eq!(main_window_state.gc_wii_browse_catalog.disc_entries().len(), 1);
+    assert_eq!(
+        main_window_state
+            .gc_wii_diagnostics_selection
+            .selected_disc_file_path(),
+        None
+    );
+    assert_eq!(
+        main_window_state.gc_wii_browse_catalog.disc_entries()[0].disc_file_path(),
+        disc_file_path.as_path()
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn select_gc_wii_browse_catalog_disc_toggles_the_current_selection() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-browse-selection-toggle");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Mario Kart Wii.iso");
+
+    fs::write(&disc_file_path, [0xE5; 32]).unwrap();
+
+    let mut main_window_state = AppDesktopMainWindowState::new(working_directory, build_test_browse_catalog());
+
+    main_window_state.select_gc_wii_browse_catalog_disc(&disc_file_path);
+    assert_eq!(
+        main_window_state
+            .gc_wii_diagnostics_selection
+            .selected_disc_file_path(),
+        Some(disc_file_path.as_path())
+    );
+
+    main_window_state.select_gc_wii_browse_catalog_disc(&disc_file_path);
+    assert_eq!(
+        main_window_state
+            .gc_wii_diagnostics_selection
+            .selected_disc_file_path(),
+        None
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn build_direct_rom_file_selection_details_reports_a_present_sibling_save() {
     let temporary_repository_root = create_temporary_repository_layout("direct-selection-details-present-save");
     let rom_file_path = temporary_repository_root

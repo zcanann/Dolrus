@@ -1,3 +1,3 @@
 mod gc_wii_game_library_media;
 
-pub use gc_wii_game_library_media::resolve_game_library_gc_wii_disc_query;
+pub use gc_wii_game_library_media::{list_game_library_gc_wii_disc_paths, resolve_game_library_gc_wii_disc_query};

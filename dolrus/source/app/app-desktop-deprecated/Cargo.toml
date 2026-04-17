@@ -8,6 +8,7 @@ autobins = false
 
 [dependencies]
 app-gba-game-library.workspace = true
+app-gc-wii-game-library.workspace = true
 common-errors.workspace = true
 common-filesystem.workspace = true
 epaint = "0.31"
