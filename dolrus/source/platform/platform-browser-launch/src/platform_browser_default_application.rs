@@ -5,44 +5,51 @@ use common_errors::DolrusError;
 
 const CALLER_LABEL_PLATFORM_BROWSER_LAUNCH: &str = "platform-browser-launch";
 
-pub fn open_file_path_in_default_application(
+pub fn open_path_in_default_application(
     working_directory: &Path,
-    file_path: &Path,
+    path: &Path,
 ) -> Result<PathBuf, DolrusError> {
-    open_file_path_in_default_application_with_launcher(working_directory, file_path, launch_file_path_in_default_application)
+    open_path_in_default_application_with_launcher(working_directory, path, launch_file_path_in_default_application)
 }
 
-fn open_file_path_in_default_application_with_launcher<ApplicationLauncher>(
+fn open_path_in_default_application_with_launcher<ApplicationLauncher>(
     working_directory: &Path,
-    file_path: &Path,
+    path: &Path,
     application_launcher: ApplicationLauncher,
 ) -> Result<PathBuf, DolrusError>
 where
     ApplicationLauncher: FnOnce(&Path) -> Result<(), DolrusError>,
 {
-    let resolved_file_path = resolve_file_path(working_directory, file_path)?;
-    application_launcher(&resolved_file_path)?;
-    Ok(resolved_file_path)
+    let resolved_path = resolve_existing_path(working_directory, path)?;
+    application_launcher(&resolved_path)?;
+    Ok(resolved_path)
 }
 
-fn resolve_file_path(
+fn resolve_existing_path(
     working_directory: &Path,
-    file_path: &Path,
+    path: &Path,
 ) -> Result<PathBuf, DolrusError> {
-    let resolved_file_path = if file_path.is_absolute() {
-        file_path.to_path_buf()
-    } else {
-        working_directory.join(file_path)
-    };
+    let resolved_path = resolve_path_from_working_directory(working_directory, path);
 
-    if !resolved_file_path.is_file() {
+    if !resolved_path.exists() {
         return Err(DolrusError::new(format!(
-            "{CALLER_LABEL_PLATFORM_BROWSER_LAUNCH} could not open the file '{}' because it does not exist",
-            resolved_file_path.display(),
+            "{CALLER_LABEL_PLATFORM_BROWSER_LAUNCH} could not open the path '{}' because it does not exist",
+            resolved_path.display(),
         )));
     }
 
-    Ok(resolved_file_path)
+    Ok(resolved_path)
+}
+
+fn resolve_path_from_working_directory(
+    working_directory: &Path,
+    path: &Path,
+) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        working_directory.join(path)
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -71,7 +78,7 @@ fn run_default_application_launch_command(
         .output()
         .map_err(|error| {
             DolrusError::new(format!(
-                "{CALLER_LABEL_PLATFORM_BROWSER_LAUNCH} could not launch the file '{}' through '{command_program}': {error}",
+                "{CALLER_LABEL_PLATFORM_BROWSER_LAUNCH} could not launch the path '{}' through '{command_program}': {error}",
                 file_path.display(),
             ))
         })?;
@@ -100,7 +107,7 @@ fn run_default_application_launch_command(
         };
 
         return Err(DolrusError::new(format!(
-            "{CALLER_LABEL_PLATFORM_BROWSER_LAUNCH} could not open the file '{}' through '{command_program}' because the command failed with {exit_status}: {failure_details}",
+            "{CALLER_LABEL_PLATFORM_BROWSER_LAUNCH} could not open the path '{}' through '{command_program}' because the command failed with {exit_status}: {failure_details}",
             file_path.display(),
         )));
     }
@@ -116,10 +123,10 @@ mod tests {
 
     use common_errors::DolrusError;
 
-    use super::open_file_path_in_default_application_with_launcher;
+    use super::open_path_in_default_application_with_launcher;
 
     #[test]
-    fn open_file_path_in_default_application_resolves_relative_paths_from_the_working_directory() {
+    fn open_path_in_default_application_resolves_relative_file_paths_from_the_working_directory() {
         let temporary_working_directory = create_temporary_working_directory("open-relative-file");
         let file_path = temporary_working_directory
             .join("captures")
@@ -128,7 +135,7 @@ mod tests {
         fs::write(&file_path, "{}").unwrap();
 
         let opened_file_path =
-            open_file_path_in_default_application_with_launcher(&temporary_working_directory, Path::new("captures/manifest.json"), |resolved_file_path| {
+            open_path_in_default_application_with_launcher(&temporary_working_directory, Path::new("captures/manifest.json"), |resolved_file_path| {
                 assert_eq!(resolved_file_path, file_path.as_path());
                 Ok(())
             })
@@ -140,21 +147,17 @@ mod tests {
     }
 
     #[test]
-    fn open_file_path_in_default_application_rejects_missing_files() {
-        let temporary_working_directory = create_temporary_working_directory("open-missing-file");
-        let missing_file_path = temporary_working_directory
-            .join("captures")
-            .join("missing.json");
+    fn open_path_in_default_application_rejects_missing_paths() {
+        let temporary_working_directory = create_temporary_working_directory("open-missing-path");
+        let missing_path = temporary_working_directory.join("captures").join("missing");
 
-        let error =
-            open_file_path_in_default_application_with_launcher(&temporary_working_directory, missing_file_path.as_path(), |_resolved_file_path| Ok(()))
-                .unwrap_err();
+        let error = open_path_in_default_application_with_launcher(&temporary_working_directory, missing_path.as_path(), |_resolved_path| Ok(())).unwrap_err();
 
         assert_eq!(
             error.message(),
             format!(
-                "platform-browser-launch could not open the file '{}' because it does not exist",
-                missing_file_path.display()
+                "platform-browser-launch could not open the path '{}' because it does not exist",
+                missing_path.display()
             )
         );
 
@@ -162,7 +165,24 @@ mod tests {
     }
 
     #[test]
-    fn open_file_path_in_default_application_propagates_launch_errors() {
+    fn open_path_in_default_application_accepts_existing_directories() {
+        let temporary_working_directory = create_temporary_working_directory("open-existing-directory");
+        let directory_path = temporary_working_directory.join("captures");
+        fs::create_dir_all(&directory_path).unwrap();
+
+        let opened_directory_path = open_path_in_default_application_with_launcher(&temporary_working_directory, Path::new("captures"), |resolved_path| {
+            assert_eq!(resolved_path, directory_path.as_path());
+            Ok(())
+        })
+        .unwrap();
+
+        assert_eq!(opened_directory_path, directory_path);
+
+        fs::remove_dir_all(&temporary_working_directory).unwrap();
+    }
+
+    #[test]
+    fn open_path_in_default_application_propagates_launch_errors_for_files() {
         let temporary_working_directory = create_temporary_working_directory("open-file-launch-error");
         let file_path = temporary_working_directory
             .join("captures")
@@ -170,7 +190,7 @@ mod tests {
         fs::create_dir_all(file_path.parent().unwrap()).unwrap();
         fs::write(&file_path, "{}").unwrap();
 
-        let error = open_file_path_in_default_application_with_launcher(&temporary_working_directory, file_path.as_path(), |_resolved_file_path| {
+        let error = open_path_in_default_application_with_launcher(&temporary_working_directory, file_path.as_path(), |_resolved_file_path| {
             Err(DolrusError::new("application launch failed"))
         })
         .unwrap_err();

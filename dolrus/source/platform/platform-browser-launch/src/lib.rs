@@ -1,5 +1,5 @@
 mod platform_browser_default_application;
 mod platform_browser_html_viewer;
 
-pub use platform_browser_default_application::open_file_path_in_default_application;
+pub use platform_browser_default_application::open_path_in_default_application;
 pub use platform_browser_html_viewer::open_html_viewer_file_path_in_default_browser;

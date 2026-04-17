@@ -28,7 +28,7 @@ use common_errors::DolrusError;
 use eframe::egui::{
     self, Align, Color32, ColorImage, CornerRadius, Frame, Id, Layout, Margin, Rect, Response, RichText, Sense, Stroke, TextureHandle, UiBuilder, pos2, vec2,
 };
-use platform_browser_launch::{open_file_path_in_default_application, open_html_viewer_file_path_in_default_browser};
+use platform_browser_launch::{open_html_viewer_file_path_in_default_browser, open_path_in_default_application};
 use platform_file_dialog::{pick_gamecube_ipl_file_path, pick_gba_rom_file_paths, pick_gc_wii_disc_file_path};
 
 use self::app_desktop_main_window_command_preview::{
@@ -36,11 +36,11 @@ use self::app_desktop_main_window_command_preview::{
     show_main_window_selection_summary,
 };
 use self::app_desktop_main_window_gc_wii_artifact_open::{
-    AppDesktopMainWindowGcWiiArtifactKind, gc_wii_artifact_file_path, open_gc_wii_artifact_file_with_opener,
+    AppDesktopMainWindowGcWiiArtifactKind, AppDesktopMainWindowGcWiiOpenTarget, gc_wii_open_target_path, open_gc_wii_target_with_opener,
 };
 use self::app_desktop_main_window_gc_wii_diagnostics_execution::{
     AppDesktopMainWindowGcWiiDiagnosticsResult, execute_gc_wii_disc_diagnostics_for_native_main_window,
-    restore_gc_wii_disc_diagnostics_result_from_plan_and_output,
+    execute_gc_wii_disc_diagnostics_plan_for_native_main_window, restore_gc_wii_disc_diagnostics_result_from_plan_and_output,
 };
 use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
     AppDesktopMainWindowGcWiiDiagnosticsSelection, DEFAULT_WII_COMMON_KEY_INDEX, format_gc_wii_capture_address_range, format_gc_wii_capture_limit,
@@ -611,6 +611,32 @@ impl AppDesktopMainWindowState {
         self.pending_gc_wii_diagnostics_receiver = Some(diagnostics_result_receiver);
     }
 
+    pub fn launch_last_gc_wii_diagnostics_again(&mut self) {
+        if self.background_task_in_progress() {
+            self.last_gc_wii_error_message = Some("A background desktop task is already running.".to_owned());
+            return;
+        }
+
+        let diagnostics_plan = match self.build_last_gc_wii_diagnostics_plan_for_rerun() {
+            Ok(diagnostics_plan) => diagnostics_plan,
+            Err(error) => {
+                self.last_gc_wii_error_message = Some(error.message().to_owned());
+                return;
+            }
+        };
+
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+
+        let working_directory = self.working_directory.clone();
+        let (diagnostics_result_sender, diagnostics_result_receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let diagnostics_result = execute_gc_wii_disc_diagnostics_plan_for_native_main_window(&working_directory, diagnostics_plan);
+            let _ = diagnostics_result_sender.send(diagnostics_result);
+        });
+        self.pending_gc_wii_diagnostics_receiver = Some(diagnostics_result_receiver);
+    }
+
     pub fn launch_selected_direct_rom_files(&mut self) {
         if self.selected_direct_rom_file_paths.is_empty() {
             self.last_error_message = Some("Pick at least one direct GBA ROM file before launching.".to_owned());
@@ -705,6 +731,13 @@ impl AppDesktopMainWindowState {
             .and_then(|diagnostics_options| build_gc_wii_disc_diagnostics_plan(&self.working_directory, &diagnostics_options).ok())
     }
 
+    fn build_last_gc_wii_diagnostics_plan_for_rerun(&self) -> Result<AppDesktopGcWiiDiscDiagnosticsPlan, DolrusError> {
+        self.last_gc_wii_diagnostics_result
+            .as_ref()
+            .map(|last_gc_wii_diagnostics_result| last_gc_wii_diagnostics_result.diagnostics_plan.clone())
+            .ok_or_else(|| DolrusError::new("app-desktop could not rerun the last GC/Wii diagnostics because no successful run is available yet."))
+    }
+
     fn current_gc_wii_diagnostics_selection_matches_last_result(&self) -> bool {
         matches!(
             (self.build_current_gc_wii_diagnostics_plan(), self.last_gc_wii_diagnostics_result.as_ref()),
@@ -734,11 +767,11 @@ impl AppDesktopMainWindowState {
         self.reopen_last_html_viewer_output_with_opener(open_html_viewer_file_path_in_default_browser);
     }
 
-    fn open_last_gc_wii_artifact_or_record_error(
+    fn open_last_gc_wii_target_or_record_error(
         &mut self,
-        artifact_kind: AppDesktopMainWindowGcWiiArtifactKind,
+        open_target: AppDesktopMainWindowGcWiiOpenTarget,
     ) {
-        self.open_last_gc_wii_artifact_with_opener(artifact_kind, open_file_path_in_default_application);
+        self.open_last_gc_wii_target_with_opener(open_target, open_path_in_default_application);
     }
 
     fn reopen_last_html_viewer_output_with_opener<HtmlViewerFileOpener>(
@@ -773,27 +806,27 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
-    fn open_last_gc_wii_artifact_with_opener<FileOpener>(
+    fn open_last_gc_wii_target_with_opener<PathOpener>(
         &mut self,
-        artifact_kind: AppDesktopMainWindowGcWiiArtifactKind,
-        file_opener: FileOpener,
+        open_target: AppDesktopMainWindowGcWiiOpenTarget,
+        path_opener: PathOpener,
     ) where
-        FileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+        PathOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
     {
         let Some(last_gc_wii_diagnostics_result) = self.last_gc_wii_diagnostics_result.as_ref() else {
             self.last_gc_wii_error_message = Some(format!(
                 "app-desktop could not open the GC/Wii diagnostics {} because no successful run is available yet.",
-                artifact_kind.label()
+                open_target.label()
             ));
             return;
         };
 
-        match open_gc_wii_artifact_file_with_opener(&self.working_directory, last_gc_wii_diagnostics_result, artifact_kind, file_opener) {
-            Ok(_opened_file_path) => self.last_gc_wii_error_message = None,
+        match open_gc_wii_target_with_opener(&self.working_directory, last_gc_wii_diagnostics_result, open_target, path_opener) {
+            Ok(_opened_target_path) => self.last_gc_wii_error_message = None,
             Err(error) => {
                 self.last_gc_wii_error_message = Some(format!(
                     "app-desktop could not open the GC/Wii diagnostics {}: {}",
-                    artifact_kind.label(),
+                    open_target.label(),
                     error.message()
                 ));
             }
@@ -2354,7 +2387,7 @@ impl AppDesktopMainWindowState {
                     capture_address_range_text,
                     common_key_indexes_text,
                 );
-                draw_workspace_detail_row(
+                let latest_result_row = draw_workspace_detail_row(
                     user_interface,
                     &format!(
                         "{} {}",
@@ -2371,20 +2404,42 @@ impl AppDesktopMainWindowState {
                     ),
                     Some(&format!(
                         "Manifest: {}",
-                        gc_wii_artifact_file_path(
+                        gc_wii_open_target_path(
                             &last_gc_wii_diagnostics_result,
-                            AppDesktopMainWindowGcWiiArtifactKind::Manifest,
+                            AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Manifest),
                         )
                         .display()
                     )),
                     &summary_trailing_text,
                     false,
                     true,
-                    &[],
+                    &[WorkspaceActionButton::new("Run Again", !background_task_in_progress, false)],
                 );
+                if latest_result_row.button_clicked("Run Again") {
+                    self.launch_last_gc_wii_diagnostics_again();
+                    context.request_repaint();
+                }
                 user_interface.add_space(8.0);
+                let diagnostics_directory_target = AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory;
+                let diagnostics_directory_path = gc_wii_open_target_path(&last_gc_wii_diagnostics_result, diagnostics_directory_target);
+                let diagnostics_directory_exists = diagnostics_directory_path.is_dir();
+                let diagnostics_directory_row = draw_workspace_detail_row(
+                    user_interface,
+                    "Diagnostics Directory",
+                    &format!("Path: {}", diagnostics_directory_path.display()),
+                    Some("Open the persisted GC/Wii diagnostics bundle directory in the host file manager."),
+                    if diagnostics_directory_exists { "Present" } else { "Missing" },
+                    false,
+                    diagnostics_directory_exists,
+                    &[WorkspaceActionButton::new("Open", diagnostics_directory_exists, false)],
+                );
+                if diagnostics_directory_row.button_clicked("Open") {
+                    self.open_last_gc_wii_target_or_record_error(diagnostics_directory_target);
+                }
+                user_interface.add_space(6.0);
                 for artifact_kind in GC_WII_ARTIFACT_BUTTON_ORDER {
-                    let artifact_file_path = gc_wii_artifact_file_path(&last_gc_wii_diagnostics_result, artifact_kind);
+                    let artifact_target = AppDesktopMainWindowGcWiiOpenTarget::Artifact(artifact_kind);
+                    let artifact_file_path = gc_wii_open_target_path(&last_gc_wii_diagnostics_result, artifact_target);
                     let artifact_row = draw_workspace_detail_row(
                         user_interface,
                         artifact_kind.button_label(),
@@ -2396,7 +2451,7 @@ impl AppDesktopMainWindowState {
                         &[WorkspaceActionButton::new("Open", artifact_file_path.is_file(), false)],
                     );
                     if artifact_row.button_clicked("Open") {
-                        self.open_last_gc_wii_artifact_or_record_error(artifact_kind);
+                        self.open_last_gc_wii_target_or_record_error(artifact_target);
                     }
                     user_interface.add_space(6.0);
                 }

@@ -37,6 +37,28 @@ where
     DiagnosticsExecutor: FnOnce(&Path, &AppDesktopGcWiiDiscDiagnosticsPlan) -> Result<String, DolrusError>,
 {
     let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(working_directory, &diagnostics_options)?;
+    execute_gc_wii_disc_diagnostics_plan_for_native_main_window_with_executor(working_directory, diagnostics_plan, diagnostics_executor)
+}
+
+pub(crate) fn execute_gc_wii_disc_diagnostics_plan_for_native_main_window(
+    working_directory: &Path,
+    diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
+) -> Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError> {
+    execute_gc_wii_disc_diagnostics_plan_for_native_main_window_with_executor(
+        working_directory,
+        diagnostics_plan,
+        execute_gc_wii_disc_diagnostics_through_headless_bridge,
+    )
+}
+
+pub(crate) fn execute_gc_wii_disc_diagnostics_plan_for_native_main_window_with_executor<DiagnosticsExecutor>(
+    working_directory: &Path,
+    diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
+    diagnostics_executor: DiagnosticsExecutor,
+) -> Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError>
+where
+    DiagnosticsExecutor: FnOnce(&Path, &AppDesktopGcWiiDiscDiagnosticsPlan) -> Result<String, DolrusError>,
+{
     let headless_output = diagnostics_executor(working_directory, &diagnostics_plan)?;
     restore_gc_wii_disc_diagnostics_result_from_plan_and_output(diagnostics_plan, headless_output)
 }
@@ -66,7 +88,10 @@ mod tests {
 
     use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
-    use super::{execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor, restore_gc_wii_disc_diagnostics_result_from_plan_and_output};
+    use super::{
+        execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor, execute_gc_wii_disc_diagnostics_plan_for_native_main_window_with_executor,
+        restore_gc_wii_disc_diagnostics_result_from_plan_and_output,
+    };
     use crate::{AppDesktopGcWiiDiscDiagnosticsOptions, build_gc_wii_disc_diagnostics_plan};
 
     #[test]
@@ -139,6 +164,40 @@ mod tests {
             diagnostics_result
                 .formatted_output
                 .contains("copy-ready-command label=headless-launch")
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn execute_gc_wii_disc_diagnostics_plan_for_native_main_window_reuses_the_provided_plan() {
+        let temporary_directory = create_temporary_diagnostics_directory("native-main-window-plan-rerun");
+        let diagnostics_directory_path = temporary_directory.join("captures");
+        let diagnostics_plan = AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario Galaxy.iso"))
+            .with_diagnostics_directory_path(diagnostics_directory_path.clone())
+            .with_main_dol_instruction_count(27)
+            .with_main_dol_trace_instruction_count(5);
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(Path::new("C:/Projects/Dolrus/dolrus"), &diagnostics_plan).unwrap();
+
+        let diagnostics_result = execute_gc_wii_disc_diagnostics_plan_for_native_main_window_with_executor(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            diagnostics_plan.clone(),
+            |_working_directory, rerun_plan| {
+                assert_eq!(rerun_plan, &diagnostics_plan);
+                write_diagnostics_bundle(rerun_plan.diagnostics_directory_path(), "Wii", "RMGE01", "Mario Galaxy");
+                Ok("Dolrus headless GC/Wii disc diagnostics bundle reran.".to_owned())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(diagnostics_result.diagnostics_plan, diagnostics_plan);
+        assert_eq!(diagnostics_result.diagnostics_summary.console_name(), "Wii");
+        assert_eq!(diagnostics_result.diagnostics_summary.disc_id(), "RMGE01");
+        assert_eq!(diagnostics_result.headless_output, "Dolrus headless GC/Wii disc diagnostics bundle reran.");
+        assert!(
+            diagnostics_result
+                .formatted_output
+                .contains("copy-ready-command label=desktop-retry")
         );
 
         fs::remove_dir_all(&temporary_directory).unwrap();

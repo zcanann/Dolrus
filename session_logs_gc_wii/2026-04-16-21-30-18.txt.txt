@@ -1,0 +1,29 @@
+Session: 2026-04-16 21:30:18
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow stabilization by collapsing the diagnostics reopen surface onto one target-based path, so persisted JSON artifacts and the diagnostics directory reopen through the same shared seam instead of carrying parallel file-only and directory-only plumbing.
+
+Summary:
+- Removed the unused file-only default-application opener from `platform-browser-launch` and kept one shared path opener that handles both existing files and directories.
+- Reworked the deprecated desktop GC/Wii diagnostics reopen helper into a single `AppDesktopMainWindowGcWiiOpenTarget` flow that covers artifact files and the bundle directory through one path resolver and one opener forwarding seam.
+- Simplified `AppDesktopMainWindowState` to route all GC/Wii reopen actions through the same target-based path opener, preserving existing user-facing error text while deleting the split artifact-vs-directory action methods.
+- Updated regression coverage to validate the new target mapping/opening flow and the generic shared path opener for both file and directory cases.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_artifact_open.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/platform/platform-browser-launch/src/lib.rs`
+- `dolrus/source/platform/platform-browser-launch/src/platform_browser_default_application.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated --lib` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- The first `cargo test --workspace` attempt hit two transient `app-desktop-deprecated` test failures in repository-root/persistence fallback tests (`Access is denied` / `The system cannot find the file specified`) that did not touch the edited GC/Wii reopen code. An immediate rerun of the exact same `cargo test --workspace` command passed cleanly.
+- Left the pre-existing unrelated untracked GBA lane files and the earlier untracked lane session log untouched.
+- No ADR was needed; the cleanup stayed inside `app/*` plus closely related `platform/*` host-open plumbing, and dependency direction remained `app -> platform`.
+
+Most likely next step:
+- Continue controlled-burn cleanup around GC/Wii diagnostics by removing any remaining duplicate reopen/command-preview seams in the deprecated desktop surface before adding more owner-facing actions on top of them.

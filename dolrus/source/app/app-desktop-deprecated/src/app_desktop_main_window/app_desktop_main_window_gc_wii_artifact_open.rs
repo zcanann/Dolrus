@@ -33,33 +33,54 @@ impl AppDesktopMainWindowGcWiiArtifactKind {
     }
 }
 
-pub(crate) fn gc_wii_artifact_file_path(
-    diagnostics_result: &AppDesktopMainWindowGcWiiDiagnosticsResult,
-    artifact_kind: AppDesktopMainWindowGcWiiArtifactKind,
-) -> PathBuf {
-    match artifact_kind {
-        AppDesktopMainWindowGcWiiArtifactKind::Manifest => {
-            GcWiiDiscDiagnosticsManifest::manifest_json_file_path(diagnostics_result.diagnostics_plan.diagnostics_directory_path())
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AppDesktopMainWindowGcWiiOpenTarget {
+    DiagnosticsDirectory,
+    Artifact(AppDesktopMainWindowGcWiiArtifactKind),
+}
+
+impl AppDesktopMainWindowGcWiiOpenTarget {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::DiagnosticsDirectory => "directory",
+            Self::Artifact(artifact_kind) => artifact_kind.label(),
         }
-        AppDesktopMainWindowGcWiiArtifactKind::Inspection => diagnostics_result.diagnostics_manifest.inspection_json_path(),
-        AppDesktopMainWindowGcWiiArtifactKind::BootState => diagnostics_result.diagnostics_manifest.boot_state_json_path(),
-        AppDesktopMainWindowGcWiiArtifactKind::MainDolStep => diagnostics_result
-            .diagnostics_manifest
-            .main_dol_step_json_path(),
     }
 }
 
-pub(crate) fn open_gc_wii_artifact_file_with_opener<FileOpener>(
+pub(crate) fn gc_wii_open_target_path(
+    diagnostics_result: &AppDesktopMainWindowGcWiiDiagnosticsResult,
+    open_target: AppDesktopMainWindowGcWiiOpenTarget,
+) -> PathBuf {
+    match open_target {
+        AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory => diagnostics_result
+            .diagnostics_plan
+            .diagnostics_directory_path()
+            .to_path_buf(),
+        AppDesktopMainWindowGcWiiOpenTarget::Artifact(artifact_kind) => match artifact_kind {
+            AppDesktopMainWindowGcWiiArtifactKind::Manifest => {
+                GcWiiDiscDiagnosticsManifest::manifest_json_file_path(diagnostics_result.diagnostics_plan.diagnostics_directory_path())
+            }
+            AppDesktopMainWindowGcWiiArtifactKind::Inspection => diagnostics_result.diagnostics_manifest.inspection_json_path(),
+            AppDesktopMainWindowGcWiiArtifactKind::BootState => diagnostics_result.diagnostics_manifest.boot_state_json_path(),
+            AppDesktopMainWindowGcWiiArtifactKind::MainDolStep => diagnostics_result
+                .diagnostics_manifest
+                .main_dol_step_json_path(),
+        },
+    }
+}
+
+pub(crate) fn open_gc_wii_target_with_opener<PathOpener>(
     working_directory: &Path,
     diagnostics_result: &AppDesktopMainWindowGcWiiDiagnosticsResult,
-    artifact_kind: AppDesktopMainWindowGcWiiArtifactKind,
-    file_opener: FileOpener,
+    open_target: AppDesktopMainWindowGcWiiOpenTarget,
+    path_opener: PathOpener,
 ) -> Result<PathBuf, DolrusError>
 where
-    FileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+    PathOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
-    let artifact_file_path = gc_wii_artifact_file_path(diagnostics_result, artifact_kind);
-    file_opener(working_directory, &artifact_file_path)
+    let target_path = gc_wii_open_target_path(diagnostics_result, open_target);
+    path_opener(working_directory, &target_path)
 }
 
 #[cfg(test)]
@@ -67,10 +88,10 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::super::app_desktop_main_window_tests::{build_test_gc_wii_diagnostics_result, create_temporary_repository_layout};
-    use super::{AppDesktopMainWindowGcWiiArtifactKind, gc_wii_artifact_file_path, open_gc_wii_artifact_file_with_opener};
+    use super::{AppDesktopMainWindowGcWiiArtifactKind, AppDesktopMainWindowGcWiiOpenTarget, gc_wii_open_target_path, open_gc_wii_target_with_opener};
 
     #[test]
-    fn gc_wii_artifact_file_path_maps_each_artifact_kind_to_the_expected_bundle_file() {
+    fn gc_wii_open_target_path_maps_directory_and_artifact_targets_to_bundle_paths() {
         let temporary_repository_root = create_temporary_repository_layout("gc-wii-artifact-paths");
         let diagnostics_result = build_test_gc_wii_diagnostics_result(
             &temporary_repository_root,
@@ -88,19 +109,35 @@ mod tests {
             .to_path_buf();
 
         assert_eq!(
-            gc_wii_artifact_file_path(&diagnostics_result, AppDesktopMainWindowGcWiiArtifactKind::Manifest),
+            gc_wii_open_target_path(&diagnostics_result, AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory),
+            diagnostics_directory_path
+        );
+        assert_eq!(
+            gc_wii_open_target_path(
+                &diagnostics_result,
+                AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Manifest),
+            ),
             diagnostics_directory_path.join("manifest.json")
         );
         assert_eq!(
-            gc_wii_artifact_file_path(&diagnostics_result, AppDesktopMainWindowGcWiiArtifactKind::Inspection),
+            gc_wii_open_target_path(
+                &diagnostics_result,
+                AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Inspection),
+            ),
             diagnostics_directory_path.join("inspection.json")
         );
         assert_eq!(
-            gc_wii_artifact_file_path(&diagnostics_result, AppDesktopMainWindowGcWiiArtifactKind::BootState),
+            gc_wii_open_target_path(
+                &diagnostics_result,
+                AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::BootState),
+            ),
             diagnostics_directory_path.join("boot-state.json")
         );
         assert_eq!(
-            gc_wii_artifact_file_path(&diagnostics_result, AppDesktopMainWindowGcWiiArtifactKind::MainDolStep),
+            gc_wii_open_target_path(
+                &diagnostics_result,
+                AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::MainDolStep),
+            ),
             diagnostics_directory_path.join("main-dol-step.json")
         );
 
@@ -108,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn open_gc_wii_artifact_file_with_opener_forwards_the_selected_artifact_path() {
+    fn open_gc_wii_target_with_opener_forwards_the_selected_artifact_path() {
         let temporary_repository_root = create_temporary_repository_layout("gc-wii-artifact-open");
         let diagnostics_result = build_test_gc_wii_diagnostics_result(
             &temporary_repository_root,
@@ -121,10 +158,10 @@ mod tests {
             "Mario Galaxy",
         );
 
-        let opened_file_path = open_gc_wii_artifact_file_with_opener(
+        let opened_file_path = open_gc_wii_target_with_opener(
             Path::new("C:/Projects/Dolrus/dolrus"),
             &diagnostics_result,
-            AppDesktopMainWindowGcWiiArtifactKind::Inspection,
+            AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Inspection),
             |working_directory, file_path| {
                 assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
                 assert_eq!(
@@ -140,6 +177,37 @@ mod tests {
         .unwrap();
 
         assert_eq!(opened_file_path, diagnostics_result.diagnostics_manifest.inspection_json_path());
+
+        std::fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn open_gc_wii_target_with_opener_forwards_the_bundle_directory_path() {
+        let temporary_repository_root = create_temporary_repository_layout("gc-wii-diagnostics-directory-open");
+        let diagnostics_result = build_test_gc_wii_diagnostics_result(
+            &temporary_repository_root,
+            "diagnostics-directory-open",
+            PathBuf::from("C:/roms/Mario Galaxy.iso"),
+            None,
+            "C:/captures/gc-wii-diagnostics-directory-open",
+            "Wii",
+            "RMGE01",
+            "Mario Galaxy",
+        );
+
+        let opened_directory_path = open_gc_wii_target_with_opener(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &diagnostics_result,
+            AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory,
+            |working_directory, directory_path| {
+                assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
+                assert_eq!(directory_path, diagnostics_result.diagnostics_plan.diagnostics_directory_path());
+                Ok(directory_path.to_path_buf())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(opened_directory_path, diagnostics_result.diagnostics_plan.diagnostics_directory_path());
 
         std::fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

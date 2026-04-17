@@ -1,0 +1,30 @@
+Session: 2026-04-16 21:37:38
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by turning the restored diagnostics bundle into an actionable rerun target, so the latest successful diagnostics result can be run again from the dock even when only the persisted bundle state remains available.
+
+Summary:
+- Kept the pending GC/Wii diagnostics target-based reopen cleanup already present in this lane worktree, including the shared path opener that now covers both directories and artifact files through one target enum and one forwarding seam.
+- Added a plan-based GC/Wii diagnostics execution helper so the desktop surface can rerun an already-built diagnostics plan without reconstructing it from the current live selection first.
+- Added `launch_last_gc_wii_diagnostics_again` in the deprecated desktop state and surfaced a `Run Again` action on the latest-result row, making the persisted diagnostics bundle owner-actionable instead of browse-only.
+- Extended regression coverage for the new plan-based rerun helper, the latest-result rerun-plan lookup, and the no-result rerun error path while preserving the earlier directory/artifact open coverage.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_artifact_open.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/platform/platform-browser-launch/src/lib.rs`
+- `dolrus/source/platform/platform-browser-launch/src/platform_browser_default_application.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated --lib` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii diagnostics and closely related shared host-open plumbing.
+- Kept the earlier untracked GC/Wii lane session logs and will carry them with the lane history instead of discarding them.
+- No ADR was needed; the work stayed inside `app/*` plus closely related `platform/*` host integration, and dependency direction remained `app -> platform`.
+
+Most likely next step:
+- Add one small GC/Wii compare-oriented affordance on top of the now-rerunnable latest-result bundle, such as surfacing a current-selection-vs-last-result difference summary before rerunning or copying commands.
