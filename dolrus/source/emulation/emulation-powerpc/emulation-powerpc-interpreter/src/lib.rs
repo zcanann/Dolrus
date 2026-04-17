@@ -9,6 +9,7 @@ mod powerpc_main_ram_capture_address_range;
 mod powerpc_main_ram_capture_buffer;
 mod powerpc_main_ram_read_capture;
 mod powerpc_main_ram_write_capture;
+mod powerpc_special_purpose_register_moves;
 mod powerpc_synchronization;
 
 pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};
@@ -29,4 +30,9 @@ pub use powerpc_main_ram_capture_address_range::PowerPcMainRamCaptureAddressRang
 pub use powerpc_main_ram_capture_buffer::PowerPcMainRamCaptureBuffer;
 pub use powerpc_main_ram_read_capture::PowerPcMainRamReadCapture;
 pub use powerpc_main_ram_write_capture::PowerPcMainRamWriteCapture;
+pub use powerpc_special_purpose_register_moves::{
+    POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_from_special_purpose_register,
+    execute_move_to_special_purpose_register,
+};
 pub use powerpc_synchronization::{PowerPcSynchronizationExecutionState, execute_synchronization_barrier};

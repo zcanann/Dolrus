@@ -47,8 +47,6 @@ pub(super) const POWERPC_MOVE_TO_MACHINE_STATE_REGISTER_SECONDARY_OPCODE: u32 = 
 pub(super) const POWERPC_SYNC_SECONDARY_OPCODE: u32 = 598;
 pub(super) const POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 467;
 pub(super) const POWERPC_EIEIO_SECONDARY_OPCODE: u32 = 854;
-pub(super) const POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 9;
-pub(super) const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
 
 pub(super) fn decode_destination_register_index(instruction_word: u32) -> usize {
     ((instruction_word >> 21) & 0x1F) as usize

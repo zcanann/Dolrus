@@ -1,4 +1,4 @@
-use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
+use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_gekko::GekkoExecutionState;
 use emulation_powerpc_interpreter::{InterpreterStopReason, PowerPcInterpreterRunOutcome};
 
@@ -474,6 +474,46 @@ fn executes_machine_state_register_moves_through_the_gamecube_machine_fetch_surf
 }
 
 #[test]
+fn executes_fixed_point_exception_register_moves_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0xE000_0042;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_move_from_special_purpose_register_instruction(12, 1))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_move_to_special_purpose_register_instruction(4, 1))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3408, encode_move_from_special_purpose_register_instruction(13, 1))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 3)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0xA000_0012);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0xE000_0042);
+    assert_eq!(
+        execution_state.fixed_point_exception_register(),
+        PowerPcFixedPointExceptionRegister::new(true, true, true, 0x42)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8000_340C);
+}
+
+#[test]
 fn executes_synchronization_barriers_through_the_gamecube_machine_fetch_surface() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -643,6 +683,13 @@ fn encode_move_from_machine_state_register_instruction(target_register_index: u3
     (31 << 26) | (target_register_index << 21) | (83 << 1)
 }
 
+fn encode_move_from_special_purpose_register_instruction(
+    target_register_index: u32,
+    special_purpose_register_index: u32,
+) -> u32 {
+    (31 << 26) | (target_register_index << 21) | encode_special_purpose_register_field(special_purpose_register_index) | (339 << 1)
+}
+
 fn encode_move_to_condition_register_fields_instruction(
     source_register_index: u32,
     condition_register_field_mask: u8,
@@ -670,6 +717,13 @@ fn encode_isync_instruction() -> u32 {
     (19 << 26) | (150 << 1)
 }
 
+fn encode_move_to_special_purpose_register_instruction(
+    source_register_index: u32,
+    special_purpose_register_index: u32,
+) -> u32 {
+    (31 << 26) | (source_register_index << 21) | encode_special_purpose_register_field(special_purpose_register_index) | (467 << 1)
+}
+
 fn encode_move_to_machine_state_register_instruction(source_register_index: u32) -> u32 {
     (31 << 26) | (source_register_index << 21) | (146 << 1)
 }
@@ -680,6 +734,10 @@ fn encode_sync_instruction() -> u32 {
 
 fn encode_eieio_instruction() -> u32 {
     (31 << 26) | (854 << 1)
+}
+
+fn encode_special_purpose_register_field(special_purpose_register_index: u32) -> u32 {
+    ((special_purpose_register_index & 0x1F) << 16) | (((special_purpose_register_index >> 5) & 0x1F) << 11)
 }
 
 fn encode_branch_conditional_instruction(

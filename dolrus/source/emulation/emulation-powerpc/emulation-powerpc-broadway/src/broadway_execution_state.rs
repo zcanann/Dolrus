@@ -1,8 +1,8 @@
 use common_errors::DolrusError;
-use emulation_powerpc_core::{MachineStateRegister, PowerPcConditionRegister};
+use emulation_powerpc_core::{MachineStateRegister, PowerPcConditionRegister, PowerPcFixedPointExceptionRegister};
 use emulation_powerpc_interpreter::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
-    PowerPcMachineStateRegisterMoveExecutionState, PowerPcSynchronizationExecutionState,
+    PowerPcMachineStateRegisterMoveExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState,
 };
 
 use crate::BroadwayLaunchState;
@@ -12,6 +12,7 @@ pub struct BroadwayExecutionState {
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
     condition_register: PowerPcConditionRegister,
+    fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
     count_register: u32,
     link_register: u32,
     program_counter: u32,
@@ -28,6 +29,7 @@ impl BroadwayExecutionState {
             machine_state_register,
             general_purpose_registers,
             condition_register: PowerPcConditionRegister::new(),
+            fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
             count_register: 0,
             link_register,
             program_counter,
@@ -119,6 +121,17 @@ impl BroadwayExecutionState {
 
     pub const fn count_register(&self) -> u32 {
         self.count_register
+    }
+
+    pub const fn fixed_point_exception_register(&self) -> PowerPcFixedPointExceptionRegister {
+        self.fixed_point_exception_register
+    }
+
+    pub fn set_fixed_point_exception_register(
+        &mut self,
+        fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
+    ) {
+        self.fixed_point_exception_register = fixed_point_exception_register;
     }
 
     pub fn set_count_register(
@@ -243,6 +256,67 @@ impl PowerPcSynchronizationExecutionState for BroadwayExecutionState {
     }
 }
 
+impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState {
+    fn special_purpose_register_move_context(&self) -> &'static str {
+        "broadway interpreter"
+    }
+
+    fn fixed_point_exception_register_value(&self) -> PowerPcFixedPointExceptionRegister {
+        self.fixed_point_exception_register()
+    }
+
+    fn count_register_value(&self) -> u32 {
+        self.count_register()
+    }
+
+    fn link_register_value(&self) -> u32 {
+        self.link_register()
+    }
+
+    fn general_purpose_register_value(
+        &self,
+        register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.general_purpose_register(register_index)
+    }
+
+    fn set_fixed_point_exception_register_value(
+        &mut self,
+        fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
+    ) {
+        self.set_fixed_point_exception_register(fixed_point_exception_register);
+    }
+
+    fn set_count_register_value(
+        &mut self,
+        count_register: u32,
+    ) {
+        self.set_count_register(count_register);
+    }
+
+    fn set_link_register_value(
+        &mut self,
+        link_register: u32,
+    ) {
+        self.set_link_register(link_register);
+    }
+
+    fn set_general_purpose_register_value(
+        &mut self,
+        register_index: usize,
+        register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_general_purpose_register(register_index, register_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
 impl PowerPcMachineStateRegisterMoveExecutionState for BroadwayExecutionState {
     fn machine_state_register_value(&self) -> MachineStateRegister {
         self.machine_state_register()
@@ -280,7 +354,7 @@ impl PowerPcMachineStateRegisterMoveExecutionState for BroadwayExecutionState {
 
 #[cfg(test)]
 mod tests {
-    use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
+    use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
 
     use crate::BroadwayLaunchState;
 
@@ -349,6 +423,7 @@ mod tests {
             .set_general_purpose_register(3, 0x8000_3200)
             .unwrap();
         execution_state.set_condition_register(0x2468_0000);
+        execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
         execution_state.set_count_register(0x8123_4567);
         execution_state.set_link_register(0x9000_0000);
         execution_state.set_program_counter(0x8000_3200);
@@ -359,6 +434,10 @@ mod tests {
         );
         assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3200);
         assert_eq!(execution_state.condition_register(), 0x2468_0000);
+        assert_eq!(
+            execution_state.fixed_point_exception_register(),
+            PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12)
+        );
         assert_eq!(execution_state.count_register(), 0x8123_4567);
         assert_eq!(execution_state.link_register(), 0x9000_0000);
         assert_eq!(execution_state.program_counter(), 0x8000_3200);

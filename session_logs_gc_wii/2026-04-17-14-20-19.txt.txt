@@ -1,0 +1,39 @@
+Session: 2026-04-17 14:20:19
+Lane: gc_wii
+Capability advanced: GC/Wii bootability and shared PowerPC control-state coverage by adding XER-aware special-purpose register moves through one shared interpreter path, so early Gekko/Broadway code can now read and update the fixed-point exception register instead of faulting on another common system-register seam.
+
+Summary:
+- Added a minimal shared `PowerPcFixedPointExceptionRegister` model in `emulation-powerpc-core`, preserving the currently useful XER bits (`SO`, `OV`, `CA`, and byte count) without inventing broader arithmetic behavior yet.
+- Extended both Gekko and Broadway execution state with XER storage and routed `mfspr`/`mtspr` for XER, LR, and CTR through one shared `emulation-powerpc-interpreter` helper, deleting the duplicated per-console SPR move implementations.
+- Added focused Broadway interpreter coverage plus GameCube and Wii MEM1 execution-surface tests proving XER values round-trip through GPRs and update execution state correctly, while keeping unsupported SPR rejection coverage intact.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-core/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-core/src/powerpc_fixed_point_exception_register.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_special_purpose_register_moves.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_special_purpose_register_instructions.rs` (deleted)
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_special_purpose_register_instructions.rs` (deleted)
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-14-20-19.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- No ADR was needed because this stayed inside the existing shared PowerPC core/interpreter boundary and extended a directly adjacent boot-relevant system-register seam.
+
+Most likely next step:
+- Continue the shared GC/Wii control-register bring-up track with the next nearby boot-relevant instruction family that consumes or mutates this state, such as `mcrxr` or another narrow privileged register path observed in real boot code.

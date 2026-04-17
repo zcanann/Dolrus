@@ -1,8 +1,11 @@
 use std::{cell::RefCell, collections::BTreeMap};
 
 use common_errors::DolrusError;
-use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
-use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome};
+use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
+use emulation_powerpc_interpreter::{
+    InterpreterStepBudget, InterpreterStopReason, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
+};
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess, execute_broadway_instructions};
 
@@ -10,16 +13,15 @@ use super::broadway_decoder::{
     POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_AND_COMPLEMENT_SECONDARY_OPCODE,
     POWERPC_CONDITION_REGISTER_AND_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_EQUIVALENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_NAND_SECONDARY_OPCODE,
     POWERPC_CONDITION_REGISTER_NOR_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_COMPLEMENT_SECONDARY_OPCODE, POWERPC_CONDITION_REGISTER_OR_SECONDARY_OPCODE,
-    POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_EIEIO_SECONDARY_OPCODE,
-    POWERPC_ISYNC_SECONDARY_OPCODE, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE,
-    POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE,
-    POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
-    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE,
-    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE,
-    POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU,
-    POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB,
-    POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
-    POWERPC_SYNC_SECONDARY_OPCODE,
+    POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE, POWERPC_EIEIO_SECONDARY_OPCODE, POWERPC_ISYNC_SECONDARY_OPCODE,
+    POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE, POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE,
+    POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE,
+    POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE, POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS,
+    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU,
+    POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
+    POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
+    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, POWERPC_SYNC_SECONDARY_OPCODE,
 };
 
 #[test]
@@ -379,6 +381,41 @@ fn executes_count_register_special_purpose_moves_through_general_purpose_registe
 }
 
 #[test]
+fn executes_fixed_point_exception_register_special_purpose_moves_through_general_purpose_registers() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0xE000_0042;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (
+            0x8000_3100,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_3104,
+            encode_move_to_special_purpose_register_instruction(4, POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(2), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0xA000_0012);
+    assert_eq!(
+        execution_state.fixed_point_exception_register(),
+        PowerPcFixedPointExceptionRegister::new(true, true, true, 0x42)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8000_3108);
+}
+
+#[test]
 fn executes_synchronization_barriers_as_pc_advancing_no_ops() {
     let original_execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -530,7 +567,7 @@ fn rejects_non_link_register_special_purpose_moves_until_more_sprs_are_modeled()
 
     assert_eq!(
         execution_error.message(),
-        "broadway interpreter only supports count-register and link-register special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
+        "broadway interpreter only supports fixed-point exception register, count-register, and link-register special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
     );
 }
 
