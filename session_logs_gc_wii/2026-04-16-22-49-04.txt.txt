@@ -1,0 +1,34 @@
+Session: 2026-04-16 22:49:04
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible diagnostics restore/open resilience by recovering persisted diagnostics bundles after the saved absolute bundle path drifts and by pointing desktop surfaces at the resolved bundle location.
+
+Summary:
+- Added a shared desktop GC/Wii diagnostics manifest restore helper that first loads the saved bundle path and, when that path is stale, falls back to the current repo default diagnostics bundle only if the recovered manifest still matches the saved diagnostics settings.
+- Normalized loaded GC/Wii diagnostics manifests to the actual bundle directory on disk and exposed resolved bundle/manifest path helpers so desktop formatting and open actions stop using stale persisted paths.
+- Updated the desktop native restore flow to rewrite the restored diagnostics plan to the resolved bundle directory, which keeps rerun/copy-ready commands aligned with the recovered bundle path instead of the drifted persisted one.
+- Added regression coverage for the fallback restore seam and for the updated owner-visible artifact/directory path expectations.
+
+Files changed this session:
+- `dolrus/source/common/common-filesystem/src/gc_wii_disc_diagnostics_manifest.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_restore.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_artifact_open.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_latest_result.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/main.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii diagnostics and closely related shared plumbing.
+- No ADR was needed; the change stayed within `common/*` and `app/*`, preserved the documented dependency direction, and remained a deterministic restore-path improvement rather than a new architecture decision.
+
+Most likely next step:
+- Carry the same recovered-bundle-path behavior into persisted GC/Wii diagnostics state rewrite or rerun-specific UX seams that still assume the originally saved absolute media paths are stable after repo relocation.

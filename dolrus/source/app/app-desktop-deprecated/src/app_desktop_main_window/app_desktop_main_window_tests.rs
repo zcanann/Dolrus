@@ -322,7 +322,7 @@ fn open_last_gc_wii_target_with_opener_uses_the_persisted_bundle_directory_path(
         .last_gc_wii_diagnostics_result
         .as_ref()
         .unwrap()
-        .diagnostics_plan
+        .diagnostics_manifest
         .diagnostics_directory_path()
         .to_path_buf();
 

@@ -247,6 +247,14 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
 
         command_arguments
     }
+
+    pub(crate) fn with_restored_diagnostics_directory_path(
+        mut self,
+        diagnostics_directory_path: PathBuf,
+    ) -> Self {
+        self.diagnostics_directory_path = diagnostics_directory_path;
+        self
+    }
 }
 
 pub fn build_gc_wii_disc_diagnostics_plan(
@@ -254,6 +262,10 @@ pub fn build_gc_wii_disc_diagnostics_plan(
     options: &AppDesktopGcWiiDiscDiagnosticsOptions,
 ) -> Result<AppDesktopGcWiiDiscDiagnosticsPlan, DolrusError> {
     build_gc_wii_disc_diagnostics_plan_with_search_root(working_directory, options, current_executable_directory().as_deref())
+}
+
+pub(crate) fn default_gc_wii_disc_diagnostics_directory_path(working_directory: &Path) -> PathBuf {
+    default_diagnostics_directory_path_with_search_root(working_directory, current_executable_directory().as_deref())
 }
 
 fn build_gc_wii_disc_diagnostics_plan_with_search_root(

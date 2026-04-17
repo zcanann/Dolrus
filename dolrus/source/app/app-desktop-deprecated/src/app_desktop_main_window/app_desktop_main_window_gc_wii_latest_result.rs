@@ -56,7 +56,7 @@ impl AppDesktopMainWindowState {
                 "Disc ID: {} | Diagnostics Directory: {}",
                 last_gc_wii_diagnostics_result.diagnostics_summary.disc_id(),
                 last_gc_wii_diagnostics_result
-                    .diagnostics_plan
+                    .diagnostics_manifest
                     .diagnostics_directory_path()
                     .display()
             ),

@@ -235,6 +235,7 @@ impl AppDesktopMainWindowState {
         last_successful_gc_wii_diagnostics_record: AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord,
     ) {
         match restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
+            &self.working_directory,
             last_successful_gc_wii_diagnostics_record.diagnostics_plan,
             last_successful_gc_wii_diagnostics_record.headless_output,
         ) {

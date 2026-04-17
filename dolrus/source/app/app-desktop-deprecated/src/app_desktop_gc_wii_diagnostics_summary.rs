@@ -69,7 +69,7 @@ pub fn format_gc_wii_disc_diagnostics_execution(
         diagnostics_summary.disc_id(),
         diagnostics_summary.game_title(),
         diagnostics_plan.disc_file_path().display(),
-        diagnostics_plan.diagnostics_directory_path().display(),
+        diagnostics_manifest.diagnostics_directory_path().display(),
     );
     let _ = write!(
         formatted_output,
@@ -91,7 +91,7 @@ pub fn format_gc_wii_disc_diagnostics_execution(
     let _ = write!(
         formatted_output,
         "\nartifact manifest path={}\nartifact inspection path={}\nartifact boot-state path={}\nartifact main-dol-step path={}",
-        GcWiiDiscDiagnosticsManifest::manifest_json_file_path(diagnostics_plan.diagnostics_directory_path()).display(),
+        diagnostics_manifest.manifest_json_path().display(),
         diagnostics_manifest.inspection_json_path().display(),
         diagnostics_manifest.boot_state_json_path().display(),
         diagnostics_manifest.main_dol_step_json_path().display(),

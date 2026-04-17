@@ -6,12 +6,11 @@ use app_desktop::{
     AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan,
     build_gc_wii_disc_diagnostics_plan, execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge,
     execute_gc_wii_disc_diagnostics_through_headless_bridge, format_app_desktop_help_text, format_gba_failure_report, format_gc_wii_disc_diagnostics_execution,
-    load_gba_game_library_browse_catalog, load_gc_wii_disc_diagnostics_summary, resolve_direct_gba_rom_file_path,
-    show_app_desktop_main_window_in_native_window, show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
+    load_gba_game_library_browse_catalog, load_gc_wii_disc_diagnostics_manifest_for_plan, load_gc_wii_disc_diagnostics_summary,
+    resolve_direct_gba_rom_file_path, show_app_desktop_main_window_in_native_window, show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
 };
 use app_gba_game_library::resolve_game_library_gba_rom_query;
 use common_errors::DolrusError;
-use common_filesystem::GcWiiDiscDiagnosticsManifest;
 use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
 
 fn main() {
@@ -137,7 +136,7 @@ where
 {
     let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(working_directory, diagnostics_options)?;
     let headless_output = gc_wii_diagnostics_executor(working_directory, &diagnostics_plan)?;
-    let diagnostics_manifest = GcWiiDiscDiagnosticsManifest::load_from_directory(diagnostics_plan.diagnostics_directory_path())?;
+    let diagnostics_manifest = load_gc_wii_disc_diagnostics_manifest_for_plan(working_directory, &diagnostics_plan)?;
     let diagnostics_summary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest)?;
     let formatted_output = format_gc_wii_disc_diagnostics_execution(&diagnostics_plan, &diagnostics_manifest, &diagnostics_summary, &headless_output);
 

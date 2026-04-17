@@ -5,7 +5,8 @@ use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
 use crate::{
     AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, AppDesktopGcWiiDiscDiagnosticsSummary, build_gc_wii_disc_diagnostics_plan,
-    execute_gc_wii_disc_diagnostics_through_headless_bridge, format_gc_wii_disc_diagnostics_execution, load_gc_wii_disc_diagnostics_summary,
+    execute_gc_wii_disc_diagnostics_through_headless_bridge, format_gc_wii_disc_diagnostics_execution, load_gc_wii_disc_diagnostics_manifest_for_plan,
+    load_gc_wii_disc_diagnostics_summary,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -60,14 +61,20 @@ where
     DiagnosticsExecutor: FnOnce(&Path, &AppDesktopGcWiiDiscDiagnosticsPlan) -> Result<String, DolrusError>,
 {
     let headless_output = diagnostics_executor(working_directory, &diagnostics_plan)?;
-    restore_gc_wii_disc_diagnostics_result_from_plan_and_output(diagnostics_plan, headless_output)
+    restore_gc_wii_disc_diagnostics_result_from_plan_and_output(working_directory, diagnostics_plan, headless_output)
 }
 
 pub(crate) fn restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
+    working_directory: &Path,
     diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
     headless_output: String,
 ) -> Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError> {
-    let diagnostics_manifest = GcWiiDiscDiagnosticsManifest::load_from_directory(diagnostics_plan.diagnostics_directory_path())?;
+    let diagnostics_manifest = load_gc_wii_disc_diagnostics_manifest_for_plan(working_directory, &diagnostics_plan)?;
+    let diagnostics_plan = if diagnostics_manifest.diagnostics_directory_path() != diagnostics_plan.diagnostics_directory_path() {
+        diagnostics_plan.with_restored_diagnostics_directory_path(diagnostics_manifest.diagnostics_directory_path().to_path_buf())
+    } else {
+        diagnostics_plan
+    };
     let diagnostics_summary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest)?;
     let formatted_output = format_gc_wii_disc_diagnostics_execution(&diagnostics_plan, &diagnostics_manifest, &diagnostics_summary, &headless_output);
 
@@ -152,6 +159,7 @@ mod tests {
         let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(Path::new("C:/Projects/Dolrus/dolrus"), &diagnostics_plan).unwrap();
 
         let diagnostics_result = restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
+            Path::new("C:/Projects/Dolrus/dolrus"),
             diagnostics_plan,
             "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
         )
@@ -167,6 +175,53 @@ mod tests {
         );
 
         fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn restore_gc_wii_disc_diagnostics_result_from_plan_and_output_recovers_from_a_drifted_default_bundle_path() {
+        let temporary_repository_root = create_temporary_repository_layout("restore-drifted-default-bundle");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let diagnostics_directory_path = temporary_repository_root
+            .join("captures")
+            .join("app-desktop-gc-wii-disc-diagnostics");
+        write_diagnostics_bundle_with_manifest(
+            &diagnostics_directory_path,
+            "X:/old-root/discs/Mario Galaxy.iso",
+            "X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics",
+            "Wii",
+            "RMGE01",
+            "Mario Galaxy",
+        );
+        let diagnostics_plan = AppDesktopGcWiiDiscDiagnosticsOptions::new(temporary_repository_root.join("discs").join("Mario Galaxy.iso"))
+            .with_diagnostics_directory_path(PathBuf::from("X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics"))
+            .with_main_dol_instruction_count(18);
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(&working_directory, &diagnostics_plan).unwrap();
+
+        let diagnostics_result = restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
+            &working_directory,
+            diagnostics_plan,
+            "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
+        )
+        .unwrap();
+
+        assert_eq!(diagnostics_result.diagnostics_summary.console_name(), "Wii");
+        assert_eq!(
+            diagnostics_result.diagnostics_plan.diagnostics_directory_path(),
+            diagnostics_directory_path.as_path()
+        );
+        assert_eq!(
+            diagnostics_result
+                .diagnostics_manifest
+                .diagnostics_directory_path(),
+            diagnostics_directory_path.as_path()
+        );
+        assert!(
+            diagnostics_result
+                .formatted_output
+                .contains(&format!("diagnostics-directory path={}", diagnostics_directory_path.display()))
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
     #[test]
@@ -205,6 +260,24 @@ mod tests {
 
     fn write_diagnostics_bundle(
         diagnostics_directory_path: &Path,
+        console_name: &str,
+        disc_id: &str,
+        game_title: &str,
+    ) {
+        write_diagnostics_bundle_with_manifest(
+            diagnostics_directory_path,
+            "C:/roms/disc.iso",
+            &diagnostics_directory_path.display().to_string(),
+            console_name,
+            disc_id,
+            game_title,
+        );
+    }
+
+    fn write_diagnostics_bundle_with_manifest(
+        diagnostics_directory_path: &Path,
+        disc_file_path: &str,
+        manifest_diagnostics_directory_path: &str,
         console_name: &str,
         disc_id: &str,
         game_title: &str,
@@ -250,8 +323,8 @@ mod tests {
 
         let manifest = GcWiiDiscDiagnosticsManifest {
             capture_format_version: 1,
-            disc_file_path: "C:/roms/disc.iso".to_owned(),
-            diagnostics_directory_path: diagnostics_directory_path.display().to_string(),
+            disc_file_path: disc_file_path.to_owned(),
+            diagnostics_directory_path: manifest_diagnostics_directory_path.to_owned(),
             gamecube_ipl_file_path: None,
             maximum_apploader_callback_instruction_count: 0x100,
             main_dol_instruction_count: 18,
@@ -282,5 +355,26 @@ mod tests {
 
         fs::create_dir_all(&temporary_directory).unwrap();
         temporary_directory
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root = std::env::temp_dir().join(format!(
+            "dolrus-app-desktop-native-gc-wii-restore-{test_name}-{}-{unique_suffix}",
+            std::process::id()
+        ));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("captures")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("discs")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+        fs::write(temporary_repository_root.join("discs").join("Mario Galaxy.iso"), [0u8; 32]).unwrap();
+
+        temporary_repository_root
     }
 }

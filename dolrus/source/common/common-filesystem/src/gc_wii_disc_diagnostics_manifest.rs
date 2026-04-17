@@ -54,8 +54,19 @@ impl GcWiiDiscDiagnosticsManifest {
         })?;
 
         normalize_loaded_artifact_paths(&mut manifest, manifest_json_file_path);
+        if let Some(diagnostics_directory_path) = manifest_json_file_path.parent() {
+            manifest.diagnostics_directory_path = diagnostics_directory_path.display().to_string();
+        }
 
         Ok(manifest)
+    }
+
+    pub fn diagnostics_directory_path(&self) -> &Path {
+        Path::new(&self.diagnostics_directory_path)
+    }
+
+    pub fn manifest_json_path(&self) -> PathBuf {
+        Self::manifest_json_file_path(self.diagnostics_directory_path())
     }
 
     pub fn inspection_json_path(&self) -> PathBuf {
@@ -154,6 +165,8 @@ mod tests {
 
         assert_eq!(manifest.capture_format_version, 1);
         assert_eq!(manifest.disc_file_path, "C:/roms/Wind Waker.gcm");
+        assert_eq!(manifest.diagnostics_directory_path(), diagnostics_directory_path.as_path());
+        assert_eq!(manifest.manifest_json_path(), manifest_file_path);
         assert_eq!(manifest.inspection_json_path(), diagnostics_directory_path.join("inspection.json"));
         assert_eq!(manifest.boot_state_json_path(), diagnostics_directory_path.join("boot-state.json"));
         assert_eq!(manifest.main_dol_step_json_path(), diagnostics_directory_path.join("main-dol-step.json"));
@@ -194,6 +207,8 @@ mod tests {
 
         let manifest = GcWiiDiscDiagnosticsManifest::load_from_path(&manifest_file_path).unwrap();
 
+        assert_eq!(manifest.diagnostics_directory_path(), diagnostics_directory_path.as_path());
+        assert_eq!(manifest.manifest_json_path(), manifest_file_path);
         assert_eq!(manifest.inspection_json_path(), diagnostics_directory_path.join("inspection.json"));
         assert_eq!(manifest.boot_state_json_path(), diagnostics_directory_path.join("boot-state.json"));
         assert_eq!(manifest.main_dol_step_json_path(), diagnostics_directory_path.join("main-dol-step.json"));

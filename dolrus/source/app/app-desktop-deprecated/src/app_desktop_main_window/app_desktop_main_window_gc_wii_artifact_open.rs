@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use common_errors::DolrusError;
-use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
 use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
 
@@ -54,13 +53,11 @@ pub(crate) fn gc_wii_open_target_path(
 ) -> PathBuf {
     match open_target {
         AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory => diagnostics_result
-            .diagnostics_plan
+            .diagnostics_manifest
             .diagnostics_directory_path()
             .to_path_buf(),
         AppDesktopMainWindowGcWiiOpenTarget::Artifact(artifact_kind) => match artifact_kind {
-            AppDesktopMainWindowGcWiiArtifactKind::Manifest => {
-                GcWiiDiscDiagnosticsManifest::manifest_json_file_path(diagnostics_result.diagnostics_plan.diagnostics_directory_path())
-            }
+            AppDesktopMainWindowGcWiiArtifactKind::Manifest => diagnostics_result.diagnostics_manifest.manifest_json_path(),
             AppDesktopMainWindowGcWiiArtifactKind::Inspection => diagnostics_result.diagnostics_manifest.inspection_json_path(),
             AppDesktopMainWindowGcWiiArtifactKind::BootState => diagnostics_result.diagnostics_manifest.boot_state_json_path(),
             AppDesktopMainWindowGcWiiArtifactKind::MainDolStep => diagnostics_result
@@ -104,7 +101,7 @@ mod tests {
             "Mario Galaxy",
         );
         let diagnostics_directory_path = diagnostics_result
-            .diagnostics_plan
+            .diagnostics_manifest
             .diagnostics_directory_path()
             .to_path_buf();
 
@@ -117,28 +114,30 @@ mod tests {
                 &diagnostics_result,
                 AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Manifest),
             ),
-            diagnostics_directory_path.join("manifest.json")
+            diagnostics_result.diagnostics_manifest.manifest_json_path()
         );
         assert_eq!(
             gc_wii_open_target_path(
                 &diagnostics_result,
                 AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Inspection),
             ),
-            diagnostics_directory_path.join("inspection.json")
+            diagnostics_result.diagnostics_manifest.inspection_json_path()
         );
         assert_eq!(
             gc_wii_open_target_path(
                 &diagnostics_result,
                 AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::BootState),
             ),
-            diagnostics_directory_path.join("boot-state.json")
+            diagnostics_result.diagnostics_manifest.boot_state_json_path()
         );
         assert_eq!(
             gc_wii_open_target_path(
                 &diagnostics_result,
                 AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::MainDolStep),
             ),
-            diagnostics_directory_path.join("main-dol-step.json")
+            diagnostics_result
+                .diagnostics_manifest
+                .main_dol_step_json_path()
         );
 
         std::fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -201,13 +200,23 @@ mod tests {
             AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory,
             |working_directory, directory_path| {
                 assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
-                assert_eq!(directory_path, diagnostics_result.diagnostics_plan.diagnostics_directory_path());
+                assert_eq!(
+                    directory_path,
+                    diagnostics_result
+                        .diagnostics_manifest
+                        .diagnostics_directory_path()
+                );
                 Ok(directory_path.to_path_buf())
             },
         )
         .unwrap();
 
-        assert_eq!(opened_directory_path, diagnostics_result.diagnostics_plan.diagnostics_directory_path());
+        assert_eq!(
+            opened_directory_path,
+            diagnostics_result
+                .diagnostics_manifest
+                .diagnostics_directory_path()
+        );
 
         std::fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
