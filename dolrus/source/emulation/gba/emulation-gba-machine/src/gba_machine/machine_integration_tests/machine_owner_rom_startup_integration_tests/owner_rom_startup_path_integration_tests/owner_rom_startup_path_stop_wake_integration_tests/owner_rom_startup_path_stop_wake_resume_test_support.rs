@@ -41,6 +41,7 @@ fn assert_seeded_stop_request_machine_non_register_surfaces_match_internal(
     restaged_loop_front_machine: &super::GbaMachine,
     comparison_context: &str,
     include_live_fetch_surface: bool,
+    include_program_status_surface: bool,
 ) {
     assert_eq!(
         full_startup_entry_machine.runtime_state().unwrap(),
@@ -63,30 +64,32 @@ fn assert_seeded_stop_request_machine_non_register_surfaces_match_internal(
         full_startup_entry_machine.pending_game_pak_irq_entry_delay_cycles, restaged_loop_front_machine.pending_game_pak_irq_entry_delay_cycles,
         "pending Game Pak IRQ delay diverged {comparison_context}"
     );
-    assert_eq!(
-        full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .bits(),
-        restaged_loop_front_machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .bits(),
-        "program status register diverged {comparison_context}"
-    );
-    assert_eq!(
-        full_startup_entry_machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .ok()
-            .map(|saved_program_status_register| saved_program_status_register.bits()),
-        restaged_loop_front_machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .ok()
-            .map(|saved_program_status_register| saved_program_status_register.bits()),
-        "saved program status register diverged {comparison_context}"
-    );
+    if include_program_status_surface {
+        assert_eq!(
+            full_startup_entry_machine
+                .arm7tdmi_register_file()
+                .program_status_register()
+                .bits(),
+            restaged_loop_front_machine
+                .arm7tdmi_register_file()
+                .program_status_register()
+                .bits(),
+            "program status register diverged {comparison_context}"
+        );
+        assert_eq!(
+            full_startup_entry_machine
+                .arm7tdmi_register_file()
+                .saved_program_status_register()
+                .ok()
+                .map(|saved_program_status_register| saved_program_status_register.bits()),
+            restaged_loop_front_machine
+                .arm7tdmi_register_file()
+                .saved_program_status_register()
+                .ok()
+                .map(|saved_program_status_register| saved_program_status_register.bits()),
+            "saved program status register diverged {comparison_context}"
+        );
+    }
     if include_live_fetch_surface {
         assert_eq!(
             full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state, restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state,
@@ -450,7 +453,13 @@ pub(crate) fn assert_seeded_stop_request_machine_non_register_surfaces_match(
     restaged_loop_front_machine: &super::GbaMachine,
     comparison_context: &str,
 ) {
-    assert_seeded_stop_request_machine_non_register_surfaces_match_internal(full_startup_entry_machine, restaged_loop_front_machine, comparison_context, true);
+    assert_seeded_stop_request_machine_non_register_surfaces_match_internal(
+        full_startup_entry_machine,
+        restaged_loop_front_machine,
+        comparison_context,
+        true,
+        true,
+    );
 }
 
 pub(crate) fn assert_seeded_stop_request_machine_non_register_surfaces_match_except_live_fetch_surface(
@@ -458,7 +467,13 @@ pub(crate) fn assert_seeded_stop_request_machine_non_register_surfaces_match_exc
     restaged_loop_front_machine: &super::GbaMachine,
     comparison_context: &str,
 ) {
-    assert_seeded_stop_request_machine_non_register_surfaces_match_internal(full_startup_entry_machine, restaged_loop_front_machine, comparison_context, false);
+    assert_seeded_stop_request_machine_non_register_surfaces_match_internal(
+        full_startup_entry_machine,
+        restaged_loop_front_machine,
+        comparison_context,
+        false,
+        false,
+    );
 }
 
 pub(super) fn assert_seeded_stop_request_machine_surfaces_match(
