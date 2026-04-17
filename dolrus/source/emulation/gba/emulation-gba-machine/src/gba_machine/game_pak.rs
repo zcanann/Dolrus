@@ -166,7 +166,9 @@ impl GbaMachine {
     }
 
     pub fn reset_cartridge_e_reader(&mut self) -> Result<(), DolrusError> {
-        self.memory_map.reset_cartridge_e_reader()
+        self.memory_map.reset_cartridge_e_reader()?;
+        self.clear_machine_owned_game_pak_runtime_state()?;
+        Ok(())
     }
 
     pub fn cartridge_header(&self) -> Result<Option<GbaCartridgeHeader>, DolrusError> {

@@ -1,0 +1,47 @@
+Session date: 2026-04-17 09:53:41
+
+Summary:
+- Chose the next host-driven GBA cartridge restart seam instead of widening into GC/Wii internals.
+- Fixed `GbaMachine::reset_cartridge_e_reader()` so an e-reader reset now clears machine-owned Game Pak runtime state, preventing stale IF bits and IRQ-entry delay bookkeeping from surviving a device reset.
+
+Why this task:
+- The README still prioritizes owner-visible launch/relaunch correctness and GBA bootability over broader expansion work.
+- The two most recent session logs had already closed cartridge reload and teardown leaks for ROM replacement, explicit e-reader disable, and save-type reprovisioning away from Flash1M.
+- The remaining obvious host-driven restart path was `reset_cartridge_e_reader()`, which reset cartridge-side e-reader state but still left machine-owned Game Pak interrupt state armed.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation details:
+- Updated `GbaMachine::reset_cartridge_e_reader()` to reuse the existing machine-owned Game Pak runtime reset helper after the cartridge-side reset succeeds.
+- This reset path now consistently clears:
+- ARM7TDMI sequential fetch queue.
+- Cached Game Pak prefetch state and non-sequential restart bookkeeping.
+- The Game Pak IF bit in the IO register bank.
+- Active and pending additional Game Pak IRQ-entry delay bookkeeping.
+- Added a machine integration regression that:
+- Provisions an e-reader-backed Flash1M cartridge.
+- Latches a Game Pak interrupt with an additional IRQ-entry delay via host scan enable.
+- Verifies `reset_cartridge_e_reader()` clears the machine-owned interrupt state.
+- Verifies the visible machine cartridge hardware snapshot still reports the provisioned e-reader and preserved scan metadata after reset.
+
+Capability advanced:
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, host-driven e-reader resets no longer leave removed-or-restarted cartridge interrupt state armed in the machine, which makes repeated launch/debug/update flows safer.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed; this stayed inside `emulation-gba-machine`.
+- No ADR was needed because this is a local machine/runtime correctness fix for an existing cartridge control path.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the same GBA relaunch/configuration lane and check whether any remaining host-driven cartridge restart or reprovision path outside the current e-reader/reset coverage can still leave machine-owned Game Pak timing or interrupt state alive after the underlying capability restarts.
