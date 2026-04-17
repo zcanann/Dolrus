@@ -1,0 +1,48 @@
+Session date: 2026-04-17 01:08:10
+
+Summary:
+- Chose a controlled-burn cleanup in the active GBA owner-ROM stop/wake startup lane instead of drifting into GC/Wii internals.
+- Removed redundant parity assertions and a private aligned-surface helper that were duplicating the stronger shared stop/wake comparison support.
+- Kept the checkpoint-specific invariants that still matter for owner-ROM stop/wake behavior, such as exact waitstate values and stop-boundary `SOUNDBIAS` / HLE-history expectations.
+
+Why this task:
+- The recent session logs showed the stop/wake lane converging on the shared restaged-handoff parity helper, but a few tests still carried one-off assertion copies on top of that helper.
+- Under the CONTROLLED BURN runbook, those duplicated checks were unnecessary test surface that slowed maintenance and obscured which assertions are genuinely unique to each checkpoint.
+- This was the next small high-leverage removal in the current GBA bootability milestone, and it avoided GC/Wii work as requested.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_loop_front_handoff_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`
+
+Implementation details:
+- `owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`
+  - Deleted the private aligned-surface helper that had become a local copy of the shared resume-support parity helper.
+  - Switched the aligned callback-return suffix checkpoint to `assert_seeded_stop_request_machine_surfaces_match(...)`.
+  - Kept the narrower reentry-fallthrough helper because the link-register / stack surfaces are intentionally staged differently before alignment.
+- `owner_rom_startup_path_stop_wake_loop_front_handoff_integration_tests.rs`
+  - Removed repeated cross-machine equality assertions for hidden `EXWAITCNT` and `WAITCNT` because the shared parity helper already enforces them.
+  - Kept the explicit expected `EXWAITCNT` / `WAITCNT` values and the cleared-prefetch expectation as the real checkpoint-specific assertions.
+- `owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`
+  - Removed duplicated waitstate equality assertions at the `0x08019A66` prefetch-alignment checkpoint because the shared parity helper already checks the same surfaces.
+  - Dropped now-unused imports revealed by that cleanup.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, the owner-ROM stop/wake startup lane now relies more consistently on one shared parity surface, which reduces maintenance drag without weakening the owner-visible startup/resume coverage.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was a test-only cleanup inside the existing GBA machine integration lane.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_and_both_paths_reach_the_real_stop_boundary_once_real_flag_service_bytes_stay_live -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the same controlled-burn pass in the owner-ROM stop/wake lane by pruning any remaining one-off parity copies that are still shadowed by the shared helper, unless a more direct GBA bootability unblocker overtakes it.

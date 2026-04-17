@@ -1,0 +1,56 @@
+Session date: 2026-04-17 01:13:05
+
+Summary:
+- Chose the next small GBA stop/wake coverage task instead of drifting into GC/Wii or more launcher/UI work.
+- Replaced the reentry fallthrough lane's narrow local non-register comparison with shared stop/wake support that now distinguishes full parity from the intentionally divergent pre-loop-front live-fetch surface.
+- Kept the reentry-specific LR and stack-slot assertions, and added explicit assertions that the staged machine still carries the expected prefetch/live-fetch divergence before the loop-front handoff is restaged.
+
+Why this task:
+- README priorities still point at GBA/core bootability work once a usable app path already exists.
+- The most recent stop/wake sessions had already moved the loop-front handoff, prefetch-alignment, and aligned reentry checkpoints onto stronger shared parity helpers, but the earliest reentry fallthrough checkpoint still relied on a one-off local subset.
+- A direct swap to the existing broader helper failed because this checkpoint intentionally precedes `restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(...)`, so the staged machine still differs in Game Pak prefetch/live-fetch state at that moment.
+- The highest-leverage next unit was to encode that boundary explicitly in shared support instead of leaving the fallthrough test on a hand-written minimal surface.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`
+
+Implementation details:
+- `owner_rom_startup_path_stop_wake_resume_test_support.rs`
+  - Refactored the shared non-register parity helper through an internal implementation so callers can choose whether to include live Game Pak fetch surface checks.
+  - Added `assert_seeded_stop_request_machine_non_register_surfaces_match_except_live_fetch_surface(...)` for checkpoints that should match broadly but are still expected to differ in prefetch state / sequential-fetch mode before the handoff restage.
+- `owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`
+  - Replaced the local `assert_seeded_stop_request_reentry_non_register_surfaces_match(...)` helper with the new shared helper that skips only the intentional live-fetch divergence.
+  - Kept the reentry-specific LR mismatch and stack-slot parity assertions that explain why this boundary cannot use the full register-surface helper yet.
+  - Added explicit assertions that the full machine has no Game Pak prefetch state while the staged machine still carries prefetch credit and a non-sequential next fetch at the reentry fallthrough boundary.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, the owner-ROM stop/wake reentry lane now encodes the exact reason the earliest reentry checkpoint cannot use the fully restaged parity helper yet, while still broadening parity coverage across the rest of the seeded stop-request machine surface.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside existing GBA machine integration coverage.
+- GC/Wii internals were intentionally avoided.
+
+Workspace note:
+- The worktree already contained adjacent uncommitted stop/wake coverage changes in:
+  - `owner_rom_startup_path_stop_wake_loop_front_handoff_integration_tests.rs`
+  - `owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`
+  - `owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`
+- I kept those in place and built on the same active lane rather than reverting or branching away from it.
+- An unrelated untracked session log `session_logs/2026-04-17-01-08-10.txt.txt` was already present and was left untouched.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- An intermediate attempt to reuse the existing broader shared helper failed because the staged reentry fallthrough surface still intentionally differed in Game Pak prefetch/live-fetch state. The final helper split captures that boundary explicitly and the focused test plus full workspace suite passed afterward.
+
+Likely next step:
+- Continue the owner-ROM stop/wake lane by checking whether any other pre-handoff reentry or early stop/wake checkpoints still rely on one-off local subsets that should instead use the new shared "except live fetch surface" helper, unless a more direct GBA bootability seam overtakes it.
