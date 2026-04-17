@@ -1,0 +1,55 @@
+Session: 2026-04-16 18:45:43
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-18-37-03.txt.txt`
+- `session_logs/2026-04-16-18-29-22.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add a startup-path regression that pins down when `WAITCNT = 0x4014` first appears on the natural owner-ROM startup-entry path and whether that waitstate value is already carried into the first shared-loop entry.
+
+Why this task:
+- The immediately preceding GBA stop/wake sessions had already proved that mirrored Game Pak prefetch credit is not enough to reproduce the live startup-entry path and that visible `WAITCNT` is the next immediate timing seam at `0x0801_9A66`.
+- The next highest-leverage move was to stop treating `WAITCNT` as a vague later-path mystery and instead establish whether the natural startup-entry path materializes it before the shared loop, during the shared loop, or only near the later stop-request divergence.
+- This stayed directly on the active GBA bootability diagnostics milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`.
+  - Added a small local stepping helper that records the previous/current instruction addresses when an IO halfword first reaches a target value.
+  - Added `owner_rom_startup_entry_materializes_waitcnt_before_post_blank_save_completion_and_carries_it_into_the_first_shared_loop_entry`.
+  - The new regression proves:
+    - startup entry begins with `WAITCNT = 0x0000`,
+    - the natural path first reaches `WAITCNT = 0x4014` before `OWNER_ROM_POST_BLANK_SAVE_STARTUP_BLOCK_END_ADDRESS`,
+    - `WAITCNT` remains `0x4014` at post-blank-save completion,
+    - `WAITCNT` remains `0x4014` at post-follow-on completion,
+    - `WAITCNT` remains `0x4014` at post-hardware-setup completion, and
+    - `WAITCNT` remains `0x4014` at the first `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS`.
+
+Important finding:
+- The natural owner-ROM startup-entry path establishes `WAITCNT = 0x4014` much earlier than the currently investigated `0x0801_9A66` stop-request divergence.
+- More specifically, the value is already materialized before post-blank-save completion and is carried unchanged through follow-on setup, hardware setup, and into the first shared-loop entry.
+- That means the restaged loop-front stop/wake path is missing an earlier startup carryover, not a later shared-loop-only or post-hardware-setup-only state change.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup stop/wake investigation now has a test-backed boundary showing that `WAITCNT` is an early startup carryover established before the shared loop, which narrows the remaining search space for the live startup-entry-only stop miss.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_materializes_waitcnt_before_post_blank_save_completion_and_carries_it_into_the_first_shared_loop_entry -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained in-flight GBA startup diagnostics from the immediately preceding sessions (`owner_rom_startup_loop_test_support.rs`, `owner_rom_startup_path_stop_wake_integration_tests.rs`) plus untracked session logs. I kept those intact and added this regression alongside them instead of reverting or reshaping earlier work.
+
+Likely next step:
+- Compare the natural startup-entry path and the staged loop-front path inside the pre-shared-loop startup region, not near `0x0801_9A66`, to find which earlier blank-save/prologue continuation carryover first materializes `WAITCNT = 0x4014`.

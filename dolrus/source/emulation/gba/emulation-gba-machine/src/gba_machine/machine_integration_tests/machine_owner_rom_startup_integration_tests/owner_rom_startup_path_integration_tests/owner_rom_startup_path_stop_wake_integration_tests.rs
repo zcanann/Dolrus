@@ -12,9 +12,9 @@ use super::super::owner_rom_startup_addresses::{
     OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
 use super::super::owner_rom_startup_loop_test_support::{
-    align_owner_rom_startup_entry_second_iteration_reentry_link_register, build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers,
-    restage_owner_rom_startup_entry_current_loop_front_fetch_surface, restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface,
-    stage_owner_rom_startup_entry_current_loop_front_reentry_surface, stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface,
+    align_owner_rom_startup_entry_second_iteration_reentry_link_register,
+    build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface,
+    restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface, stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface,
     stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
 };
 use super::super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address;
@@ -47,7 +47,10 @@ fn read_arm7tdmi_general_register_values(machine: &GbaMachine) -> [u32; 16] {
 #[test]
 fn owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes() {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut staged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut staged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -268,7 +271,10 @@ fn owner_rom_startup_entry_second_iteration_with_real_flag_service_bytes_still_r
 fn owner_rom_startup_entry_seeded_stop_request_reentry_matches_a_staged_loop_front_machine_through_the_next_callback_return_suffix_once_the_link_register_is_aligned()
  {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut staged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut staged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -439,208 +445,10 @@ fn owner_rom_startup_entry_seeded_stop_request_reentry_matches_a_staged_loop_fro
 }
 
 #[test]
-fn owner_rom_startup_entry_seeded_stop_request_still_misses_the_real_stop_boundary_even_though_the_restaged_reentry_surface_reaches_it() {
-    let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut staged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
-
-    let reached_first_iteration_return =
-        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
-
-    assert!(reached_first_iteration_return);
-    assert_eq!(
-        full_startup_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-
-    full_startup_entry_machine
-        .execute_next_arm7tdmi_instruction()
-        .unwrap();
-
-    assert_eq!(
-        full_startup_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
-    );
-
-    seed_owner_rom_stop_request_state(&mut full_startup_entry_machine);
-    seed_owner_rom_stop_request_state(&mut staged_loop_front_machine);
-
-    let reached_reentry_fallthrough =
-        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
-
-    assert!(reached_reentry_fallthrough);
-
-    stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(&mut staged_loop_front_machine);
-    align_owner_rom_startup_entry_second_iteration_reentry_link_register(&mut staged_loop_front_machine);
-
-    let full_reached_callback_return_suffix =
-        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 524_288);
-    let staged_reached_callback_return_suffix =
-        step_machine_until_current_instruction_address(&mut staged_loop_front_machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 262_144);
-
-    assert!(full_reached_callback_return_suffix);
-    assert!(staged_reached_callback_return_suffix);
-
-    for _suffix_instruction_index in 0..3usize {
-        full_startup_entry_machine
-            .execute_next_arm7tdmi_instruction()
-            .unwrap();
-        staged_loop_front_machine
-            .execute_next_arm7tdmi_instruction()
-            .unwrap();
-    }
-
-    assert_eq!(
-        full_startup_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-    assert_eq!(
-        staged_loop_front_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_SIXTH_HARDWARE_SETUP_INIT_STUB_ADDRESS + 2)
-    );
-
-    stage_owner_rom_startup_entry_current_loop_front_reentry_surface(&mut staged_loop_front_machine);
-
-    assert_eq!(
-        staged_loop_front_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-
-    for register_index in 0..16usize {
-        assert_eq!(
-            full_startup_entry_machine
-                .arm7tdmi_register_file()
-                .read_register(register_index)
-                .unwrap(),
-            staged_loop_front_machine
-                .arm7tdmi_register_file()
-                .read_register(register_index)
-                .unwrap(),
-            "register r{register_index} diverged after the repeated loop-front handoff restage"
-        );
-    }
-
-    let full_stack_pointer = full_startup_entry_machine
-        .arm7tdmi_register_file()
-        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-        .unwrap();
-    let staged_stack_pointer = staged_loop_front_machine
-        .arm7tdmi_register_file()
-        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-        .unwrap();
-
-    for stack_slot_offset in [
-        -0x20i32, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14,
-    ] {
-        let full_stack_slot_address = full_stack_pointer.wrapping_add_signed(stack_slot_offset);
-        let staged_stack_slot_address = staged_stack_pointer.wrapping_add_signed(stack_slot_offset);
-        assert_eq!(
-            read_word(&full_startup_entry_machine, full_stack_slot_address),
-            read_word(&staged_loop_front_machine, staged_stack_slot_address),
-            "stack slot {stack_slot_offset:+#06X} diverged after the repeated loop-front handoff restage"
-        );
-    }
-
-    let full_reached_stop_boundary =
-        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
-    let staged_reached_stop_boundary =
-        step_machine_until_current_instruction_address(&mut staged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
-
-    assert!(!full_reached_stop_boundary);
-    assert!(staged_reached_stop_boundary);
-    assert_ne!(
-        full_startup_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
-    );
-    assert_eq!(
-        staged_loop_front_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
-    );
-    assert_eq!(
-        staged_loop_front_machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
-            .unwrap(),
-        0x30
-    );
-    assert_eq!(
-        read_halfword(&staged_loop_front_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS),
-        0x0080
-    );
-    assert_eq!(read_halfword(&staged_loop_front_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS), 0x8304);
-    assert_eq!(read_halfword(&staged_loop_front_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS), 0x3000);
-    assert_eq!(read_halfword(&staged_loop_front_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS), 0x0001);
-    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, None);
-    assert_eq!(staged_loop_front_machine.arm7tdmi_low_power_state, None);
-    assert!(
-        staged_loop_front_machine
-            .recent_hle_software_interrupt_state()
-            .unwrap()
-            .entries()
-            .iter()
-            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000000)")
-    );
-    let staged_stop_instruction_step = staged_loop_front_machine
-        .execute_next_arm7tdmi_instruction()
-        .unwrap();
-
-    assert_eq!(
-        staged_loop_front_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
-    );
-    assert_eq!(staged_loop_front_machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
-    assert!(matches!(
-        staged_stop_instruction_step.execution_outcome(),
-        crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(
-            crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::Stop
-        )
-    ));
-    assert!(
-        full_startup_entry_machine
-            .recent_hle_software_interrupt_state()
-            .unwrap()
-            .entries()
-            .iter()
-            .all(|entry| entry.software_interrupt_summary() != "Stop")
-    );
-    assert!(
-        staged_loop_front_machine
-            .recent_hle_software_interrupt_state()
-            .unwrap()
-            .entries()
-            .iter()
-            .any(|entry| { entry.instruction_address() == OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS && entry.software_interrupt_summary() == "Stop" })
-    );
-    assert_no_pending_dma(&full_startup_entry_machine);
-    assert_no_pending_dma(&staged_loop_front_machine);
-}
-
-#[test]
 fn owner_rom_startup_entry_seeded_stop_request_reentry_surface_still_reaches_the_real_flag_service_stop_boundary_once_the_loop_front_handoff_is_restaged() {
-    let mut machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+        false, false, false, true,
+    );
 
     seed_owner_rom_stop_request_state(&mut machine);
     stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(&mut machine);
@@ -707,206 +515,22 @@ fn owner_rom_startup_entry_seeded_stop_request_reentry_surface_still_reaches_the
 }
 
 #[test]
-fn owner_rom_startup_entry_seeded_stop_request_still_misses_the_real_stop_boundary_after_a_fetch_surface_only_restage() {
-    let mut baseline_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut fetch_surface_restaged_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
+fn owner_rom_startup_entry_seeded_stop_request_aligned_loop_front_handoff_already_carries_visible_waitcnt_before_the_later_prefetch_split() {
+    const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
-    for machine in [&mut baseline_machine, &mut fetch_surface_restaged_machine] {
-        let reached_first_iteration_return = step_machine_until_current_instruction_address(machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
-
-        assert!(reached_first_iteration_return);
-        assert_eq!(
-            machine.runtime_state().unwrap().current_instruction_address(),
-            Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-        );
-
-        machine.execute_next_arm7tdmi_instruction().unwrap();
-
-        assert_eq!(
-            machine.runtime_state().unwrap().current_instruction_address(),
-            Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
-        );
-
-        seed_owner_rom_stop_request_state(machine);
-
-        let reached_reentry_fallthrough = step_machine_until_current_instruction_address(machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
-        let reached_callback_return_suffix =
-            step_machine_until_current_instruction_address(machine, OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS, 524_288);
-
-        assert!(reached_reentry_fallthrough);
-        assert!(reached_callback_return_suffix);
-
-        for _suffix_instruction_index in 0..3usize {
-            machine.execute_next_arm7tdmi_instruction().unwrap();
-        }
-
-        assert_eq!(
-            machine.runtime_state().unwrap().current_instruction_address(),
-            Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-        );
-    }
-
-    assert_eq!(
-        read_arm7tdmi_general_register_values(&baseline_machine),
-        read_arm7tdmi_general_register_values(&fetch_surface_restaged_machine)
-    );
-    assert_eq!(
-        baseline_machine.arm7tdmi_low_power_state,
-        fetch_surface_restaged_machine.arm7tdmi_low_power_state
-    );
-    assert_eq!(
-        baseline_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
-        fetch_surface_restaged_machine.arm7tdmi_irq_entry_delay_remaining_cycles
-    );
-    assert_eq!(
-        read_halfword(&baseline_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS),
-        read_halfword(&fetch_surface_restaged_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS)
-    );
-    assert_eq!(
-        read_halfword(&baseline_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS),
-        read_halfword(&fetch_surface_restaged_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS)
-    );
-    assert_eq!(
-        read_halfword(&baseline_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS),
-        read_halfword(&fetch_surface_restaged_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS)
-    );
-    assert_eq!(
-        read_halfword(&baseline_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS),
-        read_halfword(&fetch_surface_restaged_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS)
-    );
-    assert_eq!(
-        read_halfword(&baseline_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS),
-        read_halfword(&fetch_surface_restaged_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS)
-    );
-    assert_eq!(
-        baseline_machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
-            .unwrap(),
-        fetch_surface_restaged_machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
-            .unwrap()
-    );
-    assert_eq!(
-        read_word(&baseline_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
-        read_word(&fetch_surface_restaged_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS)
-    );
-    assert_eq!(
-        baseline_machine.arm7tdmi_game_pak_prefetch_state,
-        fetch_surface_restaged_machine.arm7tdmi_game_pak_prefetch_state
-    );
-    assert_eq!(
-        baseline_machine.active_game_pak_irq_entry_delay_cycles,
-        fetch_surface_restaged_machine.active_game_pak_irq_entry_delay_cycles
-    );
-    assert_eq!(
-        baseline_machine.pending_game_pak_irq_entry_delay_cycles,
-        fetch_surface_restaged_machine.pending_game_pak_irq_entry_delay_cycles
-    );
-    assert_eq!(
-        baseline_machine.arm7tdmi_sequential_fetch_queue,
-        fetch_surface_restaged_machine.arm7tdmi_sequential_fetch_queue
-    );
-    assert_eq!(
-        baseline_machine.arm7tdmi_next_instruction_fetch_is_sequential,
-        fetch_surface_restaged_machine.arm7tdmi_next_instruction_fetch_is_sequential
-    );
-
-    restage_owner_rom_startup_entry_current_loop_front_fetch_surface(&mut fetch_surface_restaged_machine);
-
-    assert_eq!(
-        fetch_surface_restaged_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-    assert_eq!(
-        fetch_surface_restaged_machine.arm7tdmi_game_pak_prefetch_state,
-        baseline_machine.arm7tdmi_game_pak_prefetch_state
-    );
-    assert_eq!(
-        fetch_surface_restaged_machine.active_game_pak_irq_entry_delay_cycles,
-        baseline_machine.active_game_pak_irq_entry_delay_cycles
-    );
-    assert_eq!(
-        fetch_surface_restaged_machine.pending_game_pak_irq_entry_delay_cycles,
-        baseline_machine.pending_game_pak_irq_entry_delay_cycles
-    );
-
-    let baseline_reached_stop_boundary =
-        step_machine_until_current_instruction_address(&mut baseline_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
-    let restaged_reached_stop_boundary =
-        step_machine_until_current_instruction_address(&mut fetch_surface_restaged_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
-
-    assert!(!baseline_reached_stop_boundary);
-    assert!(!restaged_reached_stop_boundary);
-    assert_ne!(
-        baseline_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
-    );
-    assert_ne!(
-        fetch_surface_restaged_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
-    );
-    assert_eq!(baseline_machine.arm7tdmi_low_power_state, None);
-    assert_eq!(fetch_surface_restaged_machine.arm7tdmi_low_power_state, None);
-    assert!(
-        baseline_machine
-            .recent_hle_software_interrupt_state()
-            .unwrap()
-            .entries()
-            .iter()
-            .all(|entry| entry.software_interrupt_summary() != "Stop")
-    );
-    assert!(
-        fetch_surface_restaged_machine
-            .recent_hle_software_interrupt_state()
-            .unwrap()
-            .entries()
-            .iter()
-            .all(|entry| entry.software_interrupt_summary() != "Stop")
-    );
-    assert_no_pending_dma(&baseline_machine);
-    assert_no_pending_dma(&fetch_surface_restaged_machine);
-}
-
-#[test]
-fn owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_restage_still_reaches_the_real_stop_boundary() {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
 
     assert!(reached_first_iteration_return);
-    assert_eq!(
-        full_startup_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
-    );
-
     full_startup_entry_machine
         .execute_next_arm7tdmi_instruction()
         .unwrap();
-
-    assert_eq!(
-        full_startup_entry_machine
-            .runtime_state()
-            .unwrap()
-            .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
-    );
-
     seed_owner_rom_stop_request_state(&mut full_startup_entry_machine);
     seed_owner_rom_stop_request_state(&mut restaged_loop_front_machine);
 
@@ -938,99 +562,114 @@ fn owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_restage_still_
     stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(&mut restaged_loop_front_machine);
     restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(&mut restaged_loop_front_machine);
 
-    assert_eq!(
-        full_startup_entry_machine.runtime_state().unwrap(),
-        restaged_loop_front_machine.runtime_state().unwrap()
-    );
-    assert_eq!(
-        read_arm7tdmi_general_register_values(&full_startup_entry_machine),
-        read_arm7tdmi_general_register_values(&restaged_loop_front_machine)
-    );
-    assert_eq!(
-        full_startup_entry_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
-        restaged_loop_front_machine.arm7tdmi_irq_entry_delay_remaining_cycles
-    );
-    assert_eq!(
-        full_startup_entry_machine.arm7tdmi_low_power_state,
-        restaged_loop_front_machine.arm7tdmi_low_power_state
-    );
-    assert_eq!(
-        full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state,
-        restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state
-    );
-    assert_eq!(
-        full_startup_entry_machine.active_game_pak_irq_entry_delay_cycles,
-        restaged_loop_front_machine.active_game_pak_irq_entry_delay_cycles
-    );
-    assert_eq!(
-        full_startup_entry_machine.pending_game_pak_irq_entry_delay_cycles,
-        restaged_loop_front_machine.pending_game_pak_irq_entry_delay_cycles
-    );
-    assert_eq!(
-        full_startup_entry_machine.arm7tdmi_sequential_fetch_queue,
-        restaged_loop_front_machine.arm7tdmi_sequential_fetch_queue
-    );
-    assert_eq!(
-        full_startup_entry_machine.arm7tdmi_next_instruction_fetch_is_sequential,
-        restaged_loop_front_machine.arm7tdmi_next_instruction_fetch_is_sequential
-    );
-    assert!(full_startup_entry_machine.arm7tdmi_next_instruction_fetch_is_sequential);
+    for _instruction_index in 0..4usize {
+        assert_eq!(
+            full_startup_entry_machine.runtime_state().unwrap(),
+            restaged_loop_front_machine.runtime_state().unwrap()
+        );
+        assert_eq!(
+            read_arm7tdmi_general_register_values(&full_startup_entry_machine),
+            read_arm7tdmi_general_register_values(&restaged_loop_front_machine)
+        );
+        assert_eq!(
+            full_startup_entry_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+            restaged_loop_front_machine.arm7tdmi_irq_entry_delay_remaining_cycles
+        );
+        assert_eq!(
+            full_startup_entry_machine.arm7tdmi_low_power_state,
+            restaged_loop_front_machine.arm7tdmi_low_power_state
+        );
+        assert_eq!(
+            full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state,
+            restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state
+        );
+        assert_eq!(
+            full_startup_entry_machine.active_game_pak_irq_entry_delay_cycles,
+            restaged_loop_front_machine.active_game_pak_irq_entry_delay_cycles
+        );
+        assert_eq!(
+            full_startup_entry_machine.pending_game_pak_irq_entry_delay_cycles,
+            restaged_loop_front_machine.pending_game_pak_irq_entry_delay_cycles
+        );
+        assert_eq!(
+            full_startup_entry_machine.arm7tdmi_sequential_fetch_queue,
+            restaged_loop_front_machine.arm7tdmi_sequential_fetch_queue
+        );
+        assert_eq!(
+            full_startup_entry_machine.arm7tdmi_next_instruction_fetch_is_sequential,
+            restaged_loop_front_machine.arm7tdmi_next_instruction_fetch_is_sequential
+        );
+        assert_eq!(
+            read_halfword(&full_startup_entry_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS),
+            read_halfword(&restaged_loop_front_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS)
+        );
+        assert_eq!(
+            read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS),
+            read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS)
+        );
+        assert_eq!(
+            read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS),
+            read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS)
+        );
+        assert_eq!(
+            read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS),
+            read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS)
+        );
+        assert_eq!(
+            read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS),
+            read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS)
+        );
+        assert_eq!(
+            full_startup_entry_machine
+                .memory_map
+                .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+                .unwrap(),
+            restaged_loop_front_machine
+                .memory_map
+                .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+                .unwrap()
+        );
+        assert_eq!(
+            read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+            read_word(&restaged_loop_front_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS)
+        );
+        assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET), 0x0020);
+        assert_eq!(
+            read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET),
+            read_io_halfword(&restaged_loop_front_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET)
+        );
+        assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0D00);
+        assert_eq!(
+            read_io_halfword(&full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET),
+            read_io_halfword(&restaged_loop_front_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET)
+        );
+        assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+        assert_eq!(read_io_halfword(&restaged_loop_front_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0000);
 
-    let full_reached_stop_boundary =
-        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
-    let restaged_reached_stop_boundary =
-        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
+        full_startup_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+        restaged_loop_front_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
 
-    assert!(!full_reached_stop_boundary);
-    assert!(restaged_reached_stop_boundary);
-    assert_ne!(
+    assert_eq!(
         full_startup_entry_machine
             .runtime_state()
             .unwrap()
             .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+        Some(OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS)
     );
     assert_eq!(
         restaged_loop_front_machine
             .runtime_state()
             .unwrap()
             .current_instruction_address(),
-        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+        Some(OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS)
     );
-    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, None);
-    assert_eq!(restaged_loop_front_machine.arm7tdmi_low_power_state, None);
-    assert_eq!(
-        restaged_loop_front_machine
-            .memory_map
-            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
-            .unwrap(),
-        0x30
-    );
-    assert_eq!(
-        read_halfword(&restaged_loop_front_machine, OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS),
-        0x0080
-    );
-    assert_eq!(read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS), 0x8304);
-    assert_eq!(read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS), 0x3000);
-    assert_eq!(read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS), 0x0001);
-    assert!(
-        full_startup_entry_machine
-            .recent_hle_software_interrupt_state()
-            .unwrap()
-            .entries()
-            .iter()
-            .all(|entry| entry.software_interrupt_summary() != "Stop")
-    );
-    assert!(
-        restaged_loop_front_machine
-            .recent_hle_software_interrupt_state()
-            .unwrap()
-            .entries()
-            .iter()
-            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000000)")
-    );
-    assert_no_pending_dma(&full_startup_entry_machine);
-    assert_no_pending_dma(&restaged_loop_front_machine);
+    assert_eq!(read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+    assert_eq!(read_io_halfword(&restaged_loop_front_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0000);
 }
 
 #[test]
@@ -1038,7 +677,10 @@ fn owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_dive
     const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -1251,7 +893,10 @@ fn owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_dive
 #[test]
 fn owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_alone_still_reaches_the_real_stop_boundary() {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -1436,7 +1081,10 @@ fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_diverg
     const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -1616,7 +1264,10 @@ fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_con
     const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
@@ -1757,7 +1408,10 @@ fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_con
 #[test]
 fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitcnt_recreation_still_reaches_the_real_stop_boundary() {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
-    let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
+    let mut restaged_loop_front_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(
+            false, false, false, true,
+        );
 
     let reached_first_iteration_return =
         step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);

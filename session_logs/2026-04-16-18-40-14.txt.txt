@@ -1,0 +1,51 @@
+Session: 2026-04-16 18:40:14
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-18-29-22.txt.txt`
+- `session_logs/2026-04-16-18-18-23.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Prune superseded owner-ROM stop-wake diagnostics from the hot GBA startup integration file so the remaining tests stay focused on the current causal seams instead of older milestone checkpoints.
+
+Why this task:
+- Recent sessions already replaced broad stop-boundary probes with narrower regressions that identify the first post-alignment divergence at rebuilt Game Pak prefetch credit and then the next immediate divergence at visible `WAITCNT` state.
+- The stop-wake integration file was still carrying older broad diagnostics that restated the larger outcome without adding new causal information, which increases maintenance and slows future work in the exact area currently under active investigation.
+- This stayed directly on the active GBA bootability diagnostics milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Removed `owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_restage_still_reaches_the_real_stop_boundary`.
+  - Kept the narrower replacement chain intact:
+    - `owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_diverges_four_instructions_later_only_in_game_pak_prefetch_credit`
+    - `owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_alone_still_reaches_the_real_stop_boundary`
+    - `owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_diverges_immediately_when_waitstate_control_is_not_mirrored`
+    - `owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitstate_control_recreation_match_the_next_instruction_timing`
+    - `owner_rom_startup_entry_seeded_stop_request_prefetch_credit_and_waitcnt_recreation_still_reaches_the_real_stop_boundary`
+- Left the already-dirty local changes in `owner_rom_startup_loop_test_support.rs` intact and worked with them rather than reverting or reshaping them.
+
+Important finding:
+- The removed test was an older milestone checkpoint, not the best remaining guard for the current investigation.
+- The live startup-entry stop miss is already better protected by the newer regressions that pin the alignment surface, prove the first prefetch-credit split, prove that prefetch credit alone is insufficient, and then prove that visible `WAITCNT` is the next immediate timing seam while still not fully explaining the later stop-boundary miss.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup stop-wake investigation now has a smaller and more causal regression surface, which reduces noise in the file that is currently carrying the active startup-entry diagnostics.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained local changes in the same GBA startup diagnostic area plus an unrelated untracked session log from a prior run. I left those intact and wrote this session log to a new timestamped file.
+
+Likely next step:
+- Return to the active startup-entry investigation and compare the natural startup-entry path against the restaged loop-front path earlier than `0x0801_9A66` to find what actually materializes `WAITCNT = 0x4014`, then decide whether any additional broad checkpoint tests can be removed once that earlier carryover is locked behind narrower regressions.

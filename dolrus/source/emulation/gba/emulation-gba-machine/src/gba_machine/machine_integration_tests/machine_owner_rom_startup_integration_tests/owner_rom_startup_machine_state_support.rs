@@ -1,5 +1,8 @@
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
-use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET};
+use emulation_gba_io::{
+    GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+};
 
 use super::super::super::GbaMachine;
 use super::super::machine_test_support::{write_halfword, write_word};
@@ -129,6 +132,28 @@ pub(super) fn initialize_owner_rom_shared_startup_loop_entry_state(machine: &mut
         })
         .unwrap();
     write_word(machine, OWNER_ROM_SHARED_LOOP_ENTRY_STACK_POINTER, 0x0000_0000);
+}
+
+pub(super) fn seed_owner_rom_shared_startup_loop_entry_waitstate_surface(machine: &mut GbaMachine) {
+    const OWNER_ROM_SHARED_LOOP_ENTRY_WAITCNT_HALFWORD: u16 = 0x4014;
+    const OWNER_ROM_SHARED_LOOP_ENTRY_HIDDEN_EXWAITCNT_LO_HALFWORD: u16 = 0x0020;
+    const OWNER_ROM_SHARED_LOOP_ENTRY_HIDDEN_EXWAITCNT_HI_HALFWORD: u16 = 0x0D00;
+
+    write_halfword(
+        machine,
+        OWNER_ROM_IO_BASE_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET),
+        OWNER_ROM_SHARED_LOOP_ENTRY_WAITCNT_HALFWORD,
+    );
+    write_halfword(
+        machine,
+        OWNER_ROM_IO_BASE_ADDRESS + u32::from(GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET),
+        OWNER_ROM_SHARED_LOOP_ENTRY_HIDDEN_EXWAITCNT_LO_HALFWORD,
+    );
+    write_halfword(
+        machine,
+        OWNER_ROM_IO_BASE_ADDRESS + u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET),
+        OWNER_ROM_SHARED_LOOP_ENTRY_HIDDEN_EXWAITCNT_HI_HALFWORD,
+    );
 }
 
 pub(super) fn stage_owner_rom_no_bios_irq_handler_callback_thunk(machine: &mut GbaMachine) {
