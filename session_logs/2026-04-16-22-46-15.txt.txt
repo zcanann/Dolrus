@@ -1,0 +1,51 @@
+Session: 2026-04-16 22:46:15
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-22-32-33.txt.txt`
+- `session_logs/2026-04-16-22-24-47.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM stop/wake resume comparison one more resumed seam by locking the next real loop-front completion boundary after the already-verified following mode-two return.
+
+Why this task:
+- The current milestone is still GBA-first bootability, and the last two execution logs left the resumed stop/wake owner-ROM lane as the active concrete path.
+- The obvious continuation was the next real stop boundary after the following mode-two return, but that probe did not reach the target within either the inherited `262_144` instruction budget or a larger `524_288` budget.
+- Rather than turn this session into open-ended diagnosis, I followed the runbook’s anti-stall guidance and picked the next smaller enabling seam that still advances the same bootability lane.
+- This stays inside `emulation-gba-machine` and avoids the GC/Wii internals another agent may be touching.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_next_real_loop_front_completion_boundary_after_the_following_mode_two_return_after_stop_wake_resume`.
+  - The regression drives both the full startup-entry machine and the restaged current-loop-front machine from the real stop boundary, through `Stop`, wake IRQ entry, iteration return, shared-loop reentry, callback return, the following loop-front/tail/mode-two boundaries that were already locked in previous sessions, and onward to the next real `OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS`.
+  - The regression asserts the full machine and the restaged machine still match across the seeded stop-request comparison surface at that deeper resumed boundary.
+  - The regression also locks resumed state at that boundary: exact loop-front completion program counter, no remaining low-power state, no pending IRQ-entry delay, preserved startup status, both `SoundBias(level=0x00000000)` and `SoundBias(level=0x00000001)` in the recent HLE interrupt log, and no pending DMA.
+- Probed the deeper next real stop boundary after the following mode-two return.
+  - I did not keep that probe as the committed test target because it did not reach the stop boundary even with the larger budget, so keeping it would have left the tree red and turned this session into diagnosis instead of one coherent verified unit.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, owner-ROM stop/wake resume is now proven one seam deeper beyond the following mode-two return, through the next real loop-front completion boundary in the resumed path.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this is a targeted GBA machine integration regression inside the active bring-up lane.
+- GC/Wii internals were intentionally avoided.
+- No implementations were moved into `mod.rs` or `lib.rs`.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_next_real_loop_front_completion_boundary_after_the_following_mode_two_return_after_stop_wake_resume -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue from the newly locked post-mode-two loop-front completion surface toward the next resumed iteration-return or shared-loop boundary before retrying the longer-range real stop-boundary probe.

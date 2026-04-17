@@ -1612,3 +1612,231 @@ fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matche
     assert_no_pending_dma(&full_startup_entry_machine);
     assert_no_pending_dma(&restaged_loop_front_machine);
 }
+
+#[test]
+fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_next_real_loop_front_completion_boundary_after_the_following_mode_two_return_after_stop_wake_resume()
+ {
+    let (mut full_startup_entry_machine, mut restaged_loop_front_machine) = build_seeded_stop_request_restaged_loop_front_handoff_machines();
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        stage_owner_rom_no_bios_irq_handler_callback_thunk(machine);
+    }
+
+    let full_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+    let restaged_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+
+    assert!(full_reached_flag_service_stop_boundary);
+    assert!(restaged_reached_flag_service_stop_boundary);
+
+    let full_stop_instruction_step = full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_stop_instruction_step = restaged_loop_front_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(full_stop_instruction_step, restaged_stop_instruction_step);
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        machine.request_game_pak_interrupt().unwrap();
+    }
+
+    let full_delayed_stop_step_outcome = full_startup_entry_machine.step(1).unwrap();
+    let restaged_delayed_stop_step_outcome = restaged_loop_front_machine.step(1).unwrap();
+
+    assert_eq!(full_delayed_stop_step_outcome, restaged_delayed_stop_step_outcome);
+
+    let full_irq_entry_step_outcome = full_startup_entry_machine.step(6).unwrap();
+    let restaged_irq_entry_step_outcome = restaged_loop_front_machine.step(6).unwrap();
+
+    assert_eq!(full_irq_entry_step_outcome, restaged_irq_entry_step_outcome);
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        write_halfword(machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+    }
+
+    let full_reached_iteration_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_iteration_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_iteration_return_boundary);
+    assert!(restaged_reached_iteration_return_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the iteration-return boundary before the next shared-loop reentry",
+    );
+
+    let full_iteration_return_step = full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_iteration_return_step = restaged_loop_front_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(full_iteration_return_step, restaged_iteration_return_step);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the next shared-loop entry boundary after the iteration return",
+    );
+
+    let full_reached_next_callback_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_next_callback_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_next_callback_return_boundary);
+    assert!(restaged_reached_next_callback_return_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the next shared-loop callback-return boundary after stop-wake resume",
+    );
+
+    let full_reached_following_loop_front_completion_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_following_loop_front_completion_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_following_loop_front_completion_boundary);
+    assert!(restaged_reached_following_loop_front_completion_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the following loop-front completion boundary after the next shared-loop callback return",
+    );
+
+    let full_reached_following_tail_prepare_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_following_tail_prepare_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_following_tail_prepare_return_boundary);
+    assert!(restaged_reached_following_tail_prepare_return_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the following tail-prepare return boundary after the next shared-loop callback return",
+    );
+
+    let full_reached_following_mode_two_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_following_mode_two_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_following_mode_two_return_boundary);
+    assert!(restaged_reached_following_mode_two_return_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the following mode-two return boundary after the next shared-loop callback return",
+    );
+
+    let full_reached_next_real_loop_front_completion_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
+        524_288,
+        1,
+    );
+    let restaged_reached_next_real_loop_front_completion_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
+        524_288,
+        1,
+    );
+
+    assert!(full_reached_next_real_loop_front_completion_boundary);
+    assert!(restaged_reached_next_real_loop_front_completion_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the next real loop-front completion boundary after the following mode-two return",
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS)
+    );
+    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, None);
+    assert_eq!(full_startup_entry_machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert!(
+        full_startup_entry_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000000)")
+    );
+    assert!(
+        full_startup_entry_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000001)")
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        0x7F
+    );
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&restaged_loop_front_machine);
+}
