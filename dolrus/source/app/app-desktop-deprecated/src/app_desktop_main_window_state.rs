@@ -1,5 +1,7 @@
 #[path = "app_desktop_main_window/app_desktop_main_window_command_preview.rs"]
 mod app_desktop_main_window_command_preview;
+#[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs"]
+mod app_desktop_main_window_gc_wii_diagnostics_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_launch_execution.rs"]
 mod app_desktop_main_window_launch_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_persistence.rs"]
@@ -23,10 +25,14 @@ use eframe::egui::{
     self, Align, Color32, ColorImage, CornerRadius, Frame, Id, Layout, Margin, Rect, Response, RichText, Sense, Stroke, TextureHandle, UiBuilder, pos2, vec2,
 };
 use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
-use platform_file_dialog::pick_gba_rom_file_paths;
+use platform_file_dialog::{pick_gba_rom_file_paths, pick_gc_wii_disc_file_path};
 
 use self::app_desktop_main_window_command_preview::{
-    build_main_window_command_lines, show_active_main_window_command_preview_section, show_main_window_command_line, show_main_window_selection_summary,
+    AppDesktopMainWindowCommandLine, build_main_window_command_lines, show_active_main_window_command_preview_section, show_main_window_command_line,
+    show_main_window_selection_summary,
+};
+use self::app_desktop_main_window_gc_wii_diagnostics_execution::{
+    AppDesktopMainWindowGcWiiDiagnosticsResult, build_default_gc_wii_disc_diagnostics_options, execute_gc_wii_disc_diagnostics_for_native_main_window,
 };
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
@@ -45,9 +51,10 @@ use self::app_desktop_main_window_workspace_widgets::{
     WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, draw_workspace_list_row, fit_bitmap_into_available_space,
     show_workspace_section_header,
 };
+use crate::app_desktop_command_line::build_command_line_from_tokens;
 use crate::{
     AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan,
-    load_gba_game_library_browse_catalog,
+    build_gc_wii_disc_diagnostics_plan, load_gba_game_library_browse_catalog,
 };
 
 const MAIN_WINDOW_TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -72,12 +79,16 @@ pub struct AppDesktopMainWindowState {
     browse_catalog: AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: Vec<PathBuf>,
     selected_direct_rom_file_paths: Vec<PathBuf>,
+    selected_gc_wii_disc_file_path: Option<PathBuf>,
     active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     last_attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     last_launch_result: Option<AppDesktopMainWindowLaunchResult>,
     last_error_message: Option<String>,
+    last_gc_wii_error_message: Option<String>,
+    last_gc_wii_diagnostics_result: Option<AppDesktopMainWindowGcWiiDiagnosticsResult>,
     last_copied_command_label: Option<&'static str>,
     pending_launch_receiver: Option<Receiver<Result<AppDesktopMainWindowLaunchResult, DolrusError>>>,
+    pending_gc_wii_diagnostics_receiver: Option<Receiver<Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError>>>,
     texture: Option<TextureHandle>,
     preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
     active_left_dock_tab: AppDesktopMainWindowLeftDockTab,
@@ -96,12 +107,16 @@ impl AppDesktopMainWindowState {
             browse_catalog,
             selected_repo_rom_file_paths: Vec::new(),
             selected_direct_rom_file_paths: Vec::new(),
+            selected_gc_wii_disc_file_path: None,
             active_staged_selection_source: None,
             last_attempted_launch_plan: None,
             last_launch_result: None,
             last_error_message: None,
+            last_gc_wii_error_message: None,
+            last_gc_wii_diagnostics_result: None,
             last_copied_command_label: None,
             pending_launch_receiver: None,
+            pending_gc_wii_diagnostics_receiver: None,
             texture: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             active_left_dock_tab: AppDesktopMainWindowLeftDockTab::GameLibrary,
@@ -268,6 +283,48 @@ impl AppDesktopMainWindowState {
         }
     }
 
+    pub fn pick_gc_wii_disc_file_selection(&mut self) {
+        match pick_gc_wii_disc_file_path(&self.working_directory) {
+            Ok(Some(selected_disc_file_path)) => {
+                self.selected_gc_wii_disc_file_path = Some(selected_disc_file_path);
+                self.last_gc_wii_error_message = None;
+                self.last_copied_command_label = None;
+            }
+            Ok(None) => {}
+            Err(error) => self.last_gc_wii_error_message = Some(error.message().to_owned()),
+        }
+    }
+
+    pub fn clear_selected_gc_wii_disc_file(&mut self) {
+        self.selected_gc_wii_disc_file_path = None;
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    pub fn launch_selected_gc_wii_disc_diagnostics(&mut self) {
+        if self.background_task_in_progress() {
+            self.last_gc_wii_error_message = Some("A background desktop task is already running.".to_owned());
+            return;
+        }
+
+        let Some(selected_disc_file_path) = self.selected_gc_wii_disc_file_path.clone() else {
+            self.last_gc_wii_error_message = Some("Pick a GC/Wii disc file before running diagnostics.".to_owned());
+            return;
+        };
+
+        let diagnostics_options = build_default_gc_wii_disc_diagnostics_options(selected_disc_file_path);
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+
+        let working_directory = self.working_directory.clone();
+        let (diagnostics_result_sender, diagnostics_result_receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let diagnostics_result = execute_gc_wii_disc_diagnostics_for_native_main_window(&working_directory, diagnostics_options);
+            let _ = diagnostics_result_sender.send(diagnostics_result);
+        });
+        self.pending_gc_wii_diagnostics_receiver = Some(diagnostics_result_receiver);
+    }
+
     pub fn launch_selected_direct_rom_files(&mut self) {
         if self.selected_direct_rom_file_paths.is_empty() {
             self.last_error_message = Some("Pick at least one direct GBA ROM file before launching.".to_owned());
@@ -410,6 +467,8 @@ impl AppDesktopMainWindowState {
         &mut self,
         context: &egui::Context,
     ) {
+        self.poll_pending_gc_wii_diagnostics_result(context);
+
         let Some(pending_launch_receiver) = self.pending_launch_receiver.as_ref() else {
             return;
         };
@@ -439,6 +498,37 @@ impl AppDesktopMainWindowState {
         }
     }
 
+    fn poll_pending_gc_wii_diagnostics_result(
+        &mut self,
+        context: &egui::Context,
+    ) {
+        let Some(pending_gc_wii_diagnostics_receiver) = self.pending_gc_wii_diagnostics_receiver.as_ref() else {
+            return;
+        };
+
+        match pending_gc_wii_diagnostics_receiver.try_recv() {
+            Ok(Ok(diagnostics_result)) => {
+                self.last_gc_wii_error_message = None;
+                self.last_gc_wii_diagnostics_result = Some(diagnostics_result);
+                self.pending_gc_wii_diagnostics_receiver = None;
+                context.request_repaint();
+            }
+            Ok(Err(error)) => {
+                self.pending_gc_wii_diagnostics_receiver = None;
+                self.last_gc_wii_error_message = Some(error.message().to_owned());
+                context.request_repaint();
+            }
+            Err(TryRecvError::Empty) => {
+                context.request_repaint_after(Duration::from_millis(50));
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.pending_gc_wii_diagnostics_receiver = None;
+                self.last_gc_wii_error_message = Some("The native main window lost its background GC/Wii diagnostics worker.".to_owned());
+                context.request_repaint();
+            }
+        }
+    }
+
     fn record_failed_launch_attempt(
         &mut self,
         error_message: String,
@@ -448,6 +538,14 @@ impl AppDesktopMainWindowState {
     }
 
     pub(crate) fn status_line(&self) -> String {
+        if self.pending_gc_wii_diagnostics_receiver.is_some() {
+            return "Running GC/Wii diagnostics through app-headless...".to_owned();
+        }
+
+        if let Some(last_gc_wii_error_message) = &self.last_gc_wii_error_message {
+            return format!("Last GC/Wii diagnostics error: {last_gc_wii_error_message}");
+        }
+
         build_main_window_status_line(
             self.pending_launch_receiver.is_some(),
             self.last_launch_result.as_ref(),
@@ -608,7 +706,11 @@ impl AppDesktopMainWindowState {
     }
 
     pub fn launch_in_progress(&self) -> bool {
-        self.pending_launch_receiver.is_some()
+        self.background_task_in_progress()
+    }
+
+    fn background_task_in_progress(&self) -> bool {
+        self.pending_launch_receiver.is_some() || self.pending_gc_wii_diagnostics_receiver.is_some()
     }
 
     fn texture_handle(
@@ -725,7 +827,7 @@ impl AppDesktopMainWindowState {
         let active_staged_selection_source = self.active_staged_selection_source();
         let repo_selection_is_staged = !self.selected_repo_rom_file_paths.is_empty();
         let picked_file_selection_is_staged = !self.selected_direct_rom_file_paths.is_empty();
-        let launch_in_progress = self.pending_launch_receiver.is_some();
+        let launch_in_progress = self.background_task_in_progress();
         let active_selection_is_staged = active_staged_selection_source.is_some();
         let workspace_theme = AppDesktopWorkspaceTheme::default();
 
@@ -1176,6 +1278,281 @@ impl AppDesktopMainWindowState {
                     });
                 }
             });
+    }
+
+    fn build_gc_wii_diagnostics_command_lines(&self) -> Vec<AppDesktopMainWindowCommandLine> {
+        let diagnostics_plan = if let Some(last_gc_wii_diagnostics_result) = &self.last_gc_wii_diagnostics_result {
+            Some(last_gc_wii_diagnostics_result.diagnostics_plan.clone())
+        } else {
+            self.selected_gc_wii_disc_file_path
+                .as_ref()
+                .and_then(|selected_disc_file_path| {
+                    build_gc_wii_disc_diagnostics_plan(
+                        &self.working_directory,
+                        &build_default_gc_wii_disc_diagnostics_options(selected_disc_file_path.clone()),
+                    )
+                    .ok()
+                })
+        };
+
+        let Some(diagnostics_plan) = diagnostics_plan else {
+            return Vec::new();
+        };
+
+        vec![
+            AppDesktopMainWindowCommandLine {
+                label: "desktop-retry",
+                command_line: build_command_line_from_tokens(
+                    ["cargo", "run", "-q", "-p", "app-desktop", "--"]
+                        .into_iter()
+                        .chain(
+                            diagnostics_plan
+                                .to_app_desktop_command_arguments()
+                                .iter()
+                                .map(String::as_str),
+                        ),
+                ),
+            },
+            AppDesktopMainWindowCommandLine {
+                label: "headless-launch",
+                command_line: build_command_line_from_tokens(
+                    ["cargo", "run", "-q", "-p", "app-headless", "--"]
+                        .into_iter()
+                        .chain(
+                            diagnostics_plan
+                                .to_headless_command_arguments()
+                                .iter()
+                                .map(String::as_str),
+                        ),
+                ),
+            },
+        ]
+    }
+
+    pub(crate) fn show_gc_wii_diagnostics_contents(
+        &mut self,
+        user_interface: &mut egui::Ui,
+        context: &egui::Context,
+    ) {
+        let background_task_in_progress = self.background_task_in_progress();
+        let workspace_theme = AppDesktopWorkspaceTheme::default();
+
+        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+            show_workspace_section_header(
+                user_interface,
+                "GC/Wii Diagnostics",
+                "Run the bundled disc inspection, boot-state capture, and stepped main-DOL diagnostics from the docked desktop workspace.",
+            );
+            user_interface.add_space(8.0);
+
+            user_interface.horizontal_wrapped(|user_interface| {
+                if draw_workspace_action_button(user_interface, "Pick Disc", !background_task_in_progress, true).clicked() {
+                    self.pick_gc_wii_disc_file_selection();
+                }
+
+                if draw_workspace_action_button(
+                    user_interface,
+                    "Clear Disc",
+                    !background_task_in_progress && self.selected_gc_wii_disc_file_path.is_some(),
+                    false,
+                )
+                .clicked()
+                {
+                    self.clear_selected_gc_wii_disc_file();
+                }
+
+                if draw_workspace_action_button(
+                    user_interface,
+                    "Run Diagnostics",
+                    !background_task_in_progress && self.selected_gc_wii_disc_file_path.is_some(),
+                    false,
+                )
+                .clicked()
+                {
+                    self.launch_selected_gc_wii_disc_diagnostics();
+                    context.request_repaint();
+                }
+            });
+
+            user_interface.add_space(8.0);
+
+            if let Some(last_gc_wii_error_message) = &self.last_gc_wii_error_message {
+                Frame::new()
+                    .fill(user_interface.visuals().faint_bg_color)
+                    .stroke(Stroke::new(1.0, workspace_theme.danger))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(10))
+                    .show(user_interface, |user_interface| {
+                        user_interface.colored_label(workspace_theme.danger, RichText::new(last_gc_wii_error_message).strong());
+                    });
+                user_interface.add_space(8.0);
+            }
+
+            if let Some(selected_gc_wii_disc_file_path) = &self.selected_gc_wii_disc_file_path {
+                let diagnostics_directory_text = self
+                    .last_gc_wii_diagnostics_result
+                    .as_ref()
+                    .map(|diagnostics_result| {
+                        diagnostics_result
+                            .diagnostics_plan
+                            .diagnostics_directory_path()
+                            .display()
+                            .to_string()
+                    })
+                    .or_else(|| {
+                        build_gc_wii_disc_diagnostics_plan(
+                            &self.working_directory,
+                            &build_default_gc_wii_disc_diagnostics_options(selected_gc_wii_disc_file_path.clone()),
+                        )
+                        .ok()
+                        .map(|diagnostics_plan| diagnostics_plan.diagnostics_directory_path().display().to_string())
+                    })
+                    .unwrap_or_else(|| "<unavailable>".to_owned());
+                let selection_trailing_text = if self.pending_gc_wii_diagnostics_receiver.is_some() {
+                    "Running"
+                } else if self.last_gc_wii_diagnostics_result.is_some() {
+                    "Ready"
+                } else {
+                    "Selected"
+                };
+                let row_response = draw_workspace_detail_row(
+                    user_interface,
+                    &selected_gc_wii_disc_file_path
+                        .file_name()
+                        .and_then(|file_name| file_name.to_str())
+                        .unwrap_or("Selected Disc")
+                        .to_owned(),
+                    &format!("Disc: {}", selected_gc_wii_disc_file_path.display()),
+                    Some(&format!("Diagnostics Directory: {diagnostics_directory_text}")),
+                    selection_trailing_text,
+                    false,
+                    self.last_gc_wii_error_message.is_none(),
+                    &[
+                        WorkspaceActionButton::new("Run", !background_task_in_progress, false),
+                        WorkspaceActionButton::new("Clear", !background_task_in_progress, false),
+                    ],
+                );
+
+                if row_response.button_clicked("Run") {
+                    self.launch_selected_gc_wii_disc_diagnostics();
+                    context.request_repaint();
+                }
+                if row_response.button_clicked("Clear") {
+                    self.clear_selected_gc_wii_disc_file();
+                }
+            } else {
+                user_interface.label(
+                    RichText::new("No GC/Wii disc file is selected yet. Use Pick Disc to choose a GameCube or Wii image.")
+                        .color(workspace_theme.foreground_preview),
+                );
+            }
+
+            if let Some(last_gc_wii_diagnostics_result) = &self.last_gc_wii_diagnostics_result {
+                user_interface.add_space(12.0);
+                show_workspace_section_header(
+                    user_interface,
+                    "Latest Result",
+                    "Summary fields are loaded back from the shared manifest and bundle artifacts written by the headless diagnostics command.",
+                );
+                user_interface.add_space(8.0);
+                let summary_trailing_text = format!(
+                    "{} | {}",
+                    last_gc_wii_diagnostics_result.diagnostics_summary.boot_program_counter_hex(),
+                    last_gc_wii_diagnostics_result.diagnostics_summary.main_dol_stop_reason()
+                );
+                draw_workspace_detail_row(
+                    user_interface,
+                    &format!(
+                        "{} {}",
+                        last_gc_wii_diagnostics_result.diagnostics_summary.console_name(),
+                        last_gc_wii_diagnostics_result.diagnostics_summary.game_title()
+                    ),
+                    &format!(
+                        "Disc ID: {} | Diagnostics Directory: {}",
+                        last_gc_wii_diagnostics_result.diagnostics_summary.disc_id(),
+                        last_gc_wii_diagnostics_result
+                            .diagnostics_plan
+                            .diagnostics_directory_path()
+                            .display()
+                    ),
+                    Some(&format!(
+                        "Manifest: {}",
+                        last_gc_wii_diagnostics_result
+                            .diagnostics_manifest
+                            .diagnostics_directory_path
+                    )),
+                    &summary_trailing_text,
+                    false,
+                    true,
+                    &[],
+                );
+            }
+
+            let command_lines = self.build_gc_wii_diagnostics_command_lines();
+            if !command_lines.is_empty() {
+                user_interface.add_space(12.0);
+                show_workspace_section_header(
+                    user_interface,
+                    "Diagnostics Commands",
+                    "Copy-ready commands for the current GC/Wii diagnostics selection.",
+                );
+                user_interface.add_space(8.0);
+                for command_line in &command_lines {
+                    show_main_window_command_line(user_interface, context, command_line, &mut self.last_copied_command_label);
+                }
+            }
+
+            if let Some(last_copied_command_label) = self.last_copied_command_label {
+                user_interface.add_space(8.0);
+                user_interface.label(
+                    RichText::new(format!("Copied {last_copied_command_label} to the system clipboard."))
+                        .color(workspace_theme.foreground_preview),
+                );
+            }
+
+            user_interface.add_space(12.0);
+            show_workspace_section_header(
+                user_interface,
+                "Output",
+                "Advanced options such as GameCube IPL, Wii common keys, and custom capture limits remain available on the CLI. This dock currently runs the default diagnostics bundle for the selected disc.",
+            );
+            user_interface.add_space(8.0);
+
+            let output_text = self
+                .last_gc_wii_diagnostics_result
+                .as_ref()
+                .map(|diagnostics_result| diagnostics_result.formatted_output.as_str());
+            let output_message = if self.pending_gc_wii_diagnostics_receiver.is_some() {
+                Some("Running GC/Wii diagnostics...")
+            } else if output_text.is_none() {
+                Some("No GC/Wii diagnostics output recorded yet.")
+            } else {
+                None
+            };
+
+            if let Some(output_message) = output_message {
+                user_interface.label(RichText::new(output_message).color(workspace_theme.foreground_preview));
+            } else if let Some(output_text) = output_text {
+                let outer_rectangle = user_interface.available_rect_before_wrap();
+                let inner_rectangle = outer_rectangle.shrink2(vec2(8.0, 4.0));
+                let mut inner_user_interface = user_interface.new_child(
+                    UiBuilder::new()
+                        .max_rect(inner_rectangle)
+                        .layout(Layout::top_down(Align::Min)),
+                );
+                inner_user_interface.set_clip_rect(inner_rectangle);
+
+                egui::ScrollArea::vertical()
+                    .id_salt("gc_wii_diagnostics_output")
+                    .auto_shrink([false, false])
+                    .show(&mut inner_user_interface, |inner_user_interface| {
+                        inner_user_interface.scope(|inner_user_interface| {
+                            inner_user_interface.visuals_mut().override_text_color = Some(workspace_theme.foreground);
+                            inner_user_interface.monospace(output_text);
+                        });
+                    });
+            }
+        });
     }
 
     fn add_resize_handles(

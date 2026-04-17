@@ -39,6 +39,7 @@ pub use app_desktop_main_window_state::AppDesktopMainWindowState;
 pub use app_desktop_output_formatter::{format_gba_failure_report, format_gba_launch_execution};
 pub use views::main_window::app_desktop_capture_view::AppDesktopCaptureView;
 pub use views::main_window::app_desktop_game_library_view::AppDesktopGameLibraryView;
+pub use views::main_window::app_desktop_gc_wii_diagnostics_view::AppDesktopGcWiiDiagnosticsView;
 pub use views::main_window::app_desktop_launch_output_view::AppDesktopLaunchOutputView;
 pub use views::main_window::app_desktop_launch_plan_view::AppDesktopLaunchPlanView;
 pub use views::main_window::app_desktop_staged_sessions_view::AppDesktopStagedSessionsView;

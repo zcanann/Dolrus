@@ -4,8 +4,8 @@ use crate::models::toolbar::toolbar_menu_item_data::ToolbarMenuItemData;
 use crate::ui::widgets::controls::toolbar_menu::toolbar_view::ToolbarView;
 use crate::{app_context::AppContext, models::docking::settings::dockable_window_settings::DockSettingsConfig};
 use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
-    AppDesktopStagedSessionsView,
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopGcWiiDiagnosticsView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView,
+    AppDesktopMainWindowState, AppDesktopStagedSessionsView,
 };
 use eframe::egui::viewport::ViewportCommand;
 use eframe::egui::{Response, Ui, Widget};
@@ -43,6 +43,7 @@ impl MainToolbarView {
         let docking_manager_for_capture = app_context.docking_manager.clone();
         let docking_manager_for_launch_plan = app_context.docking_manager.clone();
         let docking_manager_for_output = app_context.docking_manager.clone();
+        let docking_manager_for_gc_wii_diagnostics = app_context.docking_manager.clone();
 
         let menus = vec![
             ToolbarHeaderItemData {
@@ -116,6 +117,19 @@ impl MainToolbarView {
                         Some(Box::new(move || {
                             if let Ok(docking_manager) = docking_manager_for_output.read() {
                                 if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopLaunchOutputView::WINDOW_ID) {
+                                    return Some(docked_node.is_visible());
+                                }
+                            }
+
+                            None
+                        })),
+                    ),
+                    ToolbarMenuItemData::new(
+                        AppDesktopGcWiiDiagnosticsView::WINDOW_ID,
+                        "GC/Wii Diagnostics",
+                        Some(Box::new(move || {
+                            if let Ok(docking_manager) = docking_manager_for_gc_wii_diagnostics.read() {
+                                if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopGcWiiDiagnosticsView::WINDOW_ID) {
                                     return Some(docked_node.is_visible());
                                 }
                             }
@@ -207,7 +221,8 @@ impl Widget for MainToolbarView {
             | AppDesktopStagedSessionsView::WINDOW_ID
             | AppDesktopCaptureView::WINDOW_ID
             | AppDesktopLaunchPlanView::WINDOW_ID
-            | AppDesktopLaunchOutputView::WINDOW_ID => {
+            | AppDesktopLaunchOutputView::WINDOW_ID
+            | AppDesktopGcWiiDiagnosticsView::WINDOW_ID => {
                 if let Ok(mut docking_manager) = app_context.docking_manager.write() {
                     if let Some(docked_node) = docking_manager.get_node_by_id_mut(selected_id) {
                         docked_node.set_visible(!docked_node.is_visible());

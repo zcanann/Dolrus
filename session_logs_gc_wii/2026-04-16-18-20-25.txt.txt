@@ -1,0 +1,33 @@
+Session: 2026-04-16 18:20:25
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by adding a real docked desktop diagnostics surface that can pick a disc, run the bundled diagnostics directory flow in the background, and review the manifest-backed result inside `app-desktop`.
+
+Summary:
+- Added a GC/Wii disc picker to `platform-file-dialog` so the desktop workspace can choose disc images through the same platform-layer seam used by other app surfaces.
+- Added a native-main-window GC/Wii diagnostics execution helper that reuses the existing shared plan, headless bridge, manifest loader, and diagnostics summary loader instead of reaching into headless internals.
+- Extended the desktop main-window state with GC/Wii disc selection, background diagnostics execution, manifest-backed result loading, command preview generation, and in-window diagnostics output/error handling.
+- Added a docked `GC/Wii Diagnostics` panel to the `app-desktop` workspace and wired it into the default dock layout plus the View menu so the diagnostics surface is part of the real desktop shell rather than a stdout-only path.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/views/main_window/app_desktop_gc_wii_diagnostics_view.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/views/main_window/mod.rs`
+- `dolrus/source/app/app-desktop/src/models/docking/settings/dockable_window_settings.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/main_toolbar_view.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/main_window_view.rs`
+- `dolrus/source/platform/platform-file-dialog/src/lib.rs`
+- `dolrus/source/platform/platform-file-dialog/src/platform_gc_wii_disc_file_dialog.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the panel scoped to the default diagnostics bundle path for one disc at a time; advanced CLI-only options such as GameCube IPL, Wii common keys, and custom capture limits remain on the command-line workflow for now.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched again.
+- No ADR was needed; the work stays within existing layer boundaries by keeping the picker in `platform/*`, the reusable diagnostics handoff in `common/*`, and the docked owner-facing workflow in `app/*`.
+
+Most likely next step:
+- Add owner-facing fields for optional GameCube IPL and other high-value GC/Wii diagnostics overrides inside the new docked panel so the desktop workflow can cover more of the current CLI surface without dropping back to stdout-driven commands.

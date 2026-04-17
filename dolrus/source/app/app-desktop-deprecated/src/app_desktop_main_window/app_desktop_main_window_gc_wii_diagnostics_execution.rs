@@ -1,0 +1,189 @@
+use std::path::{Path, PathBuf};
+
+use common_errors::DolrusError;
+use common_filesystem::GcWiiDiscDiagnosticsManifest;
+
+use crate::{
+    AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, AppDesktopGcWiiDiscDiagnosticsSummary, build_gc_wii_disc_diagnostics_plan,
+    execute_gc_wii_disc_diagnostics_through_headless_bridge, format_gc_wii_disc_diagnostics_execution, load_gc_wii_disc_diagnostics_summary,
+};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct AppDesktopMainWindowGcWiiDiagnosticsResult {
+    pub(crate) diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
+    pub(crate) diagnostics_manifest: GcWiiDiscDiagnosticsManifest,
+    pub(crate) diagnostics_summary: AppDesktopGcWiiDiscDiagnosticsSummary,
+    pub(crate) headless_output: String,
+    pub(crate) formatted_output: String,
+}
+
+pub(crate) fn execute_gc_wii_disc_diagnostics_for_native_main_window(
+    working_directory: &Path,
+    diagnostics_options: AppDesktopGcWiiDiscDiagnosticsOptions,
+) -> Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError> {
+    execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor(
+        working_directory,
+        diagnostics_options,
+        execute_gc_wii_disc_diagnostics_through_headless_bridge,
+    )
+}
+
+pub(crate) fn execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor<DiagnosticsExecutor>(
+    working_directory: &Path,
+    diagnostics_options: AppDesktopGcWiiDiscDiagnosticsOptions,
+    diagnostics_executor: DiagnosticsExecutor,
+) -> Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError>
+where
+    DiagnosticsExecutor: FnOnce(&Path, &AppDesktopGcWiiDiscDiagnosticsPlan) -> Result<String, DolrusError>,
+{
+    let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(working_directory, &diagnostics_options)?;
+    let headless_output = diagnostics_executor(working_directory, &diagnostics_plan)?;
+    let diagnostics_manifest = GcWiiDiscDiagnosticsManifest::load_from_directory(diagnostics_plan.diagnostics_directory_path())?;
+    let diagnostics_summary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest)?;
+    let formatted_output = format_gc_wii_disc_diagnostics_execution(&diagnostics_plan, &diagnostics_manifest, &diagnostics_summary, &headless_output);
+
+    Ok(AppDesktopMainWindowGcWiiDiagnosticsResult {
+        diagnostics_plan,
+        diagnostics_manifest,
+        diagnostics_summary,
+        headless_output,
+        formatted_output,
+    })
+}
+
+pub(crate) fn build_default_gc_wii_disc_diagnostics_options(disc_file_path: PathBuf) -> AppDesktopGcWiiDiscDiagnosticsOptions {
+    AppDesktopGcWiiDiscDiagnosticsOptions::new(disc_file_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use common_filesystem::GcWiiDiscDiagnosticsManifest;
+
+    use super::{build_default_gc_wii_disc_diagnostics_options, execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor};
+
+    #[test]
+    fn execute_gc_wii_disc_diagnostics_for_native_main_window_loads_the_manifest_back_into_a_structured_result() {
+        let temporary_directory = create_temporary_diagnostics_directory("native-main-window-result");
+        let diagnostics_directory_path = temporary_directory.join("captures");
+        let diagnostics_options = build_default_gc_wii_disc_diagnostics_options(PathBuf::from("C:/roms/Wind Waker.gcm"))
+            .with_diagnostics_directory_path(diagnostics_directory_path.clone())
+            .with_main_dol_instruction_count(18);
+
+        let diagnostics_result = execute_gc_wii_disc_diagnostics_for_native_main_window_with_executor(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            diagnostics_options,
+            |_working_directory, diagnostics_plan| {
+                write_diagnostics_bundle(diagnostics_plan.diagnostics_directory_path(), "GameCube", "GZLE01", "The Wind Waker");
+                Ok("Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(diagnostics_result.diagnostics_summary.console_name(), "GameCube");
+        assert_eq!(diagnostics_result.diagnostics_summary.disc_id(), "GZLE01");
+        assert_eq!(diagnostics_result.diagnostics_summary.game_title(), "The Wind Waker");
+        assert_eq!(
+            diagnostics_result
+                .diagnostics_manifest
+                .main_dol_instruction_count,
+            18
+        );
+        assert!(
+            diagnostics_result
+                .formatted_output
+                .contains("Dolrus desktop GC/Wii diagnostics completed.")
+        );
+        assert!(
+            diagnostics_result
+                .formatted_output
+                .contains("copy-ready-command label=headless-launch")
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    fn write_diagnostics_bundle(
+        diagnostics_directory_path: &Path,
+        console_name: &str,
+        disc_id: &str,
+        game_title: &str,
+    ) {
+        fs::create_dir_all(diagnostics_directory_path).unwrap();
+        let inspection_json_file_path = diagnostics_directory_path.join("inspection.json");
+        let boot_state_json_file_path = diagnostics_directory_path.join("boot-state.json");
+        let main_dol_step_json_file_path = diagnostics_directory_path.join("main-dol-step.json");
+
+        fs::write(
+            &inspection_json_file_path,
+            format!(
+                r#"{{
+  "consoleName": "{console_name}",
+  "header": {{
+    "discId": "{disc_id}",
+    "gameTitle": "{game_title}"
+  }}
+}}"#
+            ),
+        )
+        .unwrap();
+        fs::write(
+            &boot_state_json_file_path,
+            r#"{
+  "launch": {
+    "programCounterHex": "0x80003100"
+  }
+}"#,
+        )
+        .unwrap();
+        fs::write(
+            &main_dol_step_json_file_path,
+            r#"{
+  "launch": {
+    "runOutcome": {
+      "stopReason": "reached instruction limit"
+    }
+  }
+}"#,
+        )
+        .unwrap();
+
+        let manifest = GcWiiDiscDiagnosticsManifest {
+            capture_format_version: 1,
+            disc_file_path: "C:/roms/disc.iso".to_owned(),
+            diagnostics_directory_path: diagnostics_directory_path.display().to_string(),
+            gamecube_ipl_file_path: None,
+            maximum_apploader_callback_instruction_count: 0x100,
+            main_dol_instruction_count: 18,
+            main_dol_trace_instruction_count: 0,
+            main_dol_read_capture_limit: 0,
+            main_dol_write_capture_limit: 0,
+            main_dol_capture_address_range_start_hex: None,
+            main_dol_capture_address_range_end_exclusive_hex: None,
+            wii_common_key_indexes: Vec::new(),
+            inspection_json_file_path: inspection_json_file_path.display().to_string(),
+            boot_state_json_file_path: boot_state_json_file_path.display().to_string(),
+            main_dol_step_json_file_path: main_dol_step_json_file_path.display().to_string(),
+        };
+        let manifest_json_file_path = GcWiiDiscDiagnosticsManifest::manifest_json_file_path(diagnostics_directory_path);
+        fs::write(&manifest_json_file_path, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    }
+
+    fn create_temporary_diagnostics_directory(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_directory = std::env::temp_dir().join(format!(
+            "dolrus-app-desktop-native-gc-wii-diagnostics-{test_name}-{}-{unique_suffix}",
+            std::process::id()
+        ));
+
+        if temporary_directory.exists() {
+            fs::remove_dir_all(&temporary_directory).unwrap();
+        }
+
+        fs::create_dir_all(&temporary_directory).unwrap();
+        temporary_directory
+    }
+}

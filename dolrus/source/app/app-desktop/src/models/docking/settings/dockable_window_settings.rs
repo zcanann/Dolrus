@@ -2,7 +2,8 @@ use crate::models::docking::builder::dock_builder::DockBuilder;
 use crate::models::docking::hierarchy::dock_node::DockNode;
 use crate::models::docking::hierarchy::types::dock_split_direction::DockSplitDirection;
 use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopStagedSessionsView,
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopGcWiiDiagnosticsView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView,
+    AppDesktopStagedSessionsView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::to_string_pretty;
@@ -41,7 +42,8 @@ impl DockSettingsConfig {
                         0.3,
                         DockBuilder::tab_node(AppDesktopLaunchPlanView::WINDOW_ID)
                             .push_tab(DockBuilder::window(AppDesktopLaunchPlanView::WINDOW_ID))
-                            .push_tab(DockBuilder::window(AppDesktopLaunchOutputView::WINDOW_ID)),
+                            .push_tab(DockBuilder::window(AppDesktopLaunchOutputView::WINDOW_ID))
+                            .push_tab(DockBuilder::window(AppDesktopGcWiiDiagnosticsView::WINDOW_ID)),
                     ),
             )
             .build();
