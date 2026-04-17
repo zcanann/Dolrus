@@ -8,6 +8,8 @@ mod app_desktop_main_window_gc_wii_diagnostics_controls;
 mod app_desktop_main_window_gc_wii_diagnostics_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs"]
 mod app_desktop_main_window_gc_wii_diagnostics_selection;
+#[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_direct_artifact_summary.rs"]
+mod app_desktop_main_window_gc_wii_direct_artifact_summary;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs"]
 mod app_desktop_main_window_gc_wii_direct_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_latest_result.rs"]
@@ -56,6 +58,7 @@ use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
     AppDesktopMainWindowGcWiiDiagnosticsSelection, DEFAULT_WII_COMMON_KEY_INDEX, format_gc_wii_common_key_bytes, format_gc_wii_common_key_indexes,
     parse_gc_wii_common_key_hex,
 };
+use self::app_desktop_main_window_gc_wii_direct_artifact_summary::build_gc_wii_direct_artifact_row_summary;
 use self::app_desktop_main_window_gc_wii_direct_execution::{
     AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionResult, execute_gc_wii_disc_direct_plan_for_native_main_window,
     gc_wii_direct_boot_state_artifact_file_path, gc_wii_direct_main_dol_step_artifact_file_path,
@@ -2428,17 +2431,17 @@ impl AppDesktopMainWindowState {
             if let Some(AppDesktopMainWindowGcWiiOutputKind::Direct(direct_execution_kind)) = self.last_gc_wii_output_kind
                 && let Some(direct_artifact_file_path) = self.direct_gc_wii_artifact_file_path(direct_execution_kind)
                 && let Some(artifact_title) = direct_execution_kind.artifact_title()
-                && let Some(artifact_description) = direct_execution_kind.artifact_open_description()
             {
                 let artifact_file_exists = direct_artifact_file_path.is_file();
+                let artifact_row_summary = build_gc_wii_direct_artifact_row_summary(direct_artifact_file_path, direct_execution_kind);
                 let artifact_row = draw_workspace_detail_row(
                     user_interface,
                     artifact_title,
-                    &format!("Path: {}", direct_artifact_file_path.display()),
-                    Some(artifact_description),
-                    if artifact_file_exists { "Present" } else { "Missing" },
+                    &artifact_row_summary.primary_detail,
+                    artifact_row_summary.secondary_detail.as_deref(),
+                    &artifact_row_summary.trailing_text,
                     false,
-                    artifact_file_exists,
+                    artifact_row_summary.is_ok,
                     &[WorkspaceActionButton::new("Open", artifact_file_exists, false)],
                 );
                 if artifact_row.button_clicked("Open") {

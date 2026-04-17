@@ -1,0 +1,27 @@
+Session: 2026-04-17 10:04:48
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability by turning direct boot-state and main-DOL artifacts into glanceable dock summaries, so the owner can see launch PCs, executed instruction counts, stop reason, and artifact health before opening the JSON.
+
+Summary:
+- Added a dedicated GC/Wii direct-artifact summary loader for the deprecated desktop main window that reads the JSON launch-capture artifacts already produced by `app-headless`.
+- Updated the Output dock direct-artifact row to show compact launch/main-DOL summary details instead of only a raw path plus description, while still keeping the artifact path visible and the Open action unchanged.
+- Marked malformed direct artifacts as `Unreadable` in the dock instead of silently treating them like healthy artifacts, which gives the owner a clearer signal when the JSON cannot be parsed back into a summary.
+- Added focused tests for boot-state summary loading, main-DOL summary loading, and unreadable direct-artifact handling.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_artifact_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-10-04-48.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated app_desktop_main_window_gc_wii_direct_artifact_summary -- --nocapture` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated open_last_gc_wii_direct_artifact_with_opener_uses_the_latest_main_dol_artifact_path -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they pre-existed this GC/Wii unit and are outside the requested area.
+- No ADR was needed because this session only improved presentation of existing direct-artifact data inside the current GC/Wii desktop seam and did not change crate boundaries or dependency direction.
+
+Most likely next step:
+- Reuse the same parsed direct-artifact summary data in the GC/Wii selection row or latest-result surfaces so the docked direct actions and persisted bundle views report comparable launch details without making the owner open JSON first.
