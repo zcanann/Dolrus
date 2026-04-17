@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 
 use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
 
+const DEFAULT_MAIN_DOL_CAPTURE_ADDRESS_START: u32 = 0x8000_3200;
+const DEFAULT_MAIN_DOL_CAPTURE_ADDRESS_END_EXCLUSIVE: u32 = 0x8000_3210;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct AppDesktopMainWindowGcWiiDiagnosticsSelection {
     selected_disc_file_path: Option<PathBuf>,
@@ -11,6 +14,7 @@ pub(super) struct AppDesktopMainWindowGcWiiDiagnosticsSelection {
     main_dol_trace_instruction_count: u64,
     main_dol_read_capture_limit: u64,
     main_dol_write_capture_limit: u64,
+    main_dol_capture_address_range: Option<(u32, u32)>,
 }
 
 impl Default for AppDesktopMainWindowGcWiiDiagnosticsSelection {
@@ -23,6 +27,7 @@ impl Default for AppDesktopMainWindowGcWiiDiagnosticsSelection {
             main_dol_trace_instruction_count: 0,
             main_dol_read_capture_limit: 0,
             main_dol_write_capture_limit: 0,
+            main_dol_capture_address_range: None,
         }
     }
 }
@@ -54,6 +59,10 @@ impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
 
     pub(super) fn main_dol_write_capture_limit(&self) -> u64 {
         self.main_dol_write_capture_limit
+    }
+
+    pub(super) const fn main_dol_capture_address_range(&self) -> Option<(u32, u32)> {
+        self.main_dol_capture_address_range
     }
 
     pub(super) fn set_selected_disc_file_path(
@@ -139,6 +148,59 @@ impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
         true
     }
 
+    pub(super) fn enable_main_dol_capture_address_range(&mut self) -> bool {
+        if self.main_dol_capture_address_range.is_some() {
+            return false;
+        }
+
+        self.main_dol_capture_address_range = Some((DEFAULT_MAIN_DOL_CAPTURE_ADDRESS_START, DEFAULT_MAIN_DOL_CAPTURE_ADDRESS_END_EXCLUSIVE));
+        true
+    }
+
+    pub(super) fn disable_main_dol_capture_address_range(&mut self) -> bool {
+        if self.main_dol_capture_address_range.is_none() {
+            return false;
+        }
+
+        self.main_dol_capture_address_range = None;
+        true
+    }
+
+    pub(super) fn set_main_dol_capture_address_range_start(
+        &mut self,
+        start_address: u32,
+    ) -> bool {
+        let Some((_current_start_address, current_end_address_exclusive)) = self.main_dol_capture_address_range else {
+            return false;
+        };
+
+        let clamped_start_address = start_address.min(u32::MAX - 1);
+        let clamped_end_address_exclusive = current_end_address_exclusive.max(clamped_start_address + 1);
+        if self.main_dol_capture_address_range == Some((clamped_start_address, clamped_end_address_exclusive)) {
+            return false;
+        }
+
+        self.main_dol_capture_address_range = Some((clamped_start_address, clamped_end_address_exclusive));
+        true
+    }
+
+    pub(super) fn set_main_dol_capture_address_range_end_exclusive(
+        &mut self,
+        end_address_exclusive: u32,
+    ) -> bool {
+        let Some((current_start_address, _current_end_address_exclusive)) = self.main_dol_capture_address_range else {
+            return false;
+        };
+
+        let clamped_end_address_exclusive = end_address_exclusive.max(current_start_address + 1);
+        if self.main_dol_capture_address_range == Some((current_start_address, clamped_end_address_exclusive)) {
+            return false;
+        }
+
+        self.main_dol_capture_address_range = Some((current_start_address, clamped_end_address_exclusive));
+        true
+    }
+
     pub(super) fn build_diagnostics_options(&self) -> Option<AppDesktopGcWiiDiscDiagnosticsOptions> {
         self.selected_disc_file_path
             .as_ref()
@@ -149,6 +211,9 @@ impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
                     .with_main_dol_trace_instruction_count(self.main_dol_trace_instruction_count)
                     .with_main_dol_read_capture_limit(self.main_dol_read_capture_limit)
                     .with_main_dol_write_capture_limit(self.main_dol_write_capture_limit);
+                if let Some((start_address, end_address_exclusive)) = self.main_dol_capture_address_range {
+                    diagnostics_options = diagnostics_options.with_main_dol_capture_address_range(start_address, end_address_exclusive);
+                }
                 if let Some(selected_gamecube_ipl_file_path) = &self.selected_gamecube_ipl_file_path {
                     diagnostics_options = diagnostics_options.with_gamecube_ipl_file_path(selected_gamecube_ipl_file_path.clone());
                 }
@@ -163,6 +228,13 @@ pub(super) fn format_gc_wii_capture_limit(capture_limit: u64) -> String {
         "unlimited".to_owned()
     } else {
         capture_limit.to_string()
+    }
+}
+
+pub(super) fn format_gc_wii_capture_address_range(main_dol_capture_address_range: Option<(u32, u32)>) -> String {
+    match main_dol_capture_address_range {
+        Some((start_address, end_address_exclusive)) => format!("[{start_address:#010X}, {end_address_exclusive:#010X})"),
+        None => "disabled".to_owned(),
     }
 }
 
@@ -182,6 +254,9 @@ mod tests {
         diagnostics_selection.set_main_dol_trace_instruction_count(5);
         diagnostics_selection.set_main_dol_read_capture_limit(9);
         diagnostics_selection.set_main_dol_write_capture_limit(7);
+        diagnostics_selection.enable_main_dol_capture_address_range();
+        diagnostics_selection.set_main_dol_capture_address_range_start(0x8000_3204);
+        diagnostics_selection.set_main_dol_capture_address_range_end_exclusive(0x8000_3214);
 
         let diagnostics_options = diagnostics_selection.build_diagnostics_options().unwrap();
 
@@ -192,6 +267,7 @@ mod tests {
         assert_eq!(diagnostics_options.main_dol_trace_instruction_count(), 5);
         assert_eq!(diagnostics_options.main_dol_read_capture_limit(), 9);
         assert_eq!(diagnostics_options.main_dol_write_capture_limit(), 7);
+        assert_eq!(diagnostics_options.main_dol_capture_address_range(), Some((0x8000_3204, 0x8000_3214)));
     }
 
     #[test]
@@ -201,5 +277,15 @@ mod tests {
         diagnostics_selection.set_main_dol_instruction_count(0);
 
         assert_eq!(diagnostics_selection.main_dol_instruction_count(), 1);
+    }
+
+    #[test]
+    fn main_dol_capture_address_range_stays_non_empty_when_the_start_moves_forward() {
+        let mut diagnostics_selection = AppDesktopMainWindowGcWiiDiagnosticsSelection::default();
+        diagnostics_selection.enable_main_dol_capture_address_range();
+
+        diagnostics_selection.set_main_dol_capture_address_range_start(0x8000_3210);
+
+        assert_eq!(diagnostics_selection.main_dol_capture_address_range(), Some((0x8000_3210, 0x8000_3211)));
     }
 }

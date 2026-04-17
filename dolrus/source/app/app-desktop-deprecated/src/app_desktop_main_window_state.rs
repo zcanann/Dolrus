@@ -36,7 +36,9 @@ use self::app_desktop_main_window_command_preview::{
 use self::app_desktop_main_window_gc_wii_diagnostics_execution::{
     AppDesktopMainWindowGcWiiDiagnosticsResult, execute_gc_wii_disc_diagnostics_for_native_main_window,
 };
-use self::app_desktop_main_window_gc_wii_diagnostics_selection::{AppDesktopMainWindowGcWiiDiagnosticsSelection, format_gc_wii_capture_limit};
+use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
+    AppDesktopMainWindowGcWiiDiagnosticsSelection, format_gc_wii_capture_address_range, format_gc_wii_capture_limit,
+};
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
 };
@@ -407,6 +409,60 @@ impl AppDesktopMainWindowState {
         if !self
             .gc_wii_diagnostics_selection
             .set_main_dol_write_capture_limit(main_dol_write_capture_limit)
+        {
+            return;
+        }
+
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    fn enable_gc_wii_main_dol_capture_address_range(&mut self) {
+        if !self
+            .gc_wii_diagnostics_selection
+            .enable_main_dol_capture_address_range()
+        {
+            return;
+        }
+
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    fn disable_gc_wii_main_dol_capture_address_range(&mut self) {
+        if !self
+            .gc_wii_diagnostics_selection
+            .disable_main_dol_capture_address_range()
+        {
+            return;
+        }
+
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    fn set_gc_wii_main_dol_capture_address_range_start(
+        &mut self,
+        start_address: u32,
+    ) {
+        if !self
+            .gc_wii_diagnostics_selection
+            .set_main_dol_capture_address_range_start(start_address)
+        {
+            return;
+        }
+
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    fn set_gc_wii_main_dol_capture_address_range_end_exclusive(
+        &mut self,
+        end_address_exclusive: u32,
+    ) {
+        if !self
+            .gc_wii_diagnostics_selection
+            .set_main_dol_capture_address_range_end_exclusive(end_address_exclusive)
         {
             return;
         }
@@ -1806,6 +1862,91 @@ impl AppDesktopMainWindowState {
                             }
                         });
                     });
+                user_interface.add_space(8.0);
+                Frame::new()
+                    .fill(workspace_theme.background_panel)
+                    .stroke(Stroke::new(1.0, workspace_theme.background_control_secondary_dark))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(8))
+                    .show(user_interface, |user_interface| {
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(
+                                RichText::new("Main-DOL Capture Address Range")
+                                    .strong()
+                                    .color(workspace_theme.foreground),
+                            );
+                            user_interface.add_space(user_interface.available_width());
+                            user_interface.label(
+                                RichText::new(format_gc_wii_capture_address_range(
+                                    self.gc_wii_diagnostics_selection.main_dol_capture_address_range(),
+                                ))
+                                .color(workspace_theme.foreground),
+                            );
+                        });
+                        user_interface.add_space(6.0);
+                        user_interface.label(
+                            RichText::new(
+                                "Optionally restricts captured main-DOL memory accesses to a half-open address window. Disable it to keep read and write capture global.",
+                            )
+                            .color(workspace_theme.foreground_preview),
+                        );
+                        user_interface.add_space(6.0);
+                        let capture_address_range_enabled =
+                            self.gc_wii_diagnostics_selection.main_dol_capture_address_range().is_some();
+                        let toggle_label = if capture_address_range_enabled {
+                            "Disable Range"
+                        } else {
+                            "Enable Range"
+                        };
+                        if draw_workspace_action_button(
+                            user_interface,
+                            toggle_label,
+                            !background_task_in_progress,
+                            capture_address_range_enabled,
+                        )
+                        .clicked()
+                        {
+                            if capture_address_range_enabled {
+                                self.disable_gc_wii_main_dol_capture_address_range();
+                            } else {
+                                self.enable_gc_wii_main_dol_capture_address_range();
+                            }
+                        }
+
+                        if let Some((start_address, end_address_exclusive)) =
+                            self.gc_wii_diagnostics_selection.main_dol_capture_address_range()
+                        {
+                            user_interface.add_space(6.0);
+                            user_interface.horizontal(|user_interface| {
+                                user_interface.label(RichText::new("Start").color(workspace_theme.foreground));
+                                let mut current_start_address = start_address;
+                                let start_response = user_interface.add_enabled(
+                                    !background_task_in_progress,
+                                    egui::DragValue::new(&mut current_start_address)
+                                        .range(0..=u32::MAX - 1)
+                                        .speed(1.0)
+                                        .hexadecimal(8, false, true),
+                                );
+                                if start_response.changed() {
+                                    self.set_gc_wii_main_dol_capture_address_range_start(current_start_address);
+                                }
+
+                                user_interface.add_space(12.0);
+                                user_interface.label(RichText::new("End (exclusive)").color(workspace_theme.foreground));
+                                let mut current_end_address_exclusive = end_address_exclusive;
+                                let end_response = user_interface.add_enabled(
+                                    !background_task_in_progress,
+                                    egui::DragValue::new(&mut current_end_address_exclusive)
+                                        .range(1..=u32::MAX)
+                                        .speed(1.0)
+                                        .hexadecimal(8, false, true),
+                                );
+                                if end_response.changed() {
+                                    self.set_gc_wii_main_dol_capture_address_range_end_exclusive(current_end_address_exclusive);
+                                }
+                            });
+                        }
+                    });
             } else {
                 user_interface.label(
                     RichText::new("No GC/Wii disc file is selected yet. Use Pick Disc to choose a GameCube or Wii image.")
@@ -1821,8 +1962,23 @@ impl AppDesktopMainWindowState {
                     "Summary fields are loaded back from the shared manifest and bundle artifacts written by the headless diagnostics command.",
                 );
                 user_interface.add_space(8.0);
+                let capture_address_range_text = match (
+                    last_gc_wii_diagnostics_result
+                        .diagnostics_manifest
+                        .main_dol_capture_address_range_start_hex
+                        .as_deref(),
+                    last_gc_wii_diagnostics_result
+                        .diagnostics_manifest
+                        .main_dol_capture_address_range_end_exclusive_hex
+                        .as_deref(),
+                ) {
+                    (Some(start_address), Some(end_address_exclusive)) => {
+                        format!("[{start_address}, {end_address_exclusive})")
+                    }
+                    _ => "disabled".to_owned(),
+                };
                 let summary_trailing_text = format!(
-                    "{} | {} | ap{} | {} instr | tr{} | r{} w{}",
+                    "{} | {} | ap{} | {} instr | tr{} | r{} w{} | {}",
                     last_gc_wii_diagnostics_result.diagnostics_summary.boot_program_counter_hex(),
                     last_gc_wii_diagnostics_result.diagnostics_summary.main_dol_stop_reason(),
                     last_gc_wii_diagnostics_result
@@ -1832,6 +1988,7 @@ impl AppDesktopMainWindowState {
                     last_gc_wii_diagnostics_result.diagnostics_manifest.main_dol_trace_instruction_count,
                     format_gc_wii_capture_limit(last_gc_wii_diagnostics_result.diagnostics_manifest.main_dol_read_capture_limit),
                     format_gc_wii_capture_limit(last_gc_wii_diagnostics_result.diagnostics_manifest.main_dol_write_capture_limit),
+                    capture_address_range_text,
                 );
                 draw_workspace_detail_row(
                     user_interface,
@@ -1887,7 +2044,7 @@ impl AppDesktopMainWindowState {
             show_workspace_section_header(
                 user_interface,
                 "Output",
-                "This dock supports the selected disc, an optional GameCube IPL file, the apploader callback budget, the main-DOL instruction count, the main-DOL trace count, and read/write capture limits. Wii common keys and capture-address overrides remain on the CLI for now.",
+                "This dock supports the selected disc, an optional GameCube IPL file, the apploader callback budget, the main-DOL instruction count, the main-DOL trace count, read/write capture limits, and optional capture-address overrides. Wii common keys remain on the CLI for now.",
             );
             user_interface.add_space(8.0);
 

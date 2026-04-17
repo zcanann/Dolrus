@@ -1100,6 +1100,9 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
     main_window_state.set_gc_wii_main_dol_trace_instruction_count(5);
     main_window_state.set_gc_wii_main_dol_read_capture_limit(6);
     main_window_state.set_gc_wii_main_dol_write_capture_limit(4);
+    main_window_state.enable_gc_wii_main_dol_capture_address_range();
+    main_window_state.set_gc_wii_main_dol_capture_address_range_start(0x8000_3204);
+    main_window_state.set_gc_wii_main_dol_capture_address_range_end_exclusive(0x8000_320C);
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
@@ -1142,6 +1145,16 @@ fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_st
             .contains("--main-dol-write-capture-limit 4")
     );
     assert!(
+        command_lines[1]
+            .command_line
+            .contains("--main-dol-capture-address-start 0x80003204")
+    );
+    assert!(
+        command_lines[1]
+            .command_line
+            .contains("--main-dol-capture-address-end 0x8000320C")
+    );
+    assert!(
         !command_lines[1]
             .command_line
             .contains("--max-apploader-callback-instructions 256 ")
@@ -1179,6 +1192,9 @@ fn build_current_gc_wii_diagnostics_options_include_the_selected_main_dol_contro
     main_window_state.set_gc_wii_main_dol_trace_instruction_count(5);
     main_window_state.set_gc_wii_main_dol_read_capture_limit(9);
     main_window_state.set_gc_wii_main_dol_write_capture_limit(7);
+    main_window_state.enable_gc_wii_main_dol_capture_address_range();
+    main_window_state.set_gc_wii_main_dol_capture_address_range_start(0x8000_3204);
+    main_window_state.set_gc_wii_main_dol_capture_address_range_end_exclusive(0x8000_3214);
 
     let diagnostics_options = main_window_state
         .build_current_gc_wii_diagnostics_options()
@@ -1190,6 +1206,7 @@ fn build_current_gc_wii_diagnostics_options_include_the_selected_main_dol_contro
     assert_eq!(diagnostics_options.main_dol_trace_instruction_count(), 5);
     assert_eq!(diagnostics_options.main_dol_read_capture_limit(), 9);
     assert_eq!(diagnostics_options.main_dol_write_capture_limit(), 7);
+    assert_eq!(diagnostics_options.main_dol_capture_address_range(), Some((0x8000_3204, 0x8000_3214)));
 }
 
 #[test]
