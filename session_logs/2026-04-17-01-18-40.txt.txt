@@ -1,0 +1,45 @@
+Session date: 2026-04-17 01:18:40
+
+Summary:
+- Chose a GBA bootability validation task in the active owner-ROM stop/wake startup lane instead of shifting into GC/Wii internals.
+- Expanded the shared stop/wake restaged-surface helper so aligned resume checkpoints now compare ARM7TDMI CPSR and saved PSR in addition to the existing machine and general-register surfaces.
+- Kept the pre-alignment second-iteration reentry fallthrough seam exempt from that PSR parity because that checkpoint intentionally stages a different status-register surface before loop-front alignment finishes.
+
+Why this task:
+- The current milestone still prioritizes GBA/core bootability, and the recent logs showed the stop/wake lane consolidating onto one shared parity helper.
+- That helper still left a real CPU execution surface uncovered: status-register state could drift while the tests continued to pass on runtime state and general registers alone.
+- Tightening the aligned stop/wake parity surface is higher leverage than another narrow assertion-pruning pass, and it stays inside GBA internals as requested.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`
+
+Implementation details:
+- Added CPSR parity checks to the shared stop/wake non-register surface helper by comparing `program_status_register().bits()`.
+- Added saved-PSR parity checks by comparing `saved_program_status_register().ok().map(|saved_program_status_register| saved_program_status_register.bits())`.
+- Split the helper’s internal surface-selection flagging so the aligned stop/wake checkpoints keep the stronger PSR comparison while the known pre-alignment reentry-fallthrough seam continues to skip both live-fetch and PSR parity.
+- Verified that the broader helper initially exposed a legitimate intentional divergence at the reentry fallthrough checkpoint, then encoded that exception directly in the helper boundary instead of weakening the aligned checkpoints.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, the owner-ROM stop/wake startup lane now guards aligned resume checkpoints against hidden CPSR/SPSR drift, which strengthens confidence that staged resume paths match real startup state beyond general-register parity alone.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside existing GBA machine integration coverage.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_preserves_waitstate_surface_and_clears_stale_game_pak_prefetch_credit -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- The first targeted test attempt hit a transient Windows linker lock on `target\debug\deps\emulation_gba_machine-5b5ba449b5759a7f.exe` (`LNK1104`). Removing the stale test executable and rerunning sequentially cleared the issue; the subsequent targeted tests and full workspace suite passed.
+
+Likely next step:
+- Continue broadening owner-ROM stop/wake parity only where the compared surfaces are truly expected to match, or move to the next GBA/core seam that adds owner-visible bootability rather than more narrow assertion cleanup.
