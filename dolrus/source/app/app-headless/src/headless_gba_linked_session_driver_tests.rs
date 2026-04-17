@@ -14,8 +14,8 @@ use crate::headless_gba_linked_session_driver_reporting::{
 };
 use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
 use crate::headless_gba_test_media::{
-    build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_e_reader_test_cartridge_rom,
-    build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
+    build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_e_reader_test_cartridge_rom, build_gyro_test_cartridge_rom,
+    build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom, build_tilt_test_cartridge_rom,
 };
 
 use super::HeadlessGbaLinkedSessionDriver;
@@ -508,6 +508,45 @@ fn set_machine_cartridge_e_reader_scan_enabled_discards_stale_completed_frame_pu
 }
 
 #[test]
+fn update_machine_cartridge_state_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-cartridge-update-publication-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(136);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&build_e_reader_test_cartridge_rom(0x0002_0000)),
+                )
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver
+                .update_machine_cartridge_state(0, None, &[&[0x12, 0x34]])
+                .unwrap();
+
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn set_machine_cartridge_light_sensor_luminance_level_discards_stale_completed_frame_publications() {
     std::thread::Builder::new()
         .name("app-headless-gba-driver-light-sensor-hardware-publication-reset-test".to_owned())
@@ -538,6 +577,213 @@ fn set_machine_cartridge_light_sensor_luminance_level_discards_stale_completed_f
                 .unwrap()
                 .unwrap();
             assert_eq!(cartridge_hardware_state.light_sensor_luminance_level(), Some(3));
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn set_machine_cartridge_gyro_sensor_sample_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-gyro-sensor-hardware-publication-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(137);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&build_gyro_test_cartridge_rom(0x0002_0000)),
+                )
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver
+                .set_machine_cartridge_gyro_sensor_sample(0, 0x0ABC)
+                .unwrap();
+
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.gyro_sensor_sample(), Some(0x0ABC));
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn set_machine_cartridge_tilt_sensor_sample_levels_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-tilt-sensor-hardware-publication-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(138);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&build_tilt_test_cartridge_rom(0x0002_0000)),
+                )
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver
+                .set_machine_cartridge_tilt_sensor_sample_levels(0, 0x0345, 0x0678)
+                .unwrap();
+
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.tilt_sensor_sample_levels(), Some((0x0345, 0x0678)));
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn set_machine_cartridge_e_reader_scan_height_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-e-reader-height-publication-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(139);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&build_e_reader_test_cartridge_rom(0x0002_0000)),
+                )
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver
+                .set_machine_cartridge_e_reader_scan_height(0, 14)
+                .unwrap();
+
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.e_reader_configured_scan_height(), 14);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn advance_machine_cartridge_e_reader_scanline_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-e-reader-advance-publication-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(140);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&build_e_reader_test_cartridge_rom(0x0002_0000)),
+                )
+                .unwrap();
+            driver
+                .update_machine_cartridge_state(0, None, &[&[0x12, 0x34]])
+                .unwrap();
+            driver.set_machine_cartridge_e_reader_scan_height(0, 2).unwrap();
+            driver
+                .set_machine_cartridge_e_reader_scan_enabled(0, true)
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver.advance_machine_cartridge_e_reader_scanline(0).unwrap();
+
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(cartridge_hardware_state.e_reader_scan_enabled());
+            assert_eq!(cartridge_hardware_state.e_reader_scan_y(), 1);
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn reset_machine_cartridge_e_reader_discards_stale_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-e-reader-reset-publication-reset-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(141);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&build_e_reader_test_cartridge_rom(0x0002_0000)),
+                )
+                .unwrap();
+            driver
+                .update_machine_cartridge_state(0, None, &[&[0x12, 0x34]])
+                .unwrap();
+            driver.set_machine_cartridge_e_reader_scan_height(0, 2).unwrap();
+            driver
+                .set_machine_cartridge_e_reader_scan_enabled(0, true)
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver.reset_machine_cartridge_e_reader(0).unwrap();
+
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(!cartridge_hardware_state.e_reader_scan_enabled());
+            assert_eq!(cartridge_hardware_state.e_reader_configured_scan_height(), 2);
             assert_eq!(driver.queued_completed_frame_publication_count(), 0);
             assert!(driver.drain_completed_frame_publications().is_empty());
         })

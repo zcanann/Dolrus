@@ -1,0 +1,47 @@
+Session date: 2026-04-17 13:07:13
+
+Summary:
+- Followed the execution runbook, reread the requested docs and recent lane logs, and avoided the active GC/Wii internals lane.
+- Chose a bounded headless GBA launch-path task instead of a third consecutive desktop UX pass: tighten stale frame invalidation coverage for owner-driven cartridge and sensor mutations.
+- Added regression coverage for the remaining untested owner mutation paths so queued completed-frame publications cannot survive cartridge-state changes and later leak into HTML/BMP launch artifacts.
+
+Why this task:
+- The README still prioritizes practical launchability and visible output over more desktop polish, and the last two lane logs had already spent two consecutive sessions in desktop state/shell work.
+- Recent `app-headless` work had already fixed stale queued frame publications for some owner updates, but repo state still left several cartridge/sensor mutation paths without direct regression coverage.
+- Those paths sit directly on the current real-client bridge for GBA bring-up, so protecting them is higher leverage than another narrow launcher wording or persistence pass.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+- `session_logs/2026-04-17-13-07-13.txt.txt`
+
+Implementation details:
+- Routed cartridge-state refreshes through the same stale completed-frame discard helper already used by the other owner mutation entry points in `HeadlessGbaLinkedSessionDriver`.
+- Added direct driver regressions covering stale completed-frame invalidation for:
+  - cartridge-state refreshes,
+  - gyro sensor sample changes,
+  - tilt sensor sample changes,
+  - e-Reader scan-height changes,
+  - e-Reader scanline advances,
+  - e-Reader resets.
+- Each regression also asserts the intended hardware-state change landed, so the tests protect both the mutation itself and the queue reset expected by the artifact pipeline.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the current GBA HTML/BMP artifact bridge is better protected against leaking stale pre-update frames after owner-side cartridge and sensor mutations.
+
+Architecture / scope notes:
+- The work stayed in `app-headless` and did not change crate boundaries.
+- No ADR was needed.
+- GC/Wii emulation internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Take the next owner-visible GBA/core task beyond artifact-queue correctness, likely a bring-up seam that improves real bootability or visible behavior rather than another desktop persistence/status pass.
