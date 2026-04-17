@@ -89,7 +89,9 @@ use self::app_desktop_main_window_workspace_widgets::{
     WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, draw_workspace_list_row, fit_bitmap_into_available_space,
     show_workspace_section_header,
 };
+use crate::app_desktop_gba_path_recovery::{normalize_gba_file_path, normalize_gba_launch_plan, normalize_optional_gba_file_path};
 use crate::app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process_for_file_path;
+use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 use crate::{
     AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiBrowseCatalog, AppDesktopGcWiiDiscDiagnosticsPlan,
     build_gba_open_bitmap_launch_plan, build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan,
@@ -211,7 +213,12 @@ impl AppDesktopMainWindowState {
         &mut self,
         persisted_state: AppDesktopMainWindowPersistedState,
     ) {
-        self.selected_repo_rom_file_paths = persisted_state.selected_repo_rom_file_paths;
+        let repository_root = discover_repository_root(&self.working_directory, current_executable_directory().as_deref());
+        self.selected_repo_rom_file_paths = persisted_state
+            .selected_repo_rom_file_paths
+            .into_iter()
+            .map(|selected_repo_rom_file_path| normalize_gba_file_path(selected_repo_rom_file_path.as_path(), repository_root.as_deref()))
+            .collect();
         retain_selected_repo_rom_file_paths_in_catalog(&mut self.selected_repo_rom_file_paths, &self.browse_catalog);
         self.selected_direct_rom_file_paths = persisted_state.selected_direct_rom_file_paths;
         retain_existing_direct_rom_file_paths(&mut self.selected_direct_rom_file_paths);
@@ -261,18 +268,21 @@ impl AppDesktopMainWindowState {
         &mut self,
         last_successful_launch_record: AppDesktopMainWindowPersistedLaunchRecord,
     ) {
+        let repository_root = discover_repository_root(&self.working_directory, current_executable_directory().as_deref());
         let AppDesktopMainWindowPersistedLaunchRecord {
             launch_plan,
             headless_output,
             opened_html_viewer_file_path,
             html_viewer_open_error_message,
         } = last_successful_launch_record;
-        let persisted_launch_plan = launch_plan.clone();
+        let normalized_launch_plan = normalize_gba_launch_plan(&launch_plan, repository_root.as_deref());
+        let normalized_opened_html_viewer_file_path = normalize_optional_gba_file_path(opened_html_viewer_file_path.as_deref(), repository_root.as_deref());
+        let persisted_launch_plan = normalized_launch_plan.clone();
         match restore_gba_launch_result_with_bitmap_fallback(
             &self.working_directory,
-            launch_plan,
+            normalized_launch_plan,
             headless_output,
-            opened_html_viewer_file_path,
+            normalized_opened_html_viewer_file_path,
             html_viewer_open_error_message,
         ) {
             Ok(restored_launch_result) => {

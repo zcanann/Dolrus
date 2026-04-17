@@ -7,6 +7,7 @@ mod app_desktop_gba_cli_command;
 mod app_desktop_gba_failure_report;
 mod app_desktop_gba_launch_plan;
 mod app_desktop_gba_launch_runner;
+mod app_desktop_gba_path_recovery;
 mod app_desktop_gba_rom_file_path;
 mod app_desktop_gba_viewer_process;
 mod app_desktop_gc_wii_browse_catalog;

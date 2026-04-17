@@ -1,0 +1,54 @@
+Session date: 2026-04-17 12:39:26
+
+Summary:
+- Followed the execution runbook, reread the requested docs/logs, avoided the active GC/Wii lane, and deliberately moved away from a third consecutive pass in the same narrow desktop launch-status seam.
+- Added GBA persisted-path recovery for repo-managed desktop state so repo-root moves or lane/worktree changes recover repo GBA selections and the last successful GBA launch record instead of silently dropping or leaving stale old-root paths behind.
+- Kept the change scoped to the owner-visible desktop restart/reopen loop and left direct external ROM selections on exact-path semantics rather than guessing at unrelated non-repo recovery.
+
+Why this task:
+- The README still prioritizes a practical browse/open-to-pixels loop, and the last two sessions were both in the narrow combined-launch HTML viewer status/persistence seam.
+- Anti-stall guidance in the README argues against spending a third straight session on the same narrow UX polish area when another higher-leverage launch-path gap exists.
+- GC/Wii already had explicit stale repo-relative path recovery helpers for persisted diagnostics paths, but the GBA desktop persistence path still mostly dropped stale repo selections and stale launch-plan paths outright.
+- That meant moving the repo root, working from a different lane/worktree, or restoring persisted desktop state under a different path could lose repo GBA selections or fail to rehydrate the last successful GBA launch even when the same repo-managed ROMs and capture paths still existed in the current repository.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_path_recovery.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- `session_logs/2026-04-17-12-39-26.txt.txt`
+
+Implementation details:
+- Added a new internal GBA path recovery module for repo-managed desktop paths:
+  - exact existing files are kept as-is,
+  - stale repo-relative `game_library/gba...`, `game_library/gba_bios.bin`, and `captures/...` paths are normalized against the current repository root,
+  - launch-plan normalization rebases repo-managed media and capture targets while preserving direct external-path behavior.
+- Updated `AppDesktopMainWindowState::apply_persisted_state` so persisted repo GBA selections are normalized against the current repo root before catalog filtering.
+- Updated `restore_last_successful_launch_record` so persisted GBA launch plans and persisted HTML viewer output paths are normalized against the current repo root before bitmap restore/replay fallback runs.
+- Left direct picked-file selections on exact existing-path retention only, because recovering arbitrary non-repo external file paths by suffix would be guessy and risk incorrect matches.
+- Added focused regressions covering:
+  - the new GBA path recovery helper behavior,
+  - launch-plan normalization for stale repo-relative media and capture outputs, and
+  - desktop startup restoring stale repo-relative GBA selections plus the last successful bitmap launch from the current repository root.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the docked desktop GBA restart/reopen flow now survives repo-root drift for repo-managed selections and persisted launch records instead of degrading into dropped state or stale old-root paths.
+
+Architecture / scope notes:
+- This stayed inside `app-desktop-deprecated` desktop persistence/state restoration and did not change layer boundaries.
+- No ADR was needed.
+- GC/Wii internals were intentionally avoided except for following the existing repo-relative recovery pattern already established there.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue improving owner-visible desktop GBA usability outside this stale-path recovery seam, likely by addressing another practical browse/open/debug gap in the docked launcher path or by taking the next visible-behavior GBA core step rather than looping back into launch-status wording again.

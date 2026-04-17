@@ -1902,6 +1902,102 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
 }
 
 #[test]
+fn app_new_restores_repo_relative_gba_paths_from_the_current_repository_root() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-gba-stale-repo-paths");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let current_repo_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.gba");
+    let current_bitmap_file_path = temporary_repository_root
+        .join("captures")
+        .join("app-desktop-gba-session.bmp");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let browse_catalog = AppDesktopGbaBrowseCatalog {
+        rom_entries: vec![AppDesktopGbaBrowseEntry {
+            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
+            cartridge_rom_file_path: current_repo_rom_file_path.clone(),
+            cartridge_save_file_path: current_repo_rom_file_path.with_extension("sav"),
+            cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
+        }],
+        unavailable_reason: None,
+    };
+    let persisted_launch_plan = AppDesktopGbaLaunchPlan {
+        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+            console_index: 0,
+            bios_file_path: Some(PathBuf::from("X:/old-root/game_library/gba_bios.bin")),
+            cartridge_rom_file_path: PathBuf::from("X:/old-root/game_library/gba/Golden Sun.gba"),
+            cartridge_save_file_path: None,
+            cartridge_save_output_file_path: PathBuf::from("X:/old-root/game_library/gba/Golden Sun.sav"),
+        }],
+        render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+        render_output_file_path: PathBuf::from("X:/old-root/captures/app-desktop-gba-session.bmp"),
+        bitmap_output_file_path: None,
+    };
+
+    fs::write(&current_repo_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::create_dir_all(current_bitmap_file_path.parent().unwrap()).unwrap();
+    fs::write(
+        &current_bitmap_file_path,
+        build_test_bitmap_bytes(2, 1, false, &[[0x11, 0x22, 0x33, 0xFF], [0x44, 0x55, 0x66, 0xFF]]),
+    )
+    .unwrap();
+    save_persisted_main_window_state(
+        &state_file_path,
+        &AppDesktopMainWindowPersistedState {
+            selected_repo_rom_file_paths: vec![PathBuf::from("X:/old-root/game_library/gba/Golden Sun.gba")],
+            selected_direct_rom_file_paths: Vec::new(),
+            active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
+            last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
+                launch_plan: persisted_launch_plan,
+                headless_output: "Published frames: 1.".to_owned(),
+                opened_html_viewer_file_path: None,
+                html_viewer_open_error_message: None,
+            }),
+            last_successful_gc_wii_diagnostics_record: None,
+        },
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+    let restored_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
+
+    assert_eq!(main_window_state.selected_repo_rom_file_paths, vec![current_repo_rom_file_path.clone()]);
+    assert_eq!(
+        main_window_state
+            .last_attempted_launch_plan
+            .as_ref()
+            .unwrap()
+            .console_launch_plans()[0]
+            .cartridge_rom_file_path(),
+        current_repo_rom_file_path.as_path()
+    );
+    assert_eq!(
+        restored_launch_result.launch_plan.console_launch_plans()[0].cartridge_rom_file_path(),
+        current_repo_rom_file_path.as_path()
+    );
+    assert_eq!(
+        restored_launch_result
+            .bitmap_capture
+            .as_ref()
+            .unwrap()
+            .file_path(),
+        current_bitmap_file_path.as_path()
+    );
+    assert_eq!(main_window_state.last_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn refresh_browse_catalog_reloads_repo_entries_after_starting_empty() {
     let temporary_repository_root = create_repository_layout_without_gba_directory("refresh-browse-catalog-from-empty");
     let nested_working_directory = temporary_repository_root.join("dolrus");
