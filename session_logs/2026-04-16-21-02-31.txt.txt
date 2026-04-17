@@ -1,0 +1,46 @@
+Session: 2026-04-16 21:02:31
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-20-35-04.txt.txt`
+- `session_logs/2026-04-16-20-24-58.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten the owner-ROM startup stop/wake restaged loop-front handoff so the full-startup-entry machine and the restaged loop-front machine agree on the real loop-front resume-completion surface with the hidden runtime state that later loop-tail work depends on.
+
+Why this task:
+- The active GBA bootability lane is still the owner-ROM startup stop/wake investigation.
+- Recent sessions had already pushed the comparison through the staged IRQ return and the real loop-front completion boundary, which made the next likely leverage point the first post-loop-front tail seam.
+- Probing that deeper seam immediately exposed that the synthetic restaged loop-front machine was still carrying hidden startup scaffolding instead of the real transfer-table and mode-two repeat timing state.
+- Fixing those missing surfaces was the smallest real unblocker before chasing the later mode-two / iteration-return scratch-register divergence.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`.
+  - `stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface` now seeds `OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS` with the real loop transfer-table pointer instead of leaving the startup sentinel behind.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_test_support.rs`.
+  - `seed_owner_rom_stop_request_state` now also seeds the owner-ROM startup mode-two repeat timing bytes (`repeat delay = 0x0A`, `repeat interval = 0x02`) alongside the existing stop-request hardware/input state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Reloaded the restaged loop-front machine with the real flag-service and live loop-front/loop-tail cartridge bytes before the stop/wake resume comparisons continue.
+  - Expanded the shared stop/wake comparison helper to validate runtime loop progress, runtime table pointer, shared callback surface slots, and mode-two repeat timing bytes instead of only the earlier register/prefetch fields.
+  - Strengthened the existing real loop-front resume-completion regression with concrete assertions for the repeat delay and repeat interval bytes in addition to the previously-checked restored IO state and SoundBias activity.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup-entry vs. restaged-loop-front stop/wake comparison now restores and validates the hidden runtime table and mode-two repeat timing surfaces that the resumed loop tail depends on, instead of only matching the visible stop-path registers.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine stop_wake_resume_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Re-open the next deeper stop/wake seam past the loop-front completion boundary and isolate the remaining post-loop-front mode-two / iteration-return scratch-register divergence now that the restaged machine no longer carries the stale transfer-table sentinel or default repeat-timing bytes.
