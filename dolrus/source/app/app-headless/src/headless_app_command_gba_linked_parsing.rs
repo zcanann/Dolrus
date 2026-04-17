@@ -207,71 +207,71 @@ pub(super) fn parse_gba_linked_wait_joybus_host_work_arguments(
     joybus_bootstrap.validate_against_program_load_files(&program_load_files)?;
     reject_missing_html_viewer_render_request(html_viewer_output_file_path.as_deref(), open_html_viewer_after_render)?;
 
-    Ok(if let (Some(html_viewer_output_file_path), Some(bitmap_output_file_path)) =
-        (html_viewer_output_file_path, bitmap_output_file_path)
-    {
-        build_gba_linked_session_artifact_command(
-            configuration,
-            output_detail,
-            program_load_files,
-            HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
-            HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
-            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
-            HeadlessGbaLinkedSessionInputScript::default(),
-            joybus_bootstrap,
-            HeadlessGbaLinkedSessionJoybusModeScript::default(),
-            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
-            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
-            html_viewer_output_file_path,
-            open_html_viewer_after_render,
-            bitmap_output_file_path,
-        )
-    } else if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
-        build_gba_linked_session_html_command(
-            configuration,
-            output_detail,
-            program_load_files,
-            HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
-            HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
-            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
-            HeadlessGbaLinkedSessionInputScript::default(),
-            joybus_bootstrap,
-            HeadlessGbaLinkedSessionJoybusModeScript::default(),
-            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
-            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
-            html_viewer_output_file_path,
-            open_html_viewer_after_render,
-        )
-    } else if let Some(bitmap_output_file_path) = bitmap_output_file_path {
-        build_gba_linked_session_bitmap_command(
-            configuration,
-            output_detail,
-            program_load_files,
-            HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
-            HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
-            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
-            HeadlessGbaLinkedSessionInputScript::default(),
-            joybus_bootstrap,
-            HeadlessGbaLinkedSessionJoybusModeScript::default(),
-            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
-            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
-            bitmap_output_file_path,
-        )
-    } else {
-        build_gba_linked_session_command(
-            configuration,
-            output_detail,
-            program_load_files,
-            HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
-            HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
-            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
-            HeadlessGbaLinkedSessionInputScript::default(),
-            joybus_bootstrap,
-            HeadlessGbaLinkedSessionJoybusModeScript::default(),
-            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
-            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
-        )
-    })
+    Ok(
+        if let (Some(html_viewer_output_file_path), Some(bitmap_output_file_path)) = (html_viewer_output_file_path, bitmap_output_file_path) {
+            build_gba_linked_session_artifact_command(
+                configuration,
+                output_detail,
+                program_load_files,
+                HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_bootstrap,
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+                html_viewer_output_file_path,
+                open_html_viewer_after_render,
+                bitmap_output_file_path,
+            )
+        } else if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
+            build_gba_linked_session_html_command(
+                configuration,
+                output_detail,
+                program_load_files,
+                HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_bootstrap,
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+                html_viewer_output_file_path,
+                open_html_viewer_after_render,
+            )
+        } else if let Some(bitmap_output_file_path) = bitmap_output_file_path {
+            build_gba_linked_session_bitmap_command(
+                configuration,
+                output_detail,
+                program_load_files,
+                HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_bootstrap,
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+                bitmap_output_file_path,
+            )
+        } else {
+            build_gba_linked_session_command(
+                configuration,
+                output_detail,
+                program_load_files,
+                HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_bootstrap,
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+        },
+    )
 }
 
 fn parse_gba_linked_command_arguments(
@@ -645,71 +645,71 @@ fn parse_gba_linked_command_arguments(
     joybus_bootstrap.validate_against_program_load_files(&program_load_files)?;
     reject_missing_html_viewer_render_request(html_viewer_output_file_path.as_deref(), open_html_viewer_after_render)?;
 
-    Ok(if let (Some(html_viewer_output_file_path), Some(bitmap_output_file_path)) =
-        (html_viewer_output_file_path, bitmap_output_file_path)
-    {
-        build_gba_linked_session_artifact_command(
-            configuration,
-            output_detail,
-            program_load_files,
-            program_update_files,
-            cartridge_save_writeback_files,
-            cartridge_save_writeback_script,
-            input_script,
-            joybus_bootstrap,
-            joybus_mode_script,
-            joybus_host_transfer_script,
-            joybus_packet_script,
-            html_viewer_output_file_path,
-            open_html_viewer_after_render,
-            bitmap_output_file_path,
-        )
-    } else if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
-        build_gba_linked_session_html_command(
-            configuration,
-            output_detail,
-            program_load_files,
-            program_update_files,
-            cartridge_save_writeback_files,
-            cartridge_save_writeback_script,
-            input_script,
-            joybus_bootstrap,
-            joybus_mode_script,
-            joybus_host_transfer_script,
-            joybus_packet_script,
-            html_viewer_output_file_path,
-            open_html_viewer_after_render,
-        )
-    } else if let Some(bitmap_output_file_path) = bitmap_output_file_path {
-        build_gba_linked_session_bitmap_command(
-            configuration,
-            output_detail,
-            program_load_files,
-            program_update_files,
-            cartridge_save_writeback_files,
-            cartridge_save_writeback_script,
-            input_script,
-            joybus_bootstrap,
-            joybus_mode_script,
-            joybus_host_transfer_script,
-            joybus_packet_script,
-            bitmap_output_file_path,
-        )
-    } else {
-        build_gba_linked_session_command(
-            configuration,
-            output_detail,
-            program_load_files,
-            program_update_files,
-            cartridge_save_writeback_files,
-            cartridge_save_writeback_script,
-            input_script,
-            joybus_bootstrap,
-            joybus_mode_script,
-            joybus_host_transfer_script,
-            joybus_packet_script,
-        )
-    })
+    Ok(
+        if let (Some(html_viewer_output_file_path), Some(bitmap_output_file_path)) = (html_viewer_output_file_path, bitmap_output_file_path) {
+            build_gba_linked_session_artifact_command(
+                configuration,
+                output_detail,
+                program_load_files,
+                program_update_files,
+                cartridge_save_writeback_files,
+                cartridge_save_writeback_script,
+                input_script,
+                joybus_bootstrap,
+                joybus_mode_script,
+                joybus_host_transfer_script,
+                joybus_packet_script,
+                html_viewer_output_file_path,
+                open_html_viewer_after_render,
+                bitmap_output_file_path,
+            )
+        } else if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
+            build_gba_linked_session_html_command(
+                configuration,
+                output_detail,
+                program_load_files,
+                program_update_files,
+                cartridge_save_writeback_files,
+                cartridge_save_writeback_script,
+                input_script,
+                joybus_bootstrap,
+                joybus_mode_script,
+                joybus_host_transfer_script,
+                joybus_packet_script,
+                html_viewer_output_file_path,
+                open_html_viewer_after_render,
+            )
+        } else if let Some(bitmap_output_file_path) = bitmap_output_file_path {
+            build_gba_linked_session_bitmap_command(
+                configuration,
+                output_detail,
+                program_load_files,
+                program_update_files,
+                cartridge_save_writeback_files,
+                cartridge_save_writeback_script,
+                input_script,
+                joybus_bootstrap,
+                joybus_mode_script,
+                joybus_host_transfer_script,
+                joybus_packet_script,
+                bitmap_output_file_path,
+            )
+        } else {
+            build_gba_linked_session_command(
+                configuration,
+                output_detail,
+                program_load_files,
+                program_update_files,
+                cartridge_save_writeback_files,
+                cartridge_save_writeback_script,
+                input_script,
+                joybus_bootstrap,
+                joybus_mode_script,
+                joybus_host_transfer_script,
+                joybus_packet_script,
+            )
+        },
+    )
 }
 
 fn parse_step_enabled_state(
