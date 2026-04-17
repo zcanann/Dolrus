@@ -1,0 +1,47 @@
+Session: 2026-04-16 21:28:46
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-21-18-13.txt.txt`
+- `session_logs/2026-04-16-21-02-31.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Burn down obsolete owner-ROM stop/wake prefetch-debugging tests that were no longer protecting unique GBA startup behavior, while keeping the one focused regression that still proves the real prefetch-alignment seam and stop-boundary reachability.
+
+Why this task:
+- The active recent GBA lane is still the owner-ROM startup stop/wake investigation.
+- The newest sessions pushed the comparison surface much deeper, through the staged IRQ return, the real loop-front completion boundary, and the first remaining mode-two return divergence.
+- That made the old prefetch-alignment file a drag point: it still contained one explicitly obsolete ignored test plus additional debug-oriented cases that manually recreated internal prefetch credit or exhaustively compared post-alignment machine state that the newer resume regressions now cover more meaningfully.
+- Removing that stale scaffolding reduces noise in the current bring-up lane without touching GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`.
+  - Deleted the obsolete ignored divergence test that was already marked as superseded by the seeded startup waitstate surface.
+  - Deleted the debug-only prefetch-credit recreation test that manually copied internal Game Pak prefetch state between machines.
+  - Deleted the large exhaustive post-alignment comparison harness that stepped instruction-by-instruction to the stop boundary with a giant diagnostic panic surface.
+  - Kept a single focused regression that still validates the owner-ROM stop/wake lane reaches the real `0x08019A66` prefetch-alignment seam and then reaches the real stop boundary with live flag-service bytes.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup stop/wake suite now keeps the meaningful prefetch-alignment regression while dropping stale or overly internal scaffolding that was slowing down and cluttering the active bring-up lane.
+
+Architecture / cleanup notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was removal of obsolete test scaffolding, not a new architecture decision.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine stop_wake -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue controlled burn in the same owner-ROM startup surface by looking for other superseded stop/wake micro-regressions that are now covered by the deeper resume-mode comparisons, especially any tests that directly manipulate internal scratch or timing state instead of protecting a real startup seam.

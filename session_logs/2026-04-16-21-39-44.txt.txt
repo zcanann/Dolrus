@@ -1,0 +1,49 @@
+Session: 2026-04-16 21:39:44
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-21-28-46.txt.txt`
+- `session_logs/2026-04-16-21-18-13.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Restore the missing owner-ROM stop/wake tail carryover byte in the seeded second-iteration restaging path so the full startup-entry machine and the restaged loop-front machine stay aligned through the real mode-two return boundary after stop/wake resume.
+
+Why this task:
+- The active GBA bootability lane was still the owner-ROM stop/wake resume path.
+- The most recent execution log had already narrowed the first surviving mismatch to the mode-two return boundary after the staged IRQ return.
+- A targeted instruction trace showed the divergence actually began earlier in the tail lane: both paths loaded `runtime_table_base + 0x889` (`0x0300_0BD5`), but the full startup-entry path carried `0x20` there while the restaged stop-request machine still had `0x00`.
+- That made the highest-leverage move the smallest real unblocker in the same lane: seed the missing carryover in the shared stop-request restaging helper and upgrade the regression from “known divergence” to full alignment.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`.
+  - Added `OWNER_ROM_RUNTIME_LOOP_TAIL_MODE_TWO_CARRYOVER_BYTE_ADDRESS` for `runtime_table_base + 0x889`, the tail/mode-two carryover byte the trace exposed.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_test_support.rs`.
+  - `seed_owner_rom_stop_request_state` now seeds the new tail/mode-two carryover byte to `0x20` alongside the existing runtime option, stop-request hardware flag, and mode-two repeat state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Expanded the shared comparison surface to include the new tail/mode-two carryover byte so future restaging drift at `+0x889` is caught immediately.
+  - Replaced the previous “remaining mode-two return divergence surface” regression with a stronger passing regression that now asserts full machine/register alignment through the real mode-two return boundary after stop/wake resume.
+  - Locked in the observed stabilized carryover byte value of `0x22` at that boundary.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM stop/wake resume lane no longer drifts in the pre-mode-two tail path because the restaged loop-front machine now carries the same `+0x889` tail state as the full startup-entry path, and the comparison stays aligned through the real mode-two return boundary.
+
+Workspace note:
+- The workspace already contained an uncommitted controlled-burn change from the immediately previous lane session (`owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs` plus `session_logs/2026-04-16-21-28-46.txt.txt`). I kept that change because it still cleanly supports the same active GBA bring-up lane and does not conflict with this execution-step fix.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine stop_wake_resume_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue one seam deeper in the same owner-ROM stop/wake resume lane by extending the startup-entry vs. restaged-loop-front comparison past the now-aligned mode-two return boundary and into tail-final-service / iteration-return behavior, so the next surviving carryover mismatch is isolated with the expanded surface already in place.
