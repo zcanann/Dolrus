@@ -25,14 +25,14 @@ use eframe::egui::{
     self, Align, Color32, ColorImage, CornerRadius, Frame, Id, Layout, Margin, Rect, Response, RichText, Sense, Stroke, TextureHandle, UiBuilder, pos2, vec2,
 };
 use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
-use platform_file_dialog::{pick_gba_rom_file_paths, pick_gc_wii_disc_file_path};
+use platform_file_dialog::{pick_gamecube_ipl_file_path, pick_gba_rom_file_paths, pick_gc_wii_disc_file_path};
 
 use self::app_desktop_main_window_command_preview::{
     AppDesktopMainWindowCommandLine, build_main_window_command_lines, show_active_main_window_command_preview_section, show_main_window_command_line,
     show_main_window_selection_summary,
 };
 use self::app_desktop_main_window_gc_wii_diagnostics_execution::{
-    AppDesktopMainWindowGcWiiDiagnosticsResult, build_default_gc_wii_disc_diagnostics_options, execute_gc_wii_disc_diagnostics_for_native_main_window,
+    AppDesktopMainWindowGcWiiDiagnosticsResult, build_native_main_window_gc_wii_diagnostics_options, execute_gc_wii_disc_diagnostics_for_native_main_window,
 };
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
@@ -53,8 +53,9 @@ use self::app_desktop_main_window_workspace_widgets::{
 };
 use crate::app_desktop_command_line::build_command_line_from_tokens;
 use crate::{
-    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan,
-    build_gc_wii_disc_diagnostics_plan, load_gba_game_library_browse_catalog,
+    AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiDiscDiagnosticsOptions,
+    AppDesktopGcWiiDiscDiagnosticsPlan, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan,
+    load_gba_game_library_browse_catalog,
 };
 
 const MAIN_WINDOW_TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -80,6 +81,7 @@ pub struct AppDesktopMainWindowState {
     selected_repo_rom_file_paths: Vec<PathBuf>,
     selected_direct_rom_file_paths: Vec<PathBuf>,
     selected_gc_wii_disc_file_path: Option<PathBuf>,
+    selected_gamecube_ipl_file_path: Option<PathBuf>,
     active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     last_attempted_launch_plan: Option<AppDesktopGbaLaunchPlan>,
     last_launch_result: Option<AppDesktopMainWindowLaunchResult>,
@@ -108,6 +110,7 @@ impl AppDesktopMainWindowState {
             selected_repo_rom_file_paths: Vec::new(),
             selected_direct_rom_file_paths: Vec::new(),
             selected_gc_wii_disc_file_path: None,
+            selected_gamecube_ipl_file_path: None,
             active_staged_selection_source: None,
             last_attempted_launch_plan: None,
             last_launch_result: None,
@@ -295,8 +298,26 @@ impl AppDesktopMainWindowState {
         }
     }
 
+    pub fn pick_gamecube_ipl_file_selection(&mut self) {
+        match pick_gamecube_ipl_file_path(&self.working_directory) {
+            Ok(Some(selected_gamecube_ipl_file_path)) => {
+                self.selected_gamecube_ipl_file_path = Some(selected_gamecube_ipl_file_path);
+                self.last_gc_wii_error_message = None;
+                self.last_copied_command_label = None;
+            }
+            Ok(None) => {}
+            Err(error) => self.last_gc_wii_error_message = Some(error.message().to_owned()),
+        }
+    }
+
     pub fn clear_selected_gc_wii_disc_file(&mut self) {
         self.selected_gc_wii_disc_file_path = None;
+        self.last_gc_wii_error_message = None;
+        self.last_copied_command_label = None;
+    }
+
+    pub fn clear_selected_gamecube_ipl_file(&mut self) {
+        self.selected_gamecube_ipl_file_path = None;
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
     }
@@ -307,12 +328,11 @@ impl AppDesktopMainWindowState {
             return;
         }
 
-        let Some(selected_disc_file_path) = self.selected_gc_wii_disc_file_path.clone() else {
+        let Some(diagnostics_options) = self.build_current_gc_wii_diagnostics_options() else {
             self.last_gc_wii_error_message = Some("Pick a GC/Wii disc file before running diagnostics.".to_owned());
             return;
         };
 
-        let diagnostics_options = build_default_gc_wii_disc_diagnostics_options(selected_disc_file_path);
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
 
@@ -408,6 +428,27 @@ impl AppDesktopMainWindowState {
         });
         self.pending_launch_receiver = Some(launch_result_receiver);
         self.persist_current_state_or_record_error();
+    }
+
+    fn build_current_gc_wii_diagnostics_options(&self) -> Option<AppDesktopGcWiiDiscDiagnosticsOptions> {
+        self.selected_gc_wii_disc_file_path
+            .as_ref()
+            .map(|selected_disc_file_path| {
+                build_native_main_window_gc_wii_diagnostics_options(selected_disc_file_path.clone(), self.selected_gamecube_ipl_file_path.clone())
+            })
+    }
+
+    fn build_current_gc_wii_diagnostics_plan(&self) -> Option<AppDesktopGcWiiDiscDiagnosticsPlan> {
+        self.build_current_gc_wii_diagnostics_options()
+            .and_then(|diagnostics_options| build_gc_wii_disc_diagnostics_plan(&self.working_directory, &diagnostics_options).ok())
+    }
+
+    fn current_gc_wii_diagnostics_selection_matches_last_result(&self) -> bool {
+        matches!(
+            (self.build_current_gc_wii_diagnostics_plan(), self.last_gc_wii_diagnostics_result.as_ref()),
+            (Some(current_diagnostics_plan), Some(last_gc_wii_diagnostics_result))
+                if current_diagnostics_plan == last_gc_wii_diagnostics_result.diagnostics_plan
+        )
     }
 
     fn build_launch_plan_for_selected_rom_file_paths(
@@ -1281,19 +1322,11 @@ impl AppDesktopMainWindowState {
     }
 
     fn build_gc_wii_diagnostics_command_lines(&self) -> Vec<AppDesktopMainWindowCommandLine> {
-        let diagnostics_plan = if let Some(last_gc_wii_diagnostics_result) = &self.last_gc_wii_diagnostics_result {
-            Some(last_gc_wii_diagnostics_result.diagnostics_plan.clone())
-        } else {
-            self.selected_gc_wii_disc_file_path
+        let diagnostics_plan = self.build_current_gc_wii_diagnostics_plan().or_else(|| {
+            self.last_gc_wii_diagnostics_result
                 .as_ref()
-                .and_then(|selected_disc_file_path| {
-                    build_gc_wii_disc_diagnostics_plan(
-                        &self.working_directory,
-                        &build_default_gc_wii_disc_diagnostics_options(selected_disc_file_path.clone()),
-                    )
-                    .ok()
-                })
-        };
+                .map(|last_gc_wii_diagnostics_result| last_gc_wii_diagnostics_result.diagnostics_plan.clone())
+        });
 
         let Some(diagnostics_plan) = diagnostics_plan else {
             return Vec::new();
@@ -1352,6 +1385,17 @@ impl AppDesktopMainWindowState {
 
                 if draw_workspace_action_button(
                     user_interface,
+                    "Pick GameCube IPL",
+                    !background_task_in_progress && self.selected_gc_wii_disc_file_path.is_some(),
+                    false,
+                )
+                .clicked()
+                {
+                    self.pick_gamecube_ipl_file_selection();
+                }
+
+                if draw_workspace_action_button(
+                    user_interface,
                     "Clear Disc",
                     !background_task_in_progress && self.selected_gc_wii_disc_file_path.is_some(),
                     false,
@@ -1359,6 +1403,17 @@ impl AppDesktopMainWindowState {
                 .clicked()
                 {
                     self.clear_selected_gc_wii_disc_file();
+                }
+
+                if draw_workspace_action_button(
+                    user_interface,
+                    "Clear GameCube IPL",
+                    !background_task_in_progress && self.selected_gamecube_ipl_file_path.is_some(),
+                    false,
+                )
+                .clicked()
+                {
+                    self.clear_selected_gamecube_ipl_file();
                 }
 
                 if draw_workspace_action_button(
@@ -1390,27 +1445,21 @@ impl AppDesktopMainWindowState {
 
             if let Some(selected_gc_wii_disc_file_path) = &self.selected_gc_wii_disc_file_path {
                 let diagnostics_directory_text = self
-                    .last_gc_wii_diagnostics_result
-                    .as_ref()
-                    .map(|diagnostics_result| {
-                        diagnostics_result
-                            .diagnostics_plan
-                            .diagnostics_directory_path()
-                            .display()
-                            .to_string()
-                    })
+                    .build_current_gc_wii_diagnostics_plan()
+                    .map(|diagnostics_plan| diagnostics_plan.diagnostics_directory_path().display().to_string())
                     .or_else(|| {
-                        build_gc_wii_disc_diagnostics_plan(
-                            &self.working_directory,
-                            &build_default_gc_wii_disc_diagnostics_options(selected_gc_wii_disc_file_path.clone()),
-                        )
-                        .ok()
-                        .map(|diagnostics_plan| diagnostics_plan.diagnostics_directory_path().display().to_string())
+                        self.last_gc_wii_diagnostics_result.as_ref().map(|diagnostics_result| {
+                            diagnostics_result
+                                .diagnostics_plan
+                                .diagnostics_directory_path()
+                                .display()
+                                .to_string()
+                        })
                     })
                     .unwrap_or_else(|| "<unavailable>".to_owned());
                 let selection_trailing_text = if self.pending_gc_wii_diagnostics_receiver.is_some() {
                     "Running"
-                } else if self.last_gc_wii_diagnostics_result.is_some() {
+                } else if self.current_gc_wii_diagnostics_selection_matches_last_result() {
                     "Ready"
                 } else {
                     "Selected"
@@ -1439,6 +1488,39 @@ impl AppDesktopMainWindowState {
                 }
                 if row_response.button_clicked("Clear") {
                     self.clear_selected_gc_wii_disc_file();
+                }
+
+                user_interface.add_space(8.0);
+                if let Some(selected_gamecube_ipl_file_path) = &self.selected_gamecube_ipl_file_path {
+                    let ipl_title = selected_gamecube_ipl_file_path
+                        .file_name()
+                        .and_then(|file_name| file_name.to_str())
+                        .unwrap_or("GameCube IPL")
+                        .to_owned();
+                    let ipl_trailing_text = if self.current_gc_wii_diagnostics_selection_matches_last_result() {
+                        "Included"
+                    } else {
+                        "Optional"
+                    };
+                    let row_response = draw_workspace_detail_row(
+                        user_interface,
+                        &ipl_title,
+                        &format!("GameCube IPL: {}", selected_gamecube_ipl_file_path.display()),
+                        Some("Applied when the selected disc is a GameCube optical image. Wii discs ignore this optional firmware input."),
+                        ipl_trailing_text,
+                        false,
+                        self.last_gc_wii_error_message.is_none(),
+                        &[WorkspaceActionButton::new("Clear", !background_task_in_progress, false)],
+                    );
+
+                    if row_response.button_clicked("Clear") {
+                        self.clear_selected_gamecube_ipl_file();
+                    }
+                } else {
+                    user_interface.label(
+                        RichText::new("No GameCube IPL file is selected. Pick GameCube IPL to include optional firmware for GameCube disc boots.")
+                            .color(workspace_theme.foreground_preview),
+                    );
                 }
             } else {
                 user_interface.label(
@@ -1514,7 +1596,7 @@ impl AppDesktopMainWindowState {
             show_workspace_section_header(
                 user_interface,
                 "Output",
-                "Advanced options such as GameCube IPL, Wii common keys, and custom capture limits remain available on the CLI. This dock currently runs the default diagnostics bundle for the selected disc.",
+                "This dock supports the selected disc plus an optional GameCube IPL file. More advanced overrides such as Wii common keys and custom capture limits remain on the CLI for now.",
             );
             user_interface.add_space(8.0);
 

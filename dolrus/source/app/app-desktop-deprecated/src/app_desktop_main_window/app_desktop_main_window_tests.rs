@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use common_errors::DolrusError;
+use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
 use super::AppDesktopMainWindowState;
 use super::app_desktop_main_window_command_preview::{
@@ -10,6 +11,7 @@ use super::app_desktop_main_window_command_preview::{
     build_launch_plan_selection_summary_lines, build_main_window_command_lines, build_selected_direct_rom_file_command_preview,
     build_selected_repo_command_preview, build_selection_source_summary_lines,
 };
+use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
 use super::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, save_persisted_main_window_state,
@@ -21,7 +23,8 @@ use super::app_desktop_main_window_selection_state::{
 };
 use crate::{
     AppDesktopGbaBitmapCapture, AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan,
-    AppDesktopGbaRenderOutputKind, load_gba_game_library_browse_catalog,
+    AppDesktopGbaRenderOutputKind, AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsSummary, build_gc_wii_disc_diagnostics_plan,
+    load_gba_game_library_browse_catalog, load_gc_wii_disc_diagnostics_summary,
 };
 
 #[test]
@@ -1073,6 +1076,46 @@ fn build_main_window_command_lines_return_no_commands_without_a_launch_attempt()
 }
 
 #[test]
+fn build_gc_wii_diagnostics_command_lines_prefer_the_current_selection_over_a_stale_last_result() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-current-selection-command-preview");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    let stale_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "stale-result",
+        PathBuf::from("C:/roms/Stale Disc.gcm"),
+        None,
+        "C:/captures/stale",
+        "GameCube",
+        "GSTL01",
+        "Stale Result",
+    );
+    let current_disc_file_path = PathBuf::from("C:/roms/Current Disc.gcm");
+    let current_ipl_file_path = PathBuf::from("C:/roms/gc-ipl.bin");
+
+    main_window_state.last_gc_wii_diagnostics_result = Some(stale_result);
+    main_window_state.selected_gc_wii_disc_file_path = Some(current_disc_file_path.clone());
+    main_window_state.selected_gamecube_ipl_file_path = Some(current_ipl_file_path.clone());
+
+    let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
+
+    assert_eq!(command_lines.len(), 2);
+    assert!(
+        command_lines[0]
+            .command_line
+            .contains(&current_disc_file_path.display().to_string())
+    );
+    assert!(
+        command_lines[0]
+            .command_line
+            .contains(&current_ipl_file_path.display().to_string())
+    );
+    assert!(!command_lines[0].command_line.contains("Stale Disc.gcm"));
+    assert!(command_lines[1].command_line.contains("--gamecube-ipl-file"));
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn build_selection_source_summary_lines_use_console_ordered_source_entries() {
     let selection_summary_lines =
         build_selection_source_summary_lines("Current repo selection", &["Golden Sun.gba".to_owned(), "Metroid Fusion.gba".to_owned()]);
@@ -1242,6 +1285,90 @@ fn build_test_html_launch_result() -> AppDesktopMainWindowLaunchResult {
     }
 }
 
+fn build_test_gc_wii_diagnostics_result(
+    temporary_repository_root: &Path,
+    test_name: &str,
+    disc_file_path: PathBuf,
+    gamecube_ipl_file_path: Option<PathBuf>,
+    diagnostics_directory_display: &str,
+    console_name: &str,
+    disc_id: &str,
+    game_title: &str,
+) -> AppDesktopMainWindowGcWiiDiagnosticsResult {
+    let diagnostics_directory_path = create_gc_wii_diagnostics_bundle_directory(temporary_repository_root, test_name);
+    let inspection_json_file_path = diagnostics_directory_path.join("inspection.json");
+    let boot_state_json_file_path = diagnostics_directory_path.join("boot-state.json");
+    let main_dol_step_json_file_path = diagnostics_directory_path.join("main-dol-step.json");
+
+    fs::write(
+        &inspection_json_file_path,
+        format!(
+            r#"{{
+  "consoleName": "{console_name}",
+  "header": {{
+    "discId": "{disc_id}",
+    "gameTitle": "{game_title}"
+  }}
+}}"#
+        ),
+    )
+    .unwrap();
+    fs::write(
+        &boot_state_json_file_path,
+        r#"{
+  "launch": {
+    "programCounterHex": "0x80003100"
+  }
+}"#,
+    )
+    .unwrap();
+    fs::write(
+        &main_dol_step_json_file_path,
+        r#"{
+  "launch": {
+    "runOutcome": {
+      "stopReason": "reached instruction limit"
+    }
+  }
+}"#,
+    )
+    .unwrap();
+
+    let diagnostics_manifest = GcWiiDiscDiagnosticsManifest {
+        capture_format_version: 1,
+        disc_file_path: disc_file_path.display().to_string(),
+        diagnostics_directory_path: diagnostics_directory_display.to_owned(),
+        gamecube_ipl_file_path: gamecube_ipl_file_path
+            .as_ref()
+            .map(|path| path.display().to_string()),
+        maximum_apploader_callback_instruction_count: 0x100,
+        main_dol_instruction_count: 1,
+        main_dol_trace_instruction_count: 0,
+        main_dol_read_capture_limit: 0,
+        main_dol_write_capture_limit: 0,
+        main_dol_capture_address_range_start_hex: None,
+        main_dol_capture_address_range_end_exclusive_hex: None,
+        wii_common_key_indexes: Vec::new(),
+        inspection_json_file_path: inspection_json_file_path.display().to_string(),
+        boot_state_json_file_path: boot_state_json_file_path.display().to_string(),
+        main_dol_step_json_file_path: main_dol_step_json_file_path.display().to_string(),
+    };
+    let diagnostics_summary: AppDesktopGcWiiDiscDiagnosticsSummary = load_gc_wii_disc_diagnostics_summary(&diagnostics_manifest).unwrap();
+    let mut diagnostics_options = AppDesktopGcWiiDiscDiagnosticsOptions::new(disc_file_path);
+    if let Some(gamecube_ipl_file_path) = gamecube_ipl_file_path {
+        diagnostics_options = diagnostics_options.with_gamecube_ipl_file_path(gamecube_ipl_file_path);
+    }
+    let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(&temporary_repository_root.join("dolrus"), &diagnostics_options).unwrap();
+
+    AppDesktopMainWindowGcWiiDiagnosticsResult {
+        diagnostics_plan,
+        diagnostics_manifest,
+        diagnostics_summary,
+        headless_output: "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
+        formatted_output: "Dolrus desktop GC/Wii diagnostics completed.".to_owned(),
+    }
+}
+
 fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
     let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
     let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-{test_name}-{}-{unique_suffix}", std::process::id()));
@@ -1262,6 +1389,17 @@ fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
     .unwrap();
 
     temporary_repository_root
+}
+
+fn create_gc_wii_diagnostics_bundle_directory(
+    temporary_repository_root: &Path,
+    test_name: &str,
+) -> PathBuf {
+    let diagnostics_directory_path = temporary_repository_root
+        .join("captures")
+        .join(format!("gc-wii-{test_name}"));
+    fs::create_dir_all(&diagnostics_directory_path).unwrap();
+    diagnostics_directory_path
 }
 
 fn create_repository_layout_without_gba_directory(test_name: &str) -> PathBuf {

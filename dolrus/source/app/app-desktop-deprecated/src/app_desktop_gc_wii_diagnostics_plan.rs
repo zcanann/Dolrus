@@ -175,6 +175,10 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
         &self.diagnostics_directory_path
     }
 
+    pub fn gamecube_ipl_file_path(&self) -> Option<&Path> {
+        self.gamecube_ipl_file_path.as_deref()
+    }
+
     pub fn to_headless_command_arguments(&self) -> Vec<String> {
         let mut command_arguments = vec![
             "gc-wii-disc-diagnostics".to_owned(),

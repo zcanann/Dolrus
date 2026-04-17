@@ -1,0 +1,30 @@
+Session: 2026-04-16 18:33:11
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by teaching the docked desktop diagnostics surface to include an optional GameCube IPL file and by making its copy-ready commands follow the current dock selection instead of stale last-run state.
+
+Summary:
+- Added a `platform-file-dialog` GameCube IPL picker alongside the existing GC/Wii disc picker so the desktop workflow can source optional IPL firmware through the same platform-layer seam.
+- Extended the docked GC/Wii diagnostics state in `app-desktop-deprecated` with optional GameCube IPL selection, clear actions, and native-main-window diagnostics option building that forwards the IPL file into the existing headless diagnostics contract.
+- Updated the docked GC/Wii diagnostics view text to reflect the new optional IPL support and to show a dedicated IPL row when one is selected.
+- Fixed GC/Wii desktop diagnostics command preview generation so the dock prefers the current disc/IPL selection over a stale previous diagnostics result, keeping retry commands and readiness state aligned with the visible selection.
+- Added regression coverage for the new IPL picker, native diagnostics option propagation, and stale-result command preview behavior, plus exposed the plan’s optional IPL path through a small getter used by the new test coverage.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/platform/platform-file-dialog/src/lib.rs`
+- `dolrus/source/platform/platform-file-dialog/src/platform_gc_wii_disc_file_dialog.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the work scoped to the existing GC/Wii diagnostics dock and shared platform picker seam instead of taking on the larger CLI-only GC/Wii override surface in one session.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched again.
+- No ADR was needed; the new picker stays in `platform/*`, the diagnostics option/plan logic remains in `app/*`, and the work preserves existing dependency direction.
+
+Most likely next step:
+- Add one or two more high-value docked diagnostics overrides, likely Wii common keys and/or a small main-DOL instruction-count control, now that the dock can already drive optional GameCube IPL input cleanly.
