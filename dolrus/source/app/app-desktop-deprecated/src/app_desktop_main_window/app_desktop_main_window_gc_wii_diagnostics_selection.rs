@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
+use super::app_desktop_main_window_gc_wii_path_recovery::restore_gc_wii_file_path;
 use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 use common_errors::DolrusError;
@@ -352,40 +353,7 @@ fn restore_persisted_gc_wii_selection_file_path(
     persisted_file_path: Option<PathBuf>,
     repository_root: Option<&Path>,
 ) -> Option<PathBuf> {
-    let persisted_file_path = persisted_file_path?;
-    if persisted_file_path.is_file() {
-        return Some(persisted_file_path);
-    }
-
-    let repository_root = repository_root?;
-    recover_gc_wii_selection_file_path_from_repo_suffix(persisted_file_path.as_path(), repository_root)
-}
-
-fn recover_gc_wii_selection_file_path_from_repo_suffix(
-    persisted_file_path: &Path,
-    repository_root: &Path,
-) -> Option<PathBuf> {
-    let normal_components = persisted_file_path
-        .components()
-        .filter_map(|component| match component {
-            Component::Normal(component_name) => Some(component_name),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-
-    for suffix_start_index in 0..normal_components.len() {
-        let mut relative_candidate_path = PathBuf::new();
-        for component_name in &normal_components[suffix_start_index..] {
-            relative_candidate_path.push(component_name);
-        }
-
-        let recovered_file_path = repository_root.join(relative_candidate_path);
-        if recovered_file_path.is_file() {
-            return Some(recovered_file_path);
-        }
-    }
-
-    None
+    restore_gc_wii_file_path(persisted_file_path, repository_root)
 }
 
 pub(super) fn format_gc_wii_capture_limit(capture_limit: u64) -> String {

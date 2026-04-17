@@ -255,6 +255,16 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
         self.diagnostics_directory_path = diagnostics_directory_path;
         self
     }
+
+    pub(crate) fn with_restored_media_file_paths(
+        mut self,
+        disc_file_path: PathBuf,
+        gamecube_ipl_file_path: Option<PathBuf>,
+    ) -> Self {
+        self.disc_file_path = disc_file_path;
+        self.gamecube_ipl_file_path = gamecube_ipl_file_path;
+        self
+    }
 }
 
 pub fn build_gc_wii_disc_diagnostics_plan(

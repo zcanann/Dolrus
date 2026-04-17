@@ -1,0 +1,27 @@
+Session: 2026-04-16 23:07:25
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible diagnostics rerun resilience after repo relocation by recovering stale persisted disc/IPL media paths for the latest successful result, so Run Again and copied commands stop targeting dead absolute paths.
+
+Summary:
+- Added a shared GC/Wii desktop file-path recovery helper that reuses the existing repo-relative suffix recovery behavior for stale persisted media paths.
+- Applied that recovery when restoring the latest successful GC/Wii diagnostics result so the restored diagnostics plan rewrites drifted disc and optional GameCube IPL paths back to current repo files before formatting output or rerunning.
+- Added regression coverage for the shared path-recovery helper, the low-level diagnostics-result restore seam, and the full main-window persisted-state path so recovered media paths flow into rerun plans and rewritten persisted state.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_path_recovery.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii desktop restore/rerun plumbing.
+- No ADR was needed; the change stayed within `app/*`, reused the existing repo-root discovery seam, and preserved the documented dependency direction.
+
+Most likely next step:
+- Use the same recovered latest-result plan data to tighten any remaining GC/Wii latest-result UI comparisons or command-preview seams that still treat repo-relocated bundles as meaningfully different when only stale absolute media paths changed.

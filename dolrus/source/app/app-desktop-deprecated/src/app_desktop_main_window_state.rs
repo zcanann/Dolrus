@@ -10,6 +10,8 @@ mod app_desktop_main_window_gc_wii_diagnostics_execution;
 mod app_desktop_main_window_gc_wii_diagnostics_selection;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_latest_result.rs"]
 mod app_desktop_main_window_gc_wii_latest_result;
+#[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_path_recovery.rs"]
+mod app_desktop_main_window_gc_wii_path_recovery;
 #[path = "app_desktop_main_window/app_desktop_main_window_launch_execution.rs"]
 mod app_desktop_main_window_launch_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_persistence.rs"]

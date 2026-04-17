@@ -3,6 +3,8 @@ use std::path::Path;
 use common_errors::DolrusError;
 use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
+use super::app_desktop_main_window_gc_wii_path_recovery::restore_first_gc_wii_file_path;
+use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 use crate::{
     AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, AppDesktopGcWiiDiscDiagnosticsSummary, build_gc_wii_disc_diagnostics_plan,
     execute_gc_wii_disc_diagnostics_through_headless_bridge, format_gc_wii_disc_diagnostics_execution, load_gc_wii_disc_diagnostics_manifest_for_plan,
@@ -70,6 +72,27 @@ pub(crate) fn restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
     headless_output: String,
 ) -> Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError> {
     let diagnostics_manifest = load_gc_wii_disc_diagnostics_manifest_for_plan(working_directory, &diagnostics_plan)?;
+    let repository_root = discover_repository_root(working_directory, current_executable_directory().as_deref());
+    let restored_disc_file_path = restore_first_gc_wii_file_path(
+        [
+            diagnostics_plan.disc_file_path(),
+            Path::new(&diagnostics_manifest.disc_file_path),
+        ],
+        repository_root.as_deref(),
+    )
+    .unwrap_or_else(|| diagnostics_plan.disc_file_path().to_path_buf());
+    let restored_gamecube_ipl_file_path = restore_first_gc_wii_file_path(
+        diagnostics_plan.gamecube_ipl_file_path().into_iter().chain(
+            diagnostics_manifest
+                .gamecube_ipl_file_path
+                .as_deref()
+                .map(Path::new)
+                .into_iter(),
+        ),
+        repository_root.as_deref(),
+    )
+    .or_else(|| diagnostics_plan.gamecube_ipl_file_path().map(Path::to_path_buf));
+    let diagnostics_plan = diagnostics_plan.with_restored_media_file_paths(restored_disc_file_path, restored_gamecube_ipl_file_path);
     let diagnostics_plan = if diagnostics_manifest.diagnostics_directory_path() != diagnostics_plan.diagnostics_directory_path() {
         diagnostics_plan.with_restored_diagnostics_directory_path(diagnostics_manifest.diagnostics_directory_path().to_path_buf())
     } else {
@@ -188,6 +211,7 @@ mod tests {
             &diagnostics_directory_path,
             "X:/old-root/discs/Mario Galaxy.iso",
             "X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics",
+            None,
             "Wii",
             "RMGE01",
             "Mario Galaxy",
@@ -219,6 +243,58 @@ mod tests {
             diagnostics_result
                 .formatted_output
                 .contains(&format!("diagnostics-directory path={}", diagnostics_directory_path.display()))
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn restore_gc_wii_disc_diagnostics_result_from_plan_and_output_recovers_drifted_media_paths_from_the_current_repo_root() {
+        let temporary_repository_root = create_temporary_repository_layout("restore-drifted-media-paths");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let diagnostics_directory_path = temporary_repository_root
+            .join("captures")
+            .join("app-desktop-gc-wii-disc-diagnostics");
+        let recovered_disc_file_path = temporary_repository_root.join("discs").join("Mario Galaxy.iso");
+        let recovered_gamecube_ipl_file_path = temporary_repository_root.join("bios").join("gc-ipl.bin");
+        fs::create_dir_all(recovered_gamecube_ipl_file_path.parent().unwrap()).unwrap();
+        fs::write(&recovered_gamecube_ipl_file_path, [0x11; 32]).unwrap();
+        write_diagnostics_bundle_with_manifest_and_ipl(
+            &diagnostics_directory_path,
+            "X:/old-root/discs/Mario Galaxy.iso",
+            "X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics",
+            Some("X:/old-root/bios/gc-ipl.bin"),
+            "Wii",
+            "RMGE01",
+            "Mario Galaxy",
+        );
+        let diagnostics_plan = AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("X:/old-root/discs/Mario Galaxy.iso"))
+            .with_diagnostics_directory_path(PathBuf::from("X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics"))
+            .with_gamecube_ipl_file_path(PathBuf::from("X:/old-root/bios/gc-ipl.bin"))
+            .with_main_dol_instruction_count(18);
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(&working_directory, &diagnostics_plan).unwrap();
+
+        let diagnostics_result = restore_gc_wii_disc_diagnostics_result_from_plan_and_output(
+            &working_directory,
+            diagnostics_plan,
+            "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
+        )
+        .unwrap();
+
+        assert_eq!(diagnostics_result.diagnostics_plan.disc_file_path(), recovered_disc_file_path.as_path());
+        assert_eq!(
+            diagnostics_result.diagnostics_plan.gamecube_ipl_file_path(),
+            Some(recovered_gamecube_ipl_file_path.as_path())
+        );
+        assert!(
+            diagnostics_result
+                .formatted_output
+                .contains(&format!("disc path={}", recovered_disc_file_path.display()))
+        );
+        assert!(
+            diagnostics_result
+                .formatted_output
+                .contains(&recovered_gamecube_ipl_file_path.display().to_string())
         );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -264,10 +340,31 @@ mod tests {
         disc_id: &str,
         game_title: &str,
     ) {
-        write_diagnostics_bundle_with_manifest(
+        write_diagnostics_bundle_with_manifest_and_ipl(
             diagnostics_directory_path,
             "C:/roms/disc.iso",
             &diagnostics_directory_path.display().to_string(),
+            None,
+            console_name,
+            disc_id,
+            game_title,
+        );
+    }
+
+    fn write_diagnostics_bundle_with_manifest_and_ipl(
+        diagnostics_directory_path: &Path,
+        disc_file_path: &str,
+        manifest_diagnostics_directory_path: &str,
+        gamecube_ipl_file_path: Option<&str>,
+        console_name: &str,
+        disc_id: &str,
+        game_title: &str,
+    ) {
+        write_diagnostics_bundle_with_manifest(
+            diagnostics_directory_path,
+            disc_file_path,
+            manifest_diagnostics_directory_path,
+            gamecube_ipl_file_path,
             console_name,
             disc_id,
             game_title,
@@ -278,6 +375,7 @@ mod tests {
         diagnostics_directory_path: &Path,
         disc_file_path: &str,
         manifest_diagnostics_directory_path: &str,
+        gamecube_ipl_file_path: Option<&str>,
         console_name: &str,
         disc_id: &str,
         game_title: &str,
@@ -325,7 +423,7 @@ mod tests {
             capture_format_version: 1,
             disc_file_path: disc_file_path.to_owned(),
             diagnostics_directory_path: manifest_diagnostics_directory_path.to_owned(),
-            gamecube_ipl_file_path: None,
+            gamecube_ipl_file_path: gamecube_ipl_file_path.map(str::to_owned),
             maximum_apploader_callback_instruction_count: 0x100,
             main_dol_instruction_count: 18,
             main_dol_trace_instruction_count: 0,
