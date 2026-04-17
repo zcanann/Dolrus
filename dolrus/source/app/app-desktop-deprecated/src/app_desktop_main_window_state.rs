@@ -1637,7 +1637,7 @@ impl AppDesktopMainWindowState {
                 let selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
                 if draw_workspace_list_row(
                     user_interface,
-                    browse_entry.cartridge_rom_file_name(),
+                    browse_entry.browse_title(),
                     &browse_entry.browse_subtitle(),
                     &browse_entry.browse_status(),
                     selected,
@@ -1685,7 +1685,7 @@ impl AppDesktopMainWindowState {
                         .map(|entry| entry.cartridge_save_file_exists())
                         .unwrap_or(false);
                     let display_title = browse_entry
-                        .map(|entry| entry.cartridge_rom_file_name().to_owned())
+                        .map(|entry| entry.browse_title().to_owned())
                         .unwrap_or_else(|| rom_file_path.display().to_string());
                     let display_subtitle = browse_entry
                         .map(|entry| entry.browse_subtitle())

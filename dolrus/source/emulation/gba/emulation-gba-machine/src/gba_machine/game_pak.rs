@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_cartridge::{GbaCartridgeEReaderScanStatus, GbaCartridgeHeader, GbaCartridgeSaveType};
+use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::GBA_IO_REGISTER_IF_OFFSET;
 
@@ -126,14 +126,6 @@ impl GbaMachine {
             .queue_cartridge_e_reader_scan_card_bytes(scan_card_bytes)
     }
 
-    pub fn cartridge_queued_e_reader_scan_card_count(&self) -> Result<usize, DolrusError> {
-        self.memory_map.cartridge_queued_e_reader_scan_card_count()
-    }
-
-    pub fn cartridge_e_reader_scan_status(&self) -> Result<Option<GbaCartridgeEReaderScanStatus>, DolrusError> {
-        self.memory_map.cartridge_e_reader_scan_status()
-    }
-
     pub fn set_cartridge_e_reader_scan_enabled(
         &mut self,
         scan_enabled: bool,
@@ -201,54 +193,6 @@ impl GbaMachine {
 
     pub fn cartridge_provisioned_save_type(&self) -> Result<Option<GbaCartridgeSaveType>, DolrusError> {
         self.memory_map.cartridge_provisioned_save_type()
-    }
-
-    pub fn cartridge_provisioned_rtc_gpio(&self) -> Result<bool, DolrusError> {
-        self.memory_map.cartridge_provisioned_rtc_gpio()
-    }
-
-    pub fn cartridge_provisioned_e_reader(&self) -> Result<bool, DolrusError> {
-        self.memory_map.cartridge_provisioned_e_reader()
-    }
-
-    pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {
-        self.memory_map.cartridge_provisioned_light_sensor()
-    }
-
-    pub fn cartridge_provisioned_gyro_sensor(&self) -> Result<bool, DolrusError> {
-        self.memory_map.cartridge_provisioned_gyro_sensor()
-    }
-
-    pub fn cartridge_provisioned_rumble(&self) -> Result<bool, DolrusError> {
-        self.memory_map.cartridge_provisioned_rumble()
-    }
-
-    pub fn cartridge_provisioned_tilt_sensor(&self) -> Result<bool, DolrusError> {
-        self.memory_map.cartridge_provisioned_tilt_sensor()
-    }
-
-    pub fn cartridge_rumble_active(&self) -> Result<bool, DolrusError> {
-        self.memory_map.cartridge_rumble_active()
-    }
-
-    pub fn cartridge_light_sensor_luminance_level(&self) -> Result<Option<u8>, DolrusError> {
-        self.memory_map.cartridge_light_sensor_luminance_level()
-    }
-
-    pub fn cartridge_gyro_sensor_sample(&self) -> Result<Option<u16>, DolrusError> {
-        self.memory_map.cartridge_gyro_sensor_sample()
-    }
-
-    pub fn cartridge_rtc_control(&self) -> Result<Option<u8>, DolrusError> {
-        self.memory_map.cartridge_rtc_control()
-    }
-
-    pub fn cartridge_rtc_time_bytes(&self) -> Result<Option<[u8; 7]>, DolrusError> {
-        self.memory_map.cartridge_rtc_time_bytes()
-    }
-
-    pub fn cartridge_tilt_sensor_sample_levels(&self) -> Result<Option<(u16, u16)>, DolrusError> {
-        self.memory_map.cartridge_tilt_sensor_sample_levels()
     }
 
     #[cfg(test)]

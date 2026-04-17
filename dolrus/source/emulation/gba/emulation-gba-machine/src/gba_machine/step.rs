@@ -952,7 +952,8 @@ mod tests {
         machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
         machine.step(GBA_RTC_SECOND_CYCLE_COUNT).unwrap();
 
-        assert_eq!(machine.cartridge_rtc_time_bytes().unwrap(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01]));
+        let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+        assert_eq!(cartridge_hardware_state.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01]));
     }
 
     fn build_sound1_restart_halfword_store_test_machine() -> GbaMachine {

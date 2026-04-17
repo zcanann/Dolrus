@@ -1,0 +1,44 @@
+Session date: 2026-04-17 10:07:31
+
+Summary:
+- Switched away from the recent narrow cartridge-reset lane and used the next app-facing GBA launch-path seam instead.
+- Extended the shared repo GBA game-library resolver so `app-desktop` and `app-headless` can discover ROMs inside nested folders, derive nested `.sav` paths next to those ROMs, and report ambiguous matches with relative subpaths instead of duplicate bare filenames.
+
+Why this task:
+- The README still ranks practical browse/open usability and a usable launch path above more internal polish.
+- The two most recent session logs had already spent consecutive effort on host-driven cartridge reset/reprovision correctness inside `emulation-gba-machine`.
+- Rather than continue sanding that same narrow area, this unit improved an owner-visible browse/open workflow used by both desktop and headless entry points.
+
+Files changed:
+- `dolrus/source/app/app-gba-game-library/src/gba_game_library_media.rs`
+
+Implementation details:
+- Reworked repo GBA ROM discovery to recurse through subdirectories under `game_library/gba` instead of only reading the top-level folder.
+- Changed derived repo save paths to live beside the resolved ROM path, which preserves the existing flat layout while also supporting nested library organization.
+- Improved ambiguous query errors to print relative paths from the GBA library root so duplicate ROM names in different subfolders can be distinguished.
+- Added regression coverage for:
+- Nested ROM query resolution.
+- Nested `.sav` path resolution and save-output derivation.
+- Nested entry listing.
+- Ambiguous duplicate filenames across subdirectories.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, repo-backed GBA browse/open flows are now practical for organized libraries instead of requiring every ROM to live flat in `game_library/gba`.
+
+Architecture / scope notes:
+- The change stayed in the shared app-layer GBA library crate, so both `app-desktop` and `app-headless` pick it up through the existing seam.
+- No dependency-boundary changes or ADR were needed.
+- GC/Wii internals were intentionally avoided.
+- The workspace already contained unrelated local modifications in other files when this session started, so I stopped at the requested coherent unit and did not bundle an unreviewed commit/push from the dirty worktree.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-gba-game-library`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Surface the newly supported nested repo library structure more clearly in desktop browse UI and launch summaries, or continue on the next owner-visible GBA launch/debug friction point instead of returning immediately to cartridge reset polish.

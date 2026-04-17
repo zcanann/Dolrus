@@ -1,0 +1,48 @@
+Session date: 2026-04-17 10:28:12
+
+Summary:
+- Followed the execution runbook on the GBA-first owner-visible launch path and finished the in-progress headless bitmap-capture update already present in the worktree.
+- Re-verified the bannered bitmap export path plus the combined Rust workspace so the current launcher/headless GBA surface is green again.
+
+Why this task:
+- The README still prioritizes a practical app entry to visible output over more internal polish.
+- A fresh `cargo test --workspace` pass exposed a real owner-visible regression shape in the bitmap-capture path before the current dirty worktree was fully revalidated.
+- The smallest high-leverage unit was to treat the bitmap-capture work as the current milestone task, confirm the per-console banner/tile sizing behavior, and carry that through workspace verification instead of widening into unrelated GC/Wii or deeper GBA internals.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Implementation details:
+- The headless bitmap capture path now renders each GBA tile with a banner row above the frame instead of exporting a bare frame grid.
+- BMP header sizing now matches the bannered tile height, so generated bitmap dimensions stay consistent with the actual pixel payload.
+- Added and updated bitmap-capture tests to cover:
+  - multi-console grid dimensions,
+  - blank square-grid slot preservation,
+  - row-major frame placement beneath the banner,
+  - banner text/background rendering,
+  - end-to-end CLI bitmap artifact expectations.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-visible bitmap export path from `app-headless` once again produces correct artifacts for multi-console GBA sessions, which keeps a real “launch and see output” surface working.
+
+Architecture / scope notes:
+- The work stayed inside the existing app-layer headless output surface.
+- No dependency-boundary changes or ADR were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless --bin app-headless`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree note:
+- The worktree already contained other same-day uncommitted GBA/app changes and prior session logs when this session started.
+- I kept those aligned changes in place, treated the bitmap-capture launch path as the coherent unit to finish, and verified the combined worktree after that.
+
+Likely next step:
+- Commit and push the current combined GBA/app worktree if this lane is ready to land, or otherwise move to the next owner-visible GBA launch/debug friction point now that the bitmap export path is green again.

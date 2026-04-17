@@ -34,14 +34,13 @@ fn step_refreshes_cached_load_report_after_underlying_machine_media_state_drift(
                 .set_cartridge_e_reader_scan_enabled(true)
                 .unwrap();
 
-            assert_eq!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_queued_e_reader_scan_card_count()
-                    .unwrap(),
-                0
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 0);
             assert_eq!(
                 session
                     .machine_load_report(1)
@@ -105,14 +104,13 @@ fn current_machine_load_report_reads_live_media_state_before_step_refresh_runs()
                 .set_cartridge_e_reader_scan_enabled(true)
                 .unwrap();
 
-            assert_eq!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_queued_e_reader_scan_card_count()
-                    .unwrap(),
-                0
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 0);
             assert_eq!(
                 session
                     .current_machine_load_report(1)
@@ -169,13 +167,13 @@ fn step_refreshes_cached_load_report_after_underlying_machine_hardware_provision
                 .provision_cartridge_light_sensor(true)
                 .unwrap();
 
-            assert!(
-                session
-                    .machine(0)
-                    .unwrap()
-                    .cartridge_provisioned_light_sensor()
-                    .unwrap()
-            );
+            let cartridge_hardware_state = session
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(cartridge_hardware_state.provisioned_light_sensor());
             assert!(
                 !session
                     .machine_load_report(0)

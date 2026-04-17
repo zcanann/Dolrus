@@ -92,14 +92,13 @@ fn update_machine_cartridge_state_rejects_scan_card_updates_while_a_linked_seria
                 queue_error.message(),
                 "gba linked session cannot replace machine 1 while 1 attached console remain in an active linked serial transfer"
             );
-            assert_eq!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_queued_e_reader_scan_card_count()
-                    .unwrap(),
-                0
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 0);
         })
         .unwrap()
         .join()
@@ -129,14 +128,13 @@ fn update_machine_cartridge_state_rejects_scan_card_updates_while_pending_joybus
                 queue_error.message(),
                 "gba linked session cannot replace machine 1 while 1 attached console remain blocked on pending JoyBus host work"
             );
-            assert_eq!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_queued_e_reader_scan_card_count()
-                    .unwrap(),
-                0
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 0);
         })
         .unwrap()
         .join()

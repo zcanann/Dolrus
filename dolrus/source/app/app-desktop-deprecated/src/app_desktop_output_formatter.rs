@@ -126,12 +126,12 @@ fn format_repo_launch_commands(browse_catalog: &AppDesktopGbaBrowseCatalog) -> S
     let _ = write!(
         formatted_output,
         "\ncopy-ready-command label=exact-repo-launch command={}",
-        build_repo_gba_open_command_line(first_browse_entry.cartridge_rom_file_name())
+        build_repo_gba_open_command_line(first_browse_entry.cartridge_rom_query())
     );
     let _ = write!(
         formatted_output,
         "\ncopy-ready-command label=exact-repo-inspect command={}",
-        build_repo_gba_cartridge_inspect_command_line(first_browse_entry.cartridge_rom_file_name(), first_browse_entry.cartridge_save_file_exists())
+        build_repo_gba_cartridge_inspect_command_line(first_browse_entry.cartridge_rom_query(), first_browse_entry.cartridge_save_file_exists())
     );
 
     if browse_catalog.rom_entries().len() >= 2 {
@@ -139,7 +139,7 @@ fn format_repo_launch_commands(browse_catalog: &AppDesktopGbaBrowseCatalog) -> S
             .rom_entries()
             .iter()
             .take(2)
-            .map(|browse_entry| browse_entry.cartridge_rom_file_name())
+            .map(|browse_entry| browse_entry.cartridge_rom_query())
             .collect::<Vec<_>>();
         let _ = write!(
             formatted_output,
@@ -213,6 +213,7 @@ mod tests {
             Some(AppDesktopGbaBrowseCatalog {
                 rom_entries: vec![AppDesktopGbaBrowseEntry {
                     cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+                    cartridge_rom_query: "Golden Sun.gba".to_owned(),
                     cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
                     cartridge_save_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
                     cartridge_save_file_exists: false,

@@ -322,23 +322,15 @@ fn from_machine_count_and_owned_program_load_requests_preloads_queued_e_reader_s
                     .boot_path(),
                 GbaMachineBootPath::SkipBios
             );
-            assert!(
-                driver
-                    .linked_session()
-                    .machine(0)
-                    .unwrap()
-                    .cartridge_provisioned_e_reader()
-                    .unwrap()
-            );
-            assert_eq!(
-                driver
-                    .linked_session()
-                    .machine(0)
-                    .unwrap()
-                    .cartridge_queued_e_reader_scan_card_count()
-                    .unwrap(),
-                2
-            );
+            let cartridge_hardware_state = driver
+                .linked_session()
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(cartridge_hardware_state.provisioned_e_reader());
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 2);
 
             fs::remove_dir_all(&temporary_directory).unwrap();
         })

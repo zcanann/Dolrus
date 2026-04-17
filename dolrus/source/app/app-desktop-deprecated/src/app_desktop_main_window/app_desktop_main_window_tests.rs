@@ -51,10 +51,27 @@ fn build_selected_repo_rom_queries_preserve_explicit_staged_order() {
 }
 
 #[test]
+fn build_selected_repo_rom_queries_use_repo_relative_queries_for_nested_entries() {
+    let browse_catalog = build_test_browse_catalog_from_paths(
+        Path::new("C:/Projects/Dolrus/game_library/gba/RPG/Camelot/Golden Sun.gba"),
+        Path::new("C:/Projects/Dolrus/game_library/gba/Metroid/Metroid Fusion.gba"),
+    );
+    let selected_repo_rom_file_paths = vec![
+        PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid/Metroid Fusion.gba"),
+        PathBuf::from("C:/Projects/Dolrus/game_library/gba/RPG/Camelot/Golden Sun.gba"),
+    ];
+
+    let selected_repo_rom_queries = build_selected_repo_rom_queries(&browse_catalog, &selected_repo_rom_file_paths);
+
+    assert_eq!(selected_repo_rom_queries, vec!["Metroid/Metroid Fusion.gba", "RPG/Camelot/Golden Sun.gba"]);
+}
+
+#[test]
 fn retain_selected_repo_rom_file_paths_in_catalog_drops_removed_entries_and_preserves_remaining_order() {
     let browse_catalog = AppDesktopGbaBrowseCatalog {
         rom_entries: vec![AppDesktopGbaBrowseEntry {
             cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
             cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
             cartridge_save_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
             cartridge_save_file_exists: false,
@@ -1523,6 +1540,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
     let browse_catalog = AppDesktopGbaBrowseCatalog {
         rom_entries: vec![AppDesktopGbaBrowseEntry {
             cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
             cartridge_rom_file_path: existing_repo_rom_file_path.clone(),
             cartridge_save_file_path: existing_repo_rom_file_path.with_extension("sav"),
             cartridge_save_file_exists: false,
@@ -1776,6 +1794,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     let browse_catalog = AppDesktopGbaBrowseCatalog {
         rom_entries: vec![AppDesktopGbaBrowseEntry {
             cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
             cartridge_rom_file_path: rom_file_path.clone(),
             cartridge_save_file_path: rom_file_path.with_extension("sav"),
             cartridge_save_file_exists: false,
@@ -1860,6 +1879,7 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
     let browse_catalog = AppDesktopGbaBrowseCatalog {
         rom_entries: vec![AppDesktopGbaBrowseEntry {
             cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
             cartridge_rom_file_path: rom_file_path.clone(),
             cartridge_save_file_path: rom_file_path.with_extension("sav"),
             cartridge_save_file_exists: false,
@@ -2534,6 +2554,44 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
         "cargo run -q -p app-headless -- gba-cartridge-inspect --game-library-gba-rom \"Golden Sun.gba\""
     );
     assert!(command_preview.preview_message.is_none());
+}
+
+#[test]
+fn build_selected_repo_command_preview_uses_repo_relative_queries_for_nested_entries() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-command-preview-nested-queries");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let first_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("RPG")
+        .join("Camelot")
+        .join("Golden Sun.gba");
+    let second_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Metroid")
+        .join("Metroid Fusion.gba");
+
+    fs::create_dir_all(first_rom_file_path.parent().unwrap()).unwrap();
+    fs::create_dir_all(second_rom_file_path.parent().unwrap()).unwrap();
+    fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let browse_catalog = build_test_browse_catalog_from_paths(&first_rom_file_path, &second_rom_file_path);
+    let selected_repo_rom_file_paths = vec![second_rom_file_path, first_rom_file_path];
+
+    let command_preview = build_selected_repo_command_preview(
+        &nested_working_directory,
+        &browse_catalog,
+        &selected_repo_rom_file_paths,
+        AppDesktopGbaRenderOutputKind::BitmapCapture,
+    );
+
+    assert_eq!(
+        command_preview.command_lines[0].command_line,
+        "cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Metroid/Metroid Fusion.gba\" --open-game-library-gba-rom \"RPG/Camelot/Golden Sun.gba\""
+    );
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]
@@ -3353,6 +3411,7 @@ fn build_test_browse_catalog_from_paths(
         rom_entries: vec![
             AppDesktopGbaBrowseEntry {
                 cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+                cartridge_rom_query: build_test_browse_query(first_rom_file_path),
                 cartridge_rom_file_path: first_rom_file_path.to_path_buf(),
                 cartridge_save_file_path: first_rom_file_path.with_extension("sav"),
                 cartridge_save_file_exists: false,
@@ -3361,6 +3420,7 @@ fn build_test_browse_catalog_from_paths(
             },
             AppDesktopGbaBrowseEntry {
                 cartridge_rom_file_name: "Metroid Fusion.gba".to_owned(),
+                cartridge_rom_query: build_test_browse_query(second_rom_file_path),
                 cartridge_rom_file_path: second_rom_file_path.to_path_buf(),
                 cartridge_save_file_path: second_rom_file_path.with_extension("sav"),
                 cartridge_save_file_exists: true,
@@ -3370,6 +3430,21 @@ fn build_test_browse_catalog_from_paths(
         ],
         unavailable_reason: None,
     }
+}
+
+fn build_test_browse_query(rom_file_path: &Path) -> String {
+    let normalized_rom_file_path = rom_file_path.to_string_lossy().replace('\\', "/");
+    normalized_rom_file_path
+        .split("/game_library/gba/")
+        .nth(1)
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            rom_file_path
+                .file_name()
+                .and_then(|file_name| file_name.to_str())
+                .unwrap_or("unknown.gba")
+                .to_owned()
+        })
 }
 
 fn build_test_launch_plan() -> AppDesktopGbaLaunchPlan {

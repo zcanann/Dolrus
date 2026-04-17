@@ -1,0 +1,57 @@
+Session date: 2026-04-17 10:07:19
+
+Summary:
+- Followed the controlled-burn runbook in the active GBA lane instead of widening into GC/Wii implementation work.
+- Removed a redundant slice of `GbaMachine` live cartridge-hardware forwarding API and consolidated loader/test readback onto the structured `cartridge_hardware_state()` snapshot.
+
+Why this task:
+- The current milestone is still GBA-first bring-up and launch/report correctness, and the recent logs were already focused on cartridge restart/reconfiguration seams.
+- `emulation-gba-loader` and multiple cross-crate tests were still reading cartridge hardware state through many piecemeal `GbaMachine` getters even though the repo already had a structured snapshot surface for the same data.
+- That duplication was unnecessary API surface in the machine layer and was starting to work against the architecture goal of keeping machine reporting coherent and easy to reason about.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+- `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_cartridge_hardware_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/cartridge_state_update_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/load_report_refresh_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests/replacement_rejection_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+
+Implementation details:
+- Deleted the redundant `GbaMachine` forwarding getters for:
+  - queued e-reader scan-card count,
+  - e-reader scan status,
+  - provisioned RTC/e-reader/light/gyro/rumble/tilt flags,
+  - live rumble-active state.
+- Updated `GbaProgramLoader::build_loaded_cartridge_metadata()` to derive provisioned-hardware flags and queued scan-card count from `machine.cartridge_hardware_state()?.unwrap_or_default()` instead of re-querying the machine through multiple narrow forwarding methods.
+- Updated affected GBA loader, session-orchestrator, headless-driver, and machine tests to assert against the structured cartridge hardware snapshot instead of the removed piecemeal getters.
+- Kept lower-level `GbaMemoryMap` cartridge inspection helpers intact because they are still the internal source for the snapshot builder.
+
+Capability advanced:
+- Stabilization and GBA load/reporting hygiene.
+- More specifically, the machine layer now exposes less duplicate cartridge-hardware read surface while loader/report consumers continue to get the same owner-visible metadata through one structured snapshot path.
+
+Architecture / scope notes:
+- No dependency-boundary changes were introduced; this stayed within existing GBA emulation, loader, headless, and session test surfaces.
+- No ADR was needed because this was API burn-down and call-site consolidation, not a new architecture decision.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-loader --lib`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree note:
+- The worktree already had an unrelated modified file before this session:
+  - `dolrus/source/app/app-gba-game-library/src/gba_game_library_media.rs`
+- I did not reshape that pre-existing edit.
+
+Likely next step:
+- Continue the same controlled-burn lane by checking whether any remaining `GbaMachine` cartridge inspection getters still duplicate `cartridge_hardware_state()` or other structured machine-report surfaces without serving a production-only need.

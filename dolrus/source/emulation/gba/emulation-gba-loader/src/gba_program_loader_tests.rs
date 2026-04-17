@@ -156,8 +156,9 @@ fn loads_rtc_backed_cartridge_save_bytes_and_exports_a_persistent_rtc_trailer() 
             .loaded_save_byte_count(),
         Some(0x0002_0000)
     );
-    assert_eq!(machine.cartridge_rtc_control().unwrap(), Some(0x40));
-    assert_eq!(machine.cartridge_rtc_time_bytes().unwrap(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]));
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert_eq!(cartridge_hardware_state.rtc_control(), Some(0x40));
+    assert_eq!(cartridge_hardware_state.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x00]));
     assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(expected_persistent_save_bytes));
 }
 
@@ -385,7 +386,8 @@ fn title_overrides_can_provision_rtc_backed_gpio_for_signatureless_roms() {
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::RtcBackedGpio]);
     assert!(!machine.cartridge_detected_rtc_gpio().unwrap());
-    assert!(machine.cartridge_provisioned_rtc_gpio().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(cartridge_hardware_state.provisioned_rtc_gpio());
     assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Flash1M));
 }
 
@@ -404,7 +406,9 @@ fn title_hardware_overrides_can_disable_spurious_detected_rtc_gpio() {
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert!(cartridge_metadata.required_hardware_features().is_empty());
     assert!(machine.cartridge_detected_rtc_gpio().unwrap());
-    assert!(!machine.cartridge_provisioned_rtc_gpio().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(!cartridge_hardware_state.provisioned_rtc_gpio());
+    assert!(cartridge_hardware_state.eeprom_state().is_some());
 }
 
 #[test]
@@ -428,8 +432,9 @@ fn title_overrides_provision_boktai_light_sensor_hardware() {
             GbaCartridgeHardwareFeature::LightSensor
         ]
     );
-    assert!(machine.cartridge_provisioned_rtc_gpio().unwrap());
-    assert!(machine.cartridge_provisioned_light_sensor().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(cartridge_hardware_state.provisioned_rtc_gpio());
+    assert!(cartridge_hardware_state.provisioned_light_sensor());
     machine.set_cartridge_light_sensor_luminance_level(3).unwrap();
 }
 
@@ -448,7 +453,8 @@ fn title_overrides_provision_tilt_sensor_hardware() {
     assert!(!cartridge_metadata.provisioned_rumble());
     assert!(cartridge_metadata.provisioned_tilt_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::TiltSensor]);
-    assert!(machine.cartridge_provisioned_tilt_sensor().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(cartridge_hardware_state.provisioned_tilt_sensor());
     machine
         .set_cartridge_tilt_sensor_sample_levels(0x0345, 0x0678)
         .unwrap();
@@ -469,8 +475,9 @@ fn title_overrides_provision_rumble_hardware() {
     assert!(cartridge_metadata.provisioned_rumble());
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::Rumble]);
-    assert!(machine.cartridge_provisioned_rumble().unwrap());
-    assert!(!machine.cartridge_rumble_active().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(cartridge_hardware_state.provisioned_rumble());
+    assert!(!cartridge_hardware_state.rumble_active());
 }
 
 #[test]
@@ -490,7 +497,8 @@ fn title_overrides_provision_e_reader_hardware() {
     assert!(!cartridge_metadata.provisioned_rumble());
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::EReader]);
-    assert!(machine.cartridge_provisioned_e_reader().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(cartridge_hardware_state.provisioned_e_reader());
 }
 
 #[test]
@@ -567,8 +575,9 @@ fn preloads_queued_e_reader_scan_cards_for_override_provisioned_titles() {
             .queued_e_reader_scan_card_count(),
         2
     );
-    assert!(machine.cartridge_provisioned_e_reader().unwrap());
-    assert_eq!(machine.cartridge_queued_e_reader_scan_card_count().unwrap(), 2);
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(cartridge_hardware_state.provisioned_e_reader());
+    assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 2);
 }
 
 #[test]
@@ -592,9 +601,10 @@ fn title_overrides_provision_mixed_gyro_and_rumble_hardware() {
             GbaCartridgeHardwareFeature::GyroSensor
         ]
     );
-    assert!(!machine.cartridge_provisioned_rtc_gpio().unwrap());
-    assert!(machine.cartridge_provisioned_gyro_sensor().unwrap());
-    assert!(machine.cartridge_provisioned_rumble().unwrap());
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert!(!cartridge_hardware_state.provisioned_rtc_gpio());
+    assert!(cartridge_hardware_state.provisioned_gyro_sensor());
+    assert!(cartridge_hardware_state.provisioned_rumble());
     machine.set_cartridge_gyro_sensor_sample(0x0ABC).unwrap();
 }
 

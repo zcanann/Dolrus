@@ -1,0 +1,43 @@
+Session date: 2026-04-17 10:24:16
+
+Summary:
+- Followed the execution runbook, read the requested architecture docs and recent session logs, and intentionally avoided the already-dirty desktop lane files.
+- Improved the current owner-visible GBA bitmap artifact path in `app-headless` by adding per-console caption banners to BMP captures so native-friendly frame grids remain readable outside the HTML viewer.
+
+Why this task:
+- The current milestone still prioritizes an app path from launch to visible output, and the repo already treats `--render-bitmap-file` as the native-friendly artifact for desktop viewer work.
+- The active worktree already had in-flight edits in `app-desktop-deprecated` and several GBA loader/machine files, so stepping into that lane would have risked colliding with concurrent work.
+- The cleanest high-leverage move from repo state was to make the existing BMP artifact more usable for real inspection without touching GC/Wii internals or the dirty desktop files.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Implementation details:
+- Added a fixed per-console banner band above each captured GBA frame in the BMP grid output.
+- Wrote a tiny built-in bitmap font renderer inside the headless capture module and used it to stamp compact labels such as `C0 F0` or `C1 NO FRAME` directly into each banner.
+- Colored published vs unpublished console banners differently so blank slots are easier to distinguish in native viewers without relying on the HTML viewer metadata cards.
+- Updated BMP header sizing and artifact tests so the new bannered tile height is treated as the canonical bitmap geometry.
+- Added unit coverage that verifies the new banner text pixels and adjusted artifact tests to assert the new BMP height.
+
+Capability advanced:
+- Usable launch path and owner-visible output inspection.
+- More specifically, the browser-free BMP path now carries basic console/frame identity directly inside the rendered artifact, which makes native capture viewing more practical while the fuller docked desktop surface is still in flight.
+
+Architecture / scope notes:
+- This stayed entirely inside `app-headless` and reused the existing frame-grid projection seam; no dependency-boundary changes were introduced.
+- GC/Wii internals were intentionally avoided.
+- I left the unrelated dirty desktop/GBA lane files untouched.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree note:
+- The workspace already contained unrelated modified files before this unit in desktop, game-library, loader, machine, and session test surfaces.
+- I limited this session to the two `app-headless` files above and did not revert or reshape the pre-existing edits.
+
+Likely next step:
+- Wire the richer BMP artifact into the docked desktop launch surface so the native viewer path can expose the same per-console identity and run context without depending on the HTML viewer.

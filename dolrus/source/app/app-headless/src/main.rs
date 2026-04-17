@@ -213,6 +213,39 @@ where
             false,
             Some(bitmap_output_file_path.as_str()),
         ),
+        HeadlessAppCommand::RenderGbaLinkedSessionArtifacts {
+            configuration,
+            output_detail,
+            program_load_files,
+            program_update_files,
+            cartridge_save_writeback_files,
+            cartridge_save_writeback_script,
+            input_script,
+            joybus_bootstrap,
+            joybus_mode_script,
+            joybus_host_transfer_script,
+            joybus_packet_script,
+            html_viewer_output_file_path,
+            open_html_viewer_after_render,
+            bitmap_output_file_path,
+        } => run_gba_linked_session_command(
+            configuration,
+            output_detail,
+            &program_load_files,
+            &program_update_files,
+            &cartridge_save_writeback_files,
+            &cartridge_save_writeback_script,
+            &input_script,
+            &joybus_bootstrap,
+            &joybus_mode_script,
+            &joybus_host_transfer_script,
+            &joybus_packet_script,
+            working_directory,
+            html_viewer_opener,
+            Some(html_viewer_output_file_path.as_str()),
+            open_html_viewer_after_render,
+            Some(bitmap_output_file_path.as_str()),
+        ),
     }
 }
 
@@ -253,6 +286,7 @@ mod tests {
         run_headless_app_with_arguments, run_headless_app_with_arguments_and_working_directory,
         run_headless_app_with_arguments_and_working_directory_and_html_viewer_opener, write_text_to_output,
     };
+    use crate::headless_gba_linked_session_bitmap_capture::GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT;
     use crate::headless_gba_test_media::{
         build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
         build_gyro_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_pending_joybus_host_transfer_sequence_multiboot_payload,
@@ -462,7 +496,45 @@ mod tests {
                 assert!(formatted_output.contains(&format!("\nbitmap-output path={}", bitmap_output_file_path.display())));
                 assert_eq!(&bitmap_bytes[..2], b"BM");
                 assert_eq!(read_bmp_dimension(&bitmap_bytes, 18), 240);
-                assert_eq!(read_bmp_dimension(&bitmap_bytes, 22), 160);
+                assert_eq!(read_bmp_dimension(&bitmap_bytes, 22), GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT as i32);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_can_write_html_and_bitmap_artifacts_in_the_same_completed_frame_run() {
+        std::thread::Builder::new()
+            .name("app-headless-main-combined-artifact-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("combined-artifact");
+                let html_output_file_path = temporary_directory.join("captures").join("linked-session.html");
+                let bitmap_output_file_path = temporary_directory.join("captures").join("linked-session.bmp");
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--render-html-file".to_owned(),
+                    html_output_file_path.display().to_string(),
+                    "--render-bitmap-file".to_owned(),
+                    bitmap_output_file_path.display().to_string(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let html_document = fs::read_to_string(&html_output_file_path).unwrap();
+                let bitmap_bytes = fs::read(&bitmap_output_file_path).unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Published frames: 1."));
+                assert!(formatted_output.contains(&format!("\nhtml-viewer-output path={}", html_output_file_path.display())));
+                assert!(formatted_output.contains(&format!("\nbitmap-output path={}", bitmap_output_file_path.display())));
+                assert!(html_document.contains("Dolrus GBA Session Viewer"));
+                assert!(html_document.contains("data-console-count=\"1\""));
+                assert_eq!(&bitmap_bytes[..2], b"BM");
+                assert_eq!(read_bmp_dimension(&bitmap_bytes, 18), 240);
+                assert_eq!(read_bmp_dimension(&bitmap_bytes, 22), GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT as i32);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })
@@ -608,7 +680,7 @@ mod tests {
                 assert!(formatted_output.contains(&format!("\nbitmap-output path={}", bitmap_output_file_path.display())));
                 assert_eq!(&bitmap_bytes[..2], b"BM");
                 assert_eq!(bitmap_width, 240);
-                assert_eq!(bitmap_height, 160);
+                assert_eq!(bitmap_height, GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT);
                 assert_ne!(read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 0, 0), [0x00, 0xFF, 0x00, 0xFF]);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();

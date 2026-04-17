@@ -36,14 +36,13 @@ fn update_machine_cartridge_state_refreshes_only_the_requested_console_load_repo
                     .queued_e_reader_scan_card_count(),
                 1
             );
-            assert_eq!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_queued_e_reader_scan_card_count()
-                    .unwrap(),
-                1
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 1);
         })
         .unwrap()
         .join()
@@ -96,25 +95,17 @@ fn update_machine_cartridge_state_accumulates_queued_scan_cards_across_multiple_
                     .queued_e_reader_scan_card_count(),
                 2
             );
-            assert_eq!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_queued_e_reader_scan_card_count()
-                    .unwrap(),
-                2
-            );
-
-            let scan_status = session
+            let cartridge_hardware_state = session
                 .machine(1)
                 .unwrap()
-                .cartridge_e_reader_scan_status()
+                .cartridge_hardware_state()
                 .unwrap()
                 .unwrap();
-            assert!(!scan_status.scan_enabled());
-            assert_eq!(scan_status.scan_x(), 0);
-            assert_eq!(scan_status.scan_y(), 0);
-            assert_eq!(scan_status.queued_scan_card_count(), 2);
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 2);
+            assert!(!cartridge_hardware_state.e_reader_scan_enabled());
+            assert_eq!(cartridge_hardware_state.e_reader_scan_x(), 0);
+            assert_eq!(cartridge_hardware_state.e_reader_scan_y(), 0);
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 2);
         })
         .unwrap()
         .join()
@@ -146,19 +137,19 @@ fn update_machine_cartridge_state_preserves_reset_scan_progress_and_restart_cons
             session.advance_machine_cartridge_e_reader_scanline(1).unwrap();
             session.reset_machine_cartridge_e_reader(1).unwrap();
 
-            let scan_status_after_reset = session
+            let cartridge_hardware_state = session
                 .machine(1)
                 .unwrap()
-                .cartridge_e_reader_scan_status()
+                .cartridge_hardware_state()
                 .unwrap()
                 .unwrap();
-            assert!(!scan_status_after_reset.scan_enabled());
-            assert_eq!(scan_status_after_reset.scan_x(), 210);
-            assert_eq!(scan_status_after_reset.scan_y(), 0);
-            assert_eq!(scan_status_after_reset.activated_scan_card_count(), 1);
-            assert_eq!(scan_status_after_reset.queued_scan_card_count(), 0);
-            assert_eq!(scan_status_after_reset.active_scan_card_scanline_block_count(), 1);
-            assert_eq!(scan_status_after_reset.remaining_scanline_block_count(), 0);
+            assert!(!cartridge_hardware_state.e_reader_scan_enabled());
+            assert_eq!(cartridge_hardware_state.e_reader_scan_x(), 210);
+            assert_eq!(cartridge_hardware_state.e_reader_scan_y(), 0);
+            assert_eq!(cartridge_hardware_state.e_reader_activated_scan_card_count(), 1);
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 0);
+            assert_eq!(cartridge_hardware_state.e_reader_active_scan_card_scanline_block_count(), 1);
+            assert_eq!(cartridge_hardware_state.e_reader_remaining_scanline_block_count(), 0);
 
             let refreshed_load_report = session
                 .update_machine_cartridge_state(1, None, &[&[0x56, 0x78]])
@@ -172,38 +163,38 @@ fn update_machine_cartridge_state_preserves_reset_scan_progress_and_restart_cons
                 1
             );
 
-            let scan_status_after_queue_update = session
+            let cartridge_hardware_state = session
                 .machine(1)
                 .unwrap()
-                .cartridge_e_reader_scan_status()
+                .cartridge_hardware_state()
                 .unwrap()
                 .unwrap();
-            assert!(!scan_status_after_queue_update.scan_enabled());
-            assert_eq!(scan_status_after_queue_update.scan_x(), 210);
-            assert_eq!(scan_status_after_queue_update.scan_y(), 0);
-            assert_eq!(scan_status_after_queue_update.activated_scan_card_count(), 1);
-            assert_eq!(scan_status_after_queue_update.queued_scan_card_count(), 1);
-            assert_eq!(scan_status_after_queue_update.active_scan_card_scanline_block_count(), 1);
-            assert_eq!(scan_status_after_queue_update.remaining_scanline_block_count(), 0);
+            assert!(!cartridge_hardware_state.e_reader_scan_enabled());
+            assert_eq!(cartridge_hardware_state.e_reader_scan_x(), 210);
+            assert_eq!(cartridge_hardware_state.e_reader_scan_y(), 0);
+            assert_eq!(cartridge_hardware_state.e_reader_activated_scan_card_count(), 1);
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 1);
+            assert_eq!(cartridge_hardware_state.e_reader_active_scan_card_scanline_block_count(), 1);
+            assert_eq!(cartridge_hardware_state.e_reader_remaining_scanline_block_count(), 0);
 
             session
                 .set_machine_cartridge_e_reader_scan_enabled(1, true)
                 .unwrap();
 
-            let restarted_scan_status = session
+            let cartridge_hardware_state = session
                 .machine(1)
                 .unwrap()
-                .cartridge_e_reader_scan_status()
+                .cartridge_hardware_state()
                 .unwrap()
                 .unwrap();
-            assert!(restarted_scan_status.scan_enabled());
-            assert_eq!(restarted_scan_status.scan_x(), 0);
-            assert_eq!(restarted_scan_status.scan_y(), 0);
-            assert!(restarted_scan_status.current_scanline_block_loaded());
-            assert_eq!(restarted_scan_status.activated_scan_card_count(), 2);
-            assert_eq!(restarted_scan_status.queued_scan_card_count(), 0);
-            assert_eq!(restarted_scan_status.active_scan_card_scanline_block_count(), 1);
-            assert_eq!(restarted_scan_status.remaining_scanline_block_count(), 0);
+            assert!(cartridge_hardware_state.e_reader_scan_enabled());
+            assert_eq!(cartridge_hardware_state.e_reader_scan_x(), 0);
+            assert_eq!(cartridge_hardware_state.e_reader_scan_y(), 0);
+            assert!(cartridge_hardware_state.e_reader_current_scanline_block_loaded());
+            assert_eq!(cartridge_hardware_state.e_reader_activated_scan_card_count(), 2);
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 0);
+            assert_eq!(cartridge_hardware_state.e_reader_active_scan_card_scanline_block_count(), 1);
+            assert_eq!(cartridge_hardware_state.e_reader_remaining_scanline_block_count(), 0);
         })
         .unwrap()
         .join()
@@ -242,14 +233,13 @@ fn set_machine_cartridge_e_reader_scan_enabled_refreshes_cached_load_report_afte
                 .set_machine_cartridge_e_reader_scan_enabled(1, true)
                 .unwrap();
 
-            assert_eq!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_queued_e_reader_scan_card_count()
-                    .unwrap(),
-                0
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(cartridge_hardware_state.e_reader_queued_scan_card_count(), 0);
             assert_eq!(
                 session
                     .machine_load_report(1)
@@ -339,18 +329,15 @@ fn update_machine_cartridge_state_reloads_rtc_backed_persistent_save_bytes_witho
                 session.machine(1).unwrap().cartridge_save_bytes().unwrap(),
                 Some(replacement_cartridge_save_bytes)
             );
-            assert!(
-                session
-                    .machine(1)
-                    .unwrap()
-                    .cartridge_provisioned_rtc_gpio()
-                    .unwrap()
-            );
-            assert_eq!(session.machine(1).unwrap().cartridge_rtc_control().unwrap(), Some(0x40));
-            assert_eq!(
-                session.machine(1).unwrap().cartridge_rtc_time_bytes().unwrap(),
-                Some(replacement_rtc_time_bytes)
-            );
+            let cartridge_hardware_state = session
+                .machine(1)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert!(cartridge_hardware_state.provisioned_rtc_gpio());
+            assert_eq!(cartridge_hardware_state.rtc_control(), Some(0x40));
+            assert_eq!(cartridge_hardware_state.rtc_time_bytes(), Some(replacement_rtc_time_bytes));
             assert_eq!(session.machine_load_report(1).unwrap().unwrap(), &refreshed_load_report);
         })
         .unwrap()
@@ -384,12 +371,24 @@ fn step_advances_rtc_backed_persistent_save_bytes_for_loaded_cartridges() {
             let mut session = GbaLinkedSession::from_machines(session_id, vec![machine]).unwrap();
 
             assert_eq!(session.machine(0).unwrap().cartridge_save_bytes().unwrap(), Some(initial_cartridge_save_bytes));
-            assert_eq!(session.machine(0).unwrap().cartridge_rtc_time_bytes().unwrap(), Some(initial_rtc_time_bytes));
+            let initial_cartridge_hardware_state = session
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(initial_cartridge_hardware_state.rtc_time_bytes(), Some(initial_rtc_time_bytes));
 
             session.step(GBA_RTC_SECOND_CYCLE_COUNT).unwrap();
 
-            assert_eq!(session.machine(0).unwrap().cartridge_rtc_control().unwrap(), Some(0x40));
-            assert_eq!(session.machine(0).unwrap().cartridge_rtc_time_bytes().unwrap(), Some(advanced_rtc_time_bytes));
+            let advanced_cartridge_hardware_state = session
+                .machine(0)
+                .unwrap()
+                .cartridge_hardware_state()
+                .unwrap()
+                .unwrap();
+            assert_eq!(advanced_cartridge_hardware_state.rtc_control(), Some(0x40));
+            assert_eq!(advanced_cartridge_hardware_state.rtc_time_bytes(), Some(advanced_rtc_time_bytes));
             assert_eq!(
                 session.machine(0).unwrap().cartridge_save_bytes().unwrap(),
                 Some(expected_advanced_cartridge_save_bytes)
