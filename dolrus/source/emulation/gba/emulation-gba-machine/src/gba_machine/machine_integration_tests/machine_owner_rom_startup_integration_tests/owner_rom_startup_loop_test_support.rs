@@ -558,13 +558,17 @@ pub(super) fn stage_owner_rom_startup_entry_callback_return_surface(machine: &mu
 }
 
 pub(super) fn stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(machine: &mut GbaMachine) {
-    const OWNER_ROM_STARTUP_ENTRY_REENTRY_FALLTHROUGH_ADDRESS: u32 = 0x0801_7E28;
-    const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
-
     stage_owner_rom_startup_entry_callback_return_surface(machine);
     machine.execute_next_arm7tdmi_instruction().unwrap();
     machine.execute_next_arm7tdmi_instruction().unwrap();
     machine.execute_next_arm7tdmi_instruction().unwrap();
+    stage_owner_rom_startup_entry_current_loop_front_reentry_surface(machine);
+}
+
+pub(super) fn stage_owner_rom_startup_entry_current_loop_front_reentry_surface(machine: &mut GbaMachine) {
+    const OWNER_ROM_STARTUP_ENTRY_REENTRY_FALLTHROUGH_ADDRESS: u32 = 0x0801_7E28;
+    const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
+
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER)?;
