@@ -1,0 +1,36 @@
+Session date: 2026-04-17 09:40:07
+
+Summary:
+- Chose the next GBA relaunch/configuration unit around machine-level cartridge state visibility instead of widening into GC/Wii internals.
+- Targeted exposure of the live cartridge GPIO register surface through `GbaMachineCartridgeHardwareState` plus a machine-level ROM-replacement regression for preserved live GPIO state.
+- While the work was in progress, `master` advanced and absorbed the same unit in `3be8e7b0` (`Stabilize GBA cartridge reload state`) and the immediate follow-up formatting commit `ca136f51` (`Format GBA cartridge state tests`).
+
+Why this task:
+- The README still prioritizes GBA/core work that improves real launchability, relaunch correctness, and machine-visible hardware behavior over cleanup-only work.
+- The two most recent session logs had already closed cartridge-side GPIO reprovision state-loss seams and explicitly pointed toward the next machine-level state visibility or relaunch seam.
+- Exposing live GPIO register state through the machine snapshot is a direct fit for that next step because it makes owner/tooling-visible cartridge reload state inspectable and regression-testable.
+
+Concurrent merge note:
+- During implementation and verification, the workspace tip moved from the earlier local tip (`1ca9a8ab`) to `ca136f51`, with `3be8e7b0` landing the same GPIO snapshot/reload-state work that this session had selected.
+- Because the merged tip already contained the substantive code changes, this session did not add a duplicate code delta on top of the merged result.
+- The useful remaining work for this session was to verify that the merged tip satisfied the chosen unit and to record the handoff cleanly.
+
+Capability advanced:
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, the merged tip now exposes live cartridge GPIO control/direction/data state through the machine-level cartridge hardware snapshot and locks preservation of that surface across test-only cartridge ROM replacement with machine integration coverage.
+
+Architecture / scope notes:
+- The landed unit stayed entirely within the GBA cartridge/memory/machine path.
+- No dependency-boundary changes or ADR were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_integration_tests -- --nocapture`
+  - Result: passed on the merged tip after adjusting the focused GPIO assertion to a stable rumble-backed register surface.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the active GBA relaunch/configuration lane and close the next machine-visible reload or reset seam that still leaks owner-meaningful cartridge state, now that GPIO register surface visibility is covered at the machine boundary.
