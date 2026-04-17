@@ -1,0 +1,61 @@
+Session: 2026-04-16 18:57:14
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-18-40-14.txt.txt`
+- `session_logs/2026-04-16-18-37-03.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add a focused owner-ROM startup stop/wake regression that proves the natural startup-entry path is already carrying visible `WAITCNT` at the aligned current loop-front handoff, before the later Game Pak prefetch-credit split.
+
+Why this task:
+- The active GBA bootability investigation had already narrowed the later timing split to rebuilt Game Pak prefetch credit first and then visible `WAITCNT`, but the current regression ladder still did not pin down whether `WAITCNT = 0x4014` first appears only at the later divergence point or is already present earlier on the natural startup-entry path.
+- The two most recent lane logs explicitly pointed to the next useful step: compare the natural startup-entry path against the restaged loop-front path earlier than `0x0801_9A66` so the next carryover surface can be isolated instead of guessed.
+- This stayed on the current GBA milestone, improved diagnostic precision for the stop/wake miss, and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_seeded_stop_request_aligned_loop_front_handoff_already_carries_visible_waitcnt_before_the_later_prefetch_split`.
+  - The new test advances the natural startup-entry machine and the aligned restaged loop-front machine to the current loop-front handoff, then checks four instructions of matched runtime/timing state while asserting that:
+    - visible `WAITCNT` is already `0x4014` on the natural path,
+    - visible `WAITCNT` is still `0x0000` on the restaged path,
+    - hidden `EXWAITCNT` low/high halves still match (`0x0020` and `0x0D00`), and
+    - the later address `0x0801_9A66` is still reached only after those four matched instructions.
+
+Important finding:
+- Visible `WAITCNT` divergence is not born at the later prefetch-credit seam. It is already present at the aligned current loop-front handoff.
+- More specifically:
+  - the natural startup-entry path has visible `WAITCNT = 0x4014`,
+  - the restaged loop-front path still has visible `WAITCNT = 0x0000`,
+  - hidden waitstate control mirrors still match,
+  - CPU runtime state, registers, IRQ-delay state, fetch queue state, and the first four instructions still match before the known prefetch-credit split.
+- That means the next missing carryover surface is earlier than the prefetch divergence and is specifically tied to visible `WAITCNT` materialization rather than the hidden `EXWAITCNT` mirrors.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup stop/wake investigation now has a sharper boundary for the missing startup-entry carryover surface, which should make the next real behavior port or reconstruction smaller and less speculative.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `CARGO_TARGET_DIR=C:\td4 cargo test --workspace -j 1`
+  - Result: passed.
+- Additional focused confirmation:
+  - From `C:\Projects\Dolrus\dolrus`: `CARGO_TARGET_DIR=C:\td2 cargo test -p app-desktop-deprecated --lib`
+    - Result: passed.
+  - From `C:\Projects\Dolrus\dolrus`: `CARGO_TARGET_DIR=C:\td3 cargo test -p app-desktop-deprecated --tests`
+    - Result: passed.
+  - From `C:\Projects\Dolrus\dolrus`: `CARGO_TARGET_DIR=C:\Projects\Dolrus\dolrus\target-agent cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_aligned_loop_front_handoff_already_carries_visible_waitcnt_before_the_later_prefetch_split -- --nocapture`
+    - Result: passed.
+
+Verification note:
+- The default workspace target tree on this Windows machine intermittently held onto prior test artifacts, and parallel full-workspace runs in fresh target directories also hit transient file-system churn. Running the full workspace serially with a short external target directory (`C:\td4`) produced a clean pass.
+
+Likely next step:
+- Trace where the natural startup-entry path first materializes visible `WAITCNT = 0x4014` before the aligned current loop-front handoff, then decide whether that surface belongs in the startup-entry restage support or exposes a deeper missing hardware/state carryover seam behind the stop/wake miss.
