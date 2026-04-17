@@ -1,18 +1,27 @@
 use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 
 use super::super::super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
-use super::super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_word, write_halfword};
+use super::super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_io_halfword, read_word, write_halfword};
 use super::super::owner_rom_startup_addresses::{
     OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, OWNER_ROM_IO_IF_HALFWORD_ADDRESS,
     OWNER_ROM_IO_IME_HALFWORD_ADDRESS, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS,
-    OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS,
+    OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_OUTPUT_FLAG_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_RELOAD_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS,
+    OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS,
+    OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP0_REPEAT_COUNTDOWN_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP1_REPEAT_COUNTDOWN_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP2_REPEAT_COUNTDOWN_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP3_REPEAT_COUNTDOWN_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_RELEASED_MASK_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_DELAY_BYTE_ADDRESS, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_INTERVAL_BYTE_ADDRESS,
+    OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_MASK_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_CONTEXT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_COUNTER_HALFWORD_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_GATE_BYTE_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_POINTER_SLOT_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_SAVED_STACK_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_CALLBACK_STACK_POINTER_SLOT_ADDRESS,
     OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_CURRENT_POINTER_SLOT_ADDRESS, OWNER_ROM_RUNTIME_SHARED_LOOP_PREPARE_HEAD_POINTER_SLOT_ADDRESS,
     OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS,
-    OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
+    OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS, OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
 use super::super::owner_rom_startup_machine_state_support::{
     stage_owner_rom_no_bios_irq_handler_callback_thunk, step_machine_until_current_instruction_address,
@@ -32,7 +41,7 @@ fn build_seeded_stop_request_restaged_loop_front_handoff_machines() -> (super::G
     (full_startup_entry_machine, restaged_loop_front_machine)
 }
 
-fn assert_seeded_stop_request_machine_surfaces_match(
+fn assert_seeded_stop_request_machine_non_register_surfaces_match(
     full_startup_entry_machine: &super::GbaMachine,
     restaged_loop_front_machine: &super::GbaMachine,
     comparison_context: &str,
@@ -41,11 +50,6 @@ fn assert_seeded_stop_request_machine_surfaces_match(
         full_startup_entry_machine.runtime_state().unwrap(),
         restaged_loop_front_machine.runtime_state().unwrap(),
         "runtime state diverged {comparison_context}"
-    );
-    assert_eq!(
-        read_arm7tdmi_general_register_values(full_startup_entry_machine),
-        read_arm7tdmi_general_register_values(restaged_loop_front_machine),
-        "general registers diverged {comparison_context}"
     );
     assert_eq!(
         full_startup_entry_machine.arm7tdmi_low_power_state, restaged_loop_front_machine.arm7tdmi_low_power_state,
@@ -101,6 +105,26 @@ fn assert_seeded_stop_request_machine_surfaces_match(
         "IME diverged {comparison_context}"
     );
     assert_eq!(
+        read_io_halfword(full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+        read_io_halfword(restaged_loop_front_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+        "WAITCNT diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_io_halfword(full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET),
+        read_io_halfword(restaged_loop_front_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET),
+        "hidden EXWAITCNT low diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_io_halfword(full_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET),
+        read_io_halfword(restaged_loop_front_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET),
+        "hidden EXWAITCNT high diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_io_halfword(full_startup_entry_machine, GBA_IO_REGISTER_KEYINPUT_OFFSET),
+        read_io_halfword(restaged_loop_front_machine, GBA_IO_REGISTER_KEYINPUT_OFFSET),
+        "KEYINPUT diverged {comparison_context}"
+    );
+    assert_eq!(
         full_startup_entry_machine
             .memory_map
             .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
@@ -120,6 +144,85 @@ fn assert_seeded_stop_request_machine_surfaces_match(
         read_word(full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS),
         read_word(restaged_loop_front_machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS),
         "runtime loop progress diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS),
+        "runtime option halfword diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_GATE_BYTE_ADDRESS)
+            .unwrap(),
+        "runtime loop gate diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_TAIL_CLEAR_BYTE_ADDRESS)
+            .unwrap(),
+        "runtime loop tail-clear byte diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_OUTPUT_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_OUTPUT_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        "runtime loop first-service output flag diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_STATE_BYTE_ADDRESS)
+            .unwrap(),
+        "runtime loop first-service state diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_RELOAD_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_RELOAD_HALFWORD_ADDRESS),
+        "runtime loop first-service reload diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_RUNTIME_LOOP_FIRST_SERVICE_COUNTDOWN_HALFWORD_ADDRESS),
+        "runtime loop first-service countdown diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_CURRENT_MASK_HALFWORD_ADDRESS),
+        "mode-two current mask diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_PRESSED_MASK_HALFWORD_ADDRESS),
+        "mode-two pressed mask diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_RELEASED_MASK_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_RELEASED_MASK_HALFWORD_ADDRESS),
+        "mode-two released mask diverged {comparison_context}"
+    );
+    assert_eq!(
+        read_halfword(full_startup_entry_machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_MASK_HALFWORD_ADDRESS),
+        read_halfword(restaged_loop_front_machine, OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_MASK_HALFWORD_ADDRESS),
+        "mode-two repeat mask diverged {comparison_context}"
     );
     assert_eq!(
         full_startup_entry_machine
@@ -142,6 +245,50 @@ fn assert_seeded_stop_request_machine_surfaces_match(
             .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_INTERVAL_BYTE_ADDRESS)
             .unwrap(),
         "mode-two repeat interval diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP0_REPEAT_COUNTDOWN_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP0_REPEAT_COUNTDOWN_BYTE_ADDRESS)
+            .unwrap(),
+        "mode-two group0 repeat countdown diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP1_REPEAT_COUNTDOWN_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP1_REPEAT_COUNTDOWN_BYTE_ADDRESS)
+            .unwrap(),
+        "mode-two group1 repeat countdown diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP2_REPEAT_COUNTDOWN_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP2_REPEAT_COUNTDOWN_BYTE_ADDRESS)
+            .unwrap(),
+        "mode-two group2 repeat countdown diverged {comparison_context}"
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP3_REPEAT_COUNTDOWN_BYTE_ADDRESS)
+            .unwrap(),
+        restaged_loop_front_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_GROUP3_REPEAT_COUNTDOWN_BYTE_ADDRESS)
+            .unwrap(),
+        "mode-two group3 repeat countdown diverged {comparison_context}"
     );
     assert_eq!(
         read_word(full_startup_entry_machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS),
@@ -210,6 +357,19 @@ fn assert_seeded_stop_request_machine_surfaces_match(
             .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
             .unwrap(),
         "startup status flag diverged {comparison_context}"
+    );
+}
+
+fn assert_seeded_stop_request_machine_surfaces_match(
+    full_startup_entry_machine: &super::GbaMachine,
+    restaged_loop_front_machine: &super::GbaMachine,
+    comparison_context: &str,
+) {
+    assert_seeded_stop_request_machine_non_register_surfaces_match(full_startup_entry_machine, restaged_loop_front_machine, comparison_context);
+    assert_eq!(
+        read_arm7tdmi_general_register_values(full_startup_entry_machine),
+        read_arm7tdmi_general_register_values(restaged_loop_front_machine),
+        "general registers diverged {comparison_context}"
     );
 }
 
@@ -332,6 +492,147 @@ fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matche
         Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
     );
     assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&restaged_loop_front_machine);
+}
+
+#[test]
+fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_keeps_core_state_aligned_through_tail_prepare_and_exposes_the_remaining_mode_two_return_divergence_surface()
+ {
+    let (mut full_startup_entry_machine, mut restaged_loop_front_machine) = build_seeded_stop_request_restaged_loop_front_handoff_machines();
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        stage_owner_rom_no_bios_irq_handler_callback_thunk(machine);
+    }
+
+    let full_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+    let restaged_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+
+    assert!(full_reached_flag_service_stop_boundary);
+    assert!(restaged_reached_flag_service_stop_boundary);
+
+    let full_stop_instruction_step = full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_stop_instruction_step = restaged_loop_front_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(full_stop_instruction_step, restaged_stop_instruction_step);
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        machine.request_game_pak_interrupt().unwrap();
+    }
+
+    let full_delayed_stop_step_outcome = full_startup_entry_machine.step(1).unwrap();
+    let restaged_delayed_stop_step_outcome = restaged_loop_front_machine.step(1).unwrap();
+
+    assert_eq!(full_delayed_stop_step_outcome, restaged_delayed_stop_step_outcome);
+
+    let full_irq_entry_step_outcome = full_startup_entry_machine.step(6).unwrap();
+    let restaged_irq_entry_step_outcome = restaged_loop_front_machine.step(6).unwrap();
+
+    assert_eq!(full_irq_entry_step_outcome, restaged_irq_entry_step_outcome);
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        write_halfword(machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+    }
+
+    let full_reached_tail_prepare_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_tail_prepare_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_tail_prepare_return_boundary);
+    assert!(restaged_reached_tail_prepare_return_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the tail-prepare return boundary after the staged IRQ return",
+    );
+
+    let full_reached_mode_two_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_mode_two_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_MODE_TWO_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_mode_two_return_boundary);
+    assert!(restaged_reached_mode_two_return_boundary);
+    assert_seeded_stop_request_machine_non_register_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the mode-two return boundary after the staged IRQ return",
+    );
+
+    let full_general_register_values = read_arm7tdmi_general_register_values(&full_startup_entry_machine);
+    let restaged_general_register_values = read_arm7tdmi_general_register_values(&restaged_loop_front_machine);
+
+    for register_index in [0usize, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] {
+        assert_eq!(
+            full_general_register_values[register_index], restaged_general_register_values[register_index],
+            "general register r{register_index} diverged at the mode-two return boundary after the staged IRQ return",
+        );
+    }
+    assert_eq!(full_general_register_values[3], 0x0000_0020);
+    assert_eq!(restaged_general_register_values[3], 0x0000_0000);
+    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, None);
+    assert_eq!(full_startup_entry_machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS),
+        OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS
+    );
+    assert_ne!(read_word(&full_startup_entry_machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS), 0xFFFF_FFFF);
+    assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS), 0x8304);
+    assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IE_HALFWORD_ADDRESS), 0x2222);
+    assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS), 0x0001);
+    assert_eq!(read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0001);
+    assert_eq!(
+        read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_PROGRESS_WORD_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_DELAY_BYTE_ADDRESS)
+            .unwrap(),
+        0x0A
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_MODE_TWO_INPUT_REPEAT_INTERVAL_BYTE_ADDRESS)
+            .unwrap(),
+        0x02
+    );
+    assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS), 0x03FF);
     assert_no_pending_dma(&full_startup_entry_machine);
     assert_no_pending_dma(&restaged_loop_front_machine);
 }

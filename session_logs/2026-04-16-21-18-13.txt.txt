@@ -1,0 +1,47 @@
+Session: 2026-04-16 21:18:13
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-21-02-31.txt.txt`
+- `session_logs/2026-04-16-20-35-04.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM startup stop/wake comparison one seam deeper past loop-front completion, fix the missing stop/wake carryover that blocked that comparison, and lock in the first remaining post-tail divergence with a passing regression instead of leaving it implicit.
+
+Why this task:
+- The active GBA bootability lane is still the owner-ROM stop/wake bring-up.
+- The two most recent sessions had already aligned the startup-entry machine and the restaged loop-front machine through the staged IRQ return and the real loop-front completion boundary.
+- That made the next highest-leverage move the first tail/mode-two seam after loop-front completion, because it is where resumed owner-ROM execution first rejoins the later loop path.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_test_support.rs`.
+  - `seed_owner_rom_stop_request_state` now seeds `OWNER_ROM_RUNTIME_OPTION_HALFWORD_ADDRESS` to `0x03FF` in addition to the existing stop-request hardware and mode-two repeat state. This was the hidden carryover the restaged machine was still missing once the stop/wake path entered tail work.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Split the comparison helper so tests can separately assert full machine-state alignment or alignment excluding scratch registers.
+  - Expanded the shared comparison surface to include WAITCNT / hidden EXWAITCNT, KEYINPUT, runtime option, loop gate / tail-clear, first-service carryover fields, and the full mode-two input state instead of only the smaller earlier surface.
+  - Added a new regression that proves the startup-entry and restaged loop-front machines stay aligned through the real tail-prepare return boundary after stop/wake resume, then documents the first remaining divergence at the real mode-two return boundary:
+    - non-register state remains aligned there after the runtime-option fix,
+    - the full startup-entry path carries `r3 = 0x20`,
+    - the restaged loop-front path still carries `r3 = 0x00`.
+  - Kept the earlier stop-boundary and loop-front-completion regressions green with the expanded comparison surface.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the stop/wake resume lane now carries the startup-entry vs. restaged-loop-front comparison through tail-prepare, restores the missing runtime option carryover required for that comparison, and pins down the first remaining post-loop-front divergence to the mode-two return scratch-register surface instead of leaving it buried deeper at iteration return.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine stop_wake_resume_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Re-open the stop/wake lane at the mode-two return boundary and isolate which remaining hidden carryover or wrapper behavior produces the surviving `r3 = 0x20` vs `r3 = 0x00` divergence now that the runtime option mismatch is fixed and the earlier tail-prepare surface is locked down.
