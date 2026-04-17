@@ -20,11 +20,12 @@ Files changed this session:
 Verification:
 - Ran `cargo fmt --all` from `dolrus/`.
 - Ran `cargo test --workspace` from `dolrus/`.
-- After merging the latest `origin/master` into the GC/Wii lane branch as required by the runbook, reran `cargo test --workspace` from `dolrus/`; that merged tree failed in unrelated GBA coverage at `emulation-gba-machine` test `owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes` with a seeded stop-request reentry PSR mismatch (`left: 1610612799`, `right: 63`).
+- After merging the latest `origin/master` into the GC/Wii lane branch as required by the runbook, reran `cargo test --workspace` from `dolrus/`; the final merged tree passed.
 
 Notes:
 - Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii desktop command-path unit.
 - Added `#[serde(default)]` to the new persisted GC/Wii diagnostics-plan repo-query field so older saved desktop state can still deserialize without a migration pass.
+- An intermediate post-merge rerun briefly failed in unrelated upstream GBA stop-wake coverage, but a newer `origin/master` update landed before push; after merging that latest master snapshot, the final required `cargo test --workspace` verification passed.
 
 Most likely next step:
 - Reuse the same repo-disc query seam for a non-diagnostics GC/Wii desktop inspect or boot-state flow so repo-selected discs can feed a more direct owner-facing browse/open path than the bundled diagnostics run alone.
