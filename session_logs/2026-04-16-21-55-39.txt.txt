@@ -1,0 +1,50 @@
+Session: 2026-04-16 21:55:39
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-21-47-26.txt.txt`
+- `session_logs/2026-04-16-21-39-44.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM stop/wake resume full-startup-entry vs. restaged-loop-front comparison past the now-aligned iteration-return boundary and lock in the next shared-loop reentry callback-return boundary.
+
+Why this task:
+- The active GBA bring-up lane in the two most recent execution logs was still owner-ROM stop/wake resume.
+- The immediately previous session had already aligned the path through `OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS` and explicitly called out the next shared-loop reentry / subsequent-iteration boundary as the next seam.
+- That made the highest-leverage next move a stronger regression in the same bootability lane: prove whether the restaged current-loop-front machine still matches the real startup-entry path once the next iteration re-enters the shared loop.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Added the next shared-loop reentry imports needed for a deeper stop/wake resume comparison.
+  - Added `owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_next_shared_loop_reentry_callback_return_boundary_after_stop_wake_resume`.
+  - The new regression drives both the full startup-entry machine and the restaged current-loop-front machine from the stop instruction, through wake IRQ entry, through the already-verified iteration return, into `OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS`, and onward to `OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS`.
+  - The regression asserts that the machines still agree across runtime state, register file, fetch/prefetch state, waitstate surface, transfer-table contents, shared-loop surfaces, tail-final-service state, and other carried startup data at that deeper boundary.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the stop/wake resume lane is now proven to stay aligned not only through the resumed loop-front and iteration return, but through the next shared-loop reentry callback-return boundary as the following iteration begins.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was a targeted test-surface extension inside the active GBA startup bring-up lane.
+- GC/Wii internals were avoided.
+- The workspace already contained the immediately previous stop/wake resume lane edits (`owner_rom_startup_loop_test_support.rs`, the prior `owner_rom_startup_path_stop_wake_resume_integration_tests.rs` changes, and `session_logs/2026-04-16-21-47-26.txt.txt`). I kept those changes because they are the direct predecessor work for the same active GBA lane and this session intentionally continued that lane.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_next_shared_loop_reentry_callback_return_boundary_after_stop_wake_resume -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine stop_wake_resume_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue one seam deeper in the same owner-ROM stop/wake resume lane by pushing the comparison beyond the next shared-loop callback-return boundary and into the following loop-front fallthrough / stop-lane decision surface, so the first surviving mismatch in the subsequent iteration can be isolated with the broader shared-loop surface now locked in.

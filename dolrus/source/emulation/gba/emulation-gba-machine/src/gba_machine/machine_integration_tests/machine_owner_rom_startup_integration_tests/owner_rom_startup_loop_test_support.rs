@@ -597,6 +597,7 @@ pub(super) fn stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_
 pub(super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine: &mut GbaMachine) {
     const OWNER_ROM_STARTUP_ENTRY_REENTRY_FALLTHROUGH_ADDRESS: u32 = 0x0801_7E28;
     const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;
+    const OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_FIRST_WORD_STARTUP_VALUE: u32 = 0x0000_0200;
 
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -614,6 +615,13 @@ pub(super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stac
         OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS,
         OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS,
     );
+    write_word(
+        machine,
+        OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS,
+        OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_FIRST_WORD_STARTUP_VALUE,
+    );
+    write_halfword(machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 4, 0x0000);
+    write_halfword(machine, OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS + 6, 0x0000);
     seed_owner_rom_shared_startup_loop_entry_waitstate_surface(machine);
 }
 
