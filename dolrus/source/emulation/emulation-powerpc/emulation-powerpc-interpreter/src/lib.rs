@@ -1,5 +1,6 @@
 mod interpreter_stop;
 mod powerpc_capture_execution;
+mod powerpc_condition_register_fixed_point_exception_moves;
 mod powerpc_condition_register_logical;
 mod powerpc_condition_register_moves;
 mod powerpc_interpreter_execution_capture;
@@ -14,6 +15,7 @@ mod powerpc_synchronization;
 
 pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};
 pub use powerpc_capture_execution::{PowerPcCaptureMemoryAccess, execute_powerpc_instructions_with_capture};
+pub use powerpc_condition_register_fixed_point_exception_moves::execute_move_condition_register_from_fixed_point_exception_register;
 pub use powerpc_condition_register_logical::{
     PowerPcConditionRegisterLogicalExecution, PowerPcConditionRegisterLogicalExecutionState, execute_condition_register_logical,
 };

@@ -1,9 +1,9 @@
 use common_errors::DolrusError;
 use emulation_powerpc_interpreter::{
     InterpreterStepBudget, InterpreterStopReason, PowerPcConditionRegisterLogicalExecution, PowerPcInterpreterRunOutcome, execute_condition_register_logical,
-    execute_move_condition_register_field, execute_move_from_condition_register, execute_move_from_machine_state_register,
-    execute_move_from_special_purpose_register, execute_move_to_condition_register_fields, execute_move_to_machine_state_register,
-    execute_move_to_special_purpose_register, execute_synchronization_barrier,
+    execute_move_condition_register_field, execute_move_condition_register_from_fixed_point_exception_register, execute_move_from_condition_register,
+    execute_move_from_machine_state_register, execute_move_from_special_purpose_register, execute_move_to_condition_register_fields,
+    execute_move_to_machine_state_register, execute_move_to_special_purpose_register, execute_synchronization_barrier,
 };
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
@@ -16,13 +16,14 @@ use super::broadway_decoder::{
     POWERPC_CONDITION_REGISTER_XOR_SECONDARY_OPCODE, POWERPC_EIEIO_SECONDARY_OPCODE, POWERPC_ISYNC_SECONDARY_OPCODE,
     POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE, POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE,
     POWERPC_MOVE_FROM_MACHINE_STATE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE,
-    POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE, POWERPC_MOVE_TO_MACHINE_STATE_REGISTER_SECONDARY_OPCODE,
-    POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE, POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS,
-    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
-    POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ,
-    POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU,
-    POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH,
-    POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, POWERPC_SYNC_SECONDARY_OPCODE, decode_condition_register_field_index,
+    POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE, POWERPC_MOVE_TO_CONDITION_REGISTER_FROM_FIXED_POINT_EXCEPTION_REGISTER_SECONDARY_OPCODE,
+    POWERPC_MOVE_TO_MACHINE_STATE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
+    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU,
+    POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
+    POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
+    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, POWERPC_SYNC_SECONDARY_OPCODE, decode_condition_register_field_index,
     decode_condition_register_field_mask, decode_destination_condition_register_bit_index, decode_left_source_condition_register_bit_index,
     decode_right_source_condition_register_bit_index, decode_source_condition_register_field_index, decode_source_register_index,
     decode_special_purpose_register_index, decode_target_register_index,
@@ -212,6 +213,13 @@ fn execute_extended_opcode(
             decode_target_register_index(instruction_word),
             decode_special_purpose_register_index(instruction_word),
         ),
+        POWERPC_MOVE_TO_CONDITION_REGISTER_FROM_FIXED_POINT_EXCEPTION_REGISTER_SECONDARY_OPCODE => {
+            execute_move_condition_register_from_fixed_point_exception_register(
+                execution_state,
+                current_instruction_address,
+                decode_condition_register_field_index(instruction_word),
+            )
+        }
         POWERPC_OR_SECONDARY_OPCODE => execute_logical_or(execution_state, current_instruction_address, instruction_word),
         POWERPC_SYNC_SECONDARY_OPCODE | POWERPC_EIEIO_SECONDARY_OPCODE => execute_synchronization_barrier(execution_state, current_instruction_address),
         POWERPC_MOVE_TO_MACHINE_STATE_REGISTER_SECONDARY_OPCODE => {

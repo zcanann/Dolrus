@@ -7,6 +7,7 @@ pub struct PowerPcFixedPointExceptionRegister {
 }
 
 impl PowerPcFixedPointExceptionRegister {
+    pub const POWERPC_FIELD_ZERO_MASK: u32 = 0xF000_0000;
     pub const POWERPC_SUMMARY_OVERFLOW_BIT: u32 = 0x8000_0000;
     pub const POWERPC_OVERFLOW_BIT: u32 = 0x4000_0000;
     pub const POWERPC_CARRY_BIT: u32 = 0x2000_0000;
@@ -42,6 +43,14 @@ impl PowerPcFixedPointExceptionRegister {
 
         summary_overflow_bits | overflow_bits | carry_bits | ((self.byte_count & (Self::POWERPC_BYTE_COUNT_MASK as u8)) as u32)
     }
+
+    pub const fn field_zero_value(self) -> u8 {
+        ((self.to_powerpc_bits() & Self::POWERPC_FIELD_ZERO_MASK) >> 28) as u8
+    }
+
+    pub const fn with_cleared_field_zero(self) -> Self {
+        Self::from_powerpc_bits(self.to_powerpc_bits() & !Self::POWERPC_FIELD_ZERO_MASK)
+    }
 }
 
 #[cfg(test)]
@@ -73,5 +82,22 @@ mod tests {
         let fixed_point_exception_register = PowerPcFixedPointExceptionRegister::new(true, true, false, 0x7F);
 
         assert_eq!(fixed_point_exception_register.to_powerpc_bits(), 0xC000_007F);
+    }
+
+    #[test]
+    fn exposes_the_current_field_zero_value_for_condition_register_moves() {
+        let fixed_point_exception_register = PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12);
+
+        assert_eq!(fixed_point_exception_register.field_zero_value(), 0xA);
+    }
+
+    #[test]
+    fn clears_only_field_zero_bits_when_requested() {
+        let fixed_point_exception_register = PowerPcFixedPointExceptionRegister::new(true, true, true, 0x42);
+
+        assert_eq!(
+            fixed_point_exception_register.with_cleared_field_zero(),
+            PowerPcFixedPointExceptionRegister::new(false, false, false, 0x42)
+        );
     }
 }

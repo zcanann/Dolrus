@@ -514,6 +514,40 @@ fn executes_fixed_point_exception_register_moves_through_the_gamecube_machine_fe
 }
 
 #[test]
+fn executes_move_to_condition_register_from_fixed_point_exception_register_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_condition_register(0x1234_5678);
+    execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_move_condition_register_from_fixed_point_exception_register_instruction(5))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_move_from_special_purpose_register_instruction(13, 1))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x1234_5A78);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x0000_0012);
+    assert_eq!(
+        execution_state.fixed_point_exception_register(),
+        PowerPcFixedPointExceptionRegister::new(false, false, false, 0x12)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8000_3408);
+}
+
+#[test]
 fn executes_synchronization_barriers_through_the_gamecube_machine_fetch_surface() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -695,6 +729,10 @@ fn encode_move_to_condition_register_fields_instruction(
     condition_register_field_mask: u8,
 ) -> u32 {
     (31 << 26) | (source_register_index << 21) | (u32::from(condition_register_field_mask) << 12) | (144 << 1)
+}
+
+fn encode_move_condition_register_from_fixed_point_exception_register_instruction(destination_field_index: u32) -> u32 {
+    (31 << 26) | (destination_field_index << 23) | (512 << 1)
 }
 
 fn encode_move_condition_register_field_instruction(
