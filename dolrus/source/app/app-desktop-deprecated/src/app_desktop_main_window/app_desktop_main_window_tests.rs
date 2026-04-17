@@ -11,6 +11,7 @@ use super::app_desktop_main_window_command_preview::{
     build_launch_plan_selection_summary_lines, build_main_window_command_lines, build_selected_direct_rom_file_command_preview,
     build_selected_repo_command_preview, build_selection_source_summary_lines,
 };
+use super::app_desktop_main_window_gc_wii_artifact_open::AppDesktopMainWindowGcWiiArtifactKind;
 use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
@@ -232,6 +233,69 @@ fn reopen_last_html_viewer_output_with_opener_records_browser_failures_without_s
     let last_launch_result = main_window_state.last_launch_result.as_ref().unwrap();
     assert_eq!(last_launch_result.opened_html_viewer_file_path, None);
     assert_eq!(last_launch_result.html_viewer_open_error_message.as_deref(), Some("browser unavailable"));
+}
+
+#[test]
+fn open_last_gc_wii_artifact_with_opener_uses_the_selected_bundle_file_path() {
+    let temporary_repository_root = create_temporary_repository_layout("open-gc-wii-artifact");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_gc_wii_diagnostics_result = Some(build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "open-gc-wii-artifact",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        "C:/captures/open-gc-wii-artifact",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    ));
+    main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
+    let expected_boot_state_path = main_window_state
+        .last_gc_wii_diagnostics_result
+        .as_ref()
+        .unwrap()
+        .diagnostics_manifest
+        .boot_state_json_path();
+
+    main_window_state.open_last_gc_wii_artifact_with_opener(AppDesktopMainWindowGcWiiArtifactKind::BootState, |working_directory, artifact_file_path| {
+        assert_eq!(working_directory, temporary_repository_root.join("dolrus").as_path());
+        assert_eq!(artifact_file_path, expected_boot_state_path.as_path());
+        Ok(artifact_file_path.to_path_buf())
+    });
+
+    assert_eq!(main_window_state.last_gc_wii_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn open_last_gc_wii_artifact_with_opener_records_open_failures() {
+    let temporary_repository_root = create_temporary_repository_layout("open-gc-wii-artifact-failure");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_gc_wii_diagnostics_result = Some(build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "open-gc-wii-artifact-failure",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        "C:/captures/open-gc-wii-artifact-failure",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    ));
+
+    main_window_state.open_last_gc_wii_artifact_with_opener(AppDesktopMainWindowGcWiiArtifactKind::Manifest, |_working_directory, _artifact_file_path| {
+        Err(DolrusError::new("application unavailable"))
+    });
+
+    assert_eq!(
+        main_window_state.last_gc_wii_error_message.as_deref(),
+        Some("app-desktop could not open the GC/Wii diagnostics manifest: application unavailable")
+    );
+    assert!(main_window_state.last_gc_wii_diagnostics_result.is_some());
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]
@@ -1712,7 +1776,7 @@ fn build_test_html_launch_result() -> AppDesktopMainWindowLaunchResult {
     }
 }
 
-fn build_test_gc_wii_diagnostics_result(
+pub(super) fn build_test_gc_wii_diagnostics_result(
     temporary_repository_root: &Path,
     test_name: &str,
     disc_file_path: PathBuf,
@@ -1799,7 +1863,7 @@ fn build_test_gc_wii_diagnostics_result(
     }
 }
 
-fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+pub(super) fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
     let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
     let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-{test_name}-{}-{unique_suffix}", std::process::id()));
 

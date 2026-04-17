@@ -1,0 +1,27 @@
+Session: 2026-04-16 20:50:13
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by making the restored diagnostics result immediately actionable inside the dock, so the persisted latest-result bundle can reopen `manifest.json`, `inspection.json`, `boot-state.json`, and `main-dol-step.json` through the host OS without rerunning diagnostics first.
+
+Summary:
+- Added a small shared default-application file opener in `platform-browser-launch`, keeping the existing HTML-viewer opener intact while exposing reusable host-side file open behavior for non-HTML artifacts.
+- Added a focused GC/Wii artifact-path helper for the desktop diagnostics flow so the manifest and three JSON artifacts resolve from the persisted diagnostics result through one place.
+- Extended the deprecated desktop GC/Wii latest-result section to show each persisted artifact path with an `Open` action, and routed those actions through the new platform opener while preserving the existing diagnostics result in memory on open failure.
+- Added regression coverage for the shared file opener, GC/Wii artifact-path mapping, and desktop-state artifact reopen success/failure handling.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_artifact_open.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/platform/platform-browser-launch/src/lib.rs`
+- `dolrus/source/platform/platform-browser-launch/src/platform_browser_default_application.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/...` untouched because this session stayed scoped to GC/Wii desktop diagnostics and shared file-opening plumbing.
+- No ADR was needed; the work stayed inside `app/*` plus closely related `platform/*` host integration plumbing, and dependency direction remained `app -> platform`.
+
+Most likely next step:
+- Add one more owner-facing GC/Wii diagnostics affordance around the same restored result, such as opening the diagnostics directory itself or surfacing a quick comparison/re-run workflow against the persisted bundle.
