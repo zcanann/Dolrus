@@ -13,6 +13,7 @@ mod powerpc_main_ram_read_capture;
 mod powerpc_main_ram_write_capture;
 mod powerpc_special_purpose_register_moves;
 mod powerpc_synchronization;
+mod powerpc_system_call;
 
 pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};
 pub use powerpc_capture_execution::{PowerPcCaptureMemoryAccess, execute_powerpc_instructions_with_capture};
@@ -42,3 +43,4 @@ pub use powerpc_special_purpose_register_moves::{
     execute_move_to_special_purpose_register,
 };
 pub use powerpc_synchronization::{PowerPcSynchronizationExecutionState, execute_synchronization_barrier};
+pub use powerpc_system_call::{POWERPC_SYSTEM_CALL_VECTOR_ADDRESS, PowerPcSystemCallExecutionState, execute_system_call};

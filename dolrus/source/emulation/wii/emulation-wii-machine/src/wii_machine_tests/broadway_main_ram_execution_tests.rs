@@ -552,6 +552,55 @@ fn executes_return_from_interrupt_through_the_wii_machine_fetch_surface() {
 }
 
 #[test]
+fn executes_system_call_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true),
+        [0; 32],
+        0x8123_4567,
+        0x8000_3400,
+    );
+    execution_state.set_save_restore_register_zero(0xDEAD_BEEF);
+    execution_state.set_save_restore_register_one(0xCAFE_BABE);
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_system_call_instruction())
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            0x8000_0C00,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            0x8000_0C04,
+            encode_move_from_special_purpose_register_instruction(13, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_0C08, encode_move_from_machine_state_register_instruction(14))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 4)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.save_restore_register_zero(), 0x8000_3404);
+    assert_eq!(execution_state.save_restore_register_one(), 0x4030);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8000_3404);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x4030);
+    assert_eq!(execution_state.general_purpose_register(14).unwrap(), 0);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8000_0C0C);
+}
+
+#[test]
 fn executes_fixed_point_exception_register_moves_through_the_wii_machine_fetch_surface() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -888,6 +937,10 @@ fn encode_isync_instruction() -> u32 {
 
 fn encode_return_from_interrupt_instruction() -> u32 {
     (19 << 26) | (50 << 1)
+}
+
+fn encode_system_call_instruction() -> u32 {
+    17 << 26
 }
 
 fn encode_move_to_special_purpose_register_instruction(

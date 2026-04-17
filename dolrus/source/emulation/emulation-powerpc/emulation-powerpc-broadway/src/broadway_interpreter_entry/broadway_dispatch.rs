@@ -4,6 +4,7 @@ use emulation_powerpc_interpreter::{
     execute_move_condition_register_field, execute_move_condition_register_from_fixed_point_exception_register, execute_move_from_condition_register,
     execute_move_from_machine_state_register, execute_move_from_special_purpose_register, execute_move_to_condition_register_fields,
     execute_move_to_machine_state_register, execute_move_to_special_purpose_register, execute_return_from_interrupt, execute_synchronization_barrier,
+    execute_system_call,
 };
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
@@ -23,10 +24,10 @@ use super::broadway_decoder::{
     POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU,
     POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
     POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
-    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, POWERPC_RETURN_FROM_INTERRUPT_SECONDARY_OPCODE, POWERPC_SYNC_SECONDARY_OPCODE,
-    decode_condition_register_field_index, decode_condition_register_field_mask, decode_destination_condition_register_bit_index,
-    decode_left_source_condition_register_bit_index, decode_right_source_condition_register_bit_index, decode_source_condition_register_field_index,
-    decode_source_register_index, decode_special_purpose_register_index, decode_target_register_index,
+    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, POWERPC_PRIMARY_OPCODE_SYSTEM_CALL, POWERPC_RETURN_FROM_INTERRUPT_SECONDARY_OPCODE,
+    POWERPC_SYNC_SECONDARY_OPCODE, decode_condition_register_field_index, decode_condition_register_field_mask,
+    decode_destination_condition_register_bit_index, decode_left_source_condition_register_bit_index, decode_right_source_condition_register_bit_index,
+    decode_source_condition_register_field_index, decode_source_register_index, decode_special_purpose_register_index, decode_target_register_index,
 };
 use super::broadway_immediate_instructions::{
     execute_add_immediate, execute_add_immediate_shifted, execute_compare, execute_compare_immediate, execute_compare_logical,
@@ -77,6 +78,10 @@ where
         POWERPC_PRIMARY_OPCODE_ADDIS => execute_add_immediate_shifted(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE => {
             execute_branch_conditional_immediate(execution_state, current_instruction_address, instruction_word)
+        }
+        POWERPC_PRIMARY_OPCODE_SYSTEM_CALL => {
+            execute_system_call(execution_state, current_instruction_address);
+            Ok(())
         }
         POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE => execute_branch_immediate(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER => execute_primary_opcode_19(execution_state, current_instruction_address, instruction_word),

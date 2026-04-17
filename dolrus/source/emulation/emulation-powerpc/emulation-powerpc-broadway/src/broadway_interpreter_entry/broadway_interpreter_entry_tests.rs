@@ -24,7 +24,7 @@ use super::broadway_decoder::{
     POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU,
     POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB,
     POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
-    POWERPC_RETURN_FROM_INTERRUPT_SECONDARY_OPCODE, POWERPC_SYNC_SECONDARY_OPCODE,
+    POWERPC_PRIMARY_OPCODE_SYSTEM_CALL, POWERPC_RETURN_FROM_INTERRUPT_SECONDARY_OPCODE, POWERPC_SYNC_SECONDARY_OPCODE,
 };
 
 #[test]
@@ -709,6 +709,44 @@ fn executes_return_from_interrupt_with_srr_restoration() {
 }
 
 #[test]
+fn executes_system_call_with_srr_capture_and_low_memory_vector_entry() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true),
+        [0; 32],
+        0x8123_4567,
+        0x8000_3100,
+    );
+    execution_state.set_save_restore_register_zero(0xDEAD_BEEF);
+    execution_state.set_save_restore_register_one(0xCAFE_BABE);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (0x8000_3100, encode_system_call_instruction()),
+        (
+            0x8000_0C00,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_0C04,
+            encode_move_from_special_purpose_register_instruction(13, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (0x8000_0C08, encode_move_from_machine_state_register_instruction(14)),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(4), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.save_restore_register_zero(), 0x8000_3104);
+    assert_eq!(execution_state.save_restore_register_one(), 0x4030);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8000_3104);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x4030);
+    assert_eq!(execution_state.general_purpose_register(14).unwrap(), 0);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), 0x8000_0C0C);
+}
+
+#[test]
 fn executes_record_form_logical_or_and_updates_condition_register_zero() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -1136,6 +1174,10 @@ fn encode_isync_instruction() -> u32 {
 
 fn encode_return_from_interrupt_instruction() -> u32 {
     (POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER << 26) | (POWERPC_RETURN_FROM_INTERRUPT_SECONDARY_OPCODE << 1)
+}
+
+fn encode_system_call_instruction() -> u32 {
+    POWERPC_PRIMARY_OPCODE_SYSTEM_CALL << 26
 }
 
 fn encode_move_to_special_purpose_register_instruction(

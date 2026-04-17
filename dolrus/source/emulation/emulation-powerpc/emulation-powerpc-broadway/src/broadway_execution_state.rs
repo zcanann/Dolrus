@@ -3,7 +3,7 @@ use emulation_powerpc_core::{MachineStateRegister, PowerPcConditionRegister, Pow
 use emulation_powerpc_interpreter::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
     PowerPcExceptionReturnExecutionState, PowerPcMachineStateRegisterMoveExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState,
-    PowerPcSynchronizationExecutionState,
+    PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
 };
 
 use crate::BroadwayLaunchState;
@@ -412,6 +412,40 @@ impl PowerPcExceptionReturnExecutionState for BroadwayExecutionState {
 
     fn save_restore_register_one_value(&self) -> u32 {
         self.save_restore_register_one()
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcSystemCallExecutionState for BroadwayExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn set_save_restore_register_zero_value(
+        &mut self,
+        save_restore_register_zero: u32,
+    ) {
+        self.set_save_restore_register_zero(save_restore_register_zero);
+    }
+
+    fn set_save_restore_register_one_value(
+        &mut self,
+        save_restore_register_one: u32,
+    ) {
+        self.set_save_restore_register_one(save_restore_register_one);
     }
 
     fn set_machine_state_register_value(
