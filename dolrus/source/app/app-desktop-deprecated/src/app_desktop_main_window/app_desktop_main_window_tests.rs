@@ -14,6 +14,7 @@ use super::app_desktop_main_window_command_preview::{
 use super::app_desktop_main_window_gc_wii_artifact_open::{AppDesktopMainWindowGcWiiArtifactKind, AppDesktopMainWindowGcWiiOpenTarget};
 use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
+use super::app_desktop_main_window_gc_wii_direct_execution::{AppDesktopMainWindowGcWiiDirectExecutionResult, gc_wii_direct_boot_state_artifact_file_path};
 use super::app_desktop_main_window_gc_wii_latest_result::{build_gc_wii_latest_result_manifest_detail, build_gc_wii_latest_result_secondary_detail};
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
 use super::app_desktop_main_window_launch_failure::{AppDesktopMainWindowLaunchFailure, build_launch_failure_summary_lines};
@@ -653,6 +654,51 @@ fn open_last_gc_wii_target_with_opener_records_directory_open_failures() {
 }
 
 #[test]
+fn open_last_gc_wii_direct_boot_state_artifact_with_opener_uses_the_latest_direct_artifact_path() {
+    let temporary_repository_root = create_temporary_repository_layout("open-gc-wii-direct-boot-state-artifact");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    let direct_boot_state_artifact_file_path = temporary_repository_root
+        .join("captures")
+        .join("open-gc-wii-direct-boot-state-artifact")
+        .join("direct-boot-state.json");
+    fs::create_dir_all(direct_boot_state_artifact_file_path.parent().unwrap()).unwrap();
+    fs::write(&direct_boot_state_artifact_file_path, "{}").unwrap();
+    main_window_state.last_gc_wii_direct_boot_state_artifact_file_path = Some(direct_boot_state_artifact_file_path.clone());
+    main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
+
+    main_window_state.open_last_gc_wii_direct_boot_state_artifact_with_opener(|working_directory, artifact_file_path| {
+        assert_eq!(working_directory, temporary_repository_root.join("dolrus").as_path());
+        assert_eq!(artifact_file_path, direct_boot_state_artifact_file_path.as_path());
+        Ok(artifact_file_path.to_path_buf())
+    });
+
+    assert_eq!(main_window_state.last_gc_wii_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn open_last_gc_wii_direct_boot_state_artifact_with_opener_records_open_failures() {
+    let temporary_repository_root = create_temporary_repository_layout("open-gc-wii-direct-boot-state-artifact-failure");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    let direct_boot_state_artifact_file_path = temporary_repository_root
+        .join("captures")
+        .join("open-gc-wii-direct-boot-state-artifact-failure")
+        .join("direct-boot-state.json");
+    main_window_state.last_gc_wii_direct_boot_state_artifact_file_path = Some(direct_boot_state_artifact_file_path);
+
+    main_window_state
+        .open_last_gc_wii_direct_boot_state_artifact_with_opener(|_working_directory, _artifact_file_path| Err(DolrusError::new("application unavailable")));
+
+    assert_eq!(
+        main_window_state.last_gc_wii_error_message.as_deref(),
+        Some("app-desktop could not open the GC/Wii direct boot-state artifact: application unavailable")
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn build_last_gc_wii_diagnostics_plan_for_rerun_returns_the_persisted_plan_without_a_live_selection() {
     let temporary_repository_root = create_temporary_repository_layout("gc-wii-rerun-plan");
     let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
@@ -1129,7 +1175,10 @@ fn poll_pending_gc_wii_direct_execution_result_records_inspection_output_without
     main_window_state.pending_gc_wii_direct_execution_kind =
         Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection);
     direct_execution_sender
-        .send(Ok("Dolrus headless GC/Wii disc inspection completed.".to_owned()))
+        .send(Ok(AppDesktopMainWindowGcWiiDirectExecutionResult {
+            output_text: "Dolrus headless GC/Wii disc inspection completed.".to_owned(),
+            launch_capture_json_file_path: None,
+        }))
         .unwrap();
 
     main_window_state.poll_pending_gc_wii_direct_execution_result(&eframe::egui::Context::default());
@@ -1176,6 +1225,10 @@ fn poll_pending_gc_wii_direct_execution_result_records_boot_state_output_without
         "Mario Galaxy",
     );
     let (direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
+    let direct_boot_state_artifact_file_path = temporary_repository_root
+        .join("captures")
+        .join("gc-wii-direct-boot-state-output")
+        .join("direct-boot-state.json");
     main_window_state.last_gc_wii_output_text = Some(last_gc_wii_diagnostics_result.formatted_output.clone());
     main_window_state.last_gc_wii_output_kind = Some(super::AppDesktopMainWindowGcWiiOutputKind::Diagnostics);
     main_window_state.last_gc_wii_diagnostics_result = Some(last_gc_wii_diagnostics_result.clone());
@@ -1183,7 +1236,10 @@ fn poll_pending_gc_wii_direct_execution_result_records_boot_state_output_without
     main_window_state.pending_gc_wii_direct_execution_kind =
         Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::BootState);
     direct_execution_sender
-        .send(Ok("Dolrus headless GC/Wii disc boot-state capture completed.".to_owned()))
+        .send(Ok(AppDesktopMainWindowGcWiiDirectExecutionResult {
+            output_text: "Dolrus headless GC/Wii disc boot-state capture completed.".to_owned(),
+            launch_capture_json_file_path: Some(direct_boot_state_artifact_file_path.clone()),
+        }))
         .unwrap();
 
     main_window_state.poll_pending_gc_wii_direct_execution_result(&eframe::egui::Context::default());
@@ -1198,6 +1254,10 @@ fn poll_pending_gc_wii_direct_execution_result_records_boot_state_output_without
         Some(super::AppDesktopMainWindowGcWiiOutputKind::Direct(
             super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::BootState,
         ))
+    );
+    assert_eq!(
+        main_window_state.last_gc_wii_direct_boot_state_artifact_file_path,
+        Some(direct_boot_state_artifact_file_path)
     );
     assert!(
         main_window_state
@@ -2572,6 +2632,20 @@ fn build_gc_wii_diagnostics_command_lines_include_current_selection_and_last_suc
     main_window_state.add_or_update_gc_wii_common_key_from_input();
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
+    let expected_current_direct_boot_state_artifact_file_path = gc_wii_direct_boot_state_artifact_file_path(
+        temporary_repository_root.join("dolrus").as_path(),
+        &main_window_state
+            .build_current_gc_wii_diagnostics_plan()
+            .unwrap(),
+    );
+    let expected_last_successful_direct_boot_state_artifact_file_path = gc_wii_direct_boot_state_artifact_file_path(
+        temporary_repository_root.join("dolrus").as_path(),
+        &main_window_state
+            .last_gc_wii_diagnostics_result
+            .as_ref()
+            .unwrap()
+            .diagnostics_plan,
+    );
 
     assert_eq!(command_lines.len(), 8);
     assert_eq!(command_lines[0].label, "desktop-current-selection");
@@ -2661,12 +2735,20 @@ fn build_gc_wii_diagnostics_command_lines_include_current_selection_and_last_suc
             .command_line
             .contains("--main-dol-instructions")
     );
+    assert!(command_lines[3].command_line.contains(&format!(
+        "--launch-capture-json-file {}",
+        expected_current_direct_boot_state_artifact_file_path.display()
+    )));
     assert!(command_lines[4].command_line.contains("Stale Disc.gcm"));
     assert!(command_lines[5].command_line.contains("Stale Disc.gcm"));
     assert!(command_lines[6].command_line.contains("gc-wii-disc-inspect"));
     assert!(command_lines[6].command_line.contains("Stale Disc.gcm"));
     assert!(command_lines[7].command_line.contains("gc-wii-disc-boot-state"));
     assert!(command_lines[7].command_line.contains("Stale Disc.gcm"));
+    assert!(command_lines[7].command_line.contains(&format!(
+        "--launch-capture-json-file {}",
+        expected_last_successful_direct_boot_state_artifact_file_path.display()
+    )));
     assert!(
         !command_lines[4]
             .command_line
@@ -2769,6 +2851,14 @@ fn build_gc_wii_diagnostics_command_lines_fall_back_to_the_last_successful_bundl
     ));
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
+    let expected_last_successful_direct_boot_state_artifact_file_path = gc_wii_direct_boot_state_artifact_file_path(
+        temporary_repository_root.join("dolrus").as_path(),
+        &main_window_state
+            .last_gc_wii_diagnostics_result
+            .as_ref()
+            .unwrap()
+            .diagnostics_plan,
+    );
 
     assert_eq!(command_lines.len(), 4);
     assert_eq!(command_lines[0].label, "desktop-last-successful");
@@ -2783,6 +2873,10 @@ fn build_gc_wii_diagnostics_command_lines_fall_back_to_the_last_successful_bundl
     assert!(command_lines[1].command_line.contains("--gamecube-ipl-file"));
     assert!(command_lines[2].command_line.contains("--gamecube-ipl-file"));
     assert!(command_lines[3].command_line.contains("--gamecube-ipl-file"));
+    assert!(command_lines[3].command_line.contains(&format!(
+        "--launch-capture-json-file {}",
+        expected_last_successful_direct_boot_state_artifact_file_path.display()
+    )));
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }

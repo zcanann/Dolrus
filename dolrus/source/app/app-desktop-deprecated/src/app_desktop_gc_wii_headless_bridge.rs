@@ -18,10 +18,16 @@ fn build_gc_wii_inspection_headless_bridge_command_arguments(diagnostics_plan: &
     })
 }
 
-fn build_gc_wii_boot_state_headless_bridge_command_arguments(diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan) -> Vec<String> {
-    build_gc_wii_headless_bridge_command_arguments_with_subcommand(diagnostics_plan, |diagnostics_plan| {
+fn build_gc_wii_boot_state_headless_bridge_command_arguments(
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    launch_capture_json_file_path: &Path,
+) -> Vec<String> {
+    let mut command_arguments = build_gc_wii_headless_bridge_command_arguments_with_subcommand(diagnostics_plan, |diagnostics_plan| {
         diagnostics_plan.to_headless_boot_state_command_arguments()
-    })
+    });
+    command_arguments.push("--launch-capture-json-file".to_owned());
+    command_arguments.push(launch_capture_json_file_path.display().to_string());
+    command_arguments
 }
 
 fn build_gc_wii_headless_bridge_command_arguments_with_subcommand<CommandArgumentBuilder>(
@@ -64,8 +70,14 @@ pub(crate) fn execute_gc_wii_disc_inspection_through_headless_bridge(
 pub(crate) fn execute_gc_wii_disc_boot_state_through_headless_bridge(
     working_directory: &Path,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    launch_capture_json_file_path: &Path,
 ) -> Result<String, DolrusError> {
-    execute_gc_wii_disc_boot_state_through_headless_bridge_with_executor(working_directory, diagnostics_plan, run_command_for_gc_wii_headless_bridge)
+    execute_gc_wii_disc_boot_state_through_headless_bridge_with_executor(
+        working_directory,
+        diagnostics_plan,
+        launch_capture_json_file_path,
+        run_command_for_gc_wii_headless_bridge,
+    )
 }
 
 fn execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor<CommandExecutor>(
@@ -95,12 +107,13 @@ where
 fn execute_gc_wii_disc_boot_state_through_headless_bridge_with_executor<CommandExecutor>(
     working_directory: &Path,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    launch_capture_json_file_path: &Path,
     command_executor: CommandExecutor,
 ) -> Result<String, DolrusError>
 where
     CommandExecutor: FnOnce(&Path, &str, &[String]) -> Result<String, DolrusError>,
 {
-    let command_arguments = build_gc_wii_boot_state_headless_bridge_command_arguments(diagnostics_plan);
+    let command_arguments = build_gc_wii_boot_state_headless_bridge_command_arguments(diagnostics_plan, launch_capture_json_file_path);
     command_executor(working_directory, HEADLESS_BRIDGE_PROGRAM, &command_arguments)
 }
 
@@ -254,9 +267,10 @@ mod tests {
                 .with_wii_common_key(1, [0x42; 16]),
         )
         .unwrap();
+        let launch_capture_json_file_path = Path::new("C:/captures/direct-boot-state.json");
 
         assert_eq!(
-            build_gc_wii_boot_state_headless_bridge_command_arguments(&diagnostics_plan),
+            build_gc_wii_boot_state_headless_bridge_command_arguments(&diagnostics_plan, launch_capture_json_file_path),
             vec![
                 "run".to_owned(),
                 "-q".to_owned(),
@@ -272,6 +286,8 @@ mod tests {
                 "256".to_owned(),
                 "--wii-common-key".to_owned(),
                 "1=42424242424242424242424242424242".to_owned(),
+                "--launch-capture-json-file".to_owned(),
+                "C:/captures/direct-boot-state.json".to_owned(),
             ]
         );
     }
@@ -334,16 +350,20 @@ mod tests {
             &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Galaxy.iso")).with_game_library_gc_wii_disc_query("Galaxy.iso"),
         )
         .unwrap();
+        let launch_capture_json_file_path = Path::new("C:/captures/direct-boot-state.json");
 
         let headless_output = execute_gc_wii_disc_boot_state_through_headless_bridge_with_executor(
             Path::new("C:/Projects/Dolrus/dolrus"),
             &diagnostics_plan,
+            launch_capture_json_file_path,
             |working_directory, command_program, command_arguments| {
                 assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
                 assert_eq!(command_program, "cargo");
                 assert_eq!(command_arguments[0], "run");
                 assert_eq!(command_arguments[3], "app-headless");
                 assert_eq!(command_arguments[5], "gc-wii-disc-boot-state");
+                assert_eq!(command_arguments[10], "--launch-capture-json-file");
+                assert_eq!(command_arguments[11], "C:/captures/direct-boot-state.json");
                 Ok("Dolrus headless GC/Wii disc boot-state capture completed.".to_owned())
             },
         )

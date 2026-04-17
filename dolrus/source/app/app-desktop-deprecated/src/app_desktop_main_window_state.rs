@@ -57,7 +57,8 @@ use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
     parse_gc_wii_common_key_hex,
 };
 use self::app_desktop_main_window_gc_wii_direct_execution::{
-    AppDesktopMainWindowGcWiiDirectExecutionKind, execute_gc_wii_disc_direct_plan_for_native_main_window,
+    AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionResult, execute_gc_wii_disc_direct_plan_for_native_main_window,
+    gc_wii_direct_boot_state_artifact_file_path,
 };
 use self::app_desktop_main_window_gc_wii_plan_comparison::gc_wii_diagnostics_plans_match;
 use self::app_desktop_main_window_launch_execution::{
@@ -127,10 +128,11 @@ pub struct AppDesktopMainWindowState {
     last_gc_wii_diagnostics_result: Option<AppDesktopMainWindowGcWiiDiagnosticsResult>,
     last_gc_wii_output_text: Option<String>,
     last_gc_wii_output_kind: Option<AppDesktopMainWindowGcWiiOutputKind>,
+    last_gc_wii_direct_boot_state_artifact_file_path: Option<PathBuf>,
     last_copied_command_label: Option<&'static str>,
     pending_launch_receiver: Option<Receiver<Result<AppDesktopMainWindowLaunchResult, DolrusError>>>,
     pending_gc_wii_diagnostics_receiver: Option<Receiver<Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError>>>,
-    pending_gc_wii_direct_execution_receiver: Option<Receiver<Result<String, DolrusError>>>,
+    pending_gc_wii_direct_execution_receiver: Option<Receiver<Result<AppDesktopMainWindowGcWiiDirectExecutionResult, DolrusError>>>,
     pending_gc_wii_direct_execution_kind: Option<AppDesktopMainWindowGcWiiDirectExecutionKind>,
     texture: Option<TextureHandle>,
     preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
@@ -167,6 +169,7 @@ impl AppDesktopMainWindowState {
             last_gc_wii_diagnostics_result: None,
             last_gc_wii_output_text: None,
             last_gc_wii_output_kind: None,
+            last_gc_wii_direct_boot_state_artifact_file_path: None,
             last_copied_command_label: None,
             pending_launch_receiver: None,
             pending_gc_wii_diagnostics_receiver: None,
@@ -899,6 +902,10 @@ impl AppDesktopMainWindowState {
         self.open_last_gc_wii_target_with_opener(open_target, open_path_in_default_application);
     }
 
+    fn open_last_gc_wii_direct_boot_state_artifact_or_record_error(&mut self) {
+        self.open_last_gc_wii_direct_boot_state_artifact_with_opener(open_path_in_default_application);
+    }
+
     fn reopen_last_html_viewer_output_with_opener<HtmlViewerFileOpener>(
         &mut self,
         html_viewer_file_opener: HtmlViewerFileOpener,
@@ -954,6 +961,27 @@ impl AppDesktopMainWindowState {
                     open_target.label(),
                     error.message()
                 ));
+            }
+        }
+    }
+
+    fn open_last_gc_wii_direct_boot_state_artifact_with_opener<PathOpener>(
+        &mut self,
+        path_opener: PathOpener,
+    ) where
+        PathOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+    {
+        let Some(direct_boot_state_artifact_file_path) = self.last_gc_wii_direct_boot_state_artifact_file_path.as_deref() else {
+            self.last_gc_wii_error_message = Some(
+                "app-desktop could not open the GC/Wii direct boot-state artifact because no successful direct boot-state capture is available yet.".to_owned(),
+            );
+            return;
+        };
+
+        match path_opener(&self.working_directory, direct_boot_state_artifact_file_path) {
+            Ok(_opened_artifact_file_path) => self.last_gc_wii_error_message = None,
+            Err(error) => {
+                self.last_gc_wii_error_message = Some(format!("app-desktop could not open the GC/Wii direct boot-state artifact: {}", error.message()));
             }
         }
     }
@@ -1041,13 +1069,16 @@ impl AppDesktopMainWindowState {
         };
 
         match pending_gc_wii_direct_execution_receiver.try_recv() {
-            Ok(Ok(direct_execution_output)) => {
+            Ok(Ok(direct_execution_result)) => {
                 let direct_execution_kind = self
                     .pending_gc_wii_direct_execution_kind
                     .unwrap_or(AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection);
                 self.last_gc_wii_error_message = None;
-                self.last_gc_wii_output_text = Some(direct_execution_output);
+                self.last_gc_wii_output_text = Some(direct_execution_result.output_text);
                 self.last_gc_wii_output_kind = Some(AppDesktopMainWindowGcWiiOutputKind::Direct(direct_execution_kind));
+                if direct_execution_kind == AppDesktopMainWindowGcWiiDirectExecutionKind::BootState {
+                    self.last_gc_wii_direct_boot_state_artifact_file_path = direct_execution_result.launch_capture_json_file_path;
+                }
                 self.pending_gc_wii_direct_execution_receiver = None;
                 self.pending_gc_wii_direct_execution_kind = None;
                 context.request_repaint();
@@ -1937,6 +1968,7 @@ impl AppDesktopMainWindowState {
 
         if let Some(current_diagnostics_plan) = current_diagnostics_plan.as_ref() {
             command_lines.extend(build_gc_wii_diagnostics_command_lines_for_plan(
+                &self.working_directory,
                 current_diagnostics_plan,
                 "desktop-current-selection",
                 "headless-current-selection",
@@ -1953,6 +1985,7 @@ impl AppDesktopMainWindowState {
                 });
             if should_include_last_successful_commands {
                 command_lines.extend(build_gc_wii_diagnostics_command_lines_for_plan(
+                    &self.working_directory,
                     last_successful_diagnostics_plan,
                     "desktop-last-successful",
                     "headless-last-successful",
@@ -2326,11 +2359,11 @@ impl AppDesktopMainWindowState {
             show_workspace_section_header(
                 user_interface,
                 "Output",
-                "This dock can run direct GC/Wii inspection plus the shared diagnostics bundle, while preserving the latest successful diagnostics artifacts for reopen and rerun workflows.",
+                "This dock can run direct GC/Wii inspection, direct boot-state capture, and the shared diagnostics bundle while keeping the latest successful diagnostics artifacts available for reopen and rerun workflows.",
             );
             user_interface.add_space(8.0);
 
-            let output_text = self.last_gc_wii_output_text.as_deref();
+            let output_text = self.last_gc_wii_output_text.clone();
             let output_message = if let Some(direct_execution_kind) = self.pending_gc_wii_direct_execution_kind {
                 Some(direct_execution_kind.pending_output_message())
             } else if self.pending_gc_wii_diagnostics_receiver.is_some() {
@@ -2351,9 +2384,29 @@ impl AppDesktopMainWindowState {
                 user_interface.add_space(6.0);
             }
 
+            if self.last_gc_wii_output_kind == Some(AppDesktopMainWindowGcWiiOutputKind::Direct(AppDesktopMainWindowGcWiiDirectExecutionKind::BootState))
+                && let Some(direct_boot_state_artifact_file_path) = self.last_gc_wii_direct_boot_state_artifact_file_path.as_deref()
+            {
+                let artifact_file_exists = direct_boot_state_artifact_file_path.is_file();
+                let artifact_row = draw_workspace_detail_row(
+                    user_interface,
+                    "Direct Boot State Artifact",
+                    &format!("Path: {}", direct_boot_state_artifact_file_path.display()),
+                    Some("Open the JSON launch-capture artifact written by the latest direct GC/Wii boot-state action without replacing the shared diagnostics bundle."),
+                    if artifact_file_exists { "Present" } else { "Missing" },
+                    false,
+                    artifact_file_exists,
+                    &[WorkspaceActionButton::new("Open", artifact_file_exists, false)],
+                );
+                if artifact_row.button_clicked("Open") {
+                    self.open_last_gc_wii_direct_boot_state_artifact_or_record_error();
+                }
+                user_interface.add_space(6.0);
+            }
+
             if let Some(output_message) = output_message {
                 user_interface.label(RichText::new(output_message).color(workspace_theme.foreground_preview));
-            } else if let Some(output_text) = output_text {
+            } else if let Some(output_text) = output_text.as_deref() {
                 let outer_rectangle = user_interface.available_rect_before_wrap();
                 let inner_rectangle = outer_rectangle.shrink2(vec2(8.0, 4.0));
                 let mut inner_user_interface = user_interface.new_child(
@@ -2623,6 +2676,7 @@ impl AppDesktopMainWindowState {
 }
 
 fn build_gc_wii_diagnostics_command_lines_for_plan(
+    working_directory: &Path,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
     desktop_label: &'static str,
     headless_label: &'static str,
@@ -2657,16 +2711,27 @@ fn build_gc_wii_diagnostics_command_lines_for_plan(
             ),
         },
     ];
-    command_lines.extend(build_gc_wii_direct_command_lines_for_plan(diagnostics_plan, inspect_label, boot_state_label));
+    command_lines.extend(build_gc_wii_direct_command_lines_for_plan(
+        working_directory,
+        diagnostics_plan,
+        inspect_label,
+        boot_state_label,
+    ));
 
     command_lines
 }
 
 fn build_gc_wii_direct_command_lines_for_plan(
+    working_directory: &Path,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
     inspect_label: &'static str,
     boot_state_label: &'static str,
 ) -> Vec<AppDesktopMainWindowCommandLine> {
+    let direct_boot_state_artifact_file_path = gc_wii_direct_boot_state_artifact_file_path(working_directory, diagnostics_plan);
+    let mut boot_state_command_arguments = diagnostics_plan.to_headless_boot_state_command_arguments();
+    boot_state_command_arguments.push("--launch-capture-json-file".to_owned());
+    boot_state_command_arguments.push(direct_boot_state_artifact_file_path.display().to_string());
+
     vec![
         AppDesktopMainWindowCommandLine {
             label: inspect_label,
@@ -2686,12 +2751,7 @@ fn build_gc_wii_direct_command_lines_for_plan(
             command_line: build_command_line_from_tokens(
                 ["cargo", "run", "-q", "-p", "app-headless", "--"]
                     .into_iter()
-                    .chain(
-                        diagnostics_plan
-                            .to_headless_boot_state_command_arguments()
-                            .iter()
-                            .map(String::as_str),
-                    ),
+                    .chain(boot_state_command_arguments.iter().map(String::as_str)),
             ),
         },
     ]

@@ -1,0 +1,28 @@
+Session: 2026-04-17 09:42:41
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability by turning direct boot-state capture into a reopenable dock artifact, so the owner can run a fast launch-register check from the dock and immediately inspect the structured JSON without rerunning the full diagnostics bundle.
+
+Summary:
+- Added a concrete direct-execution result type for GC/Wii dock actions so direct boot-state capture can carry both stdout and a dedicated JSON launch-capture artifact path.
+- Updated the direct boot-state app-desktop to app-headless bridge to pass `--launch-capture-json-file`, writing `direct-boot-state.json` beside the selection's diagnostics directory without overwriting the persisted shared bundle artifacts.
+- Surfaced the latest direct boot-state artifact in the GC/Wii Output dock with an Open action, while keeping the existing Latest Result bundle reopen and rerun flow unchanged.
+- Aligned the copy-ready headless boot-state commands with the same dedicated direct artifact path so manual reruns match the docked direct-execution behavior.
+- Expanded focused desktop tests to cover the new bridge argument shape, direct artifact path tracking, direct artifact opening, and boot-state command preview output.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-09-42-41.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii unit.
+- No ADR was needed because this session only extended an existing direct GC/Wii desktop seam with a concrete artifact path; it did not change layering or crate boundaries.
+
+Most likely next step:
+- Apply the same direct-artifact treatment to the docked main-DOL step action when that action becomes owner-facing, so the fast GC/Wii direct path can reopen both launch-state and stepped-execution JSON without routing through the full bundle.

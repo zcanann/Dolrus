@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common_errors::DolrusError;
 
@@ -6,6 +6,10 @@ use crate::AppDesktopGcWiiDiscDiagnosticsPlan;
 use crate::app_desktop_gc_wii_headless_bridge::{
     execute_gc_wii_disc_boot_state_through_headless_bridge, execute_gc_wii_disc_inspection_through_headless_bridge,
 };
+use crate::app_desktop_gc_wii_path_recovery::normalize_gc_wii_directory_path;
+use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
+
+const DIRECT_BOOT_STATE_ARTIFACT_FILE_NAME: &str = "direct-boot-state.json";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum AppDesktopMainWindowGcWiiDirectExecutionKind {
@@ -50,21 +54,48 @@ impl AppDesktopMainWindowGcWiiDirectExecutionKind {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct AppDesktopMainWindowGcWiiDirectExecutionResult {
+    pub(crate) output_text: String,
+    pub(crate) launch_capture_json_file_path: Option<PathBuf>,
+}
+
+pub(crate) fn gc_wii_direct_boot_state_artifact_file_path(
+    working_directory: &Path,
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+) -> PathBuf {
+    let repository_root = discover_repository_root(working_directory, current_executable_directory().as_deref());
+    let diagnostics_directory_path = normalize_gc_wii_directory_path(diagnostics_plan.diagnostics_directory_path(), repository_root.as_deref());
+
+    diagnostics_directory_path.join(DIRECT_BOOT_STATE_ARTIFACT_FILE_NAME)
+}
+
 pub(crate) fn execute_gc_wii_disc_direct_plan_for_native_main_window(
     working_directory: &Path,
     diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
     direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
-) -> Result<String, DolrusError> {
+) -> Result<AppDesktopMainWindowGcWiiDirectExecutionResult, DolrusError> {
     execute_gc_wii_disc_direct_plan_for_native_main_window_with_executor(
         working_directory,
         diagnostics_plan,
         direct_execution_kind,
         |working_directory, diagnostics_plan, direct_execution_kind| match direct_execution_kind {
             AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection => {
-                execute_gc_wii_disc_inspection_through_headless_bridge(working_directory, diagnostics_plan)
+                execute_gc_wii_disc_inspection_through_headless_bridge(working_directory, diagnostics_plan).map(|output_text| {
+                    AppDesktopMainWindowGcWiiDirectExecutionResult {
+                        output_text,
+                        launch_capture_json_file_path: None,
+                    }
+                })
             }
             AppDesktopMainWindowGcWiiDirectExecutionKind::BootState => {
-                execute_gc_wii_disc_boot_state_through_headless_bridge(working_directory, diagnostics_plan)
+                let launch_capture_json_file_path = gc_wii_direct_boot_state_artifact_file_path(working_directory, diagnostics_plan);
+                execute_gc_wii_disc_boot_state_through_headless_bridge(working_directory, diagnostics_plan, launch_capture_json_file_path.as_path()).map(
+                    |output_text| AppDesktopMainWindowGcWiiDirectExecutionResult {
+                        output_text,
+                        launch_capture_json_file_path: Some(launch_capture_json_file_path),
+                    },
+                )
             }
         },
     )
@@ -75,9 +106,13 @@ pub(crate) fn execute_gc_wii_disc_direct_plan_for_native_main_window_with_execut
     diagnostics_plan: AppDesktopGcWiiDiscDiagnosticsPlan,
     direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
     direct_execution_executor: DirectExecutionExecutor,
-) -> Result<String, DolrusError>
+) -> Result<AppDesktopMainWindowGcWiiDirectExecutionResult, DolrusError>
 where
-    DirectExecutionExecutor: FnOnce(&Path, &AppDesktopGcWiiDiscDiagnosticsPlan, AppDesktopMainWindowGcWiiDirectExecutionKind) -> Result<String, DolrusError>,
+    DirectExecutionExecutor: FnOnce(
+        &Path,
+        &AppDesktopGcWiiDiscDiagnosticsPlan,
+        AppDesktopMainWindowGcWiiDirectExecutionKind,
+    ) -> Result<AppDesktopMainWindowGcWiiDirectExecutionResult, DolrusError>,
 {
     direct_execution_executor(working_directory, &diagnostics_plan, direct_execution_kind)
 }
@@ -86,7 +121,10 @@ where
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{AppDesktopMainWindowGcWiiDirectExecutionKind, execute_gc_wii_disc_direct_plan_for_native_main_window_with_executor};
+    use super::{
+        AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionResult,
+        execute_gc_wii_disc_direct_plan_for_native_main_window_with_executor, gc_wii_direct_boot_state_artifact_file_path,
+    };
     use crate::{AppDesktopGcWiiDiscDiagnosticsOptions, build_gc_wii_disc_diagnostics_plan};
 
     #[test]
@@ -105,21 +143,31 @@ mod tests {
                 assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
                 assert_eq!(received_diagnostics_plan, &diagnostics_plan);
                 assert_eq!(direct_execution_kind, AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection);
-                Ok("Dolrus headless GC/Wii disc inspection completed.".to_owned())
+                Ok(AppDesktopMainWindowGcWiiDirectExecutionResult {
+                    output_text: "Dolrus headless GC/Wii disc inspection completed.".to_owned(),
+                    launch_capture_json_file_path: None,
+                })
             },
         )
         .unwrap();
 
-        assert_eq!(direct_execution_output, "Dolrus headless GC/Wii disc inspection completed.");
+        assert_eq!(
+            direct_execution_output,
+            AppDesktopMainWindowGcWiiDirectExecutionResult {
+                output_text: "Dolrus headless GC/Wii disc inspection completed.".to_owned(),
+                launch_capture_json_file_path: None,
+            }
+        );
     }
 
     #[test]
-    fn execute_gc_wii_disc_direct_plan_for_native_main_window_returns_the_direct_boot_state_output() {
+    fn execute_gc_wii_disc_direct_plan_for_native_main_window_returns_the_direct_boot_state_output_and_artifact_path() {
         let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
             Path::new("C:/Projects/Dolrus/dolrus"),
             &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario Galaxy.iso")).with_game_library_gc_wii_disc_query("Mario Galaxy.iso"),
         )
         .unwrap();
+        let expected_artifact_file_path = gc_wii_direct_boot_state_artifact_file_path(Path::new("C:/Projects/Dolrus/dolrus"), &diagnostics_plan);
 
         let direct_execution_output = execute_gc_wii_disc_direct_plan_for_native_main_window_with_executor(
             Path::new("C:/Projects/Dolrus/dolrus"),
@@ -129,11 +177,20 @@ mod tests {
                 assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
                 assert_eq!(received_diagnostics_plan, &diagnostics_plan);
                 assert_eq!(direct_execution_kind, AppDesktopMainWindowGcWiiDirectExecutionKind::BootState);
-                Ok("Dolrus headless GC/Wii disc boot-state capture completed.".to_owned())
+                Ok(AppDesktopMainWindowGcWiiDirectExecutionResult {
+                    output_text: "Dolrus headless GC/Wii disc boot-state capture completed.".to_owned(),
+                    launch_capture_json_file_path: Some(expected_artifact_file_path.clone()),
+                })
             },
         )
         .unwrap();
 
-        assert_eq!(direct_execution_output, "Dolrus headless GC/Wii disc boot-state capture completed.");
+        assert_eq!(
+            direct_execution_output,
+            AppDesktopMainWindowGcWiiDirectExecutionResult {
+                output_text: "Dolrus headless GC/Wii disc boot-state capture completed.".to_owned(),
+                launch_capture_json_file_path: Some(expected_artifact_file_path),
+            }
+        );
     }
 }
