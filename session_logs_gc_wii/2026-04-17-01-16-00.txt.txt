@@ -20,6 +20,7 @@ Files changed this session:
 Verification:
 - Ran `cargo fmt --all` from `dolrus/`.
 - Ran `cargo test --workspace` from `dolrus/`.
+- After merging the latest `origin/master` into the GC/Wii lane branch as required by the runbook, reran `cargo test --workspace` from `dolrus/`; that merged tree failed in unrelated GBA coverage at `emulation-gba-machine` test `owner_rom_startup_entry_second_iteration_reentry_fallthrough_surface_preserves_seeded_stop_request_state_before_loop_front_resumes` with a seeded stop-request reentry PSR mismatch (`left: 1610612799`, `right: 63`).
 
 Notes:
 - Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii desktop command-path unit.
