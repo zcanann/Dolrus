@@ -302,6 +302,40 @@ fn executes_the_staged_main_dol_entry_stub_through_the_wii_machine_fetch_surface
 }
 
 #[test]
+fn executes_signed_and_logical_register_compare_sequences_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0xFFFF_FFFF;
+            general_purpose_registers[5] = 0;
+            general_purpose_registers[6] = 0xFFFF_FFFF;
+            general_purpose_registers[7] = 0;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_compare_instruction(0, 4, 5))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_compare_logical_instruction(1, 6, 7))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x8400_0000);
+    assert_eq!(execution_state.program_counter(), 0x8000_3408);
+}
+
+#[test]
 fn captures_the_first_main_dol_mem1_reads_when_requested() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -392,4 +426,20 @@ fn surfaces_mem1_fetch_failures_with_the_current_program_counter() {
         "wii main RAM byte range 0x81800000..0x81800004 exceeds the MEM1 limit 0x81800000"
     );
     assert_eq!(execution_state.program_counter(), 0x8180_0000);
+}
+
+fn encode_compare_instruction(
+    condition_register_field_index: u32,
+    left_register_index: u32,
+    right_register_index: u32,
+) -> u32 {
+    (31 << 26) | (condition_register_field_index << 23) | (left_register_index << 16) | (right_register_index << 11)
+}
+
+fn encode_compare_logical_instruction(
+    condition_register_field_index: u32,
+    left_register_index: u32,
+    right_register_index: u32,
+) -> u32 {
+    (31 << 26) | (condition_register_field_index << 23) | (left_register_index << 16) | (right_register_index << 11) | (32 << 1)
 }
