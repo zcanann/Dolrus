@@ -129,10 +129,6 @@ impl AppDesktopGbaBrowseEntry {
                 "Required hardware: {}",
                 format_string_list_or_none(inspection.required_hardware_features())
             ));
-            lines.push(format!(
-                "Unhandled required hardware: {}",
-                format_string_list_or_none(inspection.unhandled_required_hardware_features())
-            ));
         } else if let Some(inspection_error_message) = self.inspection_error_message() {
             lines.push(format!("Inspection: failed: {inspection_error_message}"));
         }

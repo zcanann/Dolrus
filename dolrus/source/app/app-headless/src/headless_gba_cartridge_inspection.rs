@@ -94,7 +94,6 @@ fn format_gba_cartridge_inspection_output(
     let header_checksum = header.complement_check();
     let computed_header_checksum = header.computed_complement_check();
     let required_hardware_features = format_hardware_feature_list(cartridge_metadata.required_hardware_features());
-    let unhandled_required_hardware_features = format_hardware_feature_list(cartridge_metadata.unhandled_required_hardware_features());
     let cartridge_save_path = inspection_request.cartridge_save_file_path().unwrap_or("none");
     let queued_scan_card_paths = if inspection_request.e_reader_scan_card_file_paths().is_empty() {
         String::from("none")
@@ -103,7 +102,7 @@ fn format_gba_cartridge_inspection_output(
     };
 
     format!(
-        "Dolrus headless GBA cartridge inspection completed.\ncartridge-rom path={}\ncartridge-save path={} loaded-bytes={}\ne-reader-scan-cards queued={} paths={}\nheader title={} code={} maker={} software-version={} checksum=0x{header_checksum:02X} computed-checksum=0x{computed_header_checksum:02X} checksum-valid={}\nrom-size pristine-bytes={} visible-bytes={}\nsave detected={} provisioned={}\nhardware detected-rtc={} provisioned-rtc={} e-reader={} light-sensor={} gyro-sensor={} rumble={} tilt-sensor={}\nrequired-hardware features={} unhandled={}",
+        "Dolrus headless GBA cartridge inspection completed.\ncartridge-rom path={}\ncartridge-save path={} loaded-bytes={}\ne-reader-scan-cards queued={} paths={}\nheader title={} code={} maker={} software-version={} checksum=0x{header_checksum:02X} computed-checksum=0x{computed_header_checksum:02X} checksum-valid={}\nrom-size pristine-bytes={} visible-bytes={}\nsave detected={} provisioned={}\nhardware detected-rtc={} provisioned-rtc={} e-reader={} light-sensor={} gyro-sensor={} rumble={} tilt-sensor={}\nrequired-hardware features={}",
         inspection_request.cartridge_rom_file_path(),
         cartridge_save_path,
         format_optional_usize(cartridge_metadata.loaded_save_byte_count()),
@@ -126,7 +125,6 @@ fn format_gba_cartridge_inspection_output(
         format_yes_no(cartridge_metadata.provisioned_rumble()),
         format_yes_no(cartridge_metadata.provisioned_tilt_sensor()),
         required_hardware_features,
-        unhandled_required_hardware_features,
     )
 }
 

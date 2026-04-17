@@ -33,11 +33,6 @@ fn loads_a_ready_to_run_machine_with_firmware_and_cartridge_metadata() {
     assert!(!cartridge_metadata.provisioned_rumble());
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert!(cartridge_metadata.required_hardware_features().is_empty());
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
-    );
     assert_eq!(cartridge_metadata.header().game_title_text(), "TEST GAME");
     assert_eq!(cartridge_metadata.header().game_code_text(), "ABCE");
     assert_eq!(cartridge_metadata.loaded_save_byte_count(), None);
@@ -389,11 +384,6 @@ fn title_overrides_can_provision_rtc_backed_gpio_for_signatureless_roms() {
     assert!(!cartridge_metadata.provisioned_rumble());
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::RtcBackedGpio]);
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
-    );
     assert!(!machine.cartridge_detected_rtc_gpio().unwrap());
     assert!(machine.cartridge_provisioned_rtc_gpio().unwrap());
     assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Flash1M));
@@ -413,11 +403,6 @@ fn title_hardware_overrides_can_disable_spurious_detected_rtc_gpio() {
     assert!(!cartridge_metadata.provisioned_rumble());
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert!(cartridge_metadata.required_hardware_features().is_empty());
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
-    );
     assert!(machine.cartridge_detected_rtc_gpio().unwrap());
     assert!(!machine.cartridge_provisioned_rtc_gpio().unwrap());
 }
@@ -443,11 +428,6 @@ fn title_overrides_provision_boktai_light_sensor_hardware() {
             GbaCartridgeHardwareFeature::LightSensor
         ]
     );
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
-    );
     assert!(machine.cartridge_provisioned_rtc_gpio().unwrap());
     assert!(machine.cartridge_provisioned_light_sensor().unwrap());
     machine.set_cartridge_light_sensor_luminance_level(3).unwrap();
@@ -468,11 +448,6 @@ fn title_overrides_provision_tilt_sensor_hardware() {
     assert!(!cartridge_metadata.provisioned_rumble());
     assert!(cartridge_metadata.provisioned_tilt_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::TiltSensor]);
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
-    );
     assert!(machine.cartridge_provisioned_tilt_sensor().unwrap());
     machine
         .set_cartridge_tilt_sensor_sample_levels(0x0345, 0x0678)
@@ -494,11 +469,6 @@ fn title_overrides_provision_rumble_hardware() {
     assert!(cartridge_metadata.provisioned_rumble());
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::Rumble]);
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
-    );
     assert!(machine.cartridge_provisioned_rumble().unwrap());
     assert!(!machine.cartridge_rumble_active().unwrap());
 }
@@ -520,11 +490,6 @@ fn title_overrides_provision_e_reader_hardware() {
     assert!(!cartridge_metadata.provisioned_rumble());
     assert!(!cartridge_metadata.provisioned_tilt_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::EReader]);
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
-    );
     assert!(machine.cartridge_provisioned_e_reader().unwrap());
 }
 
@@ -545,11 +510,6 @@ fn inspect_cartridge_media_reports_override_provisioned_metadata_without_booting
             GbaCartridgeHardwareFeature::RtcBackedGpio,
             GbaCartridgeHardwareFeature::LightSensor
         ]
-    );
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
     );
 }
 
@@ -631,11 +591,6 @@ fn title_overrides_provision_mixed_gyro_and_rumble_hardware() {
             GbaCartridgeHardwareFeature::Rumble,
             GbaCartridgeHardwareFeature::GyroSensor
         ]
-    );
-    assert!(
-        cartridge_metadata
-            .unhandled_required_hardware_features()
-            .is_empty()
     );
     assert!(!machine.cartridge_provisioned_rtc_gpio().unwrap());
     assert!(machine.cartridge_provisioned_gyro_sensor().unwrap());
