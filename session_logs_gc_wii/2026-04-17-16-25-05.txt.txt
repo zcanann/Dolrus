@@ -1,0 +1,31 @@
+Session: 2026-04-17 16:25:05
+Lane: gc_wii
+Capability advanced: GC/Wii timing-adjacent bootability and shared PowerPC instruction-retirement timing by making Gekko and Broadway advance time-base and decrementer state after each retired instruction, so early boot code can now observe time moving instead of only static SPR reads and writes.
+
+Summary:
+- Added a shared `emulation-powerpc-interpreter` timing hook that advances `time_base` with wrapping arithmetic and decrements `decrementer` on each retired instruction.
+- Wired that shared hook into both the Broadway and Gekko dispatch loops through narrow execution-state trait adapters, keeping the timing behavior shared instead of duplicating GC/Wii logic.
+- Updated and expanded Broadway interpreter, GameCube machine, and Wii machine tests so the GC/Wii fetch surfaces now explicitly prove per-instruction timing progression, including the one-tick shifts that now occur across SPR move sequences and privileged-instruction exception paths.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_instruction_timing.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-16-25-05.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- The current timing hook is intentionally minimal: it advances `time_base` and `decrementer` per retired instruction without yet modeling decrementer interrupts or real hardware-rate scaling.
+
+Most likely next step:
+- Continue the same shared GC/Wii timing seam by adding the first minimal decrementer exception/interrupt behavior or another narrow privileged timing register path that early boot code is likely to touch next.

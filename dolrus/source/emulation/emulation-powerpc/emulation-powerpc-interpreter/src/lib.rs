@@ -4,6 +4,7 @@ mod powerpc_condition_register_fixed_point_exception_moves;
 mod powerpc_condition_register_logical;
 mod powerpc_condition_register_moves;
 mod powerpc_exception_return;
+mod powerpc_instruction_timing;
 mod powerpc_interpreter_execution_capture;
 mod powerpc_interpreter_run_outcome;
 mod powerpc_machine_state_register_moves;
@@ -27,6 +28,7 @@ pub use powerpc_condition_register_moves::{
     execute_move_from_condition_register, execute_move_to_condition_register_fields,
 };
 pub use powerpc_exception_return::{PowerPcExceptionReturnExecutionState, execute_return_from_interrupt};
+pub use powerpc_instruction_timing::{PowerPcInstructionTimingExecutionState, advance_powerpc_instruction_timing};
 pub use powerpc_interpreter_execution_capture::PowerPcInterpreterExecutionCapture;
 pub use powerpc_interpreter_run_outcome::PowerPcInterpreterRunOutcome;
 pub use powerpc_machine_state_register_moves::{

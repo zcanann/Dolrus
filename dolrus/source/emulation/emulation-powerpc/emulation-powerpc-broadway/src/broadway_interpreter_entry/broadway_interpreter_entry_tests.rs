@@ -413,7 +413,7 @@ fn executes_decrementer_special_purpose_register_moves_through_general_purpose_r
 
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
-    assert_eq!(execution_state.decrementer(), 0x9000_0016);
+    assert_eq!(execution_state.decrementer(), 0x9000_0015);
     assert_eq!(execution_state.program_counter(), 0x8000_3108);
 }
 
@@ -599,9 +599,36 @@ fn executes_time_base_special_purpose_register_moves_through_general_purpose_reg
 
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x0123_4567);
-    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x89AB_CDEF);
-    assert_eq!(execution_state.time_base(), 0x9000_0001_0000_0002);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x89AB_CDF0);
+    assert_eq!(execution_state.time_base(), 0x9000_0001_0000_0003);
     assert_eq!(execution_state.program_counter(), 0x8000_3110);
+}
+
+#[test]
+fn advances_time_base_and_decrementer_after_each_retired_instruction() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_decrementer(5);
+    execution_state.set_time_base(0x0123_4567_89AB_CDEF);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (0x8000_3100, encode_add_immediate_instruction(4, 0, 1)),
+        (0x8000_3104, encode_add_immediate_instruction(5, 4, 2)),
+        (0x8000_3108, encode_or_immediate_instruction(5, 6, 0x0004)),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(3), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(4).unwrap(), 1);
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 3);
+    assert_eq!(execution_state.general_purpose_register(6).unwrap(), 7);
+    assert_eq!(execution_state.decrementer(), 2);
+    assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDF2);
+    assert_eq!(execution_state.program_counter(), 0x8000_310C);
 }
 
 #[test]
@@ -651,6 +678,8 @@ fn executes_synchronization_barriers_as_pc_advancing_no_ops() {
     execution_state.set_count_register(0x9000_0001);
     let mut expected_execution_state = execution_state.clone();
     expected_execution_state.set_program_counter(0x8000_310C);
+    expected_execution_state.set_decrementer(0xFFFF_FFFD);
+    expected_execution_state.set_time_base(3);
     let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
         (0x8000_3100, encode_isync_instruction()),
         (0x8000_3104, encode_sync_instruction()),
@@ -965,7 +994,7 @@ fn takes_program_exception_for_user_mode_move_to_decrementer_special_purpose_reg
     assert_eq!(execution_state.srr0(), 0x8000_3100);
     assert_eq!(execution_state.srr1(), 0x4000);
     assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8123_4567);
-    assert_eq!(execution_state.decrementer(), 0xCAFE_BABE);
+    assert_eq!(execution_state.decrementer(), 0xCAFE_BABD);
     assert_eq!(
         execution_state.machine_state_register(),
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
@@ -1020,7 +1049,7 @@ fn takes_program_exception_for_user_mode_move_from_time_base_special_purpose_reg
     assert_eq!(execution_state.srr0(), 0x8000_3100);
     assert_eq!(execution_state.srr1(), 0x4030);
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
-    assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDEF);
+    assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDF0);
     assert_eq!(
         execution_state.machine_state_register(),
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)

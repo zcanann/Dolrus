@@ -1,10 +1,10 @@
 use common_errors::DolrusError;
 use emulation_powerpc_interpreter::{
-    InterpreterStepBudget, InterpreterStopReason, PowerPcConditionRegisterLogicalExecution, PowerPcInterpreterRunOutcome, execute_condition_register_logical,
-    execute_move_condition_register_field, execute_move_condition_register_from_fixed_point_exception_register, execute_move_from_condition_register,
-    execute_move_from_machine_state_register, execute_move_from_special_purpose_register, execute_move_to_condition_register_fields,
-    execute_move_to_machine_state_register, execute_move_to_special_purpose_register, execute_return_from_interrupt, execute_synchronization_barrier,
-    execute_system_call,
+    InterpreterStepBudget, InterpreterStopReason, PowerPcConditionRegisterLogicalExecution, PowerPcInterpreterRunOutcome, advance_powerpc_instruction_timing,
+    execute_condition_register_logical, execute_move_condition_register_field, execute_move_condition_register_from_fixed_point_exception_register,
+    execute_move_from_condition_register, execute_move_from_machine_state_register, execute_move_from_special_purpose_register,
+    execute_move_to_condition_register_fields, execute_move_to_machine_state_register, execute_move_to_special_purpose_register, execute_return_from_interrupt,
+    execute_synchronization_barrier, execute_system_call,
 };
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
@@ -52,6 +52,7 @@ where
         let current_instruction_address = execution_state.program_counter();
         let instruction_word = memory_access.fetch_instruction_u32(current_instruction_address)?;
         execute_broadway_instruction_word(execution_state, current_instruction_address, instruction_word, memory_access)?;
+        advance_powerpc_instruction_timing(execution_state);
         executed_instruction_count += 1;
     }
 

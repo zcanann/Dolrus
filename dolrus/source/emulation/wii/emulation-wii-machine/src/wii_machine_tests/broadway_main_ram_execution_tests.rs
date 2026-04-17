@@ -703,7 +703,7 @@ fn executes_decrementer_moves_through_the_wii_machine_fetch_surface() {
 
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
-    assert_eq!(execution_state.decrementer(), 0x9000_0016);
+    assert_eq!(execution_state.decrementer(), 0x9000_0015);
     assert_eq!(execution_state.program_counter(), 0x8000_3408);
 }
 
@@ -867,9 +867,45 @@ fn executes_time_base_moves_through_the_wii_machine_fetch_surface() {
 
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x0123_4567);
-    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x89AB_CDEF);
-    assert_eq!(execution_state.time_base(), 0x9000_0001_0000_0002);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x89AB_CDF0);
+    assert_eq!(execution_state.time_base(), 0x9000_0001_0000_0003);
     assert_eq!(execution_state.program_counter(), 0x8000_3410);
+}
+
+#[test]
+fn advances_time_base_and_decrementer_after_each_wii_main_ram_instruction() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_decrementer(5);
+    execution_state.set_time_base(0x0123_4567_89AB_CDEF);
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_add_immediate_instruction(4, 0, 1))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_add_immediate_instruction(5, 4, 2))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3408, encode_add_immediate_instruction(6, 5, 3))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 3)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(4).unwrap(), 1);
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 3);
+    assert_eq!(execution_state.general_purpose_register(6).unwrap(), 6);
+    assert_eq!(execution_state.decrementer(), 2);
+    assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDF2);
+    assert_eq!(execution_state.program_counter(), 0x8000_340C);
 }
 
 #[test]
@@ -931,7 +967,7 @@ fn takes_program_exception_for_user_mode_move_from_time_base_special_purpose_reg
     assert_eq!(execution_state.srr0(), 0x8000_3400);
     assert_eq!(execution_state.srr1(), 0x4020);
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
-    assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDEF);
+    assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDF0);
     assert_eq!(
         execution_state.machine_state_register(),
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
@@ -961,7 +997,7 @@ fn takes_program_exception_for_user_mode_move_from_decrementer_special_purpose_r
     assert_eq!(execution_state.srr0(), 0x8000_3400);
     assert_eq!(execution_state.srr1(), 0x4020);
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
-    assert_eq!(execution_state.decrementer(), 0x8123_4567);
+    assert_eq!(execution_state.decrementer(), 0x8123_4566);
     assert_eq!(
         execution_state.machine_state_register(),
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)

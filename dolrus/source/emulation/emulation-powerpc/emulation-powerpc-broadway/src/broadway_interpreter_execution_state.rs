@@ -2,8 +2,9 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister};
 use emulation_powerpc_interpreter::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
-    PowerPcExceptionReturnExecutionState, PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState,
-    PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
+    PowerPcExceptionReturnExecutionState, PowerPcInstructionTimingExecutionState, PowerPcMachineStateRegisterMoveExecutionState,
+    PowerPcProgramExceptionExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState,
+    PowerPcSystemCallExecutionState,
 };
 
 use crate::BroadwayExecutionState;
@@ -90,6 +91,30 @@ impl PowerPcSynchronizationExecutionState for BroadwayExecutionState {
         program_counter: u32,
     ) {
         self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcInstructionTimingExecutionState for BroadwayExecutionState {
+    fn decrementer_value(&self) -> u32 {
+        self.decrementer()
+    }
+
+    fn time_base_value(&self) -> u64 {
+        self.time_base()
+    }
+
+    fn set_decrementer_value(
+        &mut self,
+        decrementer: u32,
+    ) {
+        self.set_decrementer(decrementer);
+    }
+
+    fn set_time_base_value(
+        &mut self,
+        time_base: u64,
+    ) {
+        self.set_time_base(time_base);
     }
 }
 
