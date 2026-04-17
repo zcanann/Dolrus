@@ -1,0 +1,27 @@
+Session: 2026-04-16 20:27:20
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by persisting the docked GC/Wii diagnostics selection across desktop restarts so repeated diagnostics runs keep their disc, capture budgets, address window, and Wii common-key setup instead of falling back to manual re-entry.
+
+Summary:
+- Added a persisted GC/Wii diagnostics payload for the deprecated desktop main window, with runtime-default-aware empty-state handling so the shared state file now stores the selected disc, optional GameCube IPL, capture budgets, optional main-DOL capture range, and Wii common keys without forcing a state file for untouched defaults.
+- Restored the persisted GC/Wii diagnostics selection on startup, dropping stale disc or IPL paths while keeping the remaining GC/Wii diagnostics controls intact, then rewriting the cleaned state back to disk through the existing main-window persistence path.
+- Wired GC/Wii diagnostics edits through the same save path as the existing staged GBA selection so disc picking, IPL picking, budget changes, capture-range changes, and Wii common-key add/remove actions persist immediately from the docked workflow.
+- Added regression coverage for persisted GC/Wii selection round-trip behavior, stale-path cleanup, and desktop-state restore so restart behavior is locked down inside the desktop crate tests.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/...` untouched because this session stayed scoped to GC/Wii desktop diagnostics persistence.
+- No ADR was needed; the work stayed inside `app/*`, reused the existing desktop persistence path, and preserved dependency direction.
+
+Most likely next step:
+- Persist the last successful GC/Wii diagnostics result summary and artifact handles, or expose another owner-visible Wii/GC launch-debug affordance through the same docked workflow, now that the diagnostics selection itself survives restart.

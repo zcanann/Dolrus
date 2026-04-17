@@ -162,6 +162,8 @@ impl AppDesktopMainWindowState {
             !self.selected_direct_rom_file_paths.is_empty(),
         );
         self.preferred_render_output_kind = persisted_state.preferred_render_output_kind;
+        self.gc_wii_diagnostics_selection =
+            AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(persisted_state.gc_wii_diagnostics_selection);
         if let Some(last_successful_launch_record) = persisted_state.last_successful_launch_record {
             self.restore_last_successful_launch_record(last_successful_launch_record);
         }
@@ -173,6 +175,7 @@ impl AppDesktopMainWindowState {
             selected_direct_rom_file_paths: self.selected_direct_rom_file_paths.clone(),
             active_staged_selection_source: self.active_staged_selection_source(),
             preferred_render_output_kind: self.preferred_render_output_kind,
+            gc_wii_diagnostics_selection: self.gc_wii_diagnostics_selection.to_persisted_selection(),
             last_successful_launch_record: self
                 .last_launch_result
                 .as_ref()
@@ -318,6 +321,7 @@ impl AppDesktopMainWindowState {
             .clear_selected_disc_file_path();
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     pub fn clear_selected_gamecube_ipl_file(&mut self) {
@@ -325,6 +329,7 @@ impl AppDesktopMainWindowState {
             .clear_selected_gamecube_ipl_file_path();
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_selected_gc_wii_disc_file_path(
@@ -335,6 +340,7 @@ impl AppDesktopMainWindowState {
             .set_selected_disc_file_path(selected_disc_file_path);
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_selected_gamecube_ipl_file_path(
@@ -345,6 +351,7 @@ impl AppDesktopMainWindowState {
             .set_selected_gamecube_ipl_file_path(selected_gamecube_ipl_file_path);
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_gc_wii_main_dol_instruction_count(
@@ -360,6 +367,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_gc_wii_main_dol_trace_instruction_count(
@@ -375,6 +383,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_gc_wii_maximum_apploader_callback_instruction_count(
@@ -390,6 +399,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_gc_wii_main_dol_read_capture_limit(
@@ -405,6 +415,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_gc_wii_main_dol_write_capture_limit(
@@ -420,6 +431,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn enable_gc_wii_main_dol_capture_address_range(&mut self) {
@@ -432,6 +444,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn disable_gc_wii_main_dol_capture_address_range(&mut self) {
@@ -444,6 +457,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_gc_wii_main_dol_capture_address_range_start(
@@ -459,6 +473,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn set_gc_wii_main_dol_capture_address_range_end_exclusive(
@@ -474,6 +489,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn add_or_update_gc_wii_common_key_from_input(&mut self) {
@@ -498,6 +514,7 @@ impl AppDesktopMainWindowState {
         self.gc_wii_common_key_input_hex = format_gc_wii_common_key_bytes(common_key_bytes);
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn remove_gc_wii_common_key(
@@ -513,6 +530,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     fn clear_gc_wii_common_keys(&mut self) {
@@ -522,6 +540,7 @@ impl AppDesktopMainWindowState {
 
         self.last_gc_wii_error_message = None;
         self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
     }
 
     pub fn launch_selected_gc_wii_disc_diagnostics(&mut self) {

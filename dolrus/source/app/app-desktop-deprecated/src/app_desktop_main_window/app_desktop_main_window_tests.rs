@@ -12,9 +12,10 @@ use super::app_desktop_main_window_command_preview::{
     build_selected_repo_command_preview, build_selection_source_summary_lines,
 };
 use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
+use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
 use super::app_desktop_main_window_persistence::{
-    AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, save_persisted_main_window_state,
+    AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, load_persisted_main_window_state, save_persisted_main_window_state,
 };
 use super::app_desktop_main_window_selection_state::{
     AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, build_direct_rom_file_selection_details,
@@ -375,6 +376,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
             ],
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: None,
         },
     )
@@ -481,6 +483,65 @@ fn build_persisted_state_includes_the_last_successful_launch_record() {
 }
 
 #[test]
+fn build_persisted_state_includes_the_current_gc_wii_diagnostics_selection() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_selected_disc_file_path(PathBuf::from("C:/roms/Mario Galaxy.iso"));
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_selected_gamecube_ipl_file_path(PathBuf::from("C:/roms/gc-ipl.bin"));
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_maximum_apploader_callback_instruction_count(144);
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_main_dol_instruction_count(27);
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_main_dol_trace_instruction_count(5);
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_main_dol_read_capture_limit(9);
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_main_dol_write_capture_limit(7);
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .enable_main_dol_capture_address_range();
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_main_dol_capture_address_range_start(0x8000_3204);
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_main_dol_capture_address_range_end_exclusive(0x8000_3214);
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_wii_common_key(0, [0x11; 16]);
+    main_window_state
+        .gc_wii_diagnostics_selection
+        .set_wii_common_key(1, [0x42; 16]);
+
+    let persisted_state = main_window_state.build_persisted_state();
+
+    assert_eq!(
+        persisted_state.gc_wii_diagnostics_selection,
+        AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+            selected_disc_file_path: Some(PathBuf::from("C:/roms/Mario Galaxy.iso")),
+            selected_gamecube_ipl_file_path: Some(PathBuf::from("C:/roms/gc-ipl.bin")),
+            maximum_apploader_callback_instruction_count: 144,
+            main_dol_instruction_count: 27,
+            main_dol_trace_instruction_count: 5,
+            main_dol_read_capture_limit: 9,
+            main_dol_write_capture_limit: 7,
+            main_dol_capture_address_range: Some((0x8000_3204, 0x8000_3214)),
+            wii_common_keys: vec![(0, [0x11; 16]), (1, [0x42; 16])],
+        }
+    );
+}
+
+#[test]
 fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     let temporary_repository_root = create_temporary_repository_layout("restore-last-launch-result");
     let nested_working_directory = temporary_repository_root.join("dolrus");
@@ -534,6 +595,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: expected_launch_plan.clone(),
                 headless_output: "Published frames: 1.".to_owned(),
@@ -618,6 +680,7 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: persisted_html_launch_plan,
                 headless_output: "Published frames: 1.".to_owned(),
@@ -637,6 +700,72 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
     assert_eq!(restored_launch_result.bitmap_capture, None);
     assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
     assert_eq!(main_window_state.last_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn app_new_restores_persisted_gc_wii_selection_and_drops_stale_ipl_paths() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-gc-wii-selection");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let existing_disc_file_path = temporary_repository_root.join("discs").join("Mario Galaxy.iso");
+    let stale_ipl_file_path = temporary_repository_root
+        .join("bios")
+        .join("missing-gc-ipl.bin");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+
+    fs::create_dir_all(existing_disc_file_path.parent().unwrap()).unwrap();
+    fs::write(&existing_disc_file_path, [0x00; 32]).unwrap();
+    save_persisted_main_window_state(
+        &state_file_path,
+        &AppDesktopMainWindowPersistedState {
+            selected_repo_rom_file_paths: Vec::new(),
+            selected_direct_rom_file_paths: Vec::new(),
+            active_staged_selection_source: None,
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+                selected_disc_file_path: Some(existing_disc_file_path.clone()),
+                selected_gamecube_ipl_file_path: Some(stale_ipl_file_path),
+                maximum_apploader_callback_instruction_count: 144,
+                main_dol_instruction_count: 27,
+                main_dol_trace_instruction_count: 5,
+                main_dol_read_capture_limit: 9,
+                main_dol_write_capture_limit: 7,
+                main_dol_capture_address_range: Some((0x8000_3204, 0x8000_3214)),
+                wii_common_keys: vec![(0, [0x11; 16]), (1, [0x42; 16])],
+            },
+            last_successful_launch_record: None,
+        },
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, build_test_browse_catalog());
+    let diagnostics_options = main_window_state
+        .build_current_gc_wii_diagnostics_options()
+        .unwrap();
+
+    assert_eq!(diagnostics_options.disc_file_path(), existing_disc_file_path.as_path());
+    assert_eq!(diagnostics_options.gamecube_ipl_file_path(), None);
+    assert_eq!(diagnostics_options.maximum_apploader_callback_instruction_count(), 144);
+    assert_eq!(diagnostics_options.main_dol_instruction_count(), 27);
+    assert_eq!(diagnostics_options.main_dol_trace_instruction_count(), 5);
+    assert_eq!(diagnostics_options.main_dol_read_capture_limit(), 9);
+    assert_eq!(diagnostics_options.main_dol_write_capture_limit(), 7);
+    assert_eq!(diagnostics_options.main_dol_capture_address_range(), Some((0x8000_3204, 0x8000_3214)));
+    assert_eq!(diagnostics_options.wii_common_keys(), &[(0, [0x11; 16]), (1, [0x42; 16])]);
+
+    let reloaded_persisted_state = load_persisted_main_window_state(&state_file_path)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        reloaded_persisted_state
+            .gc_wii_diagnostics_selection
+            .selected_gamecube_ipl_file_path,
+        None
+    );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use common_errors::DolrusError;
 use serde::{Deserialize, Serialize};
 
+use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
 use super::app_desktop_main_window_selection_state::AppDesktopMainWindowStagedSelectionSource;
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 use crate::{AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
@@ -25,6 +26,8 @@ pub(crate) struct AppDesktopMainWindowPersistedState {
     pub(crate) active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     #[serde(default)]
     pub(crate) preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
+    #[serde(default)]
+    pub(crate) gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection,
     pub(crate) last_successful_launch_record: Option<AppDesktopMainWindowPersistedLaunchRecord>,
 }
 
@@ -79,6 +82,7 @@ pub(crate) fn save_persisted_main_window_state(
         && persisted_state.selected_direct_rom_file_paths.is_empty()
         && persisted_state.active_staged_selection_source.is_none()
         && persisted_state.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::BitmapCapture
+        && persisted_state.gc_wii_diagnostics_selection == AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
         && persisted_state.last_successful_launch_record.is_none()
     {
         if state_file_path.is_file() {
@@ -143,6 +147,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use super::super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
     use super::super::app_desktop_main_window_selection_state::AppDesktopMainWindowStagedSelectionSource;
     use super::{
         AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState, build_main_window_state_file_path,
@@ -223,6 +228,17 @@ mod tests {
             ],
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+                selected_disc_file_path: Some(temporary_repository_root.join("discs").join("Mario Galaxy.iso")),
+                selected_gamecube_ipl_file_path: Some(temporary_repository_root.join("bios").join("gc-ipl.bin")),
+                maximum_apploader_callback_instruction_count: 144,
+                main_dol_instruction_count: 27,
+                main_dol_trace_instruction_count: 5,
+                main_dol_read_capture_limit: 9,
+                main_dol_write_capture_limit: 7,
+                main_dol_capture_address_range: Some((0x8000_3204, 0x8000_3214)),
+                wii_common_keys: vec![(0, [0x11; 16]), (1, [0x42; 16])],
+            },
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: build_test_launch_plan(&temporary_repository_root),
                 headless_output: "Published frames: 2.".to_owned(),
@@ -256,6 +272,7 @@ mod tests {
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: None,
         };
 

@@ -3,10 +3,40 @@ use std::path::{Path, PathBuf};
 
 use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
 use common_errors::DolrusError;
+use serde::{Deserialize, Serialize};
 
 const DEFAULT_MAIN_DOL_CAPTURE_ADDRESS_START: u32 = 0x8000_3200;
 const DEFAULT_MAIN_DOL_CAPTURE_ADDRESS_END_EXCLUSIVE: u32 = 0x8000_3210;
 pub(super) const DEFAULT_WII_COMMON_KEY_INDEX: u8 = 1;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+    pub(crate) selected_disc_file_path: Option<PathBuf>,
+    pub(crate) selected_gamecube_ipl_file_path: Option<PathBuf>,
+    pub(crate) maximum_apploader_callback_instruction_count: u64,
+    pub(crate) main_dol_instruction_count: u64,
+    pub(crate) main_dol_trace_instruction_count: u64,
+    pub(crate) main_dol_read_capture_limit: u64,
+    pub(crate) main_dol_write_capture_limit: u64,
+    pub(crate) main_dol_capture_address_range: Option<(u32, u32)>,
+    pub(crate) wii_common_keys: Vec<(u8, [u8; 16])>,
+}
+
+impl Default for AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+    fn default() -> Self {
+        Self {
+            selected_disc_file_path: None,
+            selected_gamecube_ipl_file_path: None,
+            maximum_apploader_callback_instruction_count: 0x100,
+            main_dol_instruction_count: 1,
+            main_dol_trace_instruction_count: 0,
+            main_dol_read_capture_limit: 0,
+            main_dol_write_capture_limit: 0,
+            main_dol_capture_address_range: None,
+            wii_common_keys: Vec::new(),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct AppDesktopMainWindowGcWiiDiagnosticsSelection {
@@ -38,6 +68,45 @@ impl Default for AppDesktopMainWindowGcWiiDiagnosticsSelection {
 }
 
 impl AppDesktopMainWindowGcWiiDiagnosticsSelection {
+    pub(crate) fn from_persisted_selection(persisted_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection) -> Self {
+        let mut restored_selection = Self::default();
+        restored_selection.selected_disc_file_path = persisted_selection
+            .selected_disc_file_path
+            .filter(|selected_disc_file_path| selected_disc_file_path.is_file());
+        restored_selection.selected_gamecube_ipl_file_path = persisted_selection
+            .selected_gamecube_ipl_file_path
+            .filter(|selected_gamecube_ipl_file_path| selected_gamecube_ipl_file_path.is_file());
+        restored_selection.maximum_apploader_callback_instruction_count = persisted_selection.maximum_apploader_callback_instruction_count;
+        restored_selection.set_main_dol_instruction_count(persisted_selection.main_dol_instruction_count);
+        restored_selection.main_dol_trace_instruction_count = persisted_selection.main_dol_trace_instruction_count;
+        restored_selection.main_dol_read_capture_limit = persisted_selection.main_dol_read_capture_limit;
+        restored_selection.main_dol_write_capture_limit = persisted_selection.main_dol_write_capture_limit;
+        if let Some((start_address, end_address_exclusive)) = persisted_selection.main_dol_capture_address_range {
+            restored_selection.enable_main_dol_capture_address_range();
+            restored_selection.set_main_dol_capture_address_range_start(start_address);
+            restored_selection.set_main_dol_capture_address_range_end_exclusive(end_address_exclusive);
+        }
+        for (common_key_index, common_key_bytes) in persisted_selection.wii_common_keys {
+            restored_selection.set_wii_common_key(common_key_index, common_key_bytes);
+        }
+
+        restored_selection
+    }
+
+    pub(crate) fn to_persisted_selection(&self) -> AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+        AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+            selected_disc_file_path: self.selected_disc_file_path.clone(),
+            selected_gamecube_ipl_file_path: self.selected_gamecube_ipl_file_path.clone(),
+            maximum_apploader_callback_instruction_count: self.maximum_apploader_callback_instruction_count,
+            main_dol_instruction_count: self.main_dol_instruction_count,
+            main_dol_trace_instruction_count: self.main_dol_trace_instruction_count,
+            main_dol_read_capture_limit: self.main_dol_read_capture_limit,
+            main_dol_write_capture_limit: self.main_dol_write_capture_limit,
+            main_dol_capture_address_range: self.main_dol_capture_address_range,
+            wii_common_keys: self.wii_common_keys.clone(),
+        }
+    }
+
     pub(super) fn selected_disc_file_path(&self) -> Option<&Path> {
         self.selected_disc_file_path.as_deref()
     }
@@ -341,9 +410,14 @@ pub(super) fn parse_gc_wii_common_key_hex(common_key_hex_text: &str) -> Result<[
 }
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::path::Path;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{AppDesktopMainWindowGcWiiDiagnosticsSelection, format_gc_wii_common_key_bytes, parse_gc_wii_common_key_hex};
+    use super::{
+        AppDesktopMainWindowGcWiiDiagnosticsSelection, AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection, format_gc_wii_common_key_bytes,
+        parse_gc_wii_common_key_hex,
+    };
 
     #[test]
     fn build_diagnostics_options_include_current_selection_controls() {
@@ -409,5 +483,79 @@ mod tests {
 
         assert_eq!(common_key_bytes, [0x42; 16]);
         assert_eq!(format_gc_wii_common_key_bytes(common_key_bytes), "42424242424242424242424242424242");
+    }
+
+    #[test]
+    fn persisted_selection_round_trips_the_current_gc_wii_controls() {
+        let temporary_directory = create_temporary_directory("gc-wii-selection-round-trip");
+        let disc_file_path = temporary_directory.join("Mario Galaxy.iso");
+        let gamecube_ipl_file_path = temporary_directory.join("gc-ipl.bin");
+        let mut diagnostics_selection = AppDesktopMainWindowGcWiiDiagnosticsSelection::default();
+        fs::write(&disc_file_path, [0x00; 32]).unwrap();
+        fs::write(&gamecube_ipl_file_path, [0x11; 32]).unwrap();
+        diagnostics_selection.set_selected_disc_file_path(disc_file_path.into());
+        diagnostics_selection.set_selected_gamecube_ipl_file_path(gamecube_ipl_file_path.into());
+        diagnostics_selection.set_maximum_apploader_callback_instruction_count(144);
+        diagnostics_selection.set_main_dol_instruction_count(27);
+        diagnostics_selection.set_main_dol_trace_instruction_count(5);
+        diagnostics_selection.set_main_dol_read_capture_limit(9);
+        diagnostics_selection.set_main_dol_write_capture_limit(7);
+        diagnostics_selection.enable_main_dol_capture_address_range();
+        diagnostics_selection.set_main_dol_capture_address_range_start(0x8000_3204);
+        diagnostics_selection.set_main_dol_capture_address_range_end_exclusive(0x8000_3214);
+        diagnostics_selection.set_wii_common_key(1, [0x42; 16]);
+        diagnostics_selection.set_wii_common_key(0, [0x11; 16]);
+
+        let restored_selection = AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(diagnostics_selection.to_persisted_selection());
+
+        assert_eq!(restored_selection, diagnostics_selection);
+
+        fs::remove_dir_all(temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn persisted_selection_drops_missing_disc_and_ipl_paths() {
+        let temporary_directory = create_temporary_directory("gc-wii-selection-restore");
+        let missing_disc_file_path = temporary_directory.join("Missing.iso");
+        let missing_ipl_file_path = temporary_directory.join("missing-ipl.bin");
+
+        let restored_selection =
+            AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
+                selected_disc_file_path: Some(missing_disc_file_path),
+                selected_gamecube_ipl_file_path: Some(missing_ipl_file_path),
+                maximum_apploader_callback_instruction_count: 144,
+                main_dol_instruction_count: 27,
+                main_dol_trace_instruction_count: 5,
+                main_dol_read_capture_limit: 9,
+                main_dol_write_capture_limit: 7,
+                main_dol_capture_address_range: Some((0x8000_3204, 0x8000_3214)),
+                wii_common_keys: vec![(1, [0x42; 16])],
+            });
+
+        assert_eq!(restored_selection.selected_disc_file_path(), None);
+        assert_eq!(restored_selection.selected_gamecube_ipl_file_path(), None);
+        assert_eq!(restored_selection.maximum_apploader_callback_instruction_count(), 144);
+        assert_eq!(restored_selection.main_dol_instruction_count(), 27);
+        assert_eq!(restored_selection.main_dol_trace_instruction_count(), 5);
+        assert_eq!(restored_selection.main_dol_capture_address_range(), Some((0x8000_3204, 0x8000_3214)));
+        assert_eq!(restored_selection.wii_common_keys(), &[(1, [0x42; 16])]);
+
+        fs::remove_dir_all(temporary_directory).unwrap();
+    }
+
+    fn create_temporary_directory(test_name: &str) -> std::path::PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_directory = std::env::temp_dir().join(format!(
+            "dolrus-app-desktop-gc-wii-selection-{test_name}-{}-{unique_suffix}",
+            std::process::id()
+        ));
+
+        if temporary_directory.exists() {
+            fs::remove_dir_all(&temporary_directory).unwrap();
+        }
+
+        fs::create_dir_all(&temporary_directory).unwrap();
+
+        temporary_directory
     }
 }
