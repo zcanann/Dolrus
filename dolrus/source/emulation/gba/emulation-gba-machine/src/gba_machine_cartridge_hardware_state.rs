@@ -21,6 +21,9 @@ pub struct GbaMachineCartridgeHardwareState {
     eeprom_state: Option<GbaCartridgeEepromState>,
     rtc_control: Option<u8>,
     rtc_time_bytes: Option<[u8; 7]>,
+    gpio_control: Option<u8>,
+    gpio_direction: Option<u8>,
+    gpio_data: Option<u8>,
     light_sensor_luminance_level: Option<u8>,
     gyro_sensor_sample: Option<u16>,
     tilt_sensor_sample_levels: Option<(u16, u16)>,
@@ -65,6 +68,9 @@ impl GbaMachineCartridgeHardwareState {
             eeprom_state: None,
             rtc_control: None,
             rtc_time_bytes: None,
+            gpio_control: None,
+            gpio_direction: None,
+            gpio_data: None,
             light_sensor_luminance_level: None,
             gyro_sensor_sample: None,
             tilt_sensor_sample_levels: None,
@@ -86,6 +92,18 @@ impl GbaMachineCartridgeHardwareState {
         light_sensor_luminance_level: Option<u8>,
     ) -> Self {
         self.light_sensor_luminance_level = light_sensor_luminance_level;
+        self
+    }
+
+    pub const fn with_gpio_register_surface(
+        mut self,
+        gpio_control: Option<u8>,
+        gpio_direction: Option<u8>,
+        gpio_data: Option<u8>,
+    ) -> Self {
+        self.gpio_control = gpio_control;
+        self.gpio_direction = gpio_direction;
+        self.gpio_data = gpio_data;
         self
     }
 
@@ -133,6 +151,9 @@ impl GbaMachineCartridgeHardwareState {
             || self.eeprom_state.is_some()
             || self.rtc_control.is_some()
             || self.rtc_time_bytes.is_some()
+            || self.gpio_control.is_some()
+            || self.gpio_direction.is_some()
+            || self.gpio_data.is_some()
             || self.light_sensor_luminance_level.is_some()
             || self.gyro_sensor_sample.is_some()
             || self.tilt_sensor_sample_levels.is_some()
@@ -212,6 +233,18 @@ impl GbaMachineCartridgeHardwareState {
 
     pub const fn rtc_time_bytes(&self) -> Option<[u8; 7]> {
         self.rtc_time_bytes
+    }
+
+    pub const fn gpio_control(&self) -> Option<u8> {
+        self.gpio_control
+    }
+
+    pub const fn gpio_direction(&self) -> Option<u8> {
+        self.gpio_direction
+    }
+
+    pub const fn gpio_data(&self) -> Option<u8> {
+        self.gpio_data
     }
 
     pub const fn light_sensor_luminance_level(&self) -> Option<u8> {

@@ -132,6 +132,24 @@ impl GbaCartridge {
         self.gpio.as_ref().and_then(GbaCartridgeGpio::rtc_time_bytes)
     }
 
+    pub fn gpio_control_register_value(&self) -> Option<u8> {
+        self.gpio
+            .as_ref()
+            .map(GbaCartridgeGpio::visible_control_register_value)
+    }
+
+    pub fn gpio_direction_register_value(&self) -> Option<u8> {
+        self.gpio
+            .as_ref()
+            .map(GbaCartridgeGpio::visible_direction_register_value)
+    }
+
+    pub fn gpio_data_register_value(&self) -> Option<u8> {
+        self.gpio
+            .as_ref()
+            .map(GbaCartridgeGpio::visible_data_register_value)
+    }
+
     pub fn advance_rtc_cycles(
         &mut self,
         elapsed_cycles: u32,

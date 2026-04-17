@@ -30,6 +30,11 @@ impl GbaMachine {
         )
         .with_eeprom_state(self.memory_map.cartridge_eeprom_state()?)
         .with_rtc_state(self.memory_map.cartridge_rtc_control()?, self.memory_map.cartridge_rtc_time_bytes()?)
+        .with_gpio_register_surface(
+            self.memory_map.cartridge_gpio_control_register_value()?,
+            self.memory_map.cartridge_gpio_direction_register_value()?,
+            self.memory_map.cartridge_gpio_data_register_value()?,
+        )
         .with_light_sensor_luminance_level(self.memory_map.cartridge_light_sensor_luminance_level()?)
         .with_gyro_sensor_sample(self.memory_map.cartridge_gyro_sensor_sample()?)
         .with_tilt_sensor_sample_levels(self.memory_map.cartridge_tilt_sensor_sample_levels()?);

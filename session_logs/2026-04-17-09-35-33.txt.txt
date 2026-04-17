@@ -1,0 +1,51 @@
+Session date: 2026-04-17 09:35:33
+
+Summary:
+- Chose a direct GBA machine reload/replacement correctness task in the active cartridge relaunch lane instead of widening into GC/Wii work or another cleanup-only split.
+- Fixed machine-owned Game Pak runtime state so loading or test-replacing cartridge ROM bytes now flushes stale sequential fetch entries, Game Pak prefetch state, and pending Game Pak IRQ state instead of letting the previous cartridge leak into the next one.
+
+Why this task:
+- The README still ranks usable launch/relaunch behavior and GBA bootability above polish, and the most recent lane log explicitly pointed at the next relaunch/state-leak seam around cartridge visibility or live reconfiguration behavior.
+- Recent cartridge work had already tightened cartridge-side reprovisioning and volatile reset behavior, but `GbaMachine::load_cartridge_rom_bytes(...)` and the test-only ROM replacement path were still only swapping the cartridge object.
+- That meant machine-owned state could survive a cartridge media swap: prefetched sequential opcodes from the old ROM could still execute, and a stale Game Pak IRQ request or additional IRQ-entry delay could remain armed after loading a new cartridge.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/cartridge_hardware_state.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_cartridge_hardware_state.rs`
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+
+Implementation details:
+- Kept the compatible in-progress cartridge observability edits already present in the worktree, which expose the live GPIO control/direction/data register surface from `emulation-gba-cartridge` through `emulation-gba-memory` into `GbaMachineCartridgeHardwareState`.
+- Added a machine-side helper that clears Game Pak runtime state after cartridge ROM load/replacement by:
+- Clearing the ARM7TDMI sequential fetch queue.
+- Dropping cached Game Pak prefetch credit/state.
+- Forcing the next instruction fetch to restart as non-sequential.
+- Clearing the Game Pak IF bit from the IO register bank and resynchronizing IRQ-entry delay bookkeeping so stale active/pending Game Pak extra delay state is discarded without disturbing unrelated interrupt state.
+- Wired that helper into both the normal cartridge ROM load path and the test-only ROM replacement path.
+- Added an integration regression proving that replacing ROM bytes mid-execution no longer reuses stale sequentially prefetched opcodes from the previous cartridge.
+- Added an integration regression proving that reloading a cartridge clears machine-owned Game Pak interrupt request and IRQ-delay state.
+
+Capability advanced:
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, cartridge swaps now behave like a real machine-owned media transition instead of accidentally reusing old Game Pak execution/interrupt state, which makes relaunch/debug flows more trustworthy.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed; this stayed inside `emulation-gba-machine`.
+- No ADR was needed because this is a local machine-runtime correctness fix for existing cartridge load semantics.
+- The worktree already contained compatible same-lane GBA cartridge-state observability edits exposing GPIO register surface through machine state; they were kept because they touched the same cartridge/machine seam and `cargo test --workspace` stayed green with the combined result.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the same GBA relaunch/reprovision lane and close the next machine-owned cartridge state seam, likely around any remaining interrupt-wait or other host/runtime state that can still outlive cartridge media changes.
