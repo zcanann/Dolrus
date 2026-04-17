@@ -1,0 +1,51 @@
+Session: 2026-04-16 22:18:34
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-22-10-52.txt.txt`
+- `session_logs/2026-04-16-21-55-39.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM stop/wake resume comparison one seam deeper by locking in the following loop-front completion boundary after the next shared-loop callback return.
+
+Why this task:
+- The active GBA bring-up lane in the most recent execution logs was still owner-ROM stop/wake resume.
+- The latest execution log had already aligned the resumed path through the next shared-loop reentry callback-return boundary and explicitly called out the following loop-front / stop-lane surface as the next place to continue.
+- That made the highest-leverage next move a deeper regression in the same bootability lane, while still avoiding GC/Wii internals.
+
+Work completed:
+- Kept the predecessor cleanup in `owner_rom_startup_loop_test_support.rs` and its new `owner_rom_startup_loop_test_support/` submodules.
+  - That cleanup was already present in the worktree and is the direct predecessor support split for this same GBA owner-ROM startup lane, so I kept it rather than reverting it.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_following_loop_front_completion_boundary_after_the_next_shared_loop_callback_return_after_stop_wake_resume`.
+  - The new regression drives both the full startup-entry machine and the restaged current-loop-front machine from the real stop boundary, through Stop, through wake IRQ entry, through the already-verified next shared-loop callback-return boundary, and onward to the following `OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS`.
+  - The regression asserts that both paths still agree across runtime state, register file, prefetch/fetch state, waitstate surface, transfer-table state, and other carried startup surfaces at that deeper subsequent-iteration boundary.
+- Probed one seam deeper toward the following real stop boundary after that loop-front completion.
+  - I did not keep that deeper stop-boundary assertion in this session because it did not reach the target within the same instruction budget, which would have turned this session into open-ended diagnosis rather than one coherent verified unit of work.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the stop/wake resume lane is now proven to stay aligned not only through the next shared-loop callback return, but through the following resumed loop-front completion boundary in the subsequent iteration.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was a targeted test-surface extension inside the current GBA machine bring-up lane.
+- GC/Wii internals were intentionally avoided.
+- No implementations were moved into `mod.rs` or `lib.rs`.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_following_loop_front_completion_boundary_after_the_next_shared_loop_callback_return_after_stop_wake_resume -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue one seam deeper in the same owner-ROM stop/wake resume lane by isolating why the following real stop boundary after that subsequent loop-front completion does not fall within the same current comparison budget, then lock in the next stop-lane decision surface once the exact reentry behavior is understood.

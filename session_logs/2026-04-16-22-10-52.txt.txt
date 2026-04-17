@@ -1,0 +1,54 @@
+Session: 2026-04-16 22:10:52
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-21-55-39.txt.txt`
+- `session_logs/2026-04-16-21-47-26.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the oversized owner-ROM startup loop test support helper into responsibility-based submodules without changing the active GBA startup behavior or test surface.
+
+Why this task:
+- The two most recent logs kept extending the owner-ROM stop/wake resume lane, and that work was accumulating into `owner_rom_startup_loop_test_support.rs`.
+- That helper had grown into a 645-line mixed-responsibility file covering machine builders, second-service assertions, shared-loop surface seeding, and startup-entry restaging.
+- The current milestone is still GBA bootability, and this cleanup directly reduces friction in the exact bring-up lane that recent sessions are still extending, without pulling in GC/Wii internals.
+
+Work completed:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs` with a thin module/re-export file only.
+- Added `.../owner_rom_startup_loop_test_support/machine_builders.rs`.
+  - Moved the owner-ROM startup/shared-loop/tail machine construction helpers there.
+- Added `.../owner_rom_startup_loop_test_support/second_service_lane_transition_assertions.rs`.
+  - Moved `OwnerRomSecondServiceLaneTransitionCase` and its assertion helper there.
+- Added `.../owner_rom_startup_loop_test_support/shared_loop_surface_seeding.rs`.
+  - Moved the shared-loop callback/prepare and tail-prepare seeding helpers there.
+- Added `.../owner_rom_startup_loop_test_support/startup_entry_restaging.rs`.
+  - Moved the startup-entry callback-return and second-iteration restaging helpers there.
+- Kept the original outward helper surface intact by re-exporting the same functions from the top-level `owner_rom_startup_loop_test_support.rs` module file.
+- Adjusted submodule visibility to `pub(in super::super)` where needed so sibling integration-test modules still see the same support API they used before the split.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the active owner-ROM startup / stop-wake resume test lane now has cleaner support boundaries, which makes the next resume-boundary comparisons less error-prone to extend.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was an internal test-support cleanup inside the existing GBA machine integration test area.
+- No implementations were moved into `mod.rs` or `lib.rs`; the top-level support file now only declares submodules and re-exports.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_shared_loop_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue cleanup in the same owner-ROM startup test lane if needed by splitting the large stop/wake resume integration file itself along its existing resume boundaries, or resume behavior work one seam deeper past the currently locked shared-loop callback-return boundary now that the supporting restaging helpers are easier to navigate.
