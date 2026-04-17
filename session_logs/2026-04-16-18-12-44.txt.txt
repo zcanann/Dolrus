@@ -1,0 +1,53 @@
+Session: 2026-04-16 18:12:44
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-17-51-39.txt.txt`
+- `session_logs/2026-04-16-17-43-33.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Pin down the first hidden machine-state divergence that appears after the seeded owner-ROM startup-entry stop-request path is manually restaged onto the live loop-front fetch surface.
+
+Why this task:
+- The prior sessions had already ruled out the visible register/stack handoff and the current fetch-surface shape itself as the missing startup-entry carryover.
+- The next highest-leverage step was to identify the earliest remaining hidden divergence after the proven live-fetch parity point so the stop-request investigation could move from broad negative results to a concrete subsystem seam.
+- This stayed on the active GBA bootability milestone and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`.
+  - Imported `GbaMachineArm7tdmiGamePakPrefetchState` for precise post-parity timing assertions.
+  - Added `owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_diverges_four_instructions_later_only_in_game_pak_prefetch_credit`.
+  - The new regression:
+    - builds the natural startup-entry machine and the stop-capable restaged loop-front machine with real shared helpers and real flag-service bytes,
+    - seeds the stop-request state on both,
+    - stages the restaged machine onto the proven live-fetch parity surface,
+    - proves the two machines stay matched for four instructions on runtime state, registers, IRQ-delay state, low-power state, fetch queue state, and the relevant stop-path MMIO/flag bytes,
+    - then proves that at `0x0801_9A66` the first tracked divergence is only the Game Pak prefetch credit:
+      - the natural startup-entry machine has `Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0801_9A66, 4))`,
+      - the restaged loop-front machine has `None`.
+
+Important finding:
+- The first hidden divergence after the proven live-fetch parity point is not a control-flow register, stack slot, IRQ-delay field, low-power state, or fetch-queue mismatch.
+- Four instructions later, both machines are still aligned on visible execution state at `0x0801_9A66`, but only the natural startup-entry path has rebuilt four halfwords of Game Pak prefetch credit.
+- That sharpens the remaining stop-request miss to the evolving Game Pak prefetch/timing carryover that develops after reentry, rather than the static current fetch surface at the handoff boundary.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM startup-entry stop-request investigation now has a test-backed earliest hidden divergence point inside Game Pak prefetch credit rebuild, which narrows the next debugging target from a generic handoff mismatch to a concrete timing subsystem seam.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_diverges_four_instructions_later_only_in_game_pak_prefetch_credit -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Compare the natural startup-entry and restaged loop-front machines specifically across the four instructions leading into `0x0801_9A66` to identify which instruction rebuilds Game Pak prefetch credit only on the startup-entry path, then trace why that timing carryover is missing from the restaged path.
