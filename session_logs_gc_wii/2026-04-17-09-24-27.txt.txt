@@ -1,0 +1,27 @@
+Session: 2026-04-17 09:24:27
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability by letting the docked desktop workspace run direct boot-state capture alongside direct inspection, so the owner can step from disc metadata into launch-register output without running the full diagnostics bundle.
+
+Summary:
+- Added a second concrete GC/Wii direct-execution mode for `gc-wii-disc-boot-state`, reusing the existing app-desktop to app-headless bridge instead of routing this through the bundled diagnostics path.
+- Updated the docked GC/Wii selection row to offer `Boot State` next to `Inspect`, with direct background execution, pending status text, and output-source labels that distinguish inspection from boot-state capture.
+- Kept the latest successful diagnostics bundle behavior unchanged: direct inspection and direct boot-state output still update the Output dock without replacing the persisted bundle record used for reopen and rerun flows.
+- Expanded focused GC/Wii desktop tests to cover the new headless bridge command shape, native direct-execution wrapper, boot-state pending status, and output tracking for both direct actions.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-09-24-27.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii unit.
+- No ADR was needed because this session only exposed an already-implemented headless capability through the existing desktop direct-action seam.
+
+Most likely next step:
+- Decide whether the direct boot-state path should stay output-only or also surface a reopenable launch-capture artifact path in the dock, so the owner can jump from direct execution into artifact inspection without invoking the full bundle.

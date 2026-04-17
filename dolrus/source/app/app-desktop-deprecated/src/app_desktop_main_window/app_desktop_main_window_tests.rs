@@ -289,9 +289,23 @@ fn status_line_reports_running_gc_wii_inspection_before_other_launch_status() {
     let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
     let (_direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
     main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
+    main_window_state.pending_gc_wii_direct_execution_kind =
+        Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection);
     main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
 
     assert_eq!(main_window_state.status_line(), "Running GC/Wii inspection through app-headless...");
+}
+
+#[test]
+fn status_line_reports_running_gc_wii_boot_state_before_other_launch_status() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let (_direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
+    main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
+    main_window_state.pending_gc_wii_direct_execution_kind =
+        Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::BootState);
+    main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
+
+    assert_eq!(main_window_state.status_line(), "Running GC/Wii boot-state capture through app-headless...");
 }
 
 #[test]
@@ -1112,6 +1126,8 @@ fn poll_pending_gc_wii_direct_execution_result_records_inspection_output_without
     main_window_state.last_gc_wii_output_kind = Some(super::AppDesktopMainWindowGcWiiOutputKind::Diagnostics);
     main_window_state.last_gc_wii_diagnostics_result = Some(last_gc_wii_diagnostics_result.clone());
     main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
+    main_window_state.pending_gc_wii_direct_execution_kind =
+        Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection);
     direct_execution_sender
         .send(Ok("Dolrus headless GC/Wii disc inspection completed.".to_owned()))
         .unwrap();
@@ -1125,13 +1141,70 @@ fn poll_pending_gc_wii_direct_execution_result_records_inspection_output_without
     );
     assert_eq!(
         main_window_state.last_gc_wii_output_kind,
-        Some(super::AppDesktopMainWindowGcWiiOutputKind::DirectInspection)
+        Some(super::AppDesktopMainWindowGcWiiOutputKind::Direct(
+            super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection,
+        ))
     );
     assert!(
         main_window_state
             .pending_gc_wii_direct_execution_receiver
             .is_none()
     );
+    assert!(main_window_state.pending_gc_wii_direct_execution_kind.is_none());
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn poll_pending_gc_wii_direct_execution_result_records_boot_state_output_without_replacing_the_last_successful_bundle() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-direct-boot-state-output");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    let last_gc_wii_diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-direct-boot-state-output",
+        temporary_repository_root
+            .join("game_library")
+            .join("Mario Galaxy.iso"),
+        None,
+        &temporary_repository_root
+            .join("captures")
+            .join("gc-wii-direct-boot-state-output")
+            .display()
+            .to_string(),
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    let (direct_execution_sender, direct_execution_receiver) = std::sync::mpsc::channel();
+    main_window_state.last_gc_wii_output_text = Some(last_gc_wii_diagnostics_result.formatted_output.clone());
+    main_window_state.last_gc_wii_output_kind = Some(super::AppDesktopMainWindowGcWiiOutputKind::Diagnostics);
+    main_window_state.last_gc_wii_diagnostics_result = Some(last_gc_wii_diagnostics_result.clone());
+    main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
+    main_window_state.pending_gc_wii_direct_execution_kind =
+        Some(super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::BootState);
+    direct_execution_sender
+        .send(Ok("Dolrus headless GC/Wii disc boot-state capture completed.".to_owned()))
+        .unwrap();
+
+    main_window_state.poll_pending_gc_wii_direct_execution_result(&eframe::egui::Context::default());
+
+    assert_eq!(main_window_state.last_gc_wii_diagnostics_result, Some(last_gc_wii_diagnostics_result));
+    assert_eq!(
+        main_window_state.last_gc_wii_output_text.as_deref(),
+        Some("Dolrus headless GC/Wii disc boot-state capture completed.")
+    );
+    assert_eq!(
+        main_window_state.last_gc_wii_output_kind,
+        Some(super::AppDesktopMainWindowGcWiiOutputKind::Direct(
+            super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind::BootState,
+        ))
+    );
+    assert!(
+        main_window_state
+            .pending_gc_wii_direct_execution_receiver
+            .is_none()
+    );
+    assert!(main_window_state.pending_gc_wii_direct_execution_kind.is_none());
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
