@@ -197,7 +197,8 @@ fn owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_dive
 }
 
 #[test]
-fn owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_but_only_the_restaged_path_reaches_the_real_stop_boundary() {
+fn owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_and_both_paths_reach_the_real_stop_boundary_once_real_flag_service_bytes_stay_live()
+ {
     let (mut full_startup_entry_machine, mut restaged_loop_front_machine) = build_seeded_stop_request_restaged_loop_front_handoff_machines();
 
     for _instruction_index in 0..4usize {
@@ -316,9 +317,9 @@ fn owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment
     let restaged_reached_stop_boundary =
         step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
 
-    assert!(!full_reached_stop_boundary);
+    assert!(full_reached_stop_boundary);
     assert!(restaged_reached_stop_boundary);
-    assert_ne!(
+    assert_eq!(
         full_startup_entry_machine
             .runtime_state()
             .unwrap()
@@ -457,7 +458,7 @@ fn owner_rom_startup_entry_seeded_stop_request_prefetch_credit_recreation_matche
 }
 
 #[test]
-fn owner_rom_startup_entry_seeded_stop_request_matches_the_restaged_path_through_the_overlapping_loop_front_return_stub_window_after_0x08019a66() {
+fn owner_rom_startup_entry_seeded_stop_request_matches_the_restaged_path_through_the_real_stop_boundary_after_0x08019a66() {
     let (mut full_startup_entry_machine, mut restaged_loop_front_machine) = build_seeded_stop_request_restaged_loop_front_handoff_machines();
 
     for _instruction_index in 0..4usize {
@@ -481,7 +482,23 @@ fn owner_rom_startup_entry_seeded_stop_request_matches_the_restaged_path_through
         Some(OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS)
     );
 
-    for compared_instruction_index in 0..64usize {
+    for compared_instruction_index in 0..256usize {
+        if full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address()
+            == Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+        {
+            assert_eq!(
+                restaged_loop_front_machine
+                    .runtime_state()
+                    .unwrap()
+                    .current_instruction_address(),
+                Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+            );
+            return;
+        }
+
         let full_runtime_state_before_step = full_startup_entry_machine.runtime_state().unwrap();
         let restaged_runtime_state_before_step = restaged_loop_front_machine.runtime_state().unwrap();
         let full_registers_before_step = read_arm7tdmi_general_register_values(&full_startup_entry_machine);
@@ -692,4 +709,6 @@ fn owner_rom_startup_entry_seeded_stop_request_matches_the_restaged_path_through
             restaged_execution_report.recent_control_transfer_report(),
         );
     }
+
+    panic!("seeded stop-request machines did not reach the real stop boundary within the compared post-alignment window");
 }

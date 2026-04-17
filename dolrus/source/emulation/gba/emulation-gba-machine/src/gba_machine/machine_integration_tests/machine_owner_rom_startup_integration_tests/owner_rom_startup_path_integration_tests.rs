@@ -109,7 +109,9 @@ fn build_initialized_owner_rom_startup_entry_machine_internal(
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS);
+    if !include_real_flag_service_bytes {
+        write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS);
+    }
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS);
@@ -155,7 +157,6 @@ fn reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS);
-    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS);
     write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS);
