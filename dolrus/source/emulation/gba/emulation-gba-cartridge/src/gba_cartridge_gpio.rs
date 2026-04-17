@@ -9,6 +9,9 @@ pub(crate) const GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS: u32 = 0x0000_00C6;
 pub(crate) const GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS: u32 = 0x0000_00C8;
 
 const GPIO_PIN_MASK: u8 = 0xF;
+const GPIO_RTC_OUTPUT_PIN_MASK: u8 = 0x2;
+const GPIO_GYRO_OUTPUT_PIN_MASK: u8 = 0x4;
+const GPIO_LIGHT_SENSOR_OUTPUT_PIN_MASK: u8 = 0x8;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GbaCartridgeGpio {
@@ -58,22 +61,49 @@ impl GbaCartridgeGpio {
         light_sensor_enabled: bool,
         rumble_enabled: bool,
     ) -> Option<Self> {
-        let mut reconfigured_gpio = Self::new_with_devices(rtc_enabled, gyro_sensor_enabled, light_sensor_enabled, rumble_enabled)?;
+        if !(rtc_enabled || gyro_sensor_enabled || light_sensor_enabled || rumble_enabled) {
+            return None;
+        }
 
-        if rtc_enabled {
-            if let Some(rtc_persistent_state) = self.rtc_persistent_state() {
-                let _ = reconfigured_gpio.load_rtc_persistent_state(rtc_persistent_state);
-            }
+        let mut reconfigured_gpio = Self {
+            read_write_enabled: self.read_write_enabled,
+            write_latch: self.write_latch,
+            pin_state: self.pin_state,
+            direction: self.direction,
+            gyro_sensor: if gyro_sensor_enabled {
+                self.gyro_sensor
+                    .clone()
+                    .or_else(|| Some(GbaCartridgeGyroSensor::new()))
+            } else {
+                None
+            },
+            light_sensor: if light_sensor_enabled {
+                self.light_sensor
+                    .clone()
+                    .or_else(|| Some(GbaCartridgeLightSensor::new()))
+            } else {
+                None
+            },
+            rtc: if rtc_enabled {
+                self.rtc.clone().or_else(|| Some(GbaCartridgeRtc::new()))
+            } else {
+                None
+            },
+            rumble: if rumble_enabled {
+                self.rumble.clone().or_else(|| Some(GbaCartridgeRumble::new()))
+            } else {
+                None
+            },
+        };
+
+        if self.rtc.is_some() && !rtc_enabled {
+            reconfigured_gpio.clear_removed_device_output_pins(GPIO_RTC_OUTPUT_PIN_MASK);
         }
-        if light_sensor_enabled {
-            if let Some(light_sensor_luminance_level) = self.light_sensor_luminance_level() {
-                let _ = reconfigured_gpio.set_light_sensor_luminance_level(light_sensor_luminance_level);
-            }
+        if self.gyro_sensor.is_some() && !gyro_sensor_enabled {
+            reconfigured_gpio.clear_removed_device_output_pins(GPIO_GYRO_OUTPUT_PIN_MASK);
         }
-        if gyro_sensor_enabled {
-            if let Some(gyro_sensor_sample) = self.gyro_sensor_sample() {
-                let _ = reconfigured_gpio.set_gyro_sensor_sample(gyro_sensor_sample);
-            }
+        if self.light_sensor.is_some() && !light_sensor_enabled {
+            reconfigured_gpio.clear_removed_device_output_pins(GPIO_LIGHT_SENSOR_OUTPUT_PIN_MASK);
         }
 
         Some(reconfigured_gpio)
@@ -303,6 +333,13 @@ impl GbaCartridgeGpio {
         }
 
         self.pin_state = observed_pin_state;
+    }
+
+    fn clear_removed_device_output_pins(
+        &mut self,
+        output_pin_mask: u8,
+    ) {
+        self.pin_state &= !(output_pin_mask & !self.direction & GPIO_PIN_MASK);
     }
 }
 

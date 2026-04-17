@@ -1,0 +1,41 @@
+Session date: 2026-04-17 09:26:15
+
+Summary:
+- Chose a direct GBA cartridge correctness task in the active relaunch/reprovision lane instead of widening into GC/Wii work or another cleanup-only split.
+- Fixed GPIO reprovisioning so host-side device toggles keep the live GPIO register surface and the live state of unchanged GPIO-backed devices instead of rebuilding the controller from scratch and dropping active state.
+
+Why this task:
+- The README still ranks GBA/core launchability and reproducible visible behavior above lower-value polish.
+- The two most recent GBA lane logs were already focused on cartridge reprovision/reset correctness, and the next adjacent gap was that `GbaCartridgeGpio::reconfigure_devices_preserving_external_configuration(...)` still recreated the GPIO controller with fresh register state.
+- That meant adding another GPIO-backed device could silently clear the current GPIO control/direction/data surface and reset live unchanged devices such as an already-active rumble attachment, which is a real owner-visible regression for launch/reconfigure/debug flows.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/provisioning_tests.rs`
+
+Implementation details:
+- Reworked GPIO reprovisioning to preserve the live controller register surface (`read_write_enabled`, `write_latch`, `direction`, and current `pin_state`) instead of constructing a fully fresh GPIO controller every time.
+- Preserved unchanged GPIO-backed device instances by cloning their live state during reprovision rather than reconstructing them from only retained host configuration.
+- Cleared only the output pins for devices that were actually removed, then applied outputs only for newly added devices so unrelated live input/output state is not clobbered during host-side reprovision.
+- Added a regression proving that adding another GPIO-backed device no longer clears the live GPIO control/direction/data surface.
+- Added a regression proving that an already-active rumble device stays active when another GPIO-backed device is added and rumble remains attached.
+
+Capability advanced:
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, cartridge-side GPIO-backed hardware now survives host reprovisioning with its live surface intact, which makes launch/debug flows more reproducible and avoids silently dropping active state when devices are toggled.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed; this stayed entirely inside `emulation-gba-cartridge`.
+- No ADR was needed because this is a local correctness fix within the existing cartridge GPIO model.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-cartridge provisioning_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the active GBA cartridge/machine reprovision lane and close the next real launch/restart state-leak seam, preferably one that affects machine-level cartridge state visibility or live reconfiguration behavior rather than another cleanup-only split.
