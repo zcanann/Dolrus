@@ -11,7 +11,10 @@ use super::super::owner_rom_startup_loop_test_support::{
     stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
 };
 use super::super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address;
-use super::{GbaMachine, build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes};
+use super::{
+    GbaMachine, build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes,
+    reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes,
+};
 
 pub(super) const OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS: u32 = 0x0801_9A66;
 
@@ -126,6 +129,7 @@ pub(super) fn build_seeded_stop_request_machines_after_callback_return_suffix() 
 
     align_seeded_stop_request_second_iteration_reentry_surface(&mut staged_loop_front_machine);
     advance_seeded_stop_request_machines_past_callback_return_suffix(&mut full_startup_entry_machine, &mut staged_loop_front_machine);
+    reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes(&mut full_startup_entry_machine);
 
     (full_startup_entry_machine, staged_loop_front_machine)
 }

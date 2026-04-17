@@ -1,0 +1,57 @@
+Session: 2026-04-16 19:45:24
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-19-31-19.txt.txt`
+- `session_logs/2026-04-16-19-20-35.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Fix the active owner-ROM startup stop/wake comparison harness so the natural startup-entry machine and the staged loop-front machine no longer diverge only because they carry different ROM bytes at the overlapping `0x0801_7E34` sixth-hardware-setup/loop-front seam.
+
+Why this task:
+- The current milestone is still GBA bring-up and bootability diagnostics.
+- The recent stop/wake work had already narrowed the remaining gap to the post-`0x0801_9A66` path.
+- A focused diagnostic on the active stop/wake seam showed the first real divergence was not MMIO or timing state. It was a test-harness ROM mismatch:
+  - the full startup-entry machine still had the simplified `0x4770` sixth-hardware-setup return stub at `0x0801_7E34`
+  - the staged loop-front comparison machine had the real loop-front bytes there (`0xB5F0...`)
+- That made the harness itself drift before the real remaining stop-boundary behavior gap, so fixing this overlap was the smallest useful unblocker.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - Added `reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes`.
+  - The helper rebuilds the existing real-flag-service startup-entry ROM image, then reapplies the real loop-front bytes over the overlapping return-stub region before reloading the cartridge into the already-running machine.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_test_support.rs`.
+  - Moved the live loop-front ROM reload to `build_seeded_stop_request_machines_after_callback_return_suffix`.
+  - This timing matters: reloading earlier changed the path before the `0x0801_9A66` alignment point, while reloading after the callback-return suffix preserves the intended earlier path and only fixes the later overlapping-stub seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`.
+  - Added a new real regression:
+    - `owner_rom_startup_entry_seeded_stop_request_matches_the_restaged_path_through_the_overlapping_loop_front_return_stub_window_after_0x08019a66`
+  - This locks in that, after the `0x0801_9A66` alignment point, the two machines stay aligned through the formerly overlapping `0x0801_7E34` loop-front/hardware-stub window.
+
+Important findings:
+- The earlier remaining divergence was not yet the real stop-boundary behavior bug.
+- It was a harness mismatch caused by overlapping owner-ROM test bytes.
+- After the late live-loop-front reload, the focused post-alignment comparison no longer found a divergence inside the checked overlapping window.
+- The existing regression `owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_but_only_the_restaged_path_reaches_the_real_stop_boundary` still passes, so the true remaining stop-boundary gap is later than this fixed harness seam.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, the owner-ROM stop/wake investigation is now comparing like-for-like ROM bytes through the overlapping loop-front return-stub window, which removes a false divergence and makes the remaining stop-boundary gap sharper and more trustworthy.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `CARGO_TARGET_DIR=C:\td8 cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request -- --nocapture`
+  - Result: passed (`6` relevant tests passed, `2` older focused regressions remained ignored with explicit reasons).
+- From `C:\Projects\Dolrus\dolrus`: `CARGO_TARGET_DIR=C:\td9 cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the owner-ROM stop/wake investigation from the still-real later stop-boundary gap now that the overlapping `0x0801_7E34` harness drift is removed.
+- The next useful move is to compare the two machines beyond the fixed overlap window until the later real stop-boundary divergence appears, rather than revisiting this ROM-overlap seam again.

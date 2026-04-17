@@ -126,3 +126,45 @@ fn build_initialized_owner_rom_startup_entry_machine_internal(
     initialize_owner_rom_hardware_setup_startup_state(&mut machine);
     machine
 }
+
+fn reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes(machine: &mut GbaMachine) {
+    let mut rom_bytes = build_owner_rom_test_cartridge();
+
+    copy_owner_rom_startup_prologue_function_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_prologue_continuation_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_follow_on_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_hardware_setup_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_mode_branch_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_tail_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_prepare_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_prepare_callback_dispatch_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_callback_entry_bytes(&mut rom_bytes);
+    copy_owner_rom_shared_startup_loop_callback_arm_target_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_flag_service_bytes(&mut rom_bytes);
+    copy_owner_rom_startup_loop_flag_service_sound_bias_helper_bytes(&mut rom_bytes);
+    copy_owner_rom_blank_save_init_function_bytes(&mut rom_bytes);
+    write_allocator_return_stub_to_rom(&mut rom_bytes);
+    write_allocator_return_stub_to_rom_address(&mut rom_bytes, OWNER_ROM_SECOND_ALLOCATOR_STUB_ADDRESS);
+    write_owner_rom_follow_on_return_stubs(&mut rom_bytes);
+    write_owner_rom_hardware_setup_return_stubs(&mut rom_bytes);
+    write_owner_rom_mode_branch_return_stubs(&mut rom_bytes);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FIRST_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_FINAL_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_SECOND_SERVICE_CLEAR_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_GATE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_EXTERNAL_SET_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_OPTIONAL_SERVICE_CALLBACK_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_TAIL_PREPARE_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_MODE_TWO_ENTRY_STUB_ADDRESS);
+    write_owner_rom_return_stub_to_rom(&mut rom_bytes, OWNER_ROM_STARTUP_LOOP_TAIL_FINAL_SERVICE_STUB_ADDRESS);
+    write_owner_rom_mode_query_stub_to_rom(&mut rom_bytes);
+    write_owner_rom_common_startup_scaffolding(&mut rom_bytes);
+    copy_owner_rom_startup_loop_front_bytes(&mut rom_bytes);
+
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+}
