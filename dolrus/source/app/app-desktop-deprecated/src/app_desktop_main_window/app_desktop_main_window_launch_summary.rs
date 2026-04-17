@@ -29,6 +29,9 @@ pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopM
     if let Some(bitmap_capture) = &last_launch_result.bitmap_capture {
         summary_lines.push(format!("Bitmap capture: {} x {} pixels.", bitmap_capture.width(), bitmap_capture.height(),));
     }
+    if let Some(bitmap_viewer_open_error_message) = &last_launch_result.bitmap_viewer_open_error_message {
+        summary_lines.push(format!("Bitmap viewer open failed: {bitmap_viewer_open_error_message}"));
+    }
 
     if let Some(opened_html_viewer_file_path) = &last_launch_result.opened_html_viewer_file_path {
         summary_lines.push(format!("Browser open: {}", opened_html_viewer_file_path.display(),));

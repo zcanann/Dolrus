@@ -1,0 +1,41 @@
+Session date: 2026-04-17 10:33:46
+
+Summary:
+- Followed the execution runbook, read the requested architecture docs and recent session logs, and picked the next owner-visible launch-path unblocker in a clean GBA/app-headless seam.
+- Removed the headless parser restriction that blocked `--render-html-file` and `--render-bitmap-file` from being used together in one linked-session run, so one execution can now emit both viewer artifacts.
+
+Why this task:
+- The README still prioritizes a practical launch path from app entry to visible output.
+- Recent sessions improved the HTML and BMP artifacts independently, but the command parser still forced the owner to rerun the same session to get both outputs even though the underlying execution path can write both.
+- The highest-leverage low-collision task from repo state was to finish that parser seam in `app-headless` instead of stepping into the already-active desktop or GBA machine lanes.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+- `session_logs/2026-04-17-10-33-46.txt.txt`
+
+Implementation details:
+- Replaced the old mutual-exclusion rejection for `--render-html-file` plus `--render-bitmap-file` in both the normal linked-session parser flow and the dedicated JoyBus wait parser flow.
+- Switched the final artifact selection logic in those parser paths to a tuple match so paired HTML+BMP requests route into the existing combined-artifact command path cleanly.
+- Kept `--open-html-viewer` validation unchanged, so browser launch still requires an explicit HTML output path even when a BMP export is also requested.
+- Resolved the intermediate ownership issue by matching once on the final `(html_viewer_output_file_path, bitmap_output_file_path)` tuple instead of partially moving those options across multiple branches.
+
+Capability advanced:
+- Usable launch path and owner-visible output inspection.
+- More specifically, one owner-facing linked-session run can now generate both the standalone browser viewer and the browser-free BMP capture without repeating the emulation run.
+
+Architecture / scope notes:
+- The change stayed inside the `app-headless` app-layer parser seam and did not touch GC/Wii internals.
+- No dependency-boundary changes or ADR were needed.
+- I intentionally avoided the active desktop and GBA machine worktree lanes.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Worktree note:
+- After verification, the persisted code diff for this session is confined to the `app-headless` parser file above.
+
+Likely next step:
+- Carry the same paired-artifact capability through any remaining desktop launch-plan or artifact-opening surfaces so the native viewer path can request both outputs from one launch without custom retries.

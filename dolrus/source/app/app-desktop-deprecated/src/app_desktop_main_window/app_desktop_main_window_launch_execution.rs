@@ -13,6 +13,7 @@ pub(crate) struct AppDesktopMainWindowLaunchResult {
     pub(crate) launch_plan: AppDesktopGbaLaunchPlan,
     pub(crate) headless_output: String,
     pub(crate) bitmap_capture: Option<AppDesktopGbaBitmapCapture>,
+    pub(crate) bitmap_viewer_open_error_message: Option<String>,
     pub(crate) opened_html_viewer_file_path: Option<PathBuf>,
     pub(crate) html_viewer_open_error_message: Option<String>,
 }
@@ -46,6 +47,7 @@ where
     match launch_plan.render_output_kind() {
         AppDesktopGbaRenderOutputKind::BitmapCapture => Ok(AppDesktopMainWindowLaunchResult {
             bitmap_capture: Some(bitmap_capture_loader(launch_plan.bitmap_output_file_path())?),
+            bitmap_viewer_open_error_message: None,
             launch_plan,
             headless_output,
             opened_html_viewer_file_path: None,
@@ -66,6 +68,7 @@ where
                     html_viewer_open_error_message.as_deref(),
                 ),
                 bitmap_capture: None,
+                bitmap_viewer_open_error_message: None,
                 opened_html_viewer_file_path,
                 html_viewer_open_error_message,
             })
@@ -106,6 +109,7 @@ where
             launch_plan,
             headless_output: persisted_headless_output,
             bitmap_capture: None,
+            bitmap_viewer_open_error_message: None,
             opened_html_viewer_file_path: None,
             html_viewer_open_error_message: None,
         });
@@ -116,6 +120,7 @@ where
             launch_plan,
             headless_output: persisted_headless_output,
             bitmap_capture: Some(bitmap_capture),
+            bitmap_viewer_open_error_message: None,
             opened_html_viewer_file_path: None,
             html_viewer_open_error_message: None,
         }),
@@ -206,6 +211,7 @@ mod tests {
         assert_eq!(launch_result.headless_output, "Published frames: 1.");
         assert_eq!(launch_result.bitmap_capture.as_ref().unwrap().width(), 240);
         assert_eq!(launch_result.bitmap_capture.as_ref().unwrap().height(), 160);
+        assert_eq!(launch_result.bitmap_viewer_open_error_message, None);
         assert_eq!(launch_result.opened_html_viewer_file_path, None);
         assert_eq!(launch_result.html_viewer_open_error_message, None);
     }
@@ -236,6 +242,7 @@ mod tests {
 
         assert_eq!(bitmap_load_call_count.get(), 0);
         assert_eq!(launch_result.bitmap_capture, None);
+        assert_eq!(launch_result.bitmap_viewer_open_error_message, None);
         assert_eq!(
             launch_result.opened_html_viewer_file_path,
             Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"))
@@ -281,6 +288,7 @@ mod tests {
         assert_eq!(restored_launch_result.launch_plan, launch_plan);
         assert_eq!(restored_launch_result.headless_output, "Published frames: 1.");
         assert_eq!(restored_launch_result.bitmap_capture.as_ref().unwrap().width(), 240);
+        assert_eq!(restored_launch_result.bitmap_viewer_open_error_message, None);
         assert_eq!(headless_bridge_call_count.get(), 0);
         assert_eq!(bitmap_load_call_count.get(), 1);
         assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
@@ -324,6 +332,7 @@ mod tests {
         assert_eq!(restored_launch_result.headless_output, "Replayed frames: 2.");
         assert_eq!(restored_launch_result.bitmap_capture.as_ref().unwrap().width(), 480);
         assert_eq!(restored_launch_result.bitmap_capture.as_ref().unwrap().height(), 320);
+        assert_eq!(restored_launch_result.bitmap_viewer_open_error_message, None);
         assert_eq!(bitmap_load_call_count.get(), 2);
     }
 
@@ -351,6 +360,7 @@ mod tests {
         );
         assert_eq!(restored_launch_result.headless_output, "Persisted frames: 1.");
         assert_eq!(restored_launch_result.bitmap_capture, None);
+        assert_eq!(restored_launch_result.bitmap_viewer_open_error_message, None);
         assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
         assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
     }

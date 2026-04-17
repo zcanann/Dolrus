@@ -85,6 +85,8 @@ use self::app_desktop_main_window_workspace_widgets::{
     WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, draw_workspace_list_row, fit_bitmap_into_available_space,
     show_workspace_section_header,
 };
+use crate::app_desktop_command_line::build_command_line_from_tokens;
+use crate::app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process_for_file_path;
 use crate::app_desktop_gc_wii_headless_bridge::{
     build_gc_wii_boot_state_headless_bridge_command_line, build_gc_wii_desktop_retry_command_line, build_gc_wii_headless_bridge_command_line,
     build_gc_wii_inspection_headless_bridge_command_line, build_gc_wii_main_dol_step_headless_bridge_command_line,
@@ -888,6 +890,30 @@ impl AppDesktopMainWindowState {
         })
     }
 
+    fn last_bitmap_capture_file_path(&self) -> Option<&Path> {
+        self.last_launch_result
+            .as_ref()
+            .and_then(|last_launch_result| last_launch_result.bitmap_capture.as_ref())
+            .map(|bitmap_capture| bitmap_capture.file_path())
+    }
+
+    fn current_bitmap_capture_launch_surface(&self) -> Option<(PathBuf, usize, usize, Option<String>, &'static str)> {
+        self.last_launch_result.as_ref().and_then(|last_launch_result| {
+            last_launch_result
+                .bitmap_capture
+                .as_ref()
+                .map(|bitmap_capture| {
+                    (
+                        bitmap_capture.file_path().to_path_buf(),
+                        bitmap_capture.width(),
+                        bitmap_capture.height(),
+                        last_launch_result.bitmap_viewer_open_error_message.clone(),
+                        "Open Bitmap Viewer",
+                    )
+                })
+        })
+    }
+
     fn current_html_viewer_launch_surface(&self) -> Option<(PathBuf, Option<String>, &'static str)> {
         self.last_launch_result.as_ref().and_then(|last_launch_result| {
             (last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer).then_some((
@@ -907,6 +933,13 @@ impl AppDesktopMainWindowState {
 
     fn reopen_last_html_viewer_output_or_record_error(&mut self) {
         self.reopen_last_html_viewer_output_with_opener(open_html_viewer_file_path_in_default_browser);
+    }
+
+    fn open_last_bitmap_capture_in_native_viewer_or_record_error(&mut self) {
+        self.open_last_bitmap_capture_in_native_viewer_with_dependencies(
+            || std::env::current_exe().map_err(|error| DolrusError::new(format!("app-desktop could not determine its current executable path: {error}"))),
+            spawn_gba_bitmap_viewer_process_for_file_path,
+        );
     }
 
     fn open_last_gc_wii_target_or_record_error(
@@ -953,6 +986,47 @@ impl AppDesktopMainWindowState {
         }
 
         self.persist_current_state_or_record_error();
+    }
+
+    fn open_last_bitmap_capture_in_native_viewer_with_dependencies<CurrentExecutableResolver, BitmapViewerProcessSpawner>(
+        &mut self,
+        current_executable_resolver: CurrentExecutableResolver,
+        bitmap_viewer_process_spawner: BitmapViewerProcessSpawner,
+    ) where
+        CurrentExecutableResolver: FnOnce() -> Result<PathBuf, DolrusError>,
+        BitmapViewerProcessSpawner: FnOnce(&Path, &Path) -> Result<String, DolrusError>,
+    {
+        let Some(bitmap_file_path) = self.last_bitmap_capture_file_path().map(Path::to_path_buf) else {
+            self.last_error_message =
+                Some("app-desktop could not open the bitmap viewer because the most recent launch did not publish a bitmap capture.".to_owned());
+            return;
+        };
+
+        let current_executable_path = match current_executable_resolver() {
+            Ok(current_executable_path) => current_executable_path,
+            Err(error) => {
+                if let Some(last_launch_result) = self.last_launch_result.as_mut() {
+                    last_launch_result.bitmap_viewer_open_error_message = Some(error.message().to_owned());
+                }
+                self.last_error_message = None;
+                return;
+            }
+        };
+
+        match bitmap_viewer_process_spawner(&current_executable_path, &bitmap_file_path) {
+            Ok(_viewer_command_line) => {
+                if let Some(last_launch_result) = self.last_launch_result.as_mut() {
+                    last_launch_result.bitmap_viewer_open_error_message = None;
+                }
+                self.last_error_message = None;
+            }
+            Err(error) => {
+                if let Some(last_launch_result) = self.last_launch_result.as_mut() {
+                    last_launch_result.bitmap_viewer_open_error_message = Some(error.message().to_owned());
+                }
+                self.last_error_message = None;
+            }
+        }
     }
 
     fn open_last_gc_wii_target_with_opener<PathOpener>(
@@ -1766,8 +1840,8 @@ impl AppDesktopMainWindowState {
         user_interface: &mut egui::Ui,
         context: &egui::Context,
     ) {
+        let workspace_theme = AppDesktopWorkspaceTheme::default();
         let Some(texture_handle) = self.texture_handle(context).cloned() else {
-            let workspace_theme = AppDesktopWorkspaceTheme::default();
             user_interface.add_space(8.0);
             if let Some((html_viewer_output_file_path, html_viewer_open_error_message, open_html_viewer_button_label)) =
                 self.current_html_viewer_launch_surface()
@@ -1804,13 +1878,36 @@ impl AppDesktopMainWindowState {
         let bitmap_capture = bitmap_capture
             .as_ref()
             .expect("bitmap texture should only exist when a bitmap capture is loaded");
+        let bitmap_width = bitmap_capture.width();
+        let bitmap_height = bitmap_capture.height();
+        let bitmap_file_path = bitmap_capture.file_path().to_path_buf();
+        let bitmap_viewer_open_error_message = self
+            .last_launch_result
+            .as_ref()
+            .and_then(|last_launch_result| last_launch_result.bitmap_viewer_open_error_message.clone());
         let available_size = user_interface.available_size();
-        let bitmap_size = fit_bitmap_into_available_space(available_size, bitmap_capture.width(), bitmap_capture.height());
+        let bitmap_size = fit_bitmap_into_available_space(available_size, bitmap_width, bitmap_height);
         let sized_texture = egui::load::SizedTexture::from_handle(&texture_handle);
         let image = egui::Image::from_texture(sized_texture).fit_to_exact_size(bitmap_size);
 
-        user_interface.centered_and_justified(|user_interface| {
-            user_interface.add(image);
+        user_interface.vertical(|user_interface| {
+            user_interface.horizontal(|user_interface| {
+                user_interface.label(RichText::new(format!("{} x {} pixels", bitmap_width, bitmap_height)).color(workspace_theme.foreground_preview));
+                user_interface.add_space(user_interface.available_width());
+                if draw_workspace_action_button(user_interface, "Open Bitmap Viewer", true, true).clicked() {
+                    self.open_last_bitmap_capture_in_native_viewer_or_record_error();
+                    context.request_repaint();
+                }
+            });
+            user_interface.label(RichText::new(bitmap_file_path.display().to_string()).color(workspace_theme.foreground_preview));
+            if let Some(bitmap_viewer_open_error_message) = bitmap_viewer_open_error_message.as_deref() {
+                user_interface.label(RichText::new(format!("Bitmap viewer open failed: {bitmap_viewer_open_error_message}")).color(workspace_theme.danger));
+            }
+            user_interface.add_space(8.0);
+
+            user_interface.centered_and_justified(|user_interface| {
+                user_interface.add(image);
+            });
         });
     }
 
@@ -1929,6 +2026,39 @@ impl AppDesktopMainWindowState {
                             show_main_window_command_line(inner_user_interface, context, &command_line, &mut self.last_copied_command_label);
                             inner_user_interface.add_space(8.0);
                         }
+                    }
+                    inner_user_interface.separator();
+                    inner_user_interface.add_space(8.0);
+                }
+
+                if self.last_launch_failure.is_none()
+                    && let Some((bitmap_file_path, bitmap_width, bitmap_height, bitmap_viewer_open_error_message, open_bitmap_viewer_button_label)) =
+                        self.current_bitmap_capture_launch_surface()
+                {
+                    show_workspace_section_header(
+                        inner_user_interface,
+                        "Bitmap Capture",
+                        "This launch published a docked bitmap capture that can also be reopened in a separate native viewer.",
+                    );
+                    inner_user_interface.add_space(8.0);
+                    inner_user_interface
+                        .label(RichText::new(format!("Current bitmap output: '{}'.", bitmap_file_path.display())).color(workspace_theme.foreground_preview));
+                    inner_user_interface
+                        .label(RichText::new(format!("Capture size: {} x {} pixels.", bitmap_width, bitmap_height)).color(workspace_theme.foreground_preview));
+                    inner_user_interface.add_space(8.0);
+                    if draw_workspace_action_button(inner_user_interface, open_bitmap_viewer_button_label, true, true).clicked() {
+                        self.open_last_bitmap_capture_in_native_viewer_or_record_error();
+                        context.request_repaint();
+                    }
+                    inner_user_interface.add_space(8.0);
+                    if let Some(bitmap_viewer_open_error_message) = bitmap_viewer_open_error_message {
+                        inner_user_interface
+                            .label(RichText::new(format!("Bitmap viewer open failed: {bitmap_viewer_open_error_message}")).color(workspace_theme.danger));
+                    } else {
+                        inner_user_interface.label(
+                            RichText::new("Open the published bitmap in a separate native viewer without leaving the output dock.")
+                                .color(workspace_theme.foreground_preview),
+                        );
                     }
                     inner_user_interface.separator();
                     inner_user_interface.add_space(8.0);
