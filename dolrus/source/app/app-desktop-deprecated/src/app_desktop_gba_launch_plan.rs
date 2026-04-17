@@ -14,20 +14,15 @@ pub enum AppDesktopGbaRenderOutputKind {
     #[default]
     BitmapCapture,
     HtmlViewer,
+    HtmlViewerAndBitmapCapture,
 }
 
 impl AppDesktopGbaRenderOutputKind {
-    pub const fn headless_render_argument_name(self) -> &'static str {
-        match self {
-            Self::BitmapCapture => "--render-bitmap-file",
-            Self::HtmlViewer => "--render-html-file",
-        }
-    }
-
     pub const fn label(self) -> &'static str {
         match self {
             Self::BitmapCapture => "bitmap",
             Self::HtmlViewer => "html",
+            Self::HtmlViewerAndBitmapCapture => "html + bitmap",
         }
     }
 }
@@ -38,6 +33,8 @@ pub struct AppDesktopGbaLaunchPlan {
     #[serde(default)]
     pub(crate) render_output_kind: AppDesktopGbaRenderOutputKind,
     pub(crate) render_output_file_path: PathBuf,
+    #[serde(default)]
+    pub(crate) bitmap_output_file_path: Option<PathBuf>,
 }
 
 impl AppDesktopGbaLaunchPlan {
@@ -53,16 +50,40 @@ impl AppDesktopGbaLaunchPlan {
         &self.render_output_file_path
     }
 
-    pub fn bitmap_output_file_path(&self) -> &Path {
-        debug_assert_eq!(self.render_output_kind, AppDesktopGbaRenderOutputKind::BitmapCapture);
-        &self.render_output_file_path
+    pub fn bitmap_output_file_path(&self) -> Option<&Path> {
+        match self.render_output_kind {
+            AppDesktopGbaRenderOutputKind::BitmapCapture => Some(&self.render_output_file_path),
+            AppDesktopGbaRenderOutputKind::HtmlViewer => None,
+            AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => self.bitmap_output_file_path.as_deref(),
+        }
     }
 
     pub fn html_viewer_output_file_path(&self) -> Option<&Path> {
         match self.render_output_kind {
             AppDesktopGbaRenderOutputKind::BitmapCapture => None,
             AppDesktopGbaRenderOutputKind::HtmlViewer => Some(&self.render_output_file_path),
+            AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => Some(&self.render_output_file_path),
         }
+    }
+
+    pub fn publishes_bitmap_capture(&self) -> bool {
+        self.bitmap_output_file_path().is_some()
+    }
+
+    pub fn publishes_html_viewer(&self) -> bool {
+        self.html_viewer_output_file_path().is_some()
+    }
+
+    pub fn render_output_summary_lines(&self) -> Vec<String> {
+        let mut summary_lines = Vec::new();
+        if let Some(html_viewer_output_file_path) = self.html_viewer_output_file_path() {
+            summary_lines.push(format!("Render output (html): {}", html_viewer_output_file_path.display()));
+        }
+        if let Some(bitmap_output_file_path) = self.bitmap_output_file_path() {
+            summary_lines.push(format!("Render output (bitmap): {}", bitmap_output_file_path.display()));
+        }
+
+        summary_lines
     }
 
     pub fn to_headless_command_arguments(&self) -> Vec<String> {
@@ -72,11 +93,15 @@ impl AppDesktopGbaLaunchPlan {
             self.console_launch_plans.len().to_string(),
             "--visible-frame-publications".to_owned(),
             DEFAULT_VISIBLE_FRAME_PUBLICATION_COUNT.to_string(),
-            self.render_output_kind
-                .headless_render_argument_name()
-                .to_owned(),
-            self.render_output_file_path.display().to_string(),
         ];
+        if let Some(html_viewer_output_file_path) = self.html_viewer_output_file_path() {
+            command_arguments.push("--render-html-file".to_owned());
+            command_arguments.push(html_viewer_output_file_path.display().to_string());
+        }
+        if let Some(bitmap_output_file_path) = self.bitmap_output_file_path() {
+            command_arguments.push("--render-bitmap-file".to_owned());
+            command_arguments.push(bitmap_output_file_path.display().to_string());
+        }
 
         for console_launch_plan in &self.console_launch_plans {
             if let Some(bios_file_path) = &console_launch_plan.bios_file_path {
@@ -192,11 +217,61 @@ pub(crate) fn build_gba_open_bitmap_launch_plan_with_search_root(
     )
 }
 
+pub fn build_gba_open_html_and_bitmap_launch_plan(
+    working_directory: &Path,
+    selected_cartridge_rom_file_paths: &[PathBuf],
+    html_viewer_output_file_path: Option<&Path>,
+    bitmap_output_file_path: Option<&Path>,
+) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+    build_gba_open_html_and_bitmap_launch_plan_with_search_root(
+        working_directory,
+        selected_cartridge_rom_file_paths,
+        html_viewer_output_file_path,
+        bitmap_output_file_path,
+        current_executable_directory().as_deref(),
+    )
+}
+
+pub(crate) fn build_gba_open_html_and_bitmap_launch_plan_with_search_root(
+    working_directory: &Path,
+    selected_cartridge_rom_file_paths: &[PathBuf],
+    html_viewer_output_file_path: Option<&Path>,
+    bitmap_output_file_path: Option<&Path>,
+    additional_search_root: Option<&Path>,
+) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+    build_gba_open_launch_plan_with_optional_bitmap_output(
+        working_directory,
+        selected_cartridge_rom_file_paths,
+        AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+        html_viewer_output_file_path,
+        bitmap_output_file_path,
+        additional_search_root,
+    )
+}
+
 fn build_gba_open_launch_plan_with_render_output(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
     render_output_kind: AppDesktopGbaRenderOutputKind,
     render_output_file_path: Option<&Path>,
+    additional_search_root: Option<&Path>,
+) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+    build_gba_open_launch_plan_with_optional_bitmap_output(
+        working_directory,
+        selected_cartridge_rom_file_paths,
+        render_output_kind,
+        render_output_file_path,
+        None,
+        additional_search_root,
+    )
+}
+
+fn build_gba_open_launch_plan_with_optional_bitmap_output(
+    working_directory: &Path,
+    selected_cartridge_rom_file_paths: &[PathBuf],
+    render_output_kind: AppDesktopGbaRenderOutputKind,
+    render_output_file_path: Option<&Path>,
+    bitmap_output_file_path: Option<&Path>,
     additional_search_root: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     if selected_cartridge_rom_file_paths.is_empty() {
@@ -228,11 +303,19 @@ fn build_gba_open_launch_plan_with_render_output(
     let render_output_file_path = render_output_file_path
         .map(PathBuf::from)
         .unwrap_or_else(|| default_render_output_file_path_with_search_root(working_directory, render_output_kind, additional_search_root));
+    let bitmap_output_file_path = match render_output_kind {
+        AppDesktopGbaRenderOutputKind::BitmapCapture => None,
+        AppDesktopGbaRenderOutputKind::HtmlViewer => None,
+        AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => Some(bitmap_output_file_path.map(PathBuf::from).unwrap_or_else(|| {
+            default_render_output_file_path_with_search_root(working_directory, AppDesktopGbaRenderOutputKind::BitmapCapture, additional_search_root)
+        })),
+    };
 
     Ok(AppDesktopGbaLaunchPlan {
         console_launch_plans,
         render_output_kind,
         render_output_file_path,
+        bitmap_output_file_path,
     })
 }
 
@@ -274,6 +357,7 @@ fn default_render_output_file_path_with_search_root(
     let default_file_name = match render_output_kind {
         AppDesktopGbaRenderOutputKind::BitmapCapture => DEFAULT_BITMAP_OUTPUT_FILE_NAME,
         AppDesktopGbaRenderOutputKind::HtmlViewer => DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME,
+        AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME,
     };
 
     if let Some(repository_root) = discover_repository_root(working_directory, additional_search_root) {
@@ -290,7 +374,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
-        AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan, default_render_output_file_path_with_search_root,
+        AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan, build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan,
+        default_render_output_file_path_with_search_root,
     };
 
     #[test]
@@ -344,6 +429,7 @@ mod tests {
                 .join("app-desktop-gba-session.html")
                 .as_path()
         );
+        assert_eq!(launch_plan.bitmap_output_file_path(), None);
         assert_eq!(
             launch_plan.to_headless_command_arguments(),
             vec![
@@ -441,6 +527,7 @@ mod tests {
 
         assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewer);
         assert_eq!(launch_plan.render_output_file_path(), custom_output_file_path.as_path());
+        assert_eq!(launch_plan.bitmap_output_file_path(), None);
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
@@ -459,7 +546,59 @@ mod tests {
             build_gba_open_bitmap_launch_plan(&nested_working_directory, &[rom_file_path.clone()], Some(custom_output_file_path.as_path())).unwrap();
 
         assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::BitmapCapture);
-        assert_eq!(launch_plan.bitmap_output_file_path(), custom_output_file_path.as_path());
+        assert_eq!(launch_plan.bitmap_output_file_path(), Some(custom_output_file_path.as_path()));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_gba_open_html_and_bitmap_launch_plan_honors_custom_artifact_output_paths() {
+        let temporary_repository_root = create_temporary_repository_layout("launch-plan-custom-html-bitmap-output");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+        let custom_html_output_file_path = temporary_repository_root.join("captures").join("custom.html");
+        let custom_bitmap_output_file_path = temporary_repository_root.join("captures").join("custom.bmp");
+
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let launch_plan = build_gba_open_html_and_bitmap_launch_plan(
+            &nested_working_directory,
+            &[rom_file_path.clone()],
+            Some(custom_html_output_file_path.as_path()),
+            Some(custom_bitmap_output_file_path.as_path()),
+        )
+        .unwrap();
+
+        assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
+        assert_eq!(launch_plan.html_viewer_output_file_path(), Some(custom_html_output_file_path.as_path()));
+        assert_eq!(launch_plan.bitmap_output_file_path(), Some(custom_bitmap_output_file_path.as_path()));
+        assert_eq!(
+            launch_plan.to_headless_command_arguments(),
+            vec![
+                "gba-linked-run".to_owned(),
+                "--gba-count".to_owned(),
+                "1".to_owned(),
+                "--visible-frame-publications".to_owned(),
+                "1".to_owned(),
+                "--render-html-file".to_owned(),
+                custom_html_output_file_path.display().to_string(),
+                "--render-bitmap-file".to_owned(),
+                custom_bitmap_output_file_path.display().to_string(),
+                "--bios-file".to_owned(),
+                format!(
+                    "0={}",
+                    temporary_repository_root
+                        .join("game_library")
+                        .join("gba_bios.bin")
+                        .display()
+                ),
+                "--cartridge-rom-file".to_owned(),
+                format!("0={}", rom_file_path.display()),
+                "--cartridge-save-output-file".to_owned(),
+                format!("0={}", gba_game_library_directory.join("Golden Sun.sav").display()),
+            ]
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
@@ -514,6 +653,7 @@ mod tests {
                 .join("app-desktop-gba-session.html")
                 .as_path()
         );
+        assert_eq!(launch_plan.bitmap_output_file_path(), None);
         assert_eq!(
             launch_plan.to_headless_command_arguments(),
             vec![

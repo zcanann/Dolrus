@@ -89,8 +89,8 @@ use self::app_desktop_main_window_workspace_widgets::{
 use crate::app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process_for_file_path;
 use crate::{
     AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiBrowseCatalog, AppDesktopGcWiiDiscDiagnosticsPlan,
-    build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan, load_gba_game_library_browse_catalog,
-    load_gc_wii_game_library_browse_catalog,
+    build_gba_open_bitmap_launch_plan, build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan,
+    load_gba_game_library_browse_catalog, load_gc_wii_game_library_browse_catalog,
 };
 
 const MAIN_WINDOW_TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -876,14 +876,16 @@ impl AppDesktopMainWindowState {
         match self.preferred_render_output_kind {
             AppDesktopGbaRenderOutputKind::BitmapCapture => build_gba_open_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, None),
             AppDesktopGbaRenderOutputKind::HtmlViewer => build_gba_open_launch_plan(&self.working_directory, selected_rom_file_paths, None),
+            AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => {
+                build_gba_open_html_and_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, None, None)
+            }
         }
     }
 
     fn last_html_viewer_output_file_path(&self) -> Option<&Path> {
-        self.last_launch_result.as_ref().and_then(|last_launch_result| {
-            (last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer)
-                .then_some(last_launch_result.launch_plan.render_output_file_path())
-        })
+        self.last_launch_result
+            .as_ref()
+            .and_then(|last_launch_result| last_launch_result.launch_plan.html_viewer_output_file_path())
     }
 
     fn last_bitmap_capture_file_path(&self) -> Option<&Path> {
@@ -912,18 +914,20 @@ impl AppDesktopMainWindowState {
 
     fn current_html_viewer_launch_surface(&self) -> Option<(PathBuf, Option<String>, &'static str)> {
         self.last_launch_result.as_ref().and_then(|last_launch_result| {
-            (last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer).then_some((
-                last_launch_result
-                    .launch_plan
-                    .render_output_file_path()
-                    .to_path_buf(),
-                last_launch_result.html_viewer_open_error_message.clone(),
-                if last_launch_result.opened_html_viewer_file_path.is_some() {
-                    "Open Viewer Again"
-                } else {
-                    "Open HTML Viewer"
-                },
-            ))
+            last_launch_result
+                .launch_plan
+                .html_viewer_output_file_path()
+                .map(|html_viewer_output_file_path| {
+                    (
+                        html_viewer_output_file_path.to_path_buf(),
+                        last_launch_result.html_viewer_open_error_message.clone(),
+                        if last_launch_result.opened_html_viewer_file_path.is_some() {
+                            "Open Viewer Again"
+                        } else {
+                            "Open HTML Viewer"
+                        },
+                    )
+                })
         })
     }
 
@@ -1672,6 +1676,17 @@ impl AppDesktopMainWindowState {
             .clicked()
             {
                 self.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewer);
+            }
+
+            if draw_workspace_action_button(
+                user_interface,
+                "HTML + Dock",
+                !launch_in_progress,
+                self.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+            )
+            .clicked()
+            {
+                self.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
             }
         });
 

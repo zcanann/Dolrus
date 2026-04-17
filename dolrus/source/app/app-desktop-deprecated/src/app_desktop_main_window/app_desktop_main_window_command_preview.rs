@@ -8,7 +8,10 @@ use crate::app_desktop_gba_cli_command::{
     build_direct_gba_cartridge_inspect_command_line, build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line,
     build_repo_gba_cartridge_inspect_command_line, build_repo_gba_multi_open_command_line,
 };
-use crate::app_desktop_gba_launch_plan::{build_gba_open_bitmap_launch_plan_with_search_root, build_gba_open_launch_plan_with_search_root};
+use crate::app_desktop_gba_launch_plan::{
+    build_gba_open_bitmap_launch_plan_with_search_root, build_gba_open_html_and_bitmap_launch_plan_with_search_root,
+    build_gba_open_launch_plan_with_search_root,
+};
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
 use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
@@ -55,6 +58,7 @@ pub(crate) fn build_selected_repo_command_preview(
     let preview_message = match build_launch_plan_for_preview(working_directory, &selected_repo_rom_paths, render_output_kind) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Game Library Selection", &launch_plan);
+            command_lines[0].command_line = build_gba_launch_plan_retry_command_line(&launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
                 label: "headless-selection",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
@@ -106,6 +110,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
     let preview_message = match build_launch_plan_for_preview(working_directory, selected_direct_rom_file_paths, render_output_kind) {
         Ok(launch_plan) => {
             selection_summary_lines = build_launch_plan_selection_summary_lines("Picked Files", &launch_plan);
+            command_lines[0].command_line = build_gba_launch_plan_retry_command_line(&launch_plan);
             command_lines.push(AppDesktopMainWindowCommandLine {
                 label: "headless-picked-files",
                 command_line: build_gba_headless_bridge_command_line(&launch_plan),
@@ -166,11 +171,7 @@ pub(crate) fn build_launch_plan_selection_summary_lines(
                     .to_string()
             }),
     );
-    selection_summary_lines.push(format!(
-        "Render output ({}): {}",
-        launch_plan.render_output_kind().label(),
-        launch_plan.render_output_file_path().display()
-    ));
+    selection_summary_lines.extend(launch_plan.render_output_summary_lines());
 
     selection_summary_lines
 }
@@ -370,5 +371,8 @@ fn build_launch_plan_for_preview(
             build_gba_open_bitmap_launch_plan_with_search_root(working_directory, selected_rom_file_paths, None, None)
         }
         AppDesktopGbaRenderOutputKind::HtmlViewer => build_gba_open_launch_plan_with_search_root(working_directory, selected_rom_file_paths, None, None),
+        AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => {
+            build_gba_open_html_and_bitmap_launch_plan_with_search_root(working_directory, selected_rom_file_paths, None, None, None)
+        }
     }
 }

@@ -3,10 +3,7 @@ use std::path::{Path, PathBuf};
 use common_errors::DolrusError;
 use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
 
-use crate::{
-    AppDesktopGbaBitmapCapture, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, execute_gba_launch_plan_through_headless_bridge,
-    load_gba_bitmap_capture_from_file,
-};
+use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaLaunchPlan, execute_gba_launch_plan_through_headless_bridge, load_gba_bitmap_capture_from_file};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppDesktopMainWindowLaunchResult {
@@ -44,36 +41,33 @@ where
     HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
     let headless_output = headless_bridge_executor(working_directory, &launch_plan)?;
-    match launch_plan.render_output_kind() {
-        AppDesktopGbaRenderOutputKind::BitmapCapture => Ok(AppDesktopMainWindowLaunchResult {
-            bitmap_capture: Some(bitmap_capture_loader(launch_plan.bitmap_output_file_path())?),
-            bitmap_viewer_open_error_message: None,
-            launch_plan,
-            headless_output,
-            opened_html_viewer_file_path: None,
-            html_viewer_open_error_message: None,
-        }),
-        AppDesktopGbaRenderOutputKind::HtmlViewer => {
-            let (opened_html_viewer_file_path, html_viewer_open_error_message) =
-                match html_viewer_file_opener(working_directory, launch_plan.render_output_file_path()) {
-                    Ok(opened_html_viewer_file_path) => (Some(opened_html_viewer_file_path), None),
-                    Err(error) => (None, Some(error.message().to_owned())),
-                };
-
-            Ok(AppDesktopMainWindowLaunchResult {
-                launch_plan,
-                headless_output: build_html_launch_output(
-                    headless_output,
-                    opened_html_viewer_file_path.as_deref(),
-                    html_viewer_open_error_message.as_deref(),
-                ),
-                bitmap_capture: None,
-                bitmap_viewer_open_error_message: None,
-                opened_html_viewer_file_path,
-                html_viewer_open_error_message,
-            })
+    let bitmap_capture = if let Some(bitmap_output_file_path) = launch_plan.bitmap_output_file_path() {
+        Some(bitmap_capture_loader(bitmap_output_file_path)?)
+    } else {
+        None
+    };
+    let (opened_html_viewer_file_path, html_viewer_open_error_message) = if let Some(html_viewer_output_file_path) = launch_plan.html_viewer_output_file_path()
+    {
+        match html_viewer_file_opener(working_directory, html_viewer_output_file_path) {
+            Ok(opened_html_viewer_file_path) => (Some(opened_html_viewer_file_path), None),
+            Err(error) => (None, Some(error.message().to_owned())),
         }
-    }
+    } else {
+        (None, None)
+    };
+
+    Ok(AppDesktopMainWindowLaunchResult {
+        headless_output: build_html_launch_output(
+            headless_output,
+            opened_html_viewer_file_path.as_deref(),
+            html_viewer_open_error_message.as_deref(),
+        ),
+        bitmap_capture,
+        bitmap_viewer_open_error_message: None,
+        launch_plan,
+        opened_html_viewer_file_path,
+        html_viewer_open_error_message,
+    })
 }
 
 pub(crate) fn restore_gba_launch_result_with_bitmap_fallback(
@@ -104,7 +98,7 @@ where
     BitmapCaptureLoader: FnMut(&Path) -> Result<AppDesktopGbaBitmapCapture, DolrusError>,
     HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
 {
-    if launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer {
+    if !launch_plan.publishes_bitmap_capture() {
         return Ok(AppDesktopMainWindowLaunchResult {
             launch_plan,
             headless_output: persisted_headless_output,
@@ -115,7 +109,11 @@ where
         });
     }
 
-    match bitmap_capture_loader(launch_plan.bitmap_output_file_path()) {
+    let bitmap_output_file_path = launch_plan
+        .bitmap_output_file_path()
+        .ok_or_else(|| DolrusError::new("app-desktop could not restore the last successful GBA bitmap capture because no bitmap output path was recorded."))?;
+
+    match bitmap_capture_loader(bitmap_output_file_path) {
         Ok(bitmap_capture) => Ok(AppDesktopMainWindowLaunchResult {
             launch_plan,
             headless_output: persisted_headless_output,
@@ -127,24 +125,45 @@ where
         Err(bitmap_load_error) => {
             log::warn!(
                 "app-desktop could not restore the persisted GBA bitmap capture from '{}': {}. Replaying the last launch plan once.",
-                launch_plan.bitmap_output_file_path().display(),
+                bitmap_output_file_path.display(),
                 bitmap_load_error
             );
-            let replayed_launch_result = execute_gba_launch_plan_for_native_main_window_with_executor(
-                working_directory,
-                launch_plan.clone(),
-                headless_bridge_executor,
-                |bitmap_file_path| bitmap_capture_loader(bitmap_file_path),
-                html_viewer_file_opener,
-            )
-            .map_err(|replay_error| {
-                DolrusError::new(format!(
-                    "app-desktop could not restore the last successful GBA bitmap capture from '{}', and replaying the last launch plan also failed: bitmap load failed: {}; replay failed: {}",
-                    launch_plan.bitmap_output_file_path().display(),
-                    bitmap_load_error.message(),
-                    replay_error.message(),
-                ))
-            })?;
+            let replayed_launch_result = if launch_plan.publishes_html_viewer() {
+                let mut replayed_launch_result = execute_gba_launch_plan_for_native_main_window_with_executor(
+                    working_directory,
+                    launch_plan.clone(),
+                    headless_bridge_executor,
+                    |replayed_bitmap_file_path| bitmap_capture_loader(replayed_bitmap_file_path),
+                    |_replay_working_directory, replayed_html_viewer_file_path| Ok(replayed_html_viewer_file_path.to_path_buf()),
+                )
+                .map_err(|replay_error| {
+                    DolrusError::new(format!(
+                        "app-desktop could not restore the last successful GBA bitmap capture from '{}', and replaying the last launch plan also failed: bitmap load failed: {}; replay failed: {}",
+                        bitmap_output_file_path.display(),
+                        bitmap_load_error.message(),
+                        replay_error.message(),
+                    ))
+                })?;
+                replayed_launch_result.opened_html_viewer_file_path = None;
+                replayed_launch_result.html_viewer_open_error_message = None;
+                replayed_launch_result
+            } else {
+                execute_gba_launch_plan_for_native_main_window_with_executor(
+                    working_directory,
+                    launch_plan.clone(),
+                    headless_bridge_executor,
+                    |replayed_bitmap_file_path| bitmap_capture_loader(replayed_bitmap_file_path),
+                    html_viewer_file_opener,
+                )
+                .map_err(|replay_error| {
+                    DolrusError::new(format!(
+                        "app-desktop could not restore the last successful GBA bitmap capture from '{}', and replaying the last launch plan also failed: bitmap load failed: {}; replay failed: {}",
+                        bitmap_output_file_path.display(),
+                        bitmap_load_error.message(),
+                        replay_error.message(),
+                    ))
+                })?
+            };
 
             Ok(replayed_launch_result)
         }
@@ -249,6 +268,51 @@ mod tests {
         );
         assert_eq!(launch_result.html_viewer_open_error_message, None);
         assert!(launch_result.headless_output.contains("Published frames: 1."));
+        assert!(
+            launch_result
+                .headless_output
+                .contains("browser-open path=C:/Projects/Dolrus/captures/app-desktop-gba-session.html")
+        );
+    }
+
+    #[test]
+    fn execute_gba_launch_plan_for_native_main_window_keeps_bitmap_and_html_outputs_together() {
+        let launch_plan = build_test_html_and_bitmap_launch_plan();
+
+        let launch_result = execute_gba_launch_plan_for_native_main_window_with_executor(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            launch_plan.clone(),
+            |working_directory, received_launch_plan| {
+                assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
+                assert_eq!(received_launch_plan, &launch_plan);
+                Ok("Published frames: 3.".to_owned())
+            },
+            |bitmap_file_path| {
+                assert_eq!(bitmap_file_path, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"));
+                Ok(AppDesktopGbaBitmapCapture::new_for_tests(
+                    bitmap_file_path.to_path_buf(),
+                    240,
+                    160,
+                    vec![0xCC; 240 * 160 * 4],
+                ))
+            },
+            |working_directory, html_viewer_file_path| {
+                assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
+                assert_eq!(html_viewer_file_path, Path::new("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+                Ok(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"))
+            },
+        )
+        .unwrap();
+
+        assert_eq!(launch_result.launch_plan, launch_plan);
+        assert_eq!(launch_result.bitmap_capture.as_ref().unwrap().width(), 240);
+        assert_eq!(launch_result.bitmap_capture.as_ref().unwrap().height(), 160);
+        assert_eq!(
+            launch_result.opened_html_viewer_file_path,
+            Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"))
+        );
+        assert_eq!(launch_result.html_viewer_open_error_message, None);
+        assert!(launch_result.headless_output.contains("Published frames: 3."));
         assert!(
             launch_result
                 .headless_output
@@ -398,6 +462,7 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+            bitmap_output_file_path: None,
         }
     }
 
@@ -412,6 +477,22 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
             render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+            bitmap_output_file_path: None,
+        }
+    }
+
+    fn build_test_html_and_bitmap_launch_plan() -> AppDesktopGbaLaunchPlan {
+        AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin")),
+                cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                cartridge_save_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav")),
+                cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
+            }],
+            render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+            bitmap_output_file_path: Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp")),
         }
     }
 }

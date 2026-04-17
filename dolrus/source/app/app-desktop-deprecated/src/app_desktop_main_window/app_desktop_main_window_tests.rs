@@ -1941,6 +1941,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
         }],
         render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
         render_output_file_path: bitmap_file_path.clone(),
+        bitmap_output_file_path: None,
     };
     let state_file_path = temporary_repository_root
         .join("dolrus")
@@ -2026,6 +2027,7 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
         }],
         render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
         render_output_file_path: persisted_html_file_path,
+        bitmap_output_file_path: None,
     };
     let state_file_path = temporary_repository_root
         .join("dolrus")
@@ -2632,7 +2634,23 @@ fn build_selected_repo_command_preview_returns_desktop_and_headless_commands_for
     assert_eq!(command_preview.command_lines[0].label, "desktop-selection");
     assert_eq!(
         command_preview.command_lines[0].command_line,
-        "cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Metroid Fusion.gba\" --open-game-library-gba-rom \"Golden Sun.gba\""
+        format!(
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"{}\" --open-gba-rom-file \"{}\" --render-bitmap-file {}",
+            temporary_repository_root
+                .join("game_library")
+                .join("gba")
+                .join("Metroid Fusion.gba")
+                .display(),
+            temporary_repository_root
+                .join("game_library")
+                .join("gba")
+                .join("Golden Sun.gba")
+                .display(),
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.bmp")
+                .display(),
+        )
     );
     assert_eq!(command_preview.command_lines[1].label, "headless-selection");
     assert!(
@@ -2680,7 +2698,10 @@ fn build_selected_repo_command_preview_keeps_skip_bios_headless_preview_availabl
     assert_eq!(command_preview.command_lines[0].label, "desktop-selection");
     assert_eq!(
         command_preview.command_lines[0].command_line,
-        "cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Golden Sun.gba\""
+        format!(
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --render-bitmap-file {}",
+            expected_bitmap_file_path.display()
+        )
     );
     assert_eq!(command_preview.command_lines[1].label, "headless-selection");
     assert!(
@@ -2744,7 +2765,26 @@ fn build_selected_repo_command_preview_uses_repo_relative_queries_for_nested_ent
 
     assert_eq!(
         command_preview.command_lines[0].command_line,
-        "cargo run -q -p app-desktop -- --open-game-library-gba-rom \"Metroid/Metroid Fusion.gba\" --open-game-library-gba-rom \"RPG/Camelot/Golden Sun.gba\""
+        format!(
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"{}\" --open-gba-rom-file \"{}\" --render-bitmap-file {}",
+            temporary_repository_root
+                .join("game_library")
+                .join("gba")
+                .join("Metroid")
+                .join("Metroid Fusion.gba")
+                .display(),
+            temporary_repository_root
+                .join("game_library")
+                .join("gba")
+                .join("RPG")
+                .join("Camelot")
+                .join("Golden Sun.gba")
+                .display(),
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.bmp")
+                .display(),
+        )
     );
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
@@ -2809,9 +2849,13 @@ fn build_selected_direct_rom_file_command_preview_returns_desktop_and_headless_c
     assert_eq!(
         command_preview.command_lines[0].command_line,
         format!(
-            "cargo run -q -p app-desktop -- --open-gba-rom-file \"{}\" --open-gba-rom-file \"{}\"",
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"{}\" --open-gba-rom-file \"{}\" --render-bitmap-file {}",
             first_rom_file_path.display(),
-            second_rom_file_path.display()
+            second_rom_file_path.display(),
+            temporary_repository_root
+                .join("captures")
+                .join("app-desktop-gba-session.bmp")
+                .display(),
         )
     );
     assert_eq!(command_preview.command_lines[1].label, "headless-picked-files");
@@ -2888,7 +2932,10 @@ fn build_selected_direct_rom_file_command_preview_keeps_skip_bios_headless_previ
     assert_eq!(command_preview.command_lines[0].label, "desktop-picked-files");
     assert_eq!(
         command_preview.command_lines[0].command_line,
-        "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Golden Sun.gba\""
+        format!(
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Golden Sun.gba\" --render-bitmap-file {}",
+            expected_bitmap_file_path.display()
+        )
     );
     assert_eq!(command_preview.command_lines[1].label, "headless-picked-files");
     assert!(
@@ -3622,6 +3669,7 @@ fn build_test_launch_plan() -> AppDesktopGbaLaunchPlan {
         ],
         render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
         render_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into(),
+        bitmap_output_file_path: None,
     }
 }
 
@@ -3653,6 +3701,7 @@ fn build_test_html_launch_result() -> AppDesktopMainWindowLaunchResult {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
             render_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.html".into(),
+            bitmap_output_file_path: None,
         },
         headless_output: "Published frames: 1.".to_owned(),
         bitmap_capture: None,

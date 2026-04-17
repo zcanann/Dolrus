@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use app_desktop::{
     AppDesktopCommand, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, AppDesktopGbaRenderOutputKind,
-    AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan,
-    build_gc_wii_disc_diagnostics_plan, execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge,
+    AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gba_open_bitmap_launch_plan, build_gba_open_html_and_bitmap_launch_plan,
+    build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan, execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge,
     execute_gc_wii_disc_diagnostics_through_headless_bridge, format_app_desktop_help_text, format_gba_failure_report, format_gc_wii_disc_diagnostics_execution,
     load_gba_game_library_browse_catalog, load_gc_wii_disc_diagnostics_manifest_for_plan, load_gc_wii_disc_diagnostics_summary,
     resolve_direct_gba_rom_file_path, show_app_desktop_main_window_in_native_window, show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
@@ -218,6 +218,15 @@ fn build_launch_plan_for_selected_rom_file_paths(
     html_viewer_output_file_path: Option<&Path>,
     bitmap_output_file_path: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
+    if let (Some(html_viewer_output_file_path), Some(bitmap_output_file_path)) = (html_viewer_output_file_path, bitmap_output_file_path) {
+        return build_gba_open_html_and_bitmap_launch_plan(
+            working_directory,
+            selected_rom_file_paths,
+            Some(html_viewer_output_file_path),
+            Some(bitmap_output_file_path),
+        );
+    }
+
     if let Some(bitmap_output_file_path) = bitmap_output_file_path {
         return build_gba_open_bitmap_launch_plan(working_directory, selected_rom_file_paths, Some(bitmap_output_file_path));
     }
@@ -236,12 +245,12 @@ where
     HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
     BitmapViewerProcessSpawner: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
 {
-    match launch_plan.render_output_kind() {
-        AppDesktopGbaRenderOutputKind::HtmlViewer => {
-            let opened_file_path = html_viewer_file_opener(working_directory, launch_plan.render_output_file_path())?;
-            Ok(format!("browser-open path={}", opened_file_path.display()))
-        }
-        AppDesktopGbaRenderOutputKind::BitmapCapture => bitmap_viewer_process_spawner(current_executable_path, launch_plan),
+    if let Some(html_viewer_output_file_path) = launch_plan.html_viewer_output_file_path() {
+        let opened_file_path = html_viewer_file_opener(working_directory, html_viewer_output_file_path)?;
+        Ok(format!("browser-open path={}", opened_file_path.display()))
+    } else {
+        debug_assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::BitmapCapture);
+        bitmap_viewer_process_spawner(current_executable_path, launch_plan)
     }
 }
 
@@ -307,4 +316,114 @@ where
     }
 
     DolrusError::new(original_message)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::{build_launch_plan_for_selected_rom_file_paths, open_launch_plan_render_output};
+    use app_desktop::AppDesktopGbaRenderOutputKind;
+
+    #[test]
+    fn build_launch_plan_for_selected_rom_file_paths_supports_combined_html_and_bitmap_overrides() {
+        let temporary_repository_root = create_temporary_repository_layout("combined-launch-plan");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let rom_file_path = temporary_repository_root
+            .join("game_library")
+            .join("gba")
+            .join("Golden Sun.gba");
+        let html_output_file_path = temporary_repository_root
+            .join("captures")
+            .join("desktop-session.html");
+        let bitmap_output_file_path = temporary_repository_root
+            .join("captures")
+            .join("desktop-session.bmp");
+
+        let launch_plan = build_launch_plan_for_selected_rom_file_paths(
+            &working_directory,
+            &[rom_file_path.clone()],
+            Some(html_output_file_path.as_path()),
+            Some(bitmap_output_file_path.as_path()),
+        )
+        .unwrap();
+
+        assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
+        assert_eq!(launch_plan.html_viewer_output_file_path(), Some(html_output_file_path.as_path()));
+        assert_eq!(launch_plan.bitmap_output_file_path(), Some(bitmap_output_file_path.as_path()));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn open_launch_plan_render_output_prefers_the_html_viewer_for_combined_outputs() {
+        let temporary_repository_root = create_temporary_repository_layout("combined-render-output-open");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let html_output_file_path = temporary_repository_root
+            .join("captures")
+            .join("desktop-session.html");
+        let bitmap_output_file_path = temporary_repository_root
+            .join("captures")
+            .join("desktop-session.bmp");
+        let launch_plan = build_launch_plan_for_selected_rom_file_paths(
+            &working_directory,
+            &[temporary_repository_root
+                .join("game_library")
+                .join("gba")
+                .join("Golden Sun.gba")],
+            Some(html_output_file_path.as_path()),
+            Some(bitmap_output_file_path.as_path()),
+        )
+        .unwrap();
+
+        let open_result = open_launch_plan_render_output(
+            &working_directory,
+            Path::new("C:/Projects/Dolrus/dolrus/target/debug/app-desktop.exe"),
+            &launch_plan,
+            |launch_working_directory, html_viewer_file_path| {
+                assert_eq!(launch_working_directory, working_directory.as_path());
+                assert_eq!(html_viewer_file_path, html_output_file_path.as_path());
+                Ok(html_output_file_path.clone())
+            },
+            |_current_executable_path, _launch_plan| panic!("combined desktop launches should not auto-open the native bitmap viewer process"),
+        )
+        .unwrap();
+
+        assert_eq!(open_result, format!("browser-open path={}", html_output_file_path.display()));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-main-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("captures")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+        fs::write(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin"),
+            [0u8; 16],
+        )
+        .unwrap();
+        fs::write(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba")
+                .join("Golden Sun.gba"),
+            [0xEA, 0x00, 0x00, 0x00],
+        )
+        .unwrap();
+
+        temporary_repository_root
+    }
 }

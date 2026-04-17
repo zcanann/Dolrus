@@ -1,0 +1,44 @@
+Session date: 2026-04-17 11:03:22
+
+Summary:
+- Followed the CODE CLEANUP runbook, read the requested architecture docs plus the two recent logs, and avoided GC/Wii internals.
+- Split the monolithic `app-headless` GBA linked command parser into smaller named modules without changing behavior.
+
+Why this task:
+- The current milestone still centers on the owner-visible GBA launch path, but the last two sessions were already spent on the desktop surface.
+- The highest-leverage cleanup from recent touched areas was the 800+ line `app-headless` GBA linked parser that had accumulated standard run parsing, joybus-host-work parsing, output artifact handling, and repo game-library save-path resolution in one file.
+- Cleaning that seam reduces churn risk for the next GBA launch-path work while staying inside the current milestone and architecture boundaries.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_app_command.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_game_library_resolution.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing_shared.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_wait_joybus_host_work_parsing.rs`
+- `session_logs/2026-04-17-11-03-22.txt.txt`
+
+Implementation details:
+- Kept `headless_app_command_gba_linked_parsing.rs` focused on the standard `gba-linked-run` / `gba-linked-step-batch` argument path.
+- Moved output-artifact validation and final command construction into `headless_app_command_gba_linked_parsing_shared.rs`.
+- Moved repo game-library save/save-output path derivation into `headless_app_command_gba_linked_game_library_resolution.rs`.
+- Moved `gba-linked-wait-joybus-host-work` parsing into `headless_app_command_gba_linked_wait_joybus_host_work_parsing.rs`.
+- Updated `headless_app_command.rs` module wiring so the public parse entry points stayed unchanged.
+
+Capability advanced:
+- Usable launch path and GBA bring-up support.
+- More specifically, the headless GBA launch parser now has clearer responsibility boundaries, which lowers friction for future launch/output work without reopening GC/Wii areas.
+
+Architecture / scope notes:
+- This stayed in the app layer and did not change dependency direction.
+- No `mod.rs` or `lib.rs` implementations were introduced.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+  - Note: the workspace still emits an existing warning in `app-desktop-deprecated/src/app_desktop_main_window_state.rs` for an unused import (`build_command_line_from_tokens`). This session did not touch that file.
+
+Likely next step:
+- Continue cleanup in adjacent GBA launch-path code only if another monolithic seam is clearly blocking work; otherwise return to owner-visible GBA launch-path capability, with the parser now split into smaller units.

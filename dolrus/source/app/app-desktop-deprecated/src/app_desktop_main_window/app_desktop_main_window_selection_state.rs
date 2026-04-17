@@ -106,7 +106,8 @@ pub(crate) fn build_main_window_status_line(
                 "Published HTML viewer '{}', but browser open failed: {}",
                 last_launch_result
                     .launch_plan
-                    .render_output_file_path()
+                    .html_viewer_output_file_path()
+                    .unwrap_or_else(|| last_launch_result.launch_plan.render_output_file_path())
                     .display(),
                 html_viewer_open_error_message,
             );
@@ -116,7 +117,8 @@ pub(crate) fn build_main_window_status_line(
             "Published HTML viewer '{}'.",
             last_launch_result
                 .launch_plan
-                .render_output_file_path()
+                .html_viewer_output_file_path()
+                .unwrap_or_else(|| last_launch_result.launch_plan.render_output_file_path())
                 .display()
         );
     }

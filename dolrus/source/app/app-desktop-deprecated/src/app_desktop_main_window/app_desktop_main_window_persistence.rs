@@ -349,6 +349,7 @@ mod tests {
             render_output_file_path: temporary_repository_root
                 .join("captures")
                 .join("app-desktop-gba-session.bmp"),
+            bitmap_output_file_path: None,
         }
     }
 

@@ -64,7 +64,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(*call_order.borrow(), vec!["headless", "viewer-open"]);
-        assert!(formatted_output.contains("\nrender-output kind=html path=captures/session.html"));
+        assert!(formatted_output.contains("\nRender output (html): captures/session.html"));
         assert!(formatted_output.contains("\nviewer-open kind=html status=opened"));
     }
 
@@ -80,7 +80,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(formatted_output.contains("\nrender-output kind=html path=captures/session.html"));
+        assert!(formatted_output.contains("\nRender output (html): captures/session.html"));
         assert!(formatted_output.contains("\nviewer-open kind=html status=failed reason=viewer spawn failed"));
     }
 
@@ -95,6 +95,7 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
             render_output_file_path: PathBuf::from("captures/session.html"),
+            bitmap_output_file_path: None,
         }
     }
 }

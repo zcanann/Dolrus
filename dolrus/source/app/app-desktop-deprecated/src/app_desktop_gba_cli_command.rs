@@ -75,13 +75,14 @@ pub(crate) fn build_gba_launch_plan_retry_command_line(launch_plan: &AppDesktopG
                 .to_string(),
         );
     }
-    command_arguments.push(
-        launch_plan
-            .render_output_kind()
-            .headless_render_argument_name()
-            .to_owned(),
-    );
-    command_arguments.push(launch_plan.render_output_file_path().display().to_string());
+    if let Some(html_viewer_output_file_path) = launch_plan.html_viewer_output_file_path() {
+        command_arguments.push("--render-html-file".to_owned());
+        command_arguments.push(html_viewer_output_file_path.display().to_string());
+    }
+    if let Some(bitmap_output_file_path) = launch_plan.bitmap_output_file_path() {
+        command_arguments.push("--render-bitmap-file".to_owned());
+        command_arguments.push(bitmap_output_file_path.display().to_string());
+    }
 
     build_app_desktop_cargo_command_line(&command_arguments)
 }
@@ -206,6 +207,7 @@ mod tests {
             ],
             render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
             render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+            bitmap_output_file_path: None,
         });
 
         assert_eq!(
@@ -226,11 +228,33 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app desktop session.bmp"),
+            bitmap_output_file_path: None,
         });
 
         assert_eq!(
             command_line,
             "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/roms/Mario & Luigi.gba\" --render-bitmap-file \"C:/Projects/Dolrus/captures/app desktop session.bmp\""
+        );
+    }
+
+    #[test]
+    fn build_gba_launch_plan_retry_command_line_includes_combined_html_and_bitmap_outputs() {
+        let command_line = build_gba_launch_plan_retry_command_line(&AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin")),
+                cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                cartridge_save_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav")),
+                cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
+            }],
+            render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+            bitmap_output_file_path: Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp")),
+        });
+
+        assert_eq!(
+            command_line,
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html --render-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
         );
     }
 }
