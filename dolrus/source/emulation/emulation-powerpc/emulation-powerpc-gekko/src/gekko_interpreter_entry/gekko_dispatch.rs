@@ -1,21 +1,23 @@
 use common_errors::DolrusError;
 use emulation_powerpc_interpreter::{
-    InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome, execute_move_from_condition_register, execute_move_to_condition_register_fields,
+    InterpreterStepBudget, InterpreterStopReason, PowerPcInterpreterRunOutcome, execute_move_condition_register_field, execute_move_from_condition_register,
+    execute_move_to_condition_register_fields,
 };
 
 use crate::{GekkoExecutionState, GekkoMemoryAccess};
 
 use super::gekko_branch_instructions::{execute_branch_conditional_immediate, execute_branch_conditional_to_register, execute_branch_immediate};
 use super::gekko_decoder::{
-    POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE,
-    POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE,
-    POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE, POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS,
-    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
-    POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ,
-    POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU,
-    POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH,
-    POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, decode_condition_register_field_mask, decode_source_register_index,
-    decode_target_register_index,
+    POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE, POWERPC_COMPARE_SECONDARY_OPCODE, POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE,
+    POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE,
+    POWERPC_MOVE_TO_CONDITION_REGISTER_FIELDS_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
+    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU,
+    POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
+    POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
+    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU, decode_condition_register_field_index, decode_condition_register_field_mask,
+    decode_source_condition_register_field_index, decode_source_register_index, decode_target_register_index,
 };
 use super::gekko_immediate_instructions::{
     execute_add_immediate, execute_add_immediate_shifted, execute_compare, execute_compare_immediate, execute_compare_logical,
@@ -70,9 +72,7 @@ where
             execute_branch_conditional_immediate(execution_state, current_instruction_address, instruction_word)
         }
         POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE => execute_branch_immediate(execution_state, current_instruction_address, instruction_word),
-        POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER => {
-            execute_branch_conditional_to_register(execution_state, current_instruction_address, instruction_word)
-        }
+        POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER => execute_primary_opcode_19(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_ORI => execute_or_immediate(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_ORIS => execute_or_immediate_shifted(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_EXTENDED => execute_extended_opcode(execution_state, current_instruction_address, instruction_word),
@@ -93,6 +93,23 @@ where
         _ => Err(DolrusError::new(format!(
             "gekko interpreter does not yet implement opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
         ))),
+    }
+}
+
+fn execute_primary_opcode_19(
+    execution_state: &mut GekkoExecutionState,
+    current_instruction_address: u32,
+    instruction_word: u32,
+) -> Result<(), DolrusError> {
+    let secondary_opcode = (instruction_word >> 1) & 0x3FF;
+    match secondary_opcode {
+        POWERPC_MOVE_CONDITION_REGISTER_FIELD_SECONDARY_OPCODE => execute_move_condition_register_field(
+            execution_state,
+            current_instruction_address,
+            decode_condition_register_field_index(instruction_word),
+            decode_source_condition_register_field_index(instruction_word),
+        ),
+        _ => execute_branch_conditional_to_register(execution_state, current_instruction_address, instruction_word),
     }
 }
 

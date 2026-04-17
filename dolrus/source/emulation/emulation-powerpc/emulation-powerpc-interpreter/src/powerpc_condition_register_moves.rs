@@ -16,6 +16,11 @@ pub trait PowerPcConditionRegisterMoveExecutionState {
 }
 
 pub trait PowerPcConditionRegisterFieldMoveExecutionState {
+    fn condition_register_field_value(
+        &self,
+        field_index: usize,
+    ) -> Result<u8, DolrusError>;
+
     fn general_purpose_register_value(
         &self,
         register_index: usize,
@@ -67,6 +72,21 @@ where
         execution_state.set_condition_register_field_value(field_index, field_value)?;
     }
 
+    execution_state.set_program_counter_value(current_instruction_address.wrapping_add(4));
+    Ok(())
+}
+
+pub fn execute_move_condition_register_field<ExecutionState>(
+    execution_state: &mut ExecutionState,
+    current_instruction_address: u32,
+    destination_field_index: usize,
+    source_field_index: usize,
+) -> Result<(), DolrusError>
+where
+    ExecutionState: PowerPcConditionRegisterFieldMoveExecutionState,
+{
+    let source_field_value = execution_state.condition_register_field_value(source_field_index)?;
+    execution_state.set_condition_register_field_value(destination_field_index, source_field_value)?;
     execution_state.set_program_counter_value(current_instruction_address.wrapping_add(4));
     Ok(())
 }

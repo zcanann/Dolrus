@@ -93,6 +93,20 @@ impl BroadwayExecutionState {
         Ok(((self.condition_register >> (31 - bit_index)) & 1) != 0)
     }
 
+    pub fn condition_register_field(
+        &self,
+        field_index: usize,
+    ) -> Result<u8, DolrusError> {
+        if field_index >= 8 {
+            return Err(DolrusError::new(format!(
+                "broadway execution state condition register field index {field_index} is out of range"
+            )));
+        }
+
+        let shift = 28 - (field_index * 4);
+        Ok(((self.condition_register >> shift) & 0xF) as u8)
+    }
+
     pub fn set_condition_register_field(
         &mut self,
         field_index: usize,
@@ -176,6 +190,13 @@ impl PowerPcConditionRegisterMoveExecutionState for BroadwayExecutionState {
 }
 
 impl PowerPcConditionRegisterFieldMoveExecutionState for BroadwayExecutionState {
+    fn condition_register_field_value(
+        &self,
+        field_index: usize,
+    ) -> Result<u8, DolrusError> {
+        self.condition_register_field(field_index)
+    }
+
     fn general_purpose_register_value(
         &self,
         register_index: usize,
@@ -317,6 +338,8 @@ mod tests {
         execution_state.set_condition_register_field(4, 0x2).unwrap();
 
         assert_eq!(execution_state.condition_register(), 0x4000_2000);
+        assert_eq!(execution_state.condition_register_field(0).unwrap(), 0x4);
+        assert_eq!(execution_state.condition_register_field(4).unwrap(), 0x2);
         assert!(execution_state.condition_register_bit(1).unwrap());
         assert!(execution_state.condition_register_bit(18).unwrap());
         assert!(!execution_state.condition_register_bit(2).unwrap());

@@ -11,8 +11,8 @@ mod powerpc_main_ram_write_capture;
 pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};
 pub use powerpc_capture_execution::{PowerPcCaptureMemoryAccess, execute_powerpc_instructions_with_capture};
 pub use powerpc_condition_register_moves::{
-    PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterMoveExecutionState, execute_move_from_condition_register,
-    execute_move_to_condition_register_fields,
+    PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterMoveExecutionState, execute_move_condition_register_field,
+    execute_move_from_condition_register, execute_move_to_condition_register_fields,
 };
 pub use powerpc_interpreter_execution_capture::PowerPcInterpreterExecutionCapture;
 pub use powerpc_interpreter_run_outcome::PowerPcInterpreterRunOutcome;
