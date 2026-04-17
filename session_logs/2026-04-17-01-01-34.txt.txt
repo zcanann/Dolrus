@@ -1,0 +1,50 @@
+Session date: 2026-04-17 01:01:34
+
+Summary:
+- Chose a GBA bootability regression-coverage task instead of drifting into GC/Wii work or another desktop-only seam.
+- Rewired the early stop/wake loop-front handoff and prefetch-alignment integration tests to reuse the stronger shared restaged-handoff parity helper that the deeper resume lane already relies on.
+- Removed duplicated local restaged-handoff setup in those tests and kept the checkpoint-specific expected WAITCNT / stop-boundary assertions on top of the broader shared comparison.
+
+Why this task:
+- README priorities still rank GBA/core bootability work above more narrow UI polish once the owner-facing launch path is already usable.
+- Repo state already had extensive stop/wake resume coverage with a strong shared comparison helper, but the earlier loop-front handoff and prefetch-alignment checkpoints were still guarding only a smaller hand-written subset of the machine surface.
+- This was the next small enabling unit that tightened startup/resume confidence without moving into GC/Wii internals.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_loop_front_handoff_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`
+
+Implementation details:
+- `owner_rom_startup_path_stop_wake_loop_front_handoff_integration_tests.rs`
+  - Reused `build_seeded_stop_request_restaged_loop_front_handoff_machines(...)` from the shared resume support instead of duplicating the setup locally.
+  - Replaced the hand-written partial parity checks with `assert_seeded_stop_request_machine_surfaces_match(...)` so the loop-front handoff checkpoint now compares the wider shared machine surface.
+  - Kept the explicit expected hidden EXWAITCNT / WAITCNT values and the prefetch-cleared expectation for the checkpoint-specific invariants.
+- `owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`
+  - Reused the same shared restaged-handoff builder instead of maintaining a second local copy.
+  - Switched both the `0x08019A66` prefetch-alignment checkpoint and the real stop-boundary checkpoint to the stronger shared parity helper.
+  - Kept the explicit `SOUNDBIAS == 0x0000` and HLE history assertions that are unique to the stop-boundary behavior under test.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, the owner-ROM stop/wake lane now protects its earlier loop-front handoff and prefetch-alignment checkpoints with the same broader full-startup-versus-restaged parity surface used deeper in the resume path, reducing the chance of narrow checkpoint drift.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside existing GBA machine integration coverage.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_preserves_waitstate_surface_and_clears_stale_game_pak_prefetch_credit -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_and_both_paths_reach_the_real_stop_boundary_once_real_flag_service_bytes_stay_live -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- Running the targeted `emulation-gba-machine` tests in parallel caused transient package / artifact lock waits on Windows, but both targeted tests completed successfully and the full workspace suite passed afterward.
+
+Likely next step:
+- Continue tightening the owner-ROM stop/wake lane by moving any remaining early stop/wake checkpoints that still rely on one-off partial comparisons onto the shared parity helper, unless a different GBA behavior seam overtakes it as the clearer bootability unblocker.
