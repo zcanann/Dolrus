@@ -41,11 +41,7 @@ pub(crate) fn build_launch_failure_summary_lines(launch_failure: &AppDesktopMain
                 console_launch_plan.cartridge_rom_file_path().display(),
             )
         }));
-        summary_lines.push(format!(
-            "Render output ({}): {}",
-            attempted_launch_plan.render_output_kind().label(),
-            attempted_launch_plan.render_output_file_path().display(),
-        ));
+        summary_lines.extend(attempted_launch_plan.render_output_summary_lines());
 
         summary_lines
     } else if launch_failure.attempted_rom_file_paths.is_empty() {

@@ -14,11 +14,12 @@ pub fn format_gba_launch_execution(
     let mut formatted_output = String::new();
     let _ = write!(
         formatted_output,
-        "Dolrus desktop GBA launch completed.\nGBA consoles: {}.\nrender-output kind={} path={}",
+        "Dolrus desktop GBA launch completed.\nGBA consoles: {}.",
         launch_plan.console_launch_plans().len(),
-        launch_plan.render_output_kind().label(),
-        launch_plan.render_output_file_path().display(),
     );
+    for render_output_summary_line in launch_plan.render_output_summary_lines() {
+        let _ = write!(formatted_output, "\n{render_output_summary_line}");
+    }
 
     for console_launch_plan in launch_plan.console_launch_plans() {
         let formatted_bios_path = console_launch_plan
@@ -46,14 +47,14 @@ pub fn format_gba_launch_execution(
             let _ = write!(
                 formatted_output,
                 "\nviewer-open kind={} status=opened command={command_line}",
-                launch_plan.render_output_kind().label()
+                viewer_open_kind_label(launch_plan)
             );
         }
         AppDesktopGbaViewerOpenStatus::Failed { failure_message } => {
             let _ = write!(
                 formatted_output,
                 "\nviewer-open kind={} status=failed reason={failure_message}",
-                launch_plan.render_output_kind().label()
+                viewer_open_kind_label(launch_plan)
             );
         }
     }
@@ -63,6 +64,10 @@ pub fn format_gba_launch_execution(
     }
 
     formatted_output
+}
+
+fn viewer_open_kind_label(launch_plan: &AppDesktopGbaLaunchPlan) -> &'static str {
+    if launch_plan.publishes_html_viewer() { "html" } else { "bitmap" }
 }
 
 pub fn format_gba_failure_report(failure_surface_spec: &AppDesktopGbaFailureSurfaceSpec) -> String {
@@ -183,6 +188,7 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
             render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+            bitmap_output_file_path: None,
         };
 
         let formatted_output = format_gba_launch_execution(
@@ -263,6 +269,7 @@ mod tests {
                 }],
                 render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
                 render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+                bitmap_output_file_path: None,
             }),
             None,
         );
@@ -296,6 +303,7 @@ mod tests {
                 }],
                 render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
                 render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app desktop session.bmp"),
+                bitmap_output_file_path: None,
             }),
             None,
         );
@@ -324,6 +332,7 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+            bitmap_output_file_path: None,
         };
 
         let formatted_output = format_gba_launch_execution(

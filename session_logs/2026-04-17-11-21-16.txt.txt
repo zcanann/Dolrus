@@ -1,0 +1,63 @@
+Session date: 2026-04-17 11:21:16
+
+Summary:
+- Followed the execution runbook, read the requested docs and recent logs, and stayed on the GBA launch-path milestone instead of moving into GC/Wii internals.
+- Extended the desktop GBA launch path so one launch can publish both the external HTML viewer artifact and the docked bitmap capture from the same headless run.
+- Kept and verified the already-present uncommitted `app-headless` parser split from the previous session because it cleanly supported this same launch-path milestone and passed workspace verification alongside the new desktop work.
+
+Why this task:
+- The README still prioritizes a practical app-entry browse/open path with visible output.
+- The most recent verified headless work had already enabled combined HTML+bitmap artifact publication, but the desktop side still forced a single-output choice and dropped that capability.
+- Wiring the desktop launch plan, reopen surfaces, and retry commands to preserve both artifacts was the next highest-leverage owner-visible step for the current GBA milestone.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_cli_command.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_runner.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_viewer_process.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_failure.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_selection_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/main.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_game_library_resolution.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing_shared.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_wait_joybus_host_work_parsing.rs`
+- `session_logs/2026-04-17-11-03-22.txt.txt`
+- `session_logs/2026-04-17-11-21-16.txt.txt`
+
+Implementation details:
+- Added a combined desktop GBA render mode that keeps HTML viewer output and bitmap capture output together in one launch plan, including retry command generation and headless bridge argument generation.
+- Updated desktop command parsing and help text so `--render-html-file` and `--render-bitmap-file` can be passed together instead of being treated as conflicting.
+- Updated the native desktop launch execution path to load bitmap captures and reopen HTML output from the same completed run, while keeping browser reopen optional during restore/replay flows.
+- Updated desktop summaries, command previews, and output formatting so both artifacts are surfaced explicitly, and made preview desktop commands reflect the actual selected output mode instead of silently defaulting back to HTML-only behavior.
+- Added focused tests for the combined artifact launch-plan builder, retry command generation, desktop main-window execution, and `app-desktop` binary helper behavior.
+
+Capability advanced:
+- Usable launch path and owner-visible output inspection.
+- More specifically, a desktop-triggered GBA launch can now keep the docked bitmap viewer workflow and the external HTML viewer workflow alive at the same time instead of forcing one artifact surface to replace the other.
+
+Architecture / scope notes:
+- This stayed in the app layer and reused the existing headless GBA artifact publication seam.
+- No dependency-rule changes or ADRs were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Expose the new combined artifact mode more deliberately in the docked desktop copy-ready commands and owner-facing UI wording if the owner wants it as the default path instead of an optional mode.

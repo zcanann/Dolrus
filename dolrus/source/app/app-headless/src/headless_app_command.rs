@@ -1,7 +1,13 @@
 #[path = "headless_app_command_gba_cartridge_inspection_parsing.rs"]
 mod headless_app_command_gba_cartridge_inspection_parsing;
+#[path = "headless_app_command_gba_linked_game_library_resolution.rs"]
+mod headless_app_command_gba_linked_game_library_resolution;
 #[path = "headless_app_command_gba_linked_parsing.rs"]
 mod headless_app_command_gba_linked_parsing;
+#[path = "headless_app_command_gba_linked_parsing_shared.rs"]
+mod headless_app_command_gba_linked_parsing_shared;
+#[path = "headless_app_command_gba_linked_wait_joybus_host_work_parsing.rs"]
+mod headless_app_command_gba_linked_wait_joybus_host_work_parsing;
 #[path = "headless_app_command_gc_wii_disc_boot_state_parsing.rs"]
 mod headless_app_command_gc_wii_disc_boot_state_parsing;
 #[path = "headless_app_command_gc_wii_disc_diagnostics_parsing.rs"]
@@ -19,9 +25,8 @@ use common_errors::DolrusError;
 use std::path::Path;
 
 use self::headless_app_command_gba_cartridge_inspection_parsing::parse_gba_cartridge_inspect_arguments;
-use self::headless_app_command_gba_linked_parsing::{
-    parse_gba_linked_run_arguments, parse_gba_linked_step_batch_arguments, parse_gba_linked_wait_joybus_host_work_arguments,
-};
+use self::headless_app_command_gba_linked_parsing::{parse_gba_linked_run_arguments, parse_gba_linked_step_batch_arguments};
+use self::headless_app_command_gba_linked_wait_joybus_host_work_parsing::parse_gba_linked_wait_joybus_host_work_arguments;
 use self::headless_app_command_gc_wii_disc_boot_state_parsing::parse_gc_wii_disc_boot_state_arguments;
 use self::headless_app_command_gc_wii_disc_diagnostics_parsing::parse_gc_wii_disc_diagnostics_arguments;
 use self::headless_app_command_gc_wii_disc_inspection_parsing::parse_gc_wii_disc_inspect_arguments;

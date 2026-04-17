@@ -129,12 +129,6 @@ impl AppDesktopCommand {
             }
         }
 
-        if html_viewer_output_file_path.is_some() && bitmap_output_file_path.is_some() {
-            return Err(DolrusError::new(
-                "app-desktop expected at most one render output override: use either --render-html-file or --render-bitmap-file",
-            ));
-        }
-
         if open_targets.is_empty() {
             if html_viewer_output_file_path.is_some() || bitmap_output_file_path.is_some() {
                 return Err(DolrusError::new(
@@ -159,7 +153,7 @@ pub fn format_app_desktop_help_text() -> String {
     help_text.push_str("Usage:\n");
     help_text.push_str("  app-desktop\n");
     help_text
-        .push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-html-file PATH | --render-bitmap-file PATH]\n\n");
+        .push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-html-file PATH] [--render-bitmap-file PATH]\n\n");
     help_text.push_str("  app-desktop gc-wii-disc-diagnostics (--disc-file PATH | --game-library-gc-wii-disc QUERY) [--diagnostics-directory PATH] [--gamecube-ipl-file PATH] [--wii-common-key INDEX=HEXKEY] [--max-apploader-callback-instructions N] [--main-dol-instructions N] [--main-dol-trace-instructions N] [--main-dol-read-capture-limit N] [--main-dol-write-capture-limit N] [--main-dol-capture-address-start ADDRESS] [--main-dol-capture-address-end ADDRESS]\n\n");
     help_text.push_str("Behavior:\n");
     help_text.push_str(
@@ -172,7 +166,8 @@ pub fn format_app_desktop_help_text() -> String {
         "  gc-wii-disc-diagnostics runs the GC/Wii diagnostics bundle through app-headless, defaults the output bundle into the repo captures directory when possible, and reports the resulting manifest/artifact paths through one desktop-facing summary.\n",
     );
     help_text.push_str("  --render-html-file overrides the default HTML viewer output path for that launch plan.\n");
-    help_text.push_str("  --render-bitmap-file opts back into bitmap capture output for that launch plan.\n");
+    help_text.push_str("  --render-bitmap-file publishes a bitmap capture for that launch plan.\n");
+    help_text.push_str("  Passing both output flags publishes both artifacts from the same launch.\n");
     help_text.push_str("  When browse/open setup fails, app-desktop reports the failure and follow-up commands through stdout/stderr.\n");
     help_text
 }
@@ -668,8 +663,8 @@ mod tests {
     }
 
     #[test]
-    fn parse_rejects_conflicting_render_output_overrides() {
-        let error = AppDesktopCommand::parse(
+    fn parse_accepts_combined_render_output_overrides() {
+        let command = AppDesktopCommand::parse(
             &[
                 "--open-gba-rom-file".to_owned(),
                 "C:\\roms\\Golden Sun.gba".to_owned(),
@@ -680,11 +675,17 @@ mod tests {
             ],
             Path::new("C:/Projects/Dolrus/dolrus"),
         )
-        .unwrap_err();
+        .unwrap();
 
         assert_eq!(
-            error.message(),
-            "app-desktop expected at most one render output override: use either --render-html-file or --render-bitmap-file"
+            command,
+            AppDesktopCommand::OpenGbaRoms {
+                open_targets: vec![AppDesktopGbaOpenTarget::RomFilePath(PathBuf::from(
+                    "C:\\roms\\Golden Sun.gba"
+                ))],
+                html_viewer_output_file_path: Some(PathBuf::from("..\\captures\\desktop-viewer.html")),
+                bitmap_output_file_path: Some(PathBuf::from("..\\captures\\desktop-viewer.bmp")),
+            }
         );
     }
 

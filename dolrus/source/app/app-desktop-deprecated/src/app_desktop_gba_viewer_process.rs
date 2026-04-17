@@ -12,7 +12,11 @@ pub fn spawn_gba_bitmap_viewer_process(
     current_executable_path: &Path,
     launch_plan: &AppDesktopGbaLaunchPlan,
 ) -> Result<String, DolrusError> {
-    spawn_gba_bitmap_viewer_process_for_file_path(current_executable_path, launch_plan.bitmap_output_file_path())
+    let bitmap_file_path = launch_plan
+        .bitmap_output_file_path()
+        .ok_or_else(|| DolrusError::new("app-desktop could not spawn the native bitmap viewer because the launch plan does not publish a bitmap capture."))?;
+
+    spawn_gba_bitmap_viewer_process_for_file_path(current_executable_path, bitmap_file_path)
 }
 
 pub(crate) fn spawn_gba_bitmap_viewer_process_for_file_path(

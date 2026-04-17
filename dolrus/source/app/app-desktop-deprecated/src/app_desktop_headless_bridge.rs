@@ -154,6 +154,7 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             render_output_file_path: "C:/Projects/Dolrus/captures/app desktop session.bmp".into(),
+            bitmap_output_file_path: None,
         };
 
         assert_eq!(
@@ -194,6 +195,7 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
             render_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.html".into(),
+            bitmap_output_file_path: None,
         }
     }
 
@@ -209,6 +211,7 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             render_output_file_path: "C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".into(),
+            bitmap_output_file_path: None,
         };
 
         assert_eq!(
@@ -246,6 +249,7 @@ mod tests {
             }],
             render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             render_output_file_path: "C:/Projects/Dolrus/captures/app desktop session.bmp".into(),
+            bitmap_output_file_path: None,
         };
 
         assert_eq!(

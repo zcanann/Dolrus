@@ -27,7 +27,8 @@ pub use app_desktop_gba_bitmap_viewer::show_gba_bitmap_capture_in_native_viewer;
 pub use app_desktop_gba_browse_catalog::{AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry, load_gba_game_library_browse_catalog};
 pub use app_desktop_gba_failure_report::AppDesktopGbaFailureSurfaceSpec;
 pub use app_desktop_gba_launch_plan::{
-    AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan,
+    AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan,
+    build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan,
 };
 pub use app_desktop_gba_launch_runner::{AppDesktopGbaViewerOpenStatus, execute_gba_launch_plan_and_format_output};
 pub use app_desktop_gba_rom_file_path::resolve_direct_gba_rom_file_path;

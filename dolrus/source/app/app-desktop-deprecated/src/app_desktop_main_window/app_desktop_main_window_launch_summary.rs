@@ -1,6 +1,5 @@
 use super::app_desktop_main_window_launch_execution::AppDesktopMainWindowLaunchResult;
 use super::app_desktop_main_window_selection_state::plural_suffix;
-use crate::AppDesktopGbaRenderOutputKind;
 
 pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopMainWindowLaunchResult) -> Vec<String> {
     let console_launch_plans = last_launch_result.launch_plan.console_launch_plans();
@@ -17,14 +16,7 @@ pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopM
             console_launch_plan.cartridge_rom_file_path().display(),
         )
     }));
-    summary_lines.push(format!(
-        "Render output ({}): {}",
-        last_launch_result.launch_plan.render_output_kind().label(),
-        last_launch_result
-            .launch_plan
-            .render_output_file_path()
-            .display(),
-    ));
+    summary_lines.extend(last_launch_result.launch_plan.render_output_summary_lines());
 
     if let Some(bitmap_capture) = &last_launch_result.bitmap_capture {
         summary_lines.push(format!("Bitmap capture: {} x {} pixels.", bitmap_capture.width(), bitmap_capture.height(),));
@@ -37,7 +29,7 @@ pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopM
         summary_lines.push(format!("Browser open: {}", opened_html_viewer_file_path.display(),));
     } else if let Some(html_viewer_open_error_message) = &last_launch_result.html_viewer_open_error_message {
         summary_lines.push(format!("Browser open failed: {html_viewer_open_error_message}",));
-    } else if last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer {
+    } else if last_launch_result.launch_plan.publishes_html_viewer() {
         summary_lines.push("Browser open: use the Launch Output action to reopen the published viewer.".to_owned());
     }
 
