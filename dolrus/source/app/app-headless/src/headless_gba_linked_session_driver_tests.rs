@@ -614,6 +614,20 @@ fn set_pressed_keys_routes_to_the_requested_console_only() {
 }
 
 #[test]
+fn set_pressed_keys_discards_stale_completed_frame_publications() {
+    let session_id = SessionId(132);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+    driver.write_key_control_for_test(0, 0x4000 | 0x0001).unwrap();
+    driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+    assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+    assert!(driver.set_pressed_keys(0, 0x0001).unwrap());
+    assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+    assert!(driver.drain_completed_frame_publications().is_empty());
+}
+
+#[test]
 fn step_queues_completed_frame_publications_until_the_owner_drains_them() {
     let session_id = SessionId(81);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
@@ -850,6 +864,31 @@ fn prime_game_boy_player_joybus_mode_rejects_rewriting_pending_host_work() {
 }
 
 #[test]
+fn prime_game_boy_player_joybus_mode_discards_stale_completed_frame_publications() {
+    let session_id = SessionId(133);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+    driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+    assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+    driver
+        .prime_game_boy_player_joybus_mode(0, 0x0040, 0x0030)
+        .unwrap();
+
+    let joybus_state = driver
+        .linked_session()
+        .machine(0)
+        .unwrap()
+        .serial_port_state()
+        .unwrap();
+
+    assert_eq!(joybus_state.joybus_control(), 0x0040);
+    assert_eq!(joybus_state.joybus_status(), 0x0030);
+    assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+    assert!(driver.drain_completed_frame_publications().is_empty());
+}
+
+#[test]
 fn prime_game_boy_player_joybus_host_transfer_request_rejects_overwriting_pending_host_work() {
     let session_id = SessionId(114);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
@@ -886,6 +925,32 @@ fn prime_game_boy_player_joybus_host_transfer_request_rejects_overwriting_pendin
 }
 
 #[test]
+fn prime_game_boy_player_joybus_host_transfer_request_discards_stale_completed_frame_publications() {
+    let session_id = SessionId(134);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+    driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+    assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+        .unwrap();
+
+    let joybus_state = driver
+        .linked_session()
+        .machine(0)
+        .unwrap()
+        .serial_port_state()
+        .unwrap();
+
+    assert_eq!(joybus_state.joybus_control(), 0x0040);
+    assert_eq!(joybus_state.joybus_status(), 0x0038);
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+    assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+    assert!(driver.drain_completed_frame_publications().is_empty());
+}
+
+#[test]
 fn execute_joybus_command_packet_routes_direct_packet_work_through_the_session() {
     let session_id = SessionId(110);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
@@ -910,6 +975,28 @@ fn execute_joybus_command_packet_routes_direct_packet_work_through_the_session()
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn execute_joybus_command_packet_discards_stale_completed_frame_publications() {
+    let session_id = SessionId(135);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_mode(0, 0x0040, 0x0000)
+        .unwrap();
+    driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+    assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+    let (encoded_command, command_len) = GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }.encode();
+    let (encoded_response, response_len) = driver
+        .execute_joybus_command_packet(0, &encoded_command[..command_len])
+        .unwrap();
+
+    assert_eq!(&encoded_response[..response_len], &[0x02]);
+    assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+    assert!(driver.drain_completed_frame_publications().is_empty());
 }
 
 #[test]

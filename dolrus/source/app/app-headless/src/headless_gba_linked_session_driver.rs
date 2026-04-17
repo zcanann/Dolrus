@@ -243,7 +243,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_light_sensor_luminance_level(console_index, luminance_level)?;
-        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(())
     }
 
@@ -254,7 +254,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_gyro_sensor_sample(console_index, sample)?;
-        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(())
     }
 
@@ -266,7 +266,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_tilt_sensor_sample_levels(console_index, x_sample, y_sample)?;
-        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(())
     }
 
@@ -277,7 +277,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_e_reader_scan_enabled(console_index, scan_enabled)?;
-        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(())
     }
 
@@ -288,7 +288,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .set_machine_cartridge_e_reader_scan_height(console_index, configured_scan_height)?;
-        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(())
     }
 
@@ -298,7 +298,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .advance_machine_cartridge_e_reader_scanline(console_index)?;
-        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(())
     }
 
@@ -308,7 +308,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         self.linked_session
             .reset_machine_cartridge_e_reader(console_index)?;
-        self.discard_queued_completed_frame_publications_after_cartridge_hardware_update();
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
         Ok(())
     }
 
@@ -317,8 +317,11 @@ impl HeadlessGbaLinkedSessionDriver {
         console_index: usize,
         pressed_keys_mask: u16,
     ) -> Result<bool, DolrusError> {
-        self.linked_session
-            .set_pressed_keys(console_index, pressed_keys_mask)
+        let keypad_irq_requested = self
+            .linked_session
+            .set_pressed_keys(console_index, pressed_keys_mask)?;
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        Ok(keypad_irq_requested)
     }
 
     pub(crate) fn step_machine_until_executed_arm7tdmi_instruction_count(
@@ -350,8 +353,11 @@ impl HeadlessGbaLinkedSessionDriver {
         console_index: usize,
         command_packet: &[u8],
     ) -> Result<([u8; 5], usize), DolrusError> {
-        self.linked_session
-            .execute_joybus_command_packet(console_index, command_packet)
+        let joybus_response = self
+            .linked_session
+            .execute_joybus_command_packet(console_index, command_packet)?;
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        Ok(joybus_response)
     }
 
     pub(crate) fn prime_game_boy_player_joybus_mode(
@@ -361,7 +367,9 @@ impl HeadlessGbaLinkedSessionDriver {
         joybus_status: u16,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .set_game_boy_player_joybus_mode(console_index, joybus_control, joybus_status)
+            .set_game_boy_player_joybus_mode(console_index, joybus_control, joybus_status)?;
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        Ok(())
     }
 
     pub(crate) fn prime_game_boy_player_joybus_host_transfer_request(
@@ -372,7 +380,9 @@ impl HeadlessGbaLinkedSessionDriver {
         joybus_transmit_data: u32,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .set_game_boy_player_joybus_host_transfer_request(console_index, joybus_control, joybus_status, joybus_transmit_data)
+            .set_game_boy_player_joybus_host_transfer_request(console_index, joybus_control, joybus_status, joybus_transmit_data)?;
+        self.discard_queued_completed_frame_publications_after_owner_state_update();
+        Ok(())
     }
 
     #[cfg(test)]
@@ -483,7 +493,7 @@ impl HeadlessGbaLinkedSessionDriver {
         self.queued_completed_frame_publications.len()
     }
 
-    fn discard_queued_completed_frame_publications_after_cartridge_hardware_update(&mut self) {
+    fn discard_queued_completed_frame_publications_after_owner_state_update(&mut self) {
         self.queued_completed_frame_publications.clear();
     }
 

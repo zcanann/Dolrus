@@ -1,0 +1,48 @@
+Session date: 2026-04-17 11:50:39
+
+Summary:
+- Followed the execution runbook, stayed in the active GBA/headless owner-update lane, and avoided GC/Wii internals.
+- Extended `app-headless` queued completed-frame invalidation so non-cartridge owner mutations also discard stale pre-update frame publications before later reporting or draining.
+
+Why this task:
+- The README still prioritizes a practical owner-visible launch/debug path and real GBA behavior over shallow polish.
+- The previous session fixed stale completed-frame publication bookkeeping for host-side cartridge hardware mutations, but the same queue could still hold pre-update publications across other out-of-band owner actions.
+- Input and JoyBus owner updates are part of the real headless owner workflow through `--pressed-keys-step`, `--joybus-mode-step`, `--joybus-host-transfer-step`, and direct JoyBus packet execution.
+- Leaving queued publications intact across those mutations risks later detailed reports describing pre-update state after the owner has already changed keypad or JoyBus state.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+- `session_logs/2026-04-17-11-50-39.txt.txt`
+
+Implementation details:
+- Renamed the small driver-local queue cleanup helper to cover owner state updates generally instead of only cartridge hardware updates.
+- Routed the following successful `HeadlessGbaLinkedSessionDriver` mutations through that cleanup:
+  - `set_pressed_keys`
+  - `execute_joybus_command_packet`
+  - `prime_game_boy_player_joybus_mode`
+  - `prime_game_boy_player_joybus_host_transfer_request`
+- Kept the existing cartridge hardware update cleanup paths on the same helper so all successful out-of-band owner mutations now use one queue invalidation seam.
+- Added regressions proving that stale completed-frame publications are discarded after:
+  - keypad updates,
+  - JoyBus mode priming,
+  - JoyBus host transfer priming, and
+  - direct JoyBus packet execution.
+
+Capability advanced:
+- Usable launch path and GBA owner-debug correctness.
+- More specifically, detailed headless reporting no longer leaks stale pre-update completed frames across owner-driven input and JoyBus mutations.
+
+Architecture / scope notes:
+- This stayed inside `app-headless` driver bookkeeping and tests.
+- No dependency-boundary changes or ADRs were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue auditing whether any remaining out-of-band headless owner mutations, especially around bootstrap/setup transitions or other direct machine-control seams, can still expose stale pre-update reporting surfaces before the next drain point.
