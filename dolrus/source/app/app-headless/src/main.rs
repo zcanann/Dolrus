@@ -353,7 +353,7 @@ mod tests {
                 assert!(formatted_output.contains("rom-size pristine-bytes=524288 visible-bytes=524288"));
                 assert!(formatted_output.contains("save detected=none provisioned=Flash1M"));
                 assert!(formatted_output.contains("hardware detected-rtc=no provisioned-rtc=no e-reader=yes"));
-                assert!(formatted_output.contains("required-hardware features=EReader unhandled=none"));
+                assert!(formatted_output.contains("required-hardware features=EReader"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

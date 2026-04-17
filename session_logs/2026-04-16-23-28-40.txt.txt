@@ -1,0 +1,61 @@
+Session: 2026-04-16 23:28:40
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-23-15-18.txt.txt`
+- `session_logs/2026-04-16-23-04-20.txt.txt`
+
+Runbook:
+- CONTROLLED BURN RUNBOOK
+
+Chosen task:
+- Remove the always-empty GBA `unhandled_required_hardware_features` reporting seam from loader metadata and the browse/headless surfaces that only existed to display it.
+
+Why this task:
+- The current milestone is still owner-visible GBA browse/open and inspection usability, not speculative unsupported-hardware reporting.
+- In repo state, every current `GbaCartridgeHardwareFeature` variant is marked supported, so the loader's `unhandled_required_hardware_features` list was guaranteed to stay empty.
+- That empty seam was still threaded through loader metadata, browse inspection structs, headless formatting, and tests, adding churn across the active launch/inspection path without protecting any real behavior.
+- This was a low-risk controlled burn inside the active GBA path and avoided GC/Wii internals while deleting dead weight from owner-facing surfaces.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_hardware_feature.rs`.
+  - Removed `is_supported_by_current_dolrus`, which had become a tautology over the full enum.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`.
+  - Removed the redundant `unhandled_required_hardware_features` field, builder population, and accessor.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_cartridge_inspection.rs`.
+  - Removed the always-empty `unhandled` fragment from cartridge inspection output.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_field_formatter.rs`.
+  - Removed the `unhandled_required_hardware` fragment from linked-session load-report formatting.
+- Updated `dolrus/source/app/app-gba-game-library/src/gba_game_library_media.rs`.
+  - Removed the redundant browse-inspection field/accessor and stopped populating it from loader metadata.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_browse_catalog.rs`.
+  - Removed the hover-details line that only displayed the empty unhandled-hardware list.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Deleted assertions that only checked the removed always-empty list.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Adjusted the cartridge-inspection test expectation after removing the stale output fragment.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the GBA browse and headless cartridge-inspection path now carries less dead metadata and fewer no-op output branches while preserving the real required-hardware reporting that the owner can actually use.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was deletion of redundant metadata, not a new architecture choice.
+- GC/Wii internals were intentionally avoided.
+- No implementations were moved into `mod.rs` or `lib.rs`.
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs` was already dirty in the worktree and was left untouched.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - First result: failed due to one stale `app-headless` string expectation still looking for the removed `unhandled=none` fragment.
+  - Fix applied in `dolrus/source/app/app-headless/src/main.rs`.
+  - Second result: passed.
+
+Likely next step:
+- Continue controlled burn on owner-visible GBA browse/open surfaces by removing other tautological or duplicate media-reporting fields before they spread further into `app-desktop` and `app-tas-studio`.

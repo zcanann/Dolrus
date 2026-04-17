@@ -15,7 +15,6 @@ pub struct GbaCartridgeLoadMetadata {
     provisioned_save_type: Option<GbaCartridgeSaveType>,
     provisioned_tilt_sensor: bool,
     required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
-    unhandled_required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
     header: GbaCartridgeHeader,
     loaded_save_byte_count: Option<usize>,
     pristine_rom_byte_count: usize,
@@ -42,7 +41,6 @@ impl GbaCartridgeLoadMetadata {
             provisioned_save_type: detected_save_type,
             provisioned_tilt_sensor: false,
             required_hardware_features: Vec::new(),
-            unhandled_required_hardware_features: Vec::new(),
             header,
             loaded_save_byte_count: None,
             pristine_rom_byte_count,
@@ -159,20 +157,11 @@ impl GbaCartridgeLoadMetadata {
         required_hardware_features: &[GbaCartridgeHardwareFeature],
     ) -> Self {
         self.required_hardware_features = required_hardware_features.to_vec();
-        self.unhandled_required_hardware_features = required_hardware_features
-            .iter()
-            .copied()
-            .filter(|hardware_feature| !hardware_feature.is_supported_by_current_dolrus())
-            .collect();
         self
     }
 
     pub fn required_hardware_features(&self) -> &[GbaCartridgeHardwareFeature] {
         &self.required_hardware_features
-    }
-
-    pub fn unhandled_required_hardware_features(&self) -> &[GbaCartridgeHardwareFeature] {
-        &self.unhandled_required_hardware_features
     }
 
     pub fn header(&self) -> &GbaCartridgeHeader {

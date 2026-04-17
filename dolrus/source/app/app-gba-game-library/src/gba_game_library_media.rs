@@ -38,7 +38,6 @@ pub struct GbaGameLibraryRomInspection {
     provisioned_rumble: bool,
     provisioned_tilt_sensor: bool,
     required_hardware_features: Vec<String>,
-    unhandled_required_hardware_features: Vec<String>,
     pristine_rom_byte_count: usize,
     visible_rom_byte_count: usize,
 }
@@ -98,10 +97,6 @@ impl GbaGameLibraryRomInspection {
 
     pub fn required_hardware_features(&self) -> &[String] {
         &self.required_hardware_features
-    }
-
-    pub fn unhandled_required_hardware_features(&self) -> &[String] {
-        &self.unhandled_required_hardware_features
     }
 
     pub const fn pristine_rom_byte_count(&self) -> usize {
@@ -312,12 +307,6 @@ fn inspect_game_library_gba_rom_entry(cartridge_rom_file_path: &Path) -> Result<
         provisioned_tilt_sensor: cartridge_metadata.provisioned_tilt_sensor(),
         required_hardware_features: cartridge_metadata
             .required_hardware_features()
-            .iter()
-            .copied()
-            .map(format_hardware_feature)
-            .collect(),
-        unhandled_required_hardware_features: cartridge_metadata
-            .unhandled_required_hardware_features()
             .iter()
             .copied()
             .map(format_hardware_feature)
