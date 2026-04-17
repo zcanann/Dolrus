@@ -1,0 +1,43 @@
+Session date: 2026-04-17 00:40:00
+
+Summary:
+- Chose a GBA machine task outside the repeated stop/wake checkpoint-extension seam from the recent logs.
+- Implemented no-BIOS HLE `SoundBias` so it now updates the real SOUNDBIAS register instead of acting as a no-op.
+- Added direct instruction tests and owner-ROM startup loop assertions to prove the stop path clears SOUNDBIAS and the resume path restores it.
+
+Why this task:
+- README priority is still end-to-end GBA behavior with owner-visible machine correctness.
+- Recent sessions were heavily concentrated on extending the same owner-ROM stop/wake resume comparison seam; this was a smaller hardware-behavior improvement in the same active startup path without spending another session only pushing that seam one boundary farther.
+- The owner ROM already calls `SoundBias(0)` before STOP and `SoundBias(1)` after wake, so wiring that call into real MMIO state improves actual machine behavior in a live startup flow.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/sound_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_sound_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+
+Implementation details:
+- `apply_sound_bias` now reads the current SOUNDBIAS control, preserves the existing resolution bits, and switches the bias level between:
+  - `0x0000` for `SoundBias(0)`
+  - `0x0200` for any nonzero `SoundBias(...)` value
+- The write goes through the existing machine-owned audio register seam via `audio_controller.write_bias_control(...)`.
+- Added `OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS` for startup integration assertions.
+
+Verification:
+- `cd dolrus && cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_sound_tests`
+  - Passed.
+- `cd dolrus && cargo test -p emulation-gba-machine owner_rom_startup_loop_flag_service`
+  - Passed.
+- `cd dolrus && cargo test --workspace`
+  - Failed once due a locked `app_headless-...exe` linker output.
+  - After clearing the stale cargo process, the workspace build got past linking but later aborted when the `emulation_gba_machine` test process exited with Windows status `0xffffffff`.
+- `cd dolrus && cargo test -p emulation-gba-machine owner_rom_blank_save -- --test-threads=1`
+  - Passed.
+- `cd dolrus && cargo test -p emulation-gba-machine --lib -- --test-threads=1`
+  - Passed all 1181 tests.
+- `cd dolrus && $env:RUST_TEST_THREADS='1'; cargo test --workspace`
+  - Still aborted when the workspace harness reached `emulation_gba_machine`, even though the same crate passes when run directly.
+
+Notes:
+- There are unrelated existing worktree changes outside this unit, including `app-desktop-deprecated` files and multiple owner-ROM path files I did not modify.
+- The remaining `cargo test --workspace` instability appears pre-existing/environmental or harness-related rather than caused by this `SoundBias` change, because the directly-invoked `emulation-gba-machine` crate passes in full with the new code.
