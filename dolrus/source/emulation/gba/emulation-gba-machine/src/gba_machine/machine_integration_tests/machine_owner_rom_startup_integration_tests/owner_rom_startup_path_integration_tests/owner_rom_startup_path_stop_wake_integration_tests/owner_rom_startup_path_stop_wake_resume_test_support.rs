@@ -36,7 +36,7 @@ pub(super) fn build_seeded_stop_request_restaged_loop_front_handoff_machines() -
     (full_startup_entry_machine, restaged_loop_front_machine)
 }
 
-fn assert_seeded_stop_request_machine_non_register_surfaces_match(
+pub(crate) fn assert_seeded_stop_request_machine_non_register_surfaces_match(
     full_startup_entry_machine: &super::GbaMachine,
     restaged_loop_front_machine: &super::GbaMachine,
     comparison_context: &str,
