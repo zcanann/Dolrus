@@ -1,0 +1,26 @@
+Session: 2026-04-17 00:33:36
+Lane: gc_wii
+Capability advanced: GC/Wii diagnostics shared-plumbing cleanup by splitting the native desktop diagnostics selection state into focused files for live selection data, persisted restore, formatting, and shared test support without changing the main-window-facing API.
+
+Summary:
+- Split `app_desktop_main_window_gc_wii_diagnostics_selection.rs` into a thin module seam plus focused submodules for selection data/options, persisted selection restore/serialization, formatting/parsing helpers, and shared test fixtures.
+- Moved the GC/Wii diagnostics selection regressions next to the behaviors they exercise so selection-state, persistence recovery, and common-key parsing coverage no longer live in one broad file.
+- Kept the exported selection API stable for `AppDesktopMainWindowState` and its sibling GC/Wii diagnostics UI modules.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection/selection_data.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection/selection_formatting.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection/selection_persistence.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_selection/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii diagnostics cleanup unit.
+- No ADR was needed; the refactor stayed inside `app/*`, preserved the documented dependency direction, and did not change external behavior.
+
+Most likely next step:
+- Continue the same GC/Wii diagnostics cleanup by extracting another focused seam from the remaining native desktop GC/Wii diagnostics state/UI files, likely around latest-result presentation or plan-comparison detail formatting.
