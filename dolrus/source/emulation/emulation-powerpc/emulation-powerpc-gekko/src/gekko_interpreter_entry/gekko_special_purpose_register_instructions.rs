@@ -3,7 +3,8 @@ use common_errors::DolrusError;
 use crate::GekkoExecutionState;
 
 use super::gekko_decoder::{
-    POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, decode_source_register_index, decode_special_purpose_register_index, decode_target_register_index,
+    POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, decode_source_register_index,
+    decode_special_purpose_register_index, decode_target_register_index,
 };
 
 pub(super) fn execute_move_from_special_purpose_register(
@@ -14,10 +15,11 @@ pub(super) fn execute_move_from_special_purpose_register(
     let target_register_index = decode_target_register_index(instruction_word);
     let special_purpose_register_index = decode_special_purpose_register_index(instruction_word);
     let special_purpose_register_value = match special_purpose_register_index {
+        POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.count_register(),
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.link_register(),
         _ => {
             return Err(DolrusError::new(format!(
-                "gekko interpreter only supports link-register special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+                "gekko interpreter only supports count-register and link-register special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
             )));
         }
     };
@@ -36,10 +38,11 @@ pub(super) fn execute_move_to_special_purpose_register(
     let source_register_value = execution_state.general_purpose_register(source_register_index)?;
     let special_purpose_register_index = decode_special_purpose_register_index(instruction_word);
     match special_purpose_register_index {
+        POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_count_register(source_register_value),
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_link_register(source_register_value),
         _ => {
             return Err(DolrusError::new(format!(
-                "gekko interpreter only supports link-register special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+                "gekko interpreter only supports count-register and link-register special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
             )));
         }
     }

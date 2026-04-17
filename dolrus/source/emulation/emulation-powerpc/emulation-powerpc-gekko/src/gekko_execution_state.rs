@@ -7,6 +7,7 @@ use crate::GekkoLaunchState;
 pub struct GekkoExecutionState {
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
+    count_register: u32,
     link_register: u32,
     program_counter: u32,
 }
@@ -21,6 +22,7 @@ impl GekkoExecutionState {
         Self {
             machine_state_register,
             general_purpose_registers,
+            count_register: 0,
             link_register,
             program_counter,
         }
@@ -66,6 +68,17 @@ impl GekkoExecutionState {
 
     pub const fn link_register(&self) -> u32 {
         self.link_register
+    }
+
+    pub const fn count_register(&self) -> u32 {
+        self.count_register
+    }
+
+    pub fn set_count_register(
+        &mut self,
+        count_register: u32,
+    ) {
+        self.count_register = count_register;
     }
 
     pub fn set_link_register(
@@ -168,6 +181,7 @@ mod tests {
         execution_state
             .set_general_purpose_register(3, 0x8000_3200)
             .unwrap();
+        execution_state.set_count_register(0x8123_4567);
         execution_state.set_link_register(0x9000_0000);
         execution_state.set_program_counter(0x8000_3200);
 
@@ -176,6 +190,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)
         );
         assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3200);
+        assert_eq!(execution_state.count_register(), 0x8123_4567);
         assert_eq!(execution_state.link_register(), 0x9000_0000);
         assert_eq!(execution_state.program_counter(), 0x8000_3200);
         assert_eq!(execution_state.general_purpose_registers().len(), 32);

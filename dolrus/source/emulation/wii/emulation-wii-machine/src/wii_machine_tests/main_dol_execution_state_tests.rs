@@ -15,12 +15,14 @@ fn materializes_a_cpu_owned_broadway_execution_state_after_main_dol_staging() {
     execution_state
         .set_general_purpose_register(3, 0x8000_3200)
         .unwrap();
+    execution_state.set_count_register(0x1357_9BDF);
     execution_state.set_link_register(0x9000_0000);
     execution_state.set_program_counter(0x8000_3200);
     execution_state.set_machine_state_register(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true));
 
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3200);
+    assert_eq!(execution_state.count_register(), 0x1357_9BDF);
     assert_eq!(execution_state.link_register(), 0x9000_0000);
     assert_eq!(execution_state.program_counter(), 0x8000_3200);
     assert_eq!(
@@ -49,6 +51,7 @@ fn boots_to_a_cpu_owned_broadway_execution_state_in_one_call() {
 
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3100);
+    assert_eq!(execution_state.count_register(), 0);
     assert_eq!(execution_state.link_register(), 0);
     assert_eq!(execution_state.program_counter(), 0x8000_3100);
     assert_eq!(

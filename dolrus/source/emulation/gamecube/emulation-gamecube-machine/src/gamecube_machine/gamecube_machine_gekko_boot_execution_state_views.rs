@@ -25,11 +25,14 @@ impl GameCubeMachine {
             general_purpose_registers[register_index] = self.gekko_boot_state.general_purpose_register(register_index)?;
         }
 
-        Ok(GekkoExecutionState::new(
+        let mut execution_state = GekkoExecutionState::new(
             self.gekko_boot_state.machine_state_register(),
             general_purpose_registers,
             self.gekko_boot_state.link_register(),
             self.gekko_boot_state.program_counter(),
-        ))
+        );
+        execution_state.set_count_register(self.gekko_boot_state.count_register());
+
+        Ok(execution_state)
     }
 }

@@ -21,6 +21,7 @@ pub(crate) struct GameCubeMachineGekkoBootState {
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
     call_return_value_is_available: bool,
+    count_register: u32,
     link_register: u32,
     program_counter: u32,
 }
@@ -32,6 +33,7 @@ impl GameCubeMachineGekkoBootState {
             machine_state_register: cpu_model.default_machine_state_register,
             general_purpose_registers: [0; 32],
             call_return_value_is_available: false,
+            count_register: 0,
             link_register: 0,
             program_counter: 0,
         }
@@ -46,6 +48,7 @@ impl GameCubeMachineGekkoBootState {
         self.machine_state_register.data_relocation_enabled = false;
         self.general_purpose_registers = [0; 32];
         self.call_return_value_is_available = false;
+        self.count_register = 0;
         self.link_register = 0;
         self.program_counter = entry_point_address;
     }
@@ -57,6 +60,7 @@ impl GameCubeMachineGekkoBootState {
     ) {
         self.boot_phase = GameCubeMachineGekkoBootPhase::Entry;
         self.call_return_value_is_available = false;
+        self.count_register = 0;
         self.program_counter = entry_point_address;
         self.link_register = 0;
         self.general_purpose_registers[GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX] = GAMECUBE_MACHINE_APPLOADER_STACK_POINTER;
@@ -71,6 +75,7 @@ impl GameCubeMachineGekkoBootState {
     ) {
         self.boot_phase = GameCubeMachineGekkoBootPhase::Entry;
         self.call_return_value_is_available = false;
+        self.count_register = 0;
         self.program_counter = entry_point_address;
         self.link_register = 0;
         self.general_purpose_registers[GAMECUBE_MACHINE_STACK_POINTER_REGISTER_INDEX] = handoff_state.stack_pointer_register_value();
@@ -103,6 +108,7 @@ impl GameCubeMachineGekkoBootState {
     ) {
         self.boot_phase = GameCubeMachineGekkoBootPhase::Init;
         self.call_return_value_is_available = false;
+        self.count_register = 0;
         self.program_counter = init_function_address;
         self.link_register = 0;
         self.apply_apploader_callback_register_update(apploader_bootstrap_surface, GcWiiApploaderCallbackKind::Init);
@@ -115,6 +121,7 @@ impl GameCubeMachineGekkoBootState {
     ) {
         self.boot_phase = GameCubeMachineGekkoBootPhase::Main;
         self.call_return_value_is_available = false;
+        self.count_register = 0;
         self.program_counter = main_function_address;
         self.link_register = 0;
         self.apply_apploader_callback_register_update(apploader_bootstrap_surface, GcWiiApploaderCallbackKind::Main);
@@ -126,6 +133,7 @@ impl GameCubeMachineGekkoBootState {
     ) {
         self.boot_phase = GameCubeMachineGekkoBootPhase::Close;
         self.call_return_value_is_available = false;
+        self.count_register = 0;
         self.program_counter = close_function_address;
         self.link_register = 0;
     }
@@ -137,6 +145,7 @@ impl GameCubeMachineGekkoBootState {
         self.boot_phase = GameCubeMachineGekkoBootPhase::BootDol;
         self.call_return_value_is_available = false;
         self.general_purpose_registers[3] = main_dol_entry_point_address;
+        self.count_register = 0;
         self.link_register = 0;
         self.program_counter = main_dol_entry_point_address;
     }
@@ -161,6 +170,7 @@ impl GameCubeMachineGekkoBootState {
         self.machine_state_register = execution_state.machine_state_register();
         self.general_purpose_registers = *execution_state.general_purpose_registers();
         self.call_return_value_is_available = call_return_value_is_available;
+        self.count_register = execution_state.count_register();
         self.link_register = execution_state.link_register();
         self.program_counter = execution_state.program_counter();
     }
@@ -175,6 +185,10 @@ impl GameCubeMachineGekkoBootState {
 
     pub(crate) const fn link_register(&self) -> u32 {
         self.link_register
+    }
+
+    pub(crate) const fn count_register(&self) -> u32 {
+        self.count_register
     }
 
     pub(crate) const fn program_counter(&self) -> u32 {
@@ -352,6 +366,7 @@ mod tests {
         execution_state
             .set_general_purpose_register(7, 0x2468_ACE0)
             .unwrap();
+        execution_state.set_count_register(0x1357_9BDF);
 
         boot_state.capture_execution_state(&execution_state, true);
 
@@ -361,6 +376,7 @@ mod tests {
         );
         assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
         assert_eq!(boot_state.general_purpose_register(7).unwrap(), 0x2468_ACE0);
+        assert_eq!(boot_state.count_register(), 0x1357_9BDF);
         assert_eq!(boot_state.link_register(), 0x8123_4567);
         assert_eq!(boot_state.program_counter(), 0);
         assert_eq!(boot_state.try_call_return_value().unwrap(), 0x8000_3100);

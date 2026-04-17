@@ -7,12 +7,15 @@ use super::WiiMachine;
 
 impl WiiMachine {
     pub(crate) fn read_broadway_boot_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
-        Ok(BroadwayExecutionState::new(
+        let mut execution_state = BroadwayExecutionState::new(
             self.broadway_boot_state.machine_state_register(),
             self.read_broadway_general_purpose_registers()?,
             self.broadway_boot_state.link_register(),
             self.broadway_boot_state.program_counter(),
-        ))
+        );
+        execution_state.set_count_register(self.broadway_boot_state.count_register());
+
+        Ok(execution_state)
     }
 
     pub(super) fn read_broadway_general_purpose_registers(&self) -> Result<[u32; 32], DolrusError> {

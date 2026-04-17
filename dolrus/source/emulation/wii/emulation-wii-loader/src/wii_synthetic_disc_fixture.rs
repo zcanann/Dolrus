@@ -436,8 +436,8 @@ pub fn build_sample_text_section_bytes() -> [u8; 0x48] {
     write_instruction_word(&mut text_section_bytes, 0x34, 0x9D2B_0001);
     write_instruction_word(&mut text_section_bytes, 0x38, 0xA546_0004);
     write_instruction_word(&mut text_section_bytes, 0x3C, 0xB543_0002);
-    write_instruction_word(&mut text_section_bytes, 0x40, 0x7D88_03A6);
-    write_instruction_word(&mut text_section_bytes, 0x44, 0x4E80_0020);
+    write_instruction_word(&mut text_section_bytes, 0x40, 0x7D89_03A6);
+    write_instruction_word(&mut text_section_bytes, 0x44, 0x4E80_0420);
     text_section_bytes
 }
 

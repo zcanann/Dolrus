@@ -18,6 +18,7 @@ fn materializes_a_cpu_owned_gekko_execution_state_after_main_dol_staging() {
     execution_state
         .set_general_purpose_register(5, 0x1234_5678)
         .unwrap();
+    execution_state.set_count_register(0x1357_9BDF);
     execution_state.set_link_register(0x8765_4321);
     execution_state.set_program_counter(0x8000_3200);
     machine.capture_main_dol_execution_state(&execution_state);
@@ -29,6 +30,7 @@ fn materializes_a_cpu_owned_gekko_execution_state_after_main_dol_staging() {
         MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)
     );
     assert_eq!(captured_boot_state.general_purpose_register(5).unwrap(), 0x1234_5678);
+    assert_eq!(captured_boot_state.count_register(), 0x1357_9BDF);
     assert_eq!(captured_boot_state.link_register(), 0x8765_4321);
     assert_eq!(captured_boot_state.program_counter(), 0x8000_3200);
 }
@@ -47,6 +49,7 @@ fn boots_to_a_cpu_owned_gekko_execution_state_in_one_call() {
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
     );
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3100);
+    assert_eq!(execution_state.count_register(), 0);
     assert_eq!(execution_state.link_register(), 0);
     assert_eq!(execution_state.program_counter(), 0x8000_3100);
 }

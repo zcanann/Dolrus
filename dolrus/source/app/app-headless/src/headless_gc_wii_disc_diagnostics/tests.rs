@@ -207,8 +207,8 @@ fn build_sample_text_section_bytes() -> [u8; 0x48] {
         (0x34, 0x9D2B_0001),
         (0x38, 0xA546_0004),
         (0x3C, 0xB543_0002),
-        (0x40, 0x7D88_03A6),
-        (0x44, 0x4E80_0020),
+        (0x40, 0x7D89_03A6),
+        (0x44, 0x4E80_0420),
     ] {
         write_big_endian_u32(&mut text_section_bytes, instruction_offset, instruction_word);
     }

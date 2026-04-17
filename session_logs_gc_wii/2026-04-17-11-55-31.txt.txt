@@ -1,0 +1,44 @@
+Session: 2026-04-17 11:55:31
+Lane: gc_wii
+Capability advanced: GC/Wii bootability and stepped main-DOL realism by adding shared PowerPC count-register support plus unconditional `bcctr` execution, then routing the synthetic GC/Wii main-DOL fixtures through that path so the machine and headless flows exercise a less toy branch surface.
+
+Summary:
+- Added count-register state to the shared Gekko and Broadway execution surfaces, including `mfctr`/`mtctr` handling and unconditional branch-to-count-register execution alongside the existing link-register path.
+- Persisted the count register through the GC/Wii boot-state capture and execution-state reconstruction helpers so stepped execution does not silently drop the new PPC state.
+- Updated the synthetic GC/Wii main-DOL fixtures in the machine, loader, Wii synthetic-disc, and headless tests to return through `mtctr` + `bcctr`, and extended tests to cover the new PPC behavior and state capture.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_branch_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_special_purpose_register_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_branch_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_special_purpose_register_instructions.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_gekko_boot_execution_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_execution_state_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/test_support.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-loader/src/gamecube_program_loader.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_boot_execution_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_execution_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-loader/src/wii_synthetic_disc_fixture.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_boot_state/tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_diagnostics/tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_inspection/tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_main_dol_step/tests.rs`
+- `session_logs_gc_wii/2026-04-17-11-55-31.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii PPC task.
+- No ADR was needed because this stayed inside existing shared PowerPC and GC/Wii machine boundaries without changing dependency direction.
+
+Most likely next step:
+- Extend the shared PPC interpreter past unconditional register-branching into the next missing real-disc unblockers, most likely additional branch/condition-register or commonly encountered extended opcodes that appear once GC/Wii code moves beyond the synthetic bring-up payloads.
