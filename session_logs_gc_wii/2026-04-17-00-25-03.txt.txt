@@ -1,0 +1,27 @@
+Session: 2026-04-17 00:25:03
+Lane: gc_wii
+Capability advanced: GC/Wii diagnostics shared-plumbing cleanup by splitting native desktop diagnostics execution/result restoration into focused files without changing the main-window-facing API or behavior.
+
+Summary:
+- Split `app_desktop_main_window_gc_wii_diagnostics_execution.rs` into a thin module seam plus focused submodules for execution flow, restored result data, restore/path-recovery logic, and shared test fixtures.
+- Kept the existing `AppDesktopMainWindowState` integration points stable so the deprecated desktop GC/Wii diagnostics flow still uses the same high-level execution and restore entry points.
+- Moved the execution and restore regressions next to the behavior they exercise, preserving drifted-path coverage while narrowing the file that previously mixed orchestration, recovery, and fixture setup.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution/execution_runner.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution/result_data.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution/result_restore.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing GC/Wii summary split worktree changes and prior lane log intact because they are part of the same ongoing GC/Wii diagnostics cleanup thread.
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii execution cleanup unit.
+- No ADR was needed; the refactor stayed inside `app/*`, preserved the documented dependency direction, and did not change external behavior.
+
+Most likely next step:
+- Continue the same GC/Wii diagnostics cleanup by extracting another focused seam from the remaining large native desktop GC/Wii diagnostics selection/state module, especially around persisted selection restore or option formatting helpers.

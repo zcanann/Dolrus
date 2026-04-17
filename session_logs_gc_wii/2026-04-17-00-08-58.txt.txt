@@ -1,0 +1,26 @@
+Session: 2026-04-17 00:08:58
+Lane: gc_wii
+Capability advanced: GC/Wii diagnostics shared-plumbing cleanup by splitting the shared desktop summary/formatting seam into focused files without changing the public API used by the current desktop entry points.
+
+Summary:
+- Split `app_desktop_gc_wii_diagnostics_summary.rs` into a thin module seam plus focused submodules for summary data, artifact loading, execution formatting, and shared test support.
+- Kept the existing exported API stable so both `app-desktop` and the deprecated native desktop GC/Wii diagnostics flow continue using the same summary-loading and formatting entry points.
+- Re-homed the summary and formatter regressions next to the behavior they exercise, reducing one broad GC/Wii plumbing file into named responsibilities that are easier to extend without mixing loading, formatting, and test fixture setup.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary/summary_data.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary/summary_loader.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary/execution_formatter.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary/test_support.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii cleanup unit.
+- No ADR was needed; the refactor stayed inside `app/*`, preserved the documented dependency direction, and did not change the crate's external behavior surface.
+
+Most likely next step:
+- Continue the same GC/Wii diagnostics cleanup by extracting one of the larger native desktop state files in `app_desktop_main_window/` around diagnostics selection or execution so path-recovery, plan comparison, and UI presentation seams stay narrow.
