@@ -1,0 +1,26 @@
+Session: 2026-04-17 02:01:20
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability and maintainability by shrinking the new direct inspect path down to the only implemented behavior, so future GC/Wii work is not routed through speculative multi-action scaffolding.
+
+Summary:
+- Removed the speculative `AppDesktopMainWindowGcWiiDirectExecutionKind` and `AppDesktopMainWindowGcWiiDirectExecutionOutput` layers from the native GC/Wii direct-execution path because the dock currently supports only direct inspection.
+- Collapsed the pending direct-execution worker channel to carry the inspection output string directly, and simplified the main-window output-source tracking from nested `Direct(kind)` state to a single `DirectInspection` case.
+- Kept the user-visible behavior unchanged: the status line, Output dock pending text, and latest-output source label still report GC/Wii direct inspection exactly as before.
+- Updated focused GC/Wii desktop tests so they validate the inspection-only path directly instead of preserving unused future-proofing types.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-02-01-20.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii controlled-burn unit.
+- No ADR was needed because this session only removed speculative plumbing; it did not introduce a new architectural rule.
+
+Most likely next step:
+- Apply the same controlled-burn standard to the remaining GC/Wii direct-execution plumbing and command surfaces, or add the boot-state action only when the code actually needs a second concrete direct-execution behavior.

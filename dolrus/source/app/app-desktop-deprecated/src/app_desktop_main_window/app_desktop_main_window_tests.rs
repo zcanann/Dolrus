@@ -14,7 +14,6 @@ use super::app_desktop_main_window_command_preview::{
 use super::app_desktop_main_window_gc_wii_artifact_open::{AppDesktopMainWindowGcWiiArtifactKind, AppDesktopMainWindowGcWiiOpenTarget};
 use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
-use super::app_desktop_main_window_gc_wii_direct_execution::{AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionOutput};
 use super::app_desktop_main_window_gc_wii_latest_result::{build_gc_wii_latest_result_manifest_detail, build_gc_wii_latest_result_secondary_detail};
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
 use super::app_desktop_main_window_launch_failure::{AppDesktopMainWindowLaunchFailure, build_launch_failure_summary_lines};
@@ -1114,10 +1113,7 @@ fn poll_pending_gc_wii_direct_execution_result_records_inspection_output_without
     main_window_state.last_gc_wii_diagnostics_result = Some(last_gc_wii_diagnostics_result.clone());
     main_window_state.pending_gc_wii_direct_execution_receiver = Some(direct_execution_receiver);
     direct_execution_sender
-        .send(Ok(AppDesktopMainWindowGcWiiDirectExecutionOutput {
-            kind: AppDesktopMainWindowGcWiiDirectExecutionKind::Inspect,
-            formatted_output: "Dolrus headless GC/Wii disc inspection completed.".to_owned(),
-        }))
+        .send(Ok("Dolrus headless GC/Wii disc inspection completed.".to_owned()))
         .unwrap();
 
     main_window_state.poll_pending_gc_wii_direct_execution_result(&eframe::egui::Context::default());
@@ -1129,9 +1125,7 @@ fn poll_pending_gc_wii_direct_execution_result_records_inspection_output_without
     );
     assert_eq!(
         main_window_state.last_gc_wii_output_kind,
-        Some(super::AppDesktopMainWindowGcWiiOutputKind::Direct(
-            AppDesktopMainWindowGcWiiDirectExecutionKind::Inspect
-        ))
+        Some(super::AppDesktopMainWindowGcWiiOutputKind::DirectInspection)
     );
     assert!(
         main_window_state
