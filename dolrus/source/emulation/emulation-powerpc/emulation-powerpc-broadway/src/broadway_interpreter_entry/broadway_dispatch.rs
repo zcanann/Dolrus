@@ -3,15 +3,20 @@ use emulation_powerpc_interpreter::{InterpreterStepBudget, InterpreterStopReason
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
 
-use super::broadway_branch_instructions::{execute_branch_conditional_to_register, execute_branch_immediate};
+use super::broadway_branch_instructions::{execute_branch_conditional_immediate, execute_branch_conditional_to_register, execute_branch_immediate};
 use super::broadway_decoder::{
     POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
-    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
-    POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU,
-    POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB,
-    POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
+    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE, POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU,
+    POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
+    POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
+    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
 };
-use super::broadway_immediate_instructions::{execute_add_immediate, execute_add_immediate_shifted, execute_or_immediate, execute_or_immediate_shifted};
+use super::broadway_immediate_instructions::{
+    execute_add_immediate, execute_add_immediate_shifted, execute_compare_immediate, execute_compare_logical_immediate, execute_or_immediate,
+    execute_or_immediate_shifted,
+};
 use super::broadway_logical_instructions::execute_logical_or;
 use super::broadway_memory_instructions::{
     execute_load_byte_and_zero, execute_load_byte_and_zero_with_update, execute_load_halfword_and_zero, execute_load_halfword_and_zero_with_update,
@@ -53,8 +58,13 @@ where
 {
     let primary_opcode = instruction_word >> 26;
     match primary_opcode {
+        POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE => execute_compare_logical_immediate(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE => execute_compare_immediate(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_ADDI => execute_add_immediate(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_ADDIS => execute_add_immediate_shifted(execution_state, current_instruction_address, instruction_word),
+        POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE => {
+            execute_branch_conditional_immediate(execution_state, current_instruction_address, instruction_word)
+        }
         POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE => execute_branch_immediate(execution_state, current_instruction_address, instruction_word),
         POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER => {
             execute_branch_conditional_to_register(execution_state, current_instruction_address, instruction_word)

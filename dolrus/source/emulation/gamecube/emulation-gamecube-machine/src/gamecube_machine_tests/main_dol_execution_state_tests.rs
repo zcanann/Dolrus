@@ -14,25 +14,28 @@ fn materializes_a_cpu_owned_gekko_execution_state_after_main_dol_staging() {
         .unwrap();
 
     let mut execution_state = machine.read_main_dol_execution_state().unwrap();
-    execution_state.set_machine_state_register(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true));
     execution_state
         .set_general_purpose_register(5, 0x1234_5678)
         .unwrap();
+    execution_state.set_condition_register(0x4000_2000);
     execution_state.set_count_register(0x1357_9BDF);
-    execution_state.set_link_register(0x8765_4321);
-    execution_state.set_program_counter(0x8000_3200);
     machine.capture_main_dol_execution_state(&execution_state);
 
     let captured_boot_state = machine.gekko_boot_state();
+    let recaptured_execution_state = machine.read_main_dol_execution_state().unwrap();
 
     assert_eq!(
         captured_boot_state.machine_state_register(),
-        MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
     );
     assert_eq!(captured_boot_state.general_purpose_register(5).unwrap(), 0x1234_5678);
+    assert_eq!(captured_boot_state.condition_register(), 0x4000_2000);
     assert_eq!(captured_boot_state.count_register(), 0x1357_9BDF);
-    assert_eq!(captured_boot_state.link_register(), 0x8765_4321);
-    assert_eq!(captured_boot_state.program_counter(), 0x8000_3200);
+    assert_eq!(captured_boot_state.link_register(), 0);
+    assert_eq!(captured_boot_state.program_counter(), 0x8000_3100);
+    assert_eq!(recaptured_execution_state.general_purpose_register(5).unwrap(), 0x1234_5678);
+    assert_eq!(recaptured_execution_state.condition_register(), 0x4000_2000);
+    assert_eq!(recaptured_execution_state.count_register(), 0x1357_9BDF);
 }
 
 #[test]
@@ -49,6 +52,7 @@ fn boots_to_a_cpu_owned_gekko_execution_state_in_one_call() {
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
     );
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3100);
+    assert_eq!(execution_state.condition_register(), 0);
     assert_eq!(execution_state.count_register(), 0);
     assert_eq!(execution_state.link_register(), 0);
     assert_eq!(execution_state.program_counter(), 0x8000_3100);

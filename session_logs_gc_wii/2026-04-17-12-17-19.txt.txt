@@ -1,0 +1,45 @@
+Session: 2026-04-17 12:17:19
+Lane: gc_wii
+Capability advanced: GC/Wii bootability and stepped execution realism by adding shared PowerPC condition-register support, first conditional compare/branch behavior, and preserving that extra PPC state when GC/Wii main-DOL execution snapshots are recaptured.
+
+Summary:
+- Added shared Gekko/Broadway condition-register state plus `cmpwi`/`cmplwi`, conditional `bc`/`bclr`/`bcctr` evaluation, and record-form `or.` updates so GC/Wii stepped execution can move beyond unconditional-only branch flows.
+- Preserved the new condition register alongside CTR when GC/Wii boot/main-DOL execution state is captured back into machine boot snapshots and then re-materialized, fixing a nearby bug where recaptured main-DOL execution state dropped non-launch PPC state.
+- Extended Broadway interpreter coverage, GameCube main-RAM execution coverage, and GC/Wii main-DOL execution-state tests to pin the new compare/branch behavior and the restored PPC state plumbing.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_branch_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_immediate_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_entry/gekko_logical_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_branch_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_decoder.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_dispatch.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_immediate_instructions.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_logical_instructions.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_gekko_boot_execution_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_execution_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_boot_execution_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_execution_state_tests.rs`
+- `session_logs_gc_wii/2026-04-17-12-17-19.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-powerpc-broadway -p emulation-powerpc-gekko -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii shared PPC task.
+- No ADR was needed because this stayed inside the existing shared PowerPC and GC/Wii machine boundaries without changing dependency direction.
+
+Most likely next step:
+- Keep extending the shared PPC surface with the next common GC/Wii bring-up opcodes that usually pair with this new CR path, most likely register-compare and/or CR logical/system-register instructions that appear once real code moves past immediate compare-and-branch sequences.

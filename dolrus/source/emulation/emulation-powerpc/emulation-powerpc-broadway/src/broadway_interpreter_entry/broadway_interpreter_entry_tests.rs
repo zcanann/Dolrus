@@ -9,10 +9,11 @@ use crate::{BroadwayExecutionState, BroadwayMemoryAccess, execute_broadway_instr
 use super::broadway_decoder::{
     POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE, POWERPC_OR_SECONDARY_OPCODE,
-    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED,
-    POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU, POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ,
-    POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI, POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU,
-    POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU, POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
+    POWERPC_PRIMARY_OPCODE_ADDI, POWERPC_PRIMARY_OPCODE_ADDIS, POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE, POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE,
+    POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE, POWERPC_PRIMARY_OPCODE_EXTENDED, POWERPC_PRIMARY_OPCODE_LBZ, POWERPC_PRIMARY_OPCODE_LBZU,
+    POWERPC_PRIMARY_OPCODE_LHZ, POWERPC_PRIMARY_OPCODE_LHZU, POWERPC_PRIMARY_OPCODE_LWZ, POWERPC_PRIMARY_OPCODE_LWZU, POWERPC_PRIMARY_OPCODE_ORI,
+    POWERPC_PRIMARY_OPCODE_ORIS, POWERPC_PRIMARY_OPCODE_STB, POWERPC_PRIMARY_OPCODE_STBU, POWERPC_PRIMARY_OPCODE_STH, POWERPC_PRIMARY_OPCODE_STHU,
+    POWERPC_PRIMARY_OPCODE_STW, POWERPC_PRIMARY_OPCODE_STWU,
 };
 
 #[test]
@@ -91,6 +92,55 @@ fn executes_addis_ori_and_oris_sequences_while_advancing_the_program_counter() {
     assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x8171_2345);
     assert_eq!(execution_state.program_counter(), 0x8000_3114);
     assert_eq!(execution_state.link_register(), 0);
+}
+
+#[test]
+fn executes_compare_immediate_and_conditional_branch_immediate_sequences() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 1;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3100,
+    );
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (0x8000_3100, encode_compare_immediate_instruction(0, 4, 0)),
+        (0x8000_3104, encode_branch_conditional_instruction(4, 2, 0xC, false, false)),
+        (0x8000_3108, encode_add_immediate_instruction(5, 0, 0x1111)),
+        (0x8000_3110, encode_add_immediate_instruction(5, 0, 0x2222)),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(3), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x4000_0000);
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0x2222);
+    assert_eq!(execution_state.program_counter(), 0x8000_3114);
+}
+
+#[test]
+fn executes_ctr_controlled_conditional_branch_immediate_sequences() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_count_register(2);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (0x8000_3100, encode_branch_conditional_instruction(16, 0, 0x8, false, false)),
+        (0x8000_3108, encode_add_immediate_instruction(7, 0, 0x1234)),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(2), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.count_register(), 1);
+    assert_eq!(execution_state.general_purpose_register(7).unwrap(), 0x1234);
+    assert_eq!(execution_state.program_counter(), 0x8000_310C);
 }
 
 #[test]
@@ -231,25 +281,24 @@ fn executes_unconditional_branch_to_count_register_and_clears_the_alignment_bits
 }
 
 #[test]
-fn rejects_conditional_branch_to_link_until_condition_register_support_exists() {
+fn executes_conditional_branch_to_link_register_when_the_condition_register_matches() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
         [0; 32],
         0x8123_4560,
         0x8000_3100,
     );
+    execution_state.set_condition_register(0);
     let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, 0x4C82_0020)]);
 
-    let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap_err();
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
 
-    assert_eq!(
-        execution_error.message(),
-        "broadway interpreter only supports unconditional branch-to-link instructions today but received opcode 0x4C820020 at 0x80003100"
-    );
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.program_counter(), 0x8123_4560);
 }
 
 #[test]
-fn rejects_conditional_branch_to_count_until_condition_register_support_exists() {
+fn executes_conditional_branch_to_count_register_when_the_condition_register_matches() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
         [0; 32],
@@ -257,13 +306,31 @@ fn rejects_conditional_branch_to_count_until_condition_register_support_exists()
         0x8000_3100,
     );
     execution_state.set_count_register(0x8123_4560);
+    execution_state.set_condition_register(0);
     let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, 0x4C82_0420)]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.program_counter(), 0x8123_4560);
+}
+
+#[test]
+fn rejects_branch_to_count_register_forms_that_attempt_to_decrement_ctr() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_count_register(0x8123_4560);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, 0x4C02_0420)]);
 
     let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap_err();
 
     assert_eq!(
         execution_error.message(),
-        "broadway interpreter only supports unconditional branch-to-count instructions today but received opcode 0x4C820420 at 0x80003100"
+        "broadway interpreter cannot execute branch-to-count opcode 0x4C020420 at 0x80003100 because decrement-and-test CTR forms are invalid for bcctr"
     );
 }
 
@@ -286,7 +353,7 @@ fn rejects_non_link_register_special_purpose_moves_until_more_sprs_are_modeled()
 }
 
 #[test]
-fn rejects_record_form_logical_or_until_condition_register_support_exists() {
+fn executes_record_form_logical_or_and_updates_condition_register_zero() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
         [0; 32],
@@ -295,12 +362,11 @@ fn rejects_record_form_logical_or_until_condition_register_support_exists() {
     );
     let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_logical_or_instruction(6, 11, 7, true))]);
 
-    let execution_error = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap_err();
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
 
-    assert_eq!(
-        execution_error.message(),
-        "broadway interpreter only supports non-record logical or instructions today but received opcode 0x7CCB3B79 at 0x80003100"
-    );
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(11).unwrap(), 0);
+    assert_eq!(execution_state.condition_register(), 0x2000_0000);
 }
 
 #[test]
@@ -568,6 +634,31 @@ fn encode_branch_immediate_instruction(
     assert_eq!(branch_target_offset & 0x3, 0);
 
     (POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE << 26) | ((branch_target_offset as u32) & 0x03FF_FFFC) | (u32::from(absolute_addressing) << 1) | u32::from(link)
+}
+
+fn encode_branch_conditional_instruction(
+    branch_options: u32,
+    branch_condition_bit_index: u32,
+    branch_target_offset: i16,
+    absolute_addressing: bool,
+    link: bool,
+) -> u32 {
+    assert_eq!(branch_target_offset & 0x3, 0);
+
+    (POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE << 26)
+        | (branch_options << 21)
+        | (branch_condition_bit_index << 16)
+        | (u32::from(branch_target_offset as u16) & 0xFFFC)
+        | (u32::from(absolute_addressing) << 1)
+        | u32::from(link)
+}
+
+fn encode_compare_immediate_instruction(
+    condition_register_field_index: u32,
+    register_index: u32,
+    immediate_value: i16,
+) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE << 26) | (condition_register_field_index << 23) | (register_index << 16) | u32::from(immediate_value as u16)
 }
 
 fn encode_add_immediate_instruction(

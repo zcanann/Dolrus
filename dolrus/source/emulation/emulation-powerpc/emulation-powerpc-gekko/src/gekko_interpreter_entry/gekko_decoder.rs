@@ -2,8 +2,11 @@ use common_errors::DolrusError;
 
 use crate::GekkoExecutionState;
 
+pub(super) const POWERPC_PRIMARY_OPCODE_COMPARE_LOGICAL_IMMEDIATE: u32 = 10;
+pub(super) const POWERPC_PRIMARY_OPCODE_COMPARE_IMMEDIATE: u32 = 11;
 pub(super) const POWERPC_PRIMARY_OPCODE_ADDI: u32 = 14;
 pub(super) const POWERPC_PRIMARY_OPCODE_ADDIS: u32 = 15;
+pub(super) const POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_IMMEDIATE: u32 = 16;
 pub(super) const POWERPC_PRIMARY_OPCODE_BRANCH_IMMEDIATE: u32 = 18;
 pub(super) const POWERPC_PRIMARY_OPCODE_BRANCH_CONDITIONAL_TO_REGISTER: u32 = 19;
 pub(super) const POWERPC_PRIMARY_OPCODE_ORI: u32 = 24;
@@ -26,7 +29,6 @@ pub(super) const POWERPC_BRANCH_CONDITIONAL_TO_COUNT_SECONDARY_OPCODE: u32 = 528
 pub(super) const POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 339;
 pub(super) const POWERPC_OR_SECONDARY_OPCODE: u32 = 444;
 pub(super) const POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 467;
-pub(super) const POWERPC_UNCONDITIONAL_BRANCH_OPTIONS: u32 = 20;
 pub(super) const POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 9;
 pub(super) const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
 
@@ -73,6 +75,18 @@ pub(super) fn decode_signed_immediate(instruction_word: u32) -> i32 {
     (instruction_word as i16) as i32
 }
 
+pub(super) fn decode_unsigned_immediate(instruction_word: u32) -> u32 {
+    instruction_word & 0xFFFF
+}
+
+pub(super) fn decode_condition_register_field_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 23) & 0x7) as usize
+}
+
+pub(super) fn decode_compare_word_length_is_64_bit(instruction_word: u32) -> bool {
+    ((instruction_word >> 21) & 1) != 0
+}
+
 pub(super) fn decode_effective_address(
     execution_state: &GekkoExecutionState,
     instruction_word: u32,
@@ -89,4 +103,16 @@ pub(super) fn decode_effective_address(
 
 pub(super) fn decode_branch_immediate_offset(instruction_word: u32) -> i32 {
     ((instruction_word & 0x03FF_FFFC) as i32) << 6 >> 6
+}
+
+pub(super) fn decode_branch_condition_bit_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 16) & 0x1F) as usize
+}
+
+pub(super) fn decode_branch_options(instruction_word: u32) -> u32 {
+    (instruction_word >> 21) & 0x1F
+}
+
+pub(super) fn decode_branch_conditional_offset(instruction_word: u32) -> i32 {
+    ((instruction_word & 0x0000_FFFC) as i32) << 16 >> 16
 }

@@ -23,8 +23,10 @@ impl WiiMachine {
     }
 
     pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
-        self.read_main_dol_launch_state()
-            .map(BroadwayExecutionState::from)
+        let mut execution_state = BroadwayExecutionState::from(self.read_main_dol_launch_state()?);
+        execution_state.set_condition_register(self.broadway_boot_state.condition_register());
+        execution_state.set_count_register(self.broadway_boot_state.count_register());
+        Ok(execution_state)
     }
 
     fn validate_main_dol_launch_boundary(&self) -> Result<(), DolrusError> {

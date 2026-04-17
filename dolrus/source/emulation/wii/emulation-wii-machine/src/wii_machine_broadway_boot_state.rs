@@ -20,6 +20,7 @@ pub(crate) struct WiiMachineBroadwayBootState {
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
     call_return_value_is_available: bool,
+    condition_register: u32,
     count_register: u32,
     link_register: u32,
     program_counter: u32,
@@ -34,6 +35,7 @@ impl WiiMachineBroadwayBootState {
             machine_state_register: cpu_model.default_machine_state_register,
             general_purpose_registers: [0; 32],
             call_return_value_is_available: false,
+            condition_register: 0,
             count_register: 0,
             link_register: 0,
             program_counter: 0,
@@ -47,6 +49,7 @@ impl WiiMachineBroadwayBootState {
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Entry;
         self.call_return_value_is_available = false;
+        self.condition_register = 0;
         self.count_register = 0;
         self.program_counter = entry_point_address;
         self.link_register = 0;
@@ -61,6 +64,7 @@ impl WiiMachineBroadwayBootState {
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Init;
         self.call_return_value_is_available = false;
+        self.condition_register = 0;
         self.count_register = 0;
         self.program_counter = init_function_address;
         self.link_register = 0;
@@ -74,6 +78,7 @@ impl WiiMachineBroadwayBootState {
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Main;
         self.call_return_value_is_available = false;
+        self.condition_register = 0;
         self.count_register = 0;
         self.program_counter = main_function_address;
         self.link_register = 0;
@@ -86,6 +91,7 @@ impl WiiMachineBroadwayBootState {
     ) {
         self.apploader_phase = WiiMachineApploaderPhase::Close;
         self.call_return_value_is_available = false;
+        self.condition_register = 0;
         self.count_register = 0;
         self.program_counter = close_function_address;
         self.link_register = 0;
@@ -115,6 +121,7 @@ impl WiiMachineBroadwayBootState {
         self.apploader_phase = WiiMachineApploaderPhase::BootDol;
         self.boot_main_dol_entry_point_address = main_dol_entry_point_address;
         self.call_return_value_is_available = false;
+        self.condition_register = 0;
         self.count_register = 0;
         self.program_counter = main_dol_entry_point_address;
         self.link_register = 0;
@@ -140,6 +147,7 @@ impl WiiMachineBroadwayBootState {
         self.machine_state_register = execution_state.machine_state_register();
         self.general_purpose_registers = *execution_state.general_purpose_registers();
         self.call_return_value_is_available = call_return_value_is_available;
+        self.condition_register = execution_state.condition_register();
         self.count_register = execution_state.count_register();
         self.link_register = execution_state.link_register();
         self.program_counter = execution_state.program_counter();
@@ -163,6 +171,10 @@ impl WiiMachineBroadwayBootState {
 
     pub(crate) const fn link_register(&self) -> u32 {
         self.link_register
+    }
+
+    pub(crate) const fn condition_register(&self) -> u32 {
+        self.condition_register
     }
 
     pub(crate) const fn count_register(&self) -> u32 {
@@ -380,6 +392,7 @@ mod tests {
         execution_state
             .set_general_purpose_register(7, 0x2468_ACE0)
             .unwrap();
+        execution_state.set_condition_register(0x4000_2000);
         execution_state.set_count_register(0x1357_9BDF);
 
         boot_state.capture_execution_state(&execution_state, true);
@@ -395,6 +408,7 @@ mod tests {
         );
         assert_eq!(boot_state.general_purpose_register(3).unwrap(), 0x8000_3100);
         assert_eq!(boot_state.general_purpose_register(7).unwrap(), 0x2468_ACE0);
+        assert_eq!(boot_state.condition_register(), 0x4000_2000);
         assert_eq!(boot_state.count_register(), 0x1357_9BDF);
         assert_eq!(boot_state.link_register(), 0x8123_4567);
         assert_eq!(boot_state.program_counter(), 0);

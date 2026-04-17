@@ -230,6 +230,44 @@ fn executes_the_staged_main_dol_entry_stub_through_the_gamecube_machine_fetch_su
 }
 
 #[test]
+fn executes_conditional_compare_and_branch_sequences_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 1;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_compare_immediate_instruction(0, 3, 0))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_branch_conditional_instruction(4, 2, 0xC, false, false))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3408, encode_add_immediate_instruction(4, 0, 0x1111))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3410, encode_add_immediate_instruction(4, 0, 0x2222))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 3)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(3, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.condition_register(), 0x4000_0000);
+    assert_eq!(execution_state.general_purpose_register(4).unwrap(), 0x2222);
+    assert_eq!(execution_state.program_counter(), 0x8000_3414);
+}
+
+#[test]
 fn captures_the_first_main_dol_mem1_reads_when_requested() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -320,4 +358,37 @@ fn surfaces_mem1_fetch_failures_with_the_current_program_counter() {
         "gamecube main RAM byte range 0x81800000..0x81800004 exceeds the MEM1 limit 0x81800000"
     );
     assert_eq!(execution_state.program_counter(), 0x8180_0000);
+}
+
+fn encode_add_immediate_instruction(
+    destination_register_index: u32,
+    base_register_index: u32,
+    immediate_value: i16,
+) -> u32 {
+    (14 << 26) | (destination_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+}
+
+fn encode_compare_immediate_instruction(
+    condition_register_field_index: u32,
+    register_index: u32,
+    immediate_value: i16,
+) -> u32 {
+    (11 << 26) | (condition_register_field_index << 23) | (register_index << 16) | u32::from(immediate_value as u16)
+}
+
+fn encode_branch_conditional_instruction(
+    branch_options: u32,
+    branch_condition_bit_index: u32,
+    branch_target_offset: i16,
+    absolute_addressing: bool,
+    link: bool,
+) -> u32 {
+    assert_eq!(branch_target_offset & 0x3, 0);
+
+    (16 << 26)
+        | (branch_options << 21)
+        | (branch_condition_bit_index << 16)
+        | (u32::from(branch_target_offset as u16) & 0xFFFC)
+        | (u32::from(absolute_addressing) << 1)
+        | u32::from(link)
 }

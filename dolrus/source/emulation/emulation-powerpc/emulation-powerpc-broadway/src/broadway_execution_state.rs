@@ -7,6 +7,7 @@ use crate::BroadwayLaunchState;
 pub struct BroadwayExecutionState {
     machine_state_register: MachineStateRegister,
     general_purpose_registers: [u32; 32],
+    condition_register: u32,
     count_register: u32,
     link_register: u32,
     program_counter: u32,
@@ -22,6 +23,7 @@ impl BroadwayExecutionState {
         Self {
             machine_state_register,
             general_purpose_registers,
+            condition_register: 0,
             count_register: 0,
             link_register,
             program_counter,
@@ -41,6 +43,10 @@ impl BroadwayExecutionState {
 
     pub const fn general_purpose_registers(&self) -> &[u32; 32] {
         &self.general_purpose_registers
+    }
+
+    pub const fn condition_register(&self) -> u32 {
+        self.condition_register
     }
 
     pub fn general_purpose_register(
@@ -63,6 +69,42 @@ impl BroadwayExecutionState {
             .get_mut(register_index)
             .ok_or_else(|| DolrusError::new(format!("broadway execution state register index {register_index} is out of range")))?;
         *register = register_value;
+        Ok(())
+    }
+
+    pub fn set_condition_register(
+        &mut self,
+        condition_register: u32,
+    ) {
+        self.condition_register = condition_register;
+    }
+
+    pub fn condition_register_bit(
+        &self,
+        bit_index: usize,
+    ) -> Result<bool, DolrusError> {
+        if bit_index >= 32 {
+            return Err(DolrusError::new(format!(
+                "broadway execution state condition register bit index {bit_index} is out of range"
+            )));
+        }
+
+        Ok(((self.condition_register >> (31 - bit_index)) & 1) != 0)
+    }
+
+    pub fn set_condition_register_field(
+        &mut self,
+        field_index: usize,
+        field_value: u8,
+    ) -> Result<(), DolrusError> {
+        if field_index >= 8 {
+            return Err(DolrusError::new(format!(
+                "broadway execution state condition register field index {field_index} is out of range"
+            )));
+        }
+
+        let shift = 28 - (field_index * 4);
+        self.condition_register = (self.condition_register & !(0xFu32 << shift)) | ((u32::from(field_value) & 0xF) << shift);
         Ok(())
     }
 
@@ -181,6 +223,7 @@ mod tests {
         execution_state
             .set_general_purpose_register(3, 0x8000_3200)
             .unwrap();
+        execution_state.set_condition_register(0x2468_0000);
         execution_state.set_count_register(0x8123_4567);
         execution_state.set_link_register(0x9000_0000);
         execution_state.set_program_counter(0x8000_3200);
@@ -190,6 +233,7 @@ mod tests {
             MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true)
         );
         assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3200);
+        assert_eq!(execution_state.condition_register(), 0x2468_0000);
         assert_eq!(execution_state.count_register(), 0x8123_4567);
         assert_eq!(execution_state.link_register(), 0x9000_0000);
         assert_eq!(execution_state.program_counter(), 0x8000_3200);
@@ -212,5 +256,44 @@ mod tests {
 
         assert_eq!(read_error.message(), "broadway execution state register index 32 is out of range");
         assert_eq!(write_error.message(), "broadway execution state register index 32 is out of range");
+    }
+
+    #[test]
+    fn reads_and_writes_condition_register_bits_and_fields() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            [0; 32],
+            0,
+            0x8000_3100,
+        );
+
+        execution_state.set_condition_register(0x4000_0000);
+        execution_state.set_condition_register_field(4, 0x2).unwrap();
+
+        assert_eq!(execution_state.condition_register(), 0x4000_2000);
+        assert!(execution_state.condition_register_bit(1).unwrap());
+        assert!(execution_state.condition_register_bit(18).unwrap());
+        assert!(!execution_state.condition_register_bit(2).unwrap());
+    }
+
+    #[test]
+    fn rejects_out_of_range_condition_register_indexes() {
+        let mut execution_state = BroadwayExecutionState::new(
+            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+            [0; 32],
+            0,
+            0x8000_3100,
+        );
+
+        let bit_error = execution_state.condition_register_bit(32).unwrap_err();
+        let field_error = execution_state
+            .set_condition_register_field(8, 0xF)
+            .unwrap_err();
+
+        assert_eq!(bit_error.message(), "broadway execution state condition register bit index 32 is out of range");
+        assert_eq!(
+            field_error.message(),
+            "broadway execution state condition register field index 8 is out of range"
+        );
     }
 }
