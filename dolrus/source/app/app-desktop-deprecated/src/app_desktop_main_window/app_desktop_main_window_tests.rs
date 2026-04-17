@@ -409,6 +409,121 @@ fn build_last_gc_wii_diagnostics_plan_for_rerun_returns_the_persisted_plan_witho
 }
 
 #[test]
+fn build_current_gc_wii_diagnostics_plan_comparison_summary_reports_a_matching_live_selection() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-match");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    let mut diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-selection-match",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        Some(PathBuf::from("C:/roms/gc-ipl.bin")),
+        "C:/captures/gc-wii-selection-match",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    diagnostics_result.diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+        &temporary_repository_root.join("dolrus"),
+        &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario Galaxy.iso")).with_gamecube_ipl_file_path(PathBuf::from("C:/roms/gc-ipl.bin")),
+    )
+    .unwrap();
+    main_window_state.last_gc_wii_diagnostics_result = Some(diagnostics_result);
+    main_window_state.set_selected_gc_wii_disc_file_path(PathBuf::from("C:/roms/Mario Galaxy.iso"));
+    main_window_state.set_selected_gamecube_ipl_file_path(PathBuf::from("C:/roms/gc-ipl.bin"));
+
+    let comparison_summary = main_window_state
+        .build_current_gc_wii_diagnostics_plan_comparison_summary()
+        .unwrap();
+
+    assert_eq!(
+        comparison_summary.primary_detail,
+        "Current dock selection matches the latest successful diagnostics plan."
+    );
+    assert_eq!(
+        comparison_summary.secondary_detail.as_deref(),
+        Some("Run, Run Again, and copied commands all target the same disc and bundle settings.")
+    );
+    assert_eq!(comparison_summary.trailing_text, "Matches");
+    assert!(comparison_summary.is_ok);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_current_gc_wii_diagnostics_plan_comparison_summary_reports_a_missing_live_selection() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-missing");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.last_gc_wii_diagnostics_result = Some(build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-selection-missing",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        "C:/captures/gc-wii-selection-missing",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    ));
+
+    let comparison_summary = main_window_state
+        .build_current_gc_wii_diagnostics_plan_comparison_summary()
+        .unwrap();
+
+    assert_eq!(comparison_summary.trailing_text, "No live selection");
+    assert!(!comparison_summary.is_ok);
+    assert!(
+        comparison_summary
+            .primary_detail
+            .contains("Run Again will reuse the latest successful diagnostics plan.")
+    );
+    assert_eq!(comparison_summary.secondary_detail.as_deref(), Some("Last disc: C:/roms/Mario Galaxy.iso"));
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn build_current_gc_wii_diagnostics_plan_comparison_summary_lists_changed_fields() {
+    let temporary_repository_root = create_temporary_repository_layout("gc-wii-selection-different");
+    let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_test_browse_catalog());
+    main_window_state.main_window_state_file_path = None;
+    let mut diagnostics_result = build_test_gc_wii_diagnostics_result(
+        &temporary_repository_root,
+        "gc-wii-selection-different",
+        PathBuf::from("C:/roms/Mario Galaxy.iso"),
+        None,
+        "C:/captures/gc-wii-selection-different",
+        "Wii",
+        "RMGE01",
+        "Mario Galaxy",
+    );
+    diagnostics_result.diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+        &temporary_repository_root.join("dolrus"),
+        &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario Galaxy.iso")),
+    )
+    .unwrap();
+    main_window_state.last_gc_wii_diagnostics_result = Some(diagnostics_result);
+    main_window_state.set_selected_gc_wii_disc_file_path(PathBuf::from("C:/roms/Wind Waker.gcm"));
+    main_window_state.set_gc_wii_main_dol_instruction_count(18);
+    main_window_state.gc_wii_common_key_input_index = 1;
+    main_window_state.gc_wii_common_key_input_hex = "42424242424242424242424242424242".to_owned();
+    main_window_state.add_or_update_gc_wii_common_key_from_input();
+
+    let comparison_summary = main_window_state
+        .build_current_gc_wii_diagnostics_plan_comparison_summary()
+        .unwrap();
+
+    assert_eq!(comparison_summary.trailing_text, "3 changed");
+    assert!(!comparison_summary.is_ok);
+    assert_eq!(
+        comparison_summary.secondary_detail.as_deref(),
+        Some("Changed: disc, main-DOL instructions, Wii common keys.")
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn launch_last_gc_wii_diagnostics_again_requires_a_successful_result() {
     let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
 

@@ -1,0 +1,26 @@
+Session: 2026-04-16 21:49:35
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow by surfacing whether the current docked diagnostics selection still matches the latest successful bundle, so rerun and copied-command decisions are informed before the owner launches again.
+
+Summary:
+- Added a focused GC/Wii diagnostics plan-comparison summary in the deprecated desktop dock that reports whether the live selection matches the latest successful diagnostics result, whether no live selection is staged, or which settings drifted.
+- Kept the change scoped to the existing GC/Wii diagnostics workflow by reusing the persisted latest-result plan and the current selection plan instead of adding a new execution path.
+- Extended the GC/Wii diagnostics plan surface with read accessors for the settings needed to produce a field-level comparison summary without breaking layer direction.
+- Added regression coverage for matching, no-live-selection, and changed-setting comparison cases.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated --lib` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii diagnostics and closely related shared desktop plumbing.
+- No ADR was needed; the work stayed inside `app/*` plus the existing app-local diagnostics plan model, and dependency direction remained sane under the documented rules.
+
+Most likely next step:
+- Add one small action that uses the new comparison result directly, such as preferring the live selection when it differs while clearly labeling the persisted rerun path, or exposing a copy-ready command specifically for the last successful bundle beside the current-selection commands.

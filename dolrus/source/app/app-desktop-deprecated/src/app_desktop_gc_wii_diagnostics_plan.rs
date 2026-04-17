@@ -180,6 +180,34 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
         self.gamecube_ipl_file_path.as_deref()
     }
 
+    pub const fn maximum_apploader_callback_instruction_count(&self) -> u64 {
+        self.maximum_apploader_callback_instruction_count
+    }
+
+    pub const fn main_dol_instruction_count(&self) -> u64 {
+        self.main_dol_instruction_count
+    }
+
+    pub const fn main_dol_trace_instruction_count(&self) -> u64 {
+        self.main_dol_trace_instruction_count
+    }
+
+    pub const fn main_dol_read_capture_limit(&self) -> u64 {
+        self.main_dol_read_capture_limit
+    }
+
+    pub const fn main_dol_write_capture_limit(&self) -> u64 {
+        self.main_dol_write_capture_limit
+    }
+
+    pub const fn main_dol_capture_address_range(&self) -> Option<(u32, u32)> {
+        self.main_dol_capture_address_range
+    }
+
+    pub fn wii_common_keys(&self) -> &[(u8, [u8; 16])] {
+        &self.wii_common_keys
+    }
+
     pub fn to_headless_command_arguments(&self) -> Vec<String> {
         let mut command_arguments = vec![
             "gc-wii-disc-diagnostics".to_owned(),

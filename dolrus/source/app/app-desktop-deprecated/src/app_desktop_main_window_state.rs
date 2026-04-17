@@ -92,6 +92,14 @@ const GC_WII_ARTIFACT_BUTTON_ORDER: [AppDesktopMainWindowGcWiiArtifactKind; 4] =
     AppDesktopMainWindowGcWiiArtifactKind::MainDolStep,
 ];
 
+#[derive(Debug, Eq, PartialEq)]
+struct AppDesktopMainWindowGcWiiPlanComparisonSummary {
+    primary_detail: String,
+    secondary_detail: Option<String>,
+    trailing_text: String,
+    is_ok: bool,
+}
+
 pub struct AppDesktopMainWindowState {
     working_directory: PathBuf,
     main_window_state_file_path: Option<PathBuf>,
@@ -744,6 +752,46 @@ impl AppDesktopMainWindowState {
             (Some(current_diagnostics_plan), Some(last_gc_wii_diagnostics_result))
                 if current_diagnostics_plan == last_gc_wii_diagnostics_result.diagnostics_plan
         )
+    }
+
+    fn build_current_gc_wii_diagnostics_plan_comparison_summary(&self) -> Option<AppDesktopMainWindowGcWiiPlanComparisonSummary> {
+        let last_gc_wii_diagnostics_result = self.last_gc_wii_diagnostics_result.as_ref()?;
+        let Some(current_diagnostics_plan) = self.build_current_gc_wii_diagnostics_plan() else {
+            return Some(AppDesktopMainWindowGcWiiPlanComparisonSummary {
+                primary_detail: "No live GC/Wii selection is staged. Run Again will reuse the latest successful diagnostics plan.".to_owned(),
+                secondary_detail: Some(format!(
+                    "Last disc: {}",
+                    last_gc_wii_diagnostics_result
+                        .diagnostics_plan
+                        .disc_file_path()
+                        .display()
+                )),
+                trailing_text: "No live selection".to_owned(),
+                is_ok: false,
+            });
+        };
+
+        if current_diagnostics_plan == last_gc_wii_diagnostics_result.diagnostics_plan {
+            return Some(AppDesktopMainWindowGcWiiPlanComparisonSummary {
+                primary_detail: "Current dock selection matches the latest successful diagnostics plan.".to_owned(),
+                secondary_detail: Some("Run, Run Again, and copied commands all target the same disc and bundle settings.".to_owned()),
+                trailing_text: "Matches".to_owned(),
+                is_ok: true,
+            });
+        }
+
+        let changed_fields = build_gc_wii_diagnostics_plan_difference_labels(&current_diagnostics_plan, &last_gc_wii_diagnostics_result.diagnostics_plan);
+        let changed_field_count = changed_fields.len();
+        let changed_field_suffix = if changed_field_count == 1 { "" } else { "s" };
+
+        Some(AppDesktopMainWindowGcWiiPlanComparisonSummary {
+            primary_detail: format!(
+                "Current dock selection differs from the latest successful diagnostics plan in {changed_field_count} setting{changed_field_suffix}."
+            ),
+            secondary_detail: Some(format!("Changed: {}.", changed_fields.join(", "))),
+            trailing_text: format!("{changed_field_count} changed"),
+            is_ok: false,
+        })
     }
 
     fn build_launch_plan_for_selected_rom_file_paths(
@@ -2420,6 +2468,19 @@ impl AppDesktopMainWindowState {
                     context.request_repaint();
                 }
                 user_interface.add_space(8.0);
+                if let Some(plan_comparison_summary) = self.build_current_gc_wii_diagnostics_plan_comparison_summary() {
+                    draw_workspace_detail_row(
+                        user_interface,
+                        "Current Selection",
+                        &plan_comparison_summary.primary_detail,
+                        plan_comparison_summary.secondary_detail.as_deref(),
+                        &plan_comparison_summary.trailing_text,
+                        false,
+                        plan_comparison_summary.is_ok,
+                        &[],
+                    );
+                    user_interface.add_space(6.0);
+                }
                 let diagnostics_directory_target = AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory;
                 let diagnostics_directory_path = gc_wii_open_target_path(&last_gc_wii_diagnostics_result, diagnostics_directory_target);
                 let diagnostics_directory_exists = diagnostics_directory_path.is_dir();
@@ -2768,6 +2829,46 @@ impl AppDesktopMainWindowState {
                 Self::add_resize_handles(context, user_interface);
             });
     }
+}
+
+fn build_gc_wii_diagnostics_plan_difference_labels(
+    current_diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    last_diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+) -> Vec<&'static str> {
+    let mut difference_labels = Vec::new();
+
+    if current_diagnostics_plan.disc_file_path() != last_diagnostics_plan.disc_file_path() {
+        difference_labels.push("disc");
+    }
+    if current_diagnostics_plan.diagnostics_directory_path() != last_diagnostics_plan.diagnostics_directory_path() {
+        difference_labels.push("diagnostics directory");
+    }
+    if current_diagnostics_plan.gamecube_ipl_file_path() != last_diagnostics_plan.gamecube_ipl_file_path() {
+        difference_labels.push("GameCube IPL");
+    }
+    if current_diagnostics_plan.maximum_apploader_callback_instruction_count() != last_diagnostics_plan.maximum_apploader_callback_instruction_count() {
+        difference_labels.push("apploader limit");
+    }
+    if current_diagnostics_plan.main_dol_instruction_count() != last_diagnostics_plan.main_dol_instruction_count() {
+        difference_labels.push("main-DOL instructions");
+    }
+    if current_diagnostics_plan.main_dol_trace_instruction_count() != last_diagnostics_plan.main_dol_trace_instruction_count() {
+        difference_labels.push("main-DOL trace count");
+    }
+    if current_diagnostics_plan.main_dol_read_capture_limit() != last_diagnostics_plan.main_dol_read_capture_limit() {
+        difference_labels.push("read capture limit");
+    }
+    if current_diagnostics_plan.main_dol_write_capture_limit() != last_diagnostics_plan.main_dol_write_capture_limit() {
+        difference_labels.push("write capture limit");
+    }
+    if current_diagnostics_plan.main_dol_capture_address_range() != last_diagnostics_plan.main_dol_capture_address_range() {
+        difference_labels.push("capture address range");
+    }
+    if current_diagnostics_plan.wii_common_keys() != last_diagnostics_plan.wii_common_keys() {
+        difference_labels.push("Wii common keys");
+    }
+
+    difference_labels
 }
 
 impl eframe::App for AppDesktopMainWindowState {
