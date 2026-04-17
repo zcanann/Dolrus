@@ -1,0 +1,45 @@
+Session date: 2026-04-17 09:44:16
+
+Summary:
+- Chose the next GBA cartridge relaunch/reconfiguration correctness seam instead of widening into GC/Wii work.
+- Fixed machine-owned Game Pak interrupt state so live cartridge reprovisioning no longer leaves stale Game Pak IF bits or deferred IRQ-entry delay bookkeeping behind after the e-reader interrupt source is removed.
+
+Why this task:
+- The README still prioritizes owner-visible launch/relaunch correctness and GBA bootability over polish, and the previous two session logs were already closing cartridge reload/reconfiguration state leaks.
+- The last session fixed cartridge ROM load/replacement so stale sequential fetch and Game Pak IRQ state no longer survived media swaps, but live reprovisioning paths still bypassed that cleanup.
+- In particular, disabling the e-reader explicitly or reprovisioning save storage away from Flash1M implicitly removed the only current cartridge-side Game Pak interrupt source while leaving machine-owned IF and IRQ-delay state untouched.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation details:
+- Wrapped `GbaMachine::provision_cartridge_e_reader(...)` and `GbaMachine::provision_cartridge_save_type(...)` with machine-side teardown detection that snapshots whether the e-reader interrupt source was provisioned before the change.
+- Added a small helper that clears machine-owned Game Pak runtime state only when reprovisioning actually removes that interrupt source, avoiding unrelated state churn on no-op or enabling transitions.
+- Reused the existing machine-owned Game Pak runtime reset path so teardown consistently clears:
+- ARM7TDMI sequential fetch queue.
+- Cached Game Pak prefetch state and non-sequential restart bookkeeping.
+- The Game Pak IF bit in the IO register bank.
+- Active and pending additional Game Pak IRQ-entry delay bookkeeping.
+- Added an integration regression proving explicit e-reader disable clears an already-latched Game Pak interrupt plus its additional delay extension.
+- Added an integration regression proving save-type reprovisioning away from Flash1M also clears that same machine-owned state when it implicitly tears the e-reader down.
+
+Capability advanced:
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, owner- or tool-driven cartridge reconfiguration no longer leaves removed cartridge interrupt state armed in the machine, which makes relaunch/debug flows and live hardware reprovisioning more trustworthy.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed; this stayed inside `emulation-gba-machine`.
+- No ADR was needed because this is a local machine/runtime correctness fix for existing cartridge reprovision semantics.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the same GBA relaunch/reconfiguration lane and check the next remaining live cartridge teardown seam, likely around any other host-driven reprovision/reset path that can still leave machine-owned state alive after the underlying cartridge capability is removed or restarted.

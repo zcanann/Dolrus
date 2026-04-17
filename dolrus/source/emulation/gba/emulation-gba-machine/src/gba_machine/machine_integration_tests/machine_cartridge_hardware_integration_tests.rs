@@ -200,6 +200,108 @@ fn reloading_a_cartridge_clears_machine_owned_game_pak_irq_state() {
         .unwrap();
 }
 
+#[test]
+fn disabling_e_reader_clears_machine_owned_game_pak_irq_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0x00, 0xEA00_002E))
+        .unwrap();
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    machine.provision_cartridge_e_reader(true).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0E00_FFB2, Arm7tdmiMemoryAccessWidth::Byte, 5)
+        .unwrap();
+
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(17));
+    assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, Some(10));
+    assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(
+                register_bank.interrupt_request() & GbaInterruptKind::GamePak.bit_mask(),
+                GbaInterruptKind::GamePak.bit_mask()
+            );
+            Ok(())
+        })
+        .unwrap();
+
+    machine.provision_cartridge_e_reader(false).unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, None);
+    assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
+    assert!(!machine.cartridge_provisioned_e_reader().unwrap());
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request() & GbaInterruptKind::GamePak.bit_mask(), 0);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn reprovisioning_save_type_away_from_flash1m_clears_machine_owned_game_pak_irq_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0x00, 0xEA00_002E))
+        .unwrap();
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    machine.provision_cartridge_e_reader(true).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0E00_FFB2, Arm7tdmiMemoryAccessWidth::Byte, 5)
+        .unwrap();
+
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(17));
+    assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, Some(10));
+    assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
+    assert!(machine.cartridge_provisioned_e_reader().unwrap());
+
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Sram))
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_eq!(machine.active_game_pak_irq_entry_delay_cycles, None);
+    assert_eq!(machine.pending_game_pak_irq_entry_delay_cycles, None);
+    assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Sram));
+    assert!(!machine.cartridge_provisioned_e_reader().unwrap());
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request() & GbaInterruptKind::GamePak.bit_mask(), 0);
+            Ok(())
+        })
+        .unwrap();
+}
+
 fn build_arm_execution_test_cartridge_rom(
     first_opcode_bits: u32,
     second_opcode_bits: u32,

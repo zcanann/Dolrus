@@ -40,8 +40,10 @@ impl GbaMachine {
         &mut self,
         provisioned_save_type: Option<GbaCartridgeSaveType>,
     ) -> Result<(), DolrusError> {
+        let e_reader_was_provisioned = self.memory_map.cartridge_provisioned_e_reader()?;
         self.memory_map
-            .provision_cartridge_save_type(provisioned_save_type)
+            .provision_cartridge_save_type(provisioned_save_type)?;
+        self.clear_machine_owned_game_pak_runtime_state_if_interrupt_source_removed(e_reader_was_provisioned)
     }
 
     pub fn provision_cartridge_rtc_backed_gpio(
@@ -79,7 +81,9 @@ impl GbaMachine {
         &mut self,
         e_reader_enabled: bool,
     ) -> Result<(), DolrusError> {
-        self.memory_map.provision_cartridge_e_reader(e_reader_enabled)
+        let e_reader_was_provisioned = self.memory_map.cartridge_provisioned_e_reader()?;
+        self.memory_map.provision_cartridge_e_reader(e_reader_enabled)?;
+        self.clear_machine_owned_game_pak_runtime_state_if_interrupt_source_removed(e_reader_was_provisioned)
     }
 
     pub fn provision_cartridge_tilt_sensor(
@@ -291,6 +295,17 @@ impl GbaMachine {
             );
             Ok(())
         })?;
+
+        Ok(())
+    }
+
+    fn clear_machine_owned_game_pak_runtime_state_if_interrupt_source_removed(
+        &mut self,
+        e_reader_was_provisioned: bool,
+    ) -> Result<(), DolrusError> {
+        if e_reader_was_provisioned && !self.memory_map.cartridge_provisioned_e_reader()? {
+            self.clear_machine_owned_game_pak_runtime_state()?;
+        }
 
         Ok(())
     }
