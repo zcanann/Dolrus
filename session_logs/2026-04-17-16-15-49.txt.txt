@@ -1,0 +1,49 @@
+2026-04-17 16:15:49
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Chose the owner-facing desktop browse/open path instead of a third consecutive narrow headless reporting cleanup pass.
+- Added an action bar to the docked GBA Game Library pane so the owner can refresh repo ROMs, pick direct ROM files, select all repo entries, clear the current repo selection, and launch the selected repo set directly from that dock.
+- Kept the pre-existing uncommitted `app-headless` reporting split from the immediately previous lane log and verified it together with this desktop launcher change so the workspace lands in a coherent state.
+
+Why this task
+- The README still prioritizes a practical browse/open-to-visible-output path above more narrow polish.
+- The docked desktop Game Library view previously told the owner to use `Pick ROM Files` and `Refresh Library`, but that pane itself only showed a list and forced a jump back to the toolbar for basic browse/open actions.
+- Recent sessions already spent two consecutive turns in the headless reporting lane, so the next higher-leverage move was to remove launcher friction in the owner-facing desktop path rather than continue structural cleanup there.
+
+Files changed
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_game_library_panel.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/blocked_joybus_host_work_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/completed_frame_publication_batch_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/joybus_host_command_wait_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/run_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/step_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/tests.rs`
+- `session_logs/2026-04-17-15-55-20.txt.txt`
+
+Implementation details
+- Moved the GBA Game Library dock rendering out of the monolithic main-window state file into a focused `app_desktop_main_window_game_library_panel.rs` module.
+- Added dock-local action buttons for `Pick ROM Files`, `Refresh Repo ROMs`, `Select All`, `Clear Selection`, and `Launch Selection`.
+- Kept the existing repo ROM row toggle behavior, but wrapped it in a panel header and action bar so the dock is self-sufficient for common browse/open tasks.
+- Added focused enablement tests covering the new select-all, clear-selection, and launch-selection button rules.
+- Preserved the immediately previous `app-headless` reporting module split so future headless reporting work still lands in narrower files.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the docked desktop Game Library pane now supports common browse/open actions directly where repo GBA ROMs are listed instead of forcing the owner back to the global toolbar for every action.
+
+Architecture / scope notes
+- The new desktop work stayed inside `app-desktop-deprecated` and reused the existing docked workspace patterns instead of introducing a separate launcher surface.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Continue reducing owner-visible launch friction in the docked desktop path, most likely by adding similarly direct GBA browse/open controls to the staged-selection and output docks or by tightening the remaining stale-error handling around launcher-side refresh and selection flows.

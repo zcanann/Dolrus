@@ -1,5 +1,7 @@
 #[path = "app_desktop_main_window/app_desktop_main_window_command_preview.rs"]
 mod app_desktop_main_window_command_preview;
+#[path = "app_desktop_main_window/app_desktop_main_window_game_library_panel.rs"]
+mod app_desktop_main_window_game_library_panel;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_artifact_open.rs"]
 mod app_desktop_main_window_gc_wii_artifact_open;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_browser_panel.rs"]
@@ -83,8 +85,7 @@ use self::app_desktop_main_window_selection_state::{
 };
 use self::app_desktop_main_window_workspace_theme::AppDesktopWorkspaceTheme;
 use self::app_desktop_main_window_workspace_widgets::{
-    WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, draw_workspace_list_row, fit_bitmap_into_available_space,
-    show_workspace_section_header,
+    WorkspaceActionButton, draw_workspace_action_button, draw_workspace_detail_row, fit_bitmap_into_available_space, show_workspace_section_header,
 };
 use crate::app_desktop_gba_path_recovery::{normalize_gba_file_path, normalize_gba_launch_plan, normalize_optional_gba_file_path};
 use crate::app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process_for_file_path;
@@ -1401,46 +1402,6 @@ impl AppDesktopMainWindowState {
         }
 
         self.texture.as_ref()
-    }
-
-    pub(crate) fn show_game_library_contents(
-        &mut self,
-        user_interface: &mut egui::Ui,
-    ) {
-        if self.browse_catalog.rom_entries().is_empty() {
-            let workspace_theme = AppDesktopWorkspaceTheme::default();
-            for empty_state_line in self.game_library_empty_state_lines() {
-                user_interface.label(RichText::new(empty_state_line).color(workspace_theme.foreground_preview));
-            }
-            return;
-        }
-
-        let browse_entries = self.browse_catalog.rom_entries().to_vec();
-        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
-            user_interface.spacing_mut().item_spacing.y = 4.0;
-
-            for browse_entry in browse_entries {
-                let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
-                let selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
-                if draw_workspace_list_row(
-                    user_interface,
-                    browse_entry.browse_title(),
-                    &browse_entry.browse_subtitle(),
-                    &browse_entry.browse_status(),
-                    selected,
-                    browse_entry.cartridge_save_file_exists(),
-                )
-                .on_hover_text(browse_entry.browse_hover_details())
-                .clicked()
-                {
-                    if selected {
-                        self.remove_selected_repo_rom_file_path(&rom_file_path);
-                    } else {
-                        self.add_selected_repo_rom_file_path(&rom_file_path);
-                    }
-                }
-            }
-        });
     }
 
     pub(crate) fn show_staged_session_contents(

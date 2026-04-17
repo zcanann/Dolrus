@@ -1,0 +1,47 @@
+2026-04-17 15:55:20
+
+Summary
+- Followed the CODE CLEANUP RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Stayed in the active GBA owner-facing headless reporting lane instead of switching into GC/Wii internals.
+- Split the `app-headless` GBA linked-session driver reporting hotspot into focused modules so future reporting fixes land in narrower files with clearer ownership.
+
+Why this task
+- The README and recent logs still point to owner-visible GBA launch/reporting correctness as the highest-leverage active milestone.
+- Recent sessions repeatedly touched `headless_gba_linked_session_driver_reporting.rs`, which had grown into a mixed report-model and test hotspot.
+- This was a good cleanup target because it improves boundaries in the exact area that is still actively changing, without changing behavior or drifting into low-value polish.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/blocked_joybus_host_work_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/completed_frame_publication_batch_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/joybus_host_command_wait_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/run_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/step_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/tests.rs`
+
+Implementation details
+- Reduced the top-level `headless_gba_linked_session_driver_reporting.rs` file to module declarations, re-exports, and JoyBus reporting type aliases only.
+- Moved step-report behavior into `step_report.rs`.
+- Moved blocked JoyBus host-work reporting into `blocked_joybus_host_work_report.rs`.
+- Moved completed-frame batch reporting into `completed_frame_publication_batch_report.rs`.
+- Moved run-report aggregation and pre-run completed-frame discard logic into `run_report.rs`.
+- Moved JoyBus wait-report behavior into its own test-only file because that surface is only consumed under `#[cfg(test)]`.
+- Moved the previous inline driver-reporting tests into `headless_gba_linked_session_driver_reporting/tests.rs` so the main reporting surface is no longer a monolithic mixed implementation-and-test file.
+
+Capability advanced
+- Stabilization of the owner-facing GBA headless reporting lane.
+- More specifically, the reporting types that recent sessions have been modifying now live in narrower files, which lowers the chance of future correctness work piling into one large mixed-responsibility module.
+
+Architecture / scope notes
+- The cleanup stayed entirely inside `app-headless` and did not cross layer boundaries.
+- No GC/Wii internals were changed.
+- No ADRs were needed because this was a local responsibility-boundary cleanup, not a new architecture choice.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step
+- Continue cleanup in the same GBA reporting lane by splitting the next owner-visible hotspot that still mixes multiple reporting concerns in one file, most likely `headless_gba_linked_session_run_outcome.rs` or an adjacent formatter surface if it becomes the next active change point.
