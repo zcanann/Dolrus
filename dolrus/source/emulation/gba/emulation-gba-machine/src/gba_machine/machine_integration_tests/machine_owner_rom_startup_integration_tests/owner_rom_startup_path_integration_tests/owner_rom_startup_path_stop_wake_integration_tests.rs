@@ -762,12 +762,8 @@ fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_preser
         read_io_halfword(&full_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
         read_io_halfword(&restaged_loop_front_machine, GBA_IO_REGISTER_WAITCNT_OFFSET)
     );
-    assert!(
-        full_startup_entry_machine
-            .arm7tdmi_game_pak_prefetch_state
-            .is_some()
-    );
-    assert_eq!(restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state, None);
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&restaged_loop_front_machine);
 }
 
 #[test]
