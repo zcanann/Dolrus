@@ -9,6 +9,7 @@ rust-version.workspace = true
 app-desktop-deprecated = { path = "../app-desktop-deprecated" }
 app-gba-game-library.workspace = true
 common-errors.workspace = true
+common-filesystem.workspace = true
 eframe = "0.31"
 epaint = "0.31"
 image = "0.25"

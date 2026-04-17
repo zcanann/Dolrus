@@ -1,0 +1,181 @@
+use std::path::Path;
+use std::process::Command;
+
+use common_errors::DolrusError;
+
+use crate::AppDesktopGcWiiDiscDiagnosticsPlan;
+use crate::app_desktop_command_line::build_command_line;
+
+const HEADLESS_BRIDGE_PROGRAM: &str = "cargo";
+
+fn build_gc_wii_headless_bridge_command_arguments(diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan) -> Vec<String> {
+    let mut command_arguments = vec![
+        "run".to_owned(),
+        "-q".to_owned(),
+        "-p".to_owned(),
+        "app-headless".to_owned(),
+        "--".to_owned(),
+    ];
+    command_arguments.extend(diagnostics_plan.to_headless_command_arguments());
+    command_arguments
+}
+
+pub(crate) fn build_gc_wii_headless_bridge_command_line(diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan) -> String {
+    let command_arguments = build_gc_wii_headless_bridge_command_arguments(diagnostics_plan);
+    build_command_line(HEADLESS_BRIDGE_PROGRAM, &command_arguments)
+}
+
+pub fn execute_gc_wii_disc_diagnostics_through_headless_bridge(
+    working_directory: &Path,
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+) -> Result<String, DolrusError> {
+    execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor(working_directory, diagnostics_plan, run_command_for_gc_wii_headless_bridge)
+}
+
+fn execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor<CommandExecutor>(
+    working_directory: &Path,
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    command_executor: CommandExecutor,
+) -> Result<String, DolrusError>
+where
+    CommandExecutor: FnOnce(&Path, &str, &[String]) -> Result<String, DolrusError>,
+{
+    let command_arguments = build_gc_wii_headless_bridge_command_arguments(diagnostics_plan);
+    command_executor(working_directory, HEADLESS_BRIDGE_PROGRAM, &command_arguments)
+}
+
+fn run_command_for_gc_wii_headless_bridge(
+    working_directory: &Path,
+    command_program: &str,
+    command_arguments: &[String],
+) -> Result<String, DolrusError> {
+    let command_line = build_command_line(command_program, command_arguments);
+    let command_output = Command::new(command_program)
+        .args(command_arguments)
+        .current_dir(working_directory)
+        .output()
+        .map_err(|error| {
+            DolrusError::new(format!(
+                "app-desktop could not execute the current GC/Wii headless bridge command '{command_line}' from '{}': {error}",
+                working_directory.display(),
+            ))
+        })?;
+    let standard_output = String::from_utf8_lossy(&command_output.stdout)
+        .trim()
+        .to_owned();
+    let standard_error = String::from_utf8_lossy(&command_output.stderr)
+        .trim()
+        .to_owned();
+
+    if !command_output.status.success() {
+        let exit_status = command_output
+            .status
+            .code()
+            .map_or_else(|| "terminated by signal".to_owned(), |status_code| format!("exit code {status_code}"));
+        let failure_details = if standard_error.is_empty() {
+            if standard_output.is_empty() {
+                "no output was captured".to_owned()
+            } else {
+                format!("stdout: {standard_output}")
+            }
+        } else if standard_output.is_empty() {
+            format!("stderr: {standard_error}")
+        } else {
+            format!("stderr: {standard_error}; stdout: {standard_output}")
+        };
+
+        return Err(DolrusError::new(format!(
+            "app-desktop GC/Wii headless bridge command '{command_line}' failed with {exit_status}: {failure_details}",
+        )));
+    }
+
+    Ok(standard_output)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{
+        build_gc_wii_headless_bridge_command_arguments, build_gc_wii_headless_bridge_command_line,
+        execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor,
+    };
+    use crate::{AppDesktopGcWiiDiscDiagnosticsOptions, build_gc_wii_disc_diagnostics_plan};
+
+    #[test]
+    fn build_gc_wii_headless_bridge_command_arguments_prefixes_the_current_headless_bridge_invocation() {
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Wind Waker.gcm"))
+                .with_diagnostics_directory_path(PathBuf::from("C:/captures/gc-wii")),
+        )
+        .unwrap();
+
+        assert_eq!(
+            build_gc_wii_headless_bridge_command_arguments(&diagnostics_plan),
+            vec![
+                "run".to_owned(),
+                "-q".to_owned(),
+                "-p".to_owned(),
+                "app-headless".to_owned(),
+                "--".to_owned(),
+                "gc-wii-disc-diagnostics".to_owned(),
+                "--disc-file".to_owned(),
+                "C:/roms/Wind Waker.gcm".to_owned(),
+                "--diagnostics-directory".to_owned(),
+                "C:/captures/gc-wii".to_owned(),
+                "--max-apploader-callback-instructions".to_owned(),
+                "256".to_owned(),
+                "--main-dol-instructions".to_owned(),
+                "1".to_owned(),
+                "--main-dol-trace-instructions".to_owned(),
+                "0".to_owned(),
+                "--main-dol-read-capture-limit".to_owned(),
+                "0".to_owned(),
+                "--main-dol-write-capture-limit".to_owned(),
+                "0".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn build_gc_wii_headless_bridge_command_line_quotes_shell_sensitive_paths() {
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario & Luigi.gcm"))
+                .with_diagnostics_directory_path(PathBuf::from("C:/captures/gc wii")),
+        )
+        .unwrap();
+
+        assert_eq!(
+            build_gc_wii_headless_bridge_command_line(&diagnostics_plan),
+            "cargo run -q -p app-headless -- gc-wii-disc-diagnostics --disc-file \"C:/roms/Mario & Luigi.gcm\" --diagnostics-directory \"C:/captures/gc wii\" --max-apploader-callback-instructions 256 --main-dol-instructions 1 --main-dol-trace-instructions 0 --main-dol-read-capture-limit 0 --main-dol-write-capture-limit 0"
+        );
+    }
+
+    #[test]
+    fn execute_gc_wii_disc_diagnostics_through_headless_bridge_passes_the_expected_command_to_the_executor() {
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Galaxy.iso"))
+                .with_diagnostics_directory_path(PathBuf::from("C:/captures/gc-wii")),
+        )
+        .unwrap();
+
+        let headless_output = execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &diagnostics_plan,
+            |working_directory, command_program, command_arguments| {
+                assert_eq!(working_directory, Path::new("C:/Projects/Dolrus/dolrus"));
+                assert_eq!(command_program, "cargo");
+                assert_eq!(command_arguments[0], "run");
+                assert_eq!(command_arguments[3], "app-headless");
+                assert_eq!(command_arguments[5], "gc-wii-disc-diagnostics");
+                Ok("Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(headless_output, "Dolrus headless GC/Wii disc diagnostics bundle completed.");
+    }
+}

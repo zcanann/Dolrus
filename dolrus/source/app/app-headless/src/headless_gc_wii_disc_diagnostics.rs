@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use common_errors::DolrusError;
-use serde::Serialize;
+use common_filesystem::GcWiiDiscDiagnosticsManifest;
 
 use crate::headless_gc_wii_disc_boot_state::{HeadlessGcWiiDiscBootStateRequest, boot_gc_wii_disc_to_launch_state_and_format_output};
 use crate::headless_gc_wii_disc_inspection::{HeadlessGcWiiDiscInspectionRequest, inspect_gc_wii_disc_and_format_output};
@@ -164,26 +164,6 @@ impl HeadlessGcWiiDiscDiagnosticsRequest {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct HeadlessGcWiiDiscDiagnosticsManifest {
-    capture_format_version: u32,
-    disc_file_path: String,
-    diagnostics_directory_path: String,
-    gamecube_ipl_file_path: Option<String>,
-    maximum_apploader_callback_instruction_count: u64,
-    main_dol_instruction_count: u64,
-    main_dol_trace_instruction_count: u64,
-    main_dol_read_capture_limit: u64,
-    main_dol_write_capture_limit: u64,
-    main_dol_capture_address_range_start_hex: Option<String>,
-    main_dol_capture_address_range_end_exclusive_hex: Option<String>,
-    wii_common_key_indexes: Vec<u8>,
-    inspection_json_file_path: String,
-    boot_state_json_file_path: String,
-    main_dol_step_json_file_path: String,
-}
-
 pub(crate) fn run_gc_wii_disc_diagnostics_and_format_output(diagnostics_request: &HeadlessGcWiiDiscDiagnosticsRequest) -> Result<String, DolrusError> {
     let inspection_json_file_path = diagnostics_request.inspection_json_file_path();
     let boot_state_json_file_path = diagnostics_request.boot_state_json_file_path();
@@ -229,7 +209,7 @@ pub(crate) fn run_gc_wii_disc_diagnostics_and_format_output(diagnostics_request:
     }
     let main_dol_step_output = step_gc_wii_disc_main_dol_and_format_output(&step_request)?;
 
-    let diagnostics_manifest = HeadlessGcWiiDiscDiagnosticsManifest {
+    let diagnostics_manifest = GcWiiDiscDiagnosticsManifest {
         capture_format_version: 1,
         disc_file_path: diagnostics_request.disc_file_path().to_owned(),
         diagnostics_directory_path: diagnostics_request.diagnostics_directory_path().to_owned(),

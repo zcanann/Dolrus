@@ -1,0 +1,37 @@
+Session: 2026-04-16 18:06:59
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible launch-debug workflow and closely related shared plumbing by teaching `app-desktop` to run and summarize the bundled GC/Wii diagnostics directory contract instead of leaving that bundle as a headless-only artifact.
+
+Summary:
+- Added a shared `common-filesystem` GC/Wii diagnostics manifest contract and loader so `app-headless` can write the bundle manifest from a lower layer and `app-desktop` can legally consume it without depending upward on `app-headless`.
+- Switched the existing `app-headless gc-wii-disc-diagnostics` bundle writer onto that shared manifest type, keeping the diagnostics directory shape stable while making it available to other app surfaces.
+- Added `app-desktop gc-wii-disc-diagnostics --disc-file PATH ...` as a desktop-facing GC/Wii diagnostics workflow that reuses the headless bundle command, defaults the diagnostics directory into repo `captures/` when possible, and emits a concise summary with manifest/artifact paths plus copy-ready retry commands.
+- Added desktop-side plan building, headless bridge command construction, manifest/artifact summary loading, help text, and parser coverage for Wii common keys plus optional main-DOL capture ranges.
+
+Files changed this session:
+- `dolrus/Cargo.lock`
+- `dolrus/source/app/app-desktop-deprecated/Cargo.toml`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+- `dolrus/source/app/app-desktop/Cargo.toml`
+- `dolrus/source/app/app-desktop/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/main.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_diagnostics.rs`
+- `dolrus/source/common/common-filesystem/Cargo.toml`
+- `dolrus/source/common/common-filesystem/src/gc_wii_disc_diagnostics_manifest.rs`
+- `dolrus/source/common/common-filesystem/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the work scoped to GC/Wii diagnostics and the immediately adjacent shared manifest seam instead of inventing a larger docked GC/Wii desktop surface before the bundle contract was consumable from `app-desktop`.
+- Left the pre-existing unrelated untracked GBA lane files `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs` untouched again.
+- No ADR was needed; this preserves dependency direction by moving the reusable diagnostics manifest into `common-filesystem` and keeping the new desktop workflow as an app-layer consumer.
+
+Most likely next step:
+- Replace the current textual desktop summary with a real docked GC/Wii diagnostics panel in `app-desktop`, using the new shared manifest loader as the only handoff entry point instead of reading headless internals directly.

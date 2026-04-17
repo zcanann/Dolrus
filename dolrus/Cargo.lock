@@ -205,6 +205,7 @@ dependencies = [
  "app-desktop-deprecated",
  "app-gba-game-library",
  "common-errors",
+ "common-filesystem",
  "eframe",
  "epaint",
  "image",
@@ -221,6 +222,7 @@ version = "0.1.0"
 dependencies = [
  "app-gba-game-library",
  "common-errors",
+ "common-filesystem",
  "eframe",
  "epaint",
  "image",
@@ -916,6 +918,11 @@ version = "0.1.0"
 [[package]]
 name = "common-filesystem"
 version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "common-logging"

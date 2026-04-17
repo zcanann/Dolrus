@@ -9,6 +9,7 @@ autobins = false
 [dependencies]
 app-gba-game-library.workspace = true
 common-errors.workspace = true
+common-filesystem.workspace = true
 epaint = "0.31"
 eframe = "0.31"
 image = "0.25"

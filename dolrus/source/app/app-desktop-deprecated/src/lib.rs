@@ -9,6 +9,9 @@ mod app_desktop_gba_launch_plan;
 mod app_desktop_gba_launch_runner;
 mod app_desktop_gba_rom_file_path;
 mod app_desktop_gba_viewer_process;
+mod app_desktop_gc_wii_diagnostics_plan;
+mod app_desktop_gc_wii_diagnostics_summary;
+mod app_desktop_gc_wii_headless_bridge;
 mod app_desktop_headless_bridge;
 mod app_desktop_main_window_state;
 mod app_desktop_output_formatter;
@@ -26,6 +29,11 @@ pub use app_desktop_gba_launch_plan::{
 pub use app_desktop_gba_launch_runner::{AppDesktopGbaViewerOpenStatus, execute_gba_launch_plan_and_format_output};
 pub use app_desktop_gba_rom_file_path::resolve_direct_gba_rom_file_path;
 pub use app_desktop_gba_viewer_process::spawn_gba_bitmap_viewer_process;
+pub use app_desktop_gc_wii_diagnostics_plan::{AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gc_wii_disc_diagnostics_plan};
+pub use app_desktop_gc_wii_diagnostics_summary::{
+    AppDesktopGcWiiDiscDiagnosticsSummary, format_gc_wii_disc_diagnostics_execution, load_gc_wii_disc_diagnostics_summary,
+};
+pub use app_desktop_gc_wii_headless_bridge::execute_gc_wii_disc_diagnostics_through_headless_bridge;
 pub use app_desktop_headless_bridge::execute_gba_launch_plan_through_headless_bridge;
 pub use app_desktop_main_window_state::AppDesktopMainWindowState;
 pub use app_desktop_output_formatter::{format_gba_failure_report, format_gba_launch_execution};
