@@ -8,6 +8,8 @@ use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainW
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::{format_gc_wii_capture_limit, format_gc_wii_common_key_indexes};
 use super::app_desktop_main_window_gc_wii_plan_comparison::{build_gc_wii_diagnostics_plan_difference_labels, gc_wii_diagnostics_plans_match};
 use super::app_desktop_main_window_workspace_widgets::{WorkspaceActionButton, draw_workspace_detail_row, show_workspace_section_header};
+use crate::app_desktop_gc_wii_path_recovery::normalize_gc_wii_file_path;
+use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 
 const GC_WII_ARTIFACT_BUTTON_ORDER: [AppDesktopMainWindowGcWiiArtifactKind; 4] = [
     AppDesktopMainWindowGcWiiArtifactKind::Manifest,
@@ -52,22 +54,10 @@ impl AppDesktopMainWindowState {
                     .console_name(),
                 last_gc_wii_diagnostics_result.diagnostics_summary.game_title()
             ),
-            &format!(
-                "Disc ID: {} | Diagnostics Directory: {}",
-                last_gc_wii_diagnostics_result.diagnostics_summary.disc_id(),
-                last_gc_wii_diagnostics_result
-                    .diagnostics_manifest
-                    .diagnostics_directory_path()
-                    .display()
-            ),
-            Some(&format!(
-                "Manifest: {}",
-                gc_wii_open_target_path(
-                    &self.working_directory,
-                    &last_gc_wii_diagnostics_result,
-                    AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Manifest),
-                )
-                .display()
+            &build_gc_wii_latest_result_secondary_detail(&self.working_directory, &last_gc_wii_diagnostics_result),
+            Some(&build_gc_wii_latest_result_manifest_detail(
+                &self.working_directory,
+                &last_gc_wii_diagnostics_result,
             )),
             &build_gc_wii_latest_result_summary_trailing_text(&last_gc_wii_diagnostics_result),
             false,
@@ -185,13 +175,7 @@ impl AppDesktopMainWindowState {
         let Some(current_diagnostics_plan) = self.build_current_gc_wii_diagnostics_plan() else {
             return Some(AppDesktopMainWindowGcWiiPlanComparisonSummary {
                 primary_detail: "No live GC/Wii selection is staged. Run Again will reuse the latest successful diagnostics plan.".to_owned(),
-                secondary_detail: Some(format!(
-                    "Last disc: {}",
-                    last_gc_wii_diagnostics_result
-                        .diagnostics_plan
-                        .disc_file_path()
-                        .display()
-                )),
+                secondary_detail: Some(build_gc_wii_last_disc_detail(&self.working_directory, last_gc_wii_diagnostics_result)),
                 trailing_text: "No live selection".to_owned(),
                 is_ok: false,
             });
@@ -226,6 +210,46 @@ impl AppDesktopMainWindowState {
             is_ok: false,
         })
     }
+}
+
+pub(super) fn build_gc_wii_latest_result_secondary_detail(
+    working_directory: &std::path::Path,
+    last_gc_wii_diagnostics_result: &AppDesktopMainWindowGcWiiDiagnosticsResult,
+) -> String {
+    let diagnostics_directory_path = gc_wii_open_target_path(
+        working_directory,
+        last_gc_wii_diagnostics_result,
+        AppDesktopMainWindowGcWiiOpenTarget::DiagnosticsDirectory,
+    );
+
+    format!(
+        "Disc ID: {} | Diagnostics Directory: {}",
+        last_gc_wii_diagnostics_result.diagnostics_summary.disc_id(),
+        diagnostics_directory_path.display()
+    )
+}
+
+pub(super) fn build_gc_wii_latest_result_manifest_detail(
+    working_directory: &std::path::Path,
+    last_gc_wii_diagnostics_result: &AppDesktopMainWindowGcWiiDiagnosticsResult,
+) -> String {
+    let manifest_file_path = gc_wii_open_target_path(
+        working_directory,
+        last_gc_wii_diagnostics_result,
+        AppDesktopMainWindowGcWiiOpenTarget::Artifact(AppDesktopMainWindowGcWiiArtifactKind::Manifest),
+    );
+
+    format!("Manifest: {}", manifest_file_path.display())
+}
+
+fn build_gc_wii_last_disc_detail(
+    working_directory: &std::path::Path,
+    last_gc_wii_diagnostics_result: &AppDesktopMainWindowGcWiiDiagnosticsResult,
+) -> String {
+    let repository_root = discover_repository_root(working_directory, current_executable_directory().as_deref());
+    let last_disc_file_path = normalize_gc_wii_file_path(last_gc_wii_diagnostics_result.diagnostics_plan.disc_file_path(), repository_root.as_deref());
+
+    format!("Last disc: {}", last_disc_file_path.display())
 }
 
 fn build_gc_wii_latest_result_summary_trailing_text(last_gc_wii_diagnostics_result: &AppDesktopMainWindowGcWiiDiagnosticsResult) -> String {
