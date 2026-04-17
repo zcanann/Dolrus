@@ -1248,7 +1248,7 @@ fn owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_dive
 }
 
 #[test]
-fn owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_restores_the_live_stop_miss() {
+fn owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_alone_still_reaches_the_real_stop_boundary() {
     let mut full_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers_and_real_flag_service_bytes();
     let mut restaged_loop_front_machine = build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers(false, false, false, true);
 
@@ -1299,11 +1299,14 @@ fn owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credi
             .unwrap();
     }
 
-    assert!(full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state.is_some());
+    assert!(
+        full_startup_entry_machine
+            .arm7tdmi_game_pak_prefetch_state
+            .is_some()
+    );
     assert_eq!(restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state, None);
 
-    restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state =
-        full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state;
+    restaged_loop_front_machine.arm7tdmi_game_pak_prefetch_state = full_startup_entry_machine.arm7tdmi_game_pak_prefetch_state;
 
     assert_eq!(
         full_startup_entry_machine.runtime_state().unwrap(),
@@ -1382,7 +1385,21 @@ fn owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credi
         step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 16_384);
 
     assert!(!full_reached_stop_boundary);
-    assert!(!restaged_reached_stop_boundary);
+    assert!(restaged_reached_stop_boundary);
+    assert_ne!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+    );
+    assert_eq!(
+        restaged_loop_front_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS)
+    );
     assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, None);
     assert_eq!(restaged_loop_front_machine.arm7tdmi_low_power_state, None);
     assert!(
@@ -1400,6 +1417,14 @@ fn owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credi
             .entries()
             .iter()
             .all(|entry| entry.software_interrupt_summary() != "Stop")
+    );
+    assert!(
+        restaged_loop_front_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000000)")
     );
     assert_no_pending_dma(&full_startup_entry_machine);
     assert_no_pending_dma(&restaged_loop_front_machine);

@@ -44,10 +44,16 @@ Capability advanced:
 Verification:
 - From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_live_fetch_surface_alignment_diverges_four_instructions_later_only_in_game_pak_prefetch_credit -- --nocapture`
   - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_recreated_game_pak_prefetch_credit_alone_still_reaches_the_real_stop_boundary -- --nocapture`
+  - Result: passed.
 - From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
   - Result: passed.
 - From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
   - Result: passed.
+
+Workspace note:
+- Before rebasing/pushing, a nearby uncommitted change appeared in the same owner-ROM stop-request seam that renamed and tightened the adjacent prefetch-credit-only regression so it now proves recreated Game Pak prefetch credit alone still reaches the real stop boundary.
+- I preserved that nearby change and verified its targeted test instead of discarding it.
 
 Likely next step:
 - Compare the natural startup-entry and restaged loop-front machines specifically across the four instructions leading into `0x0801_9A66` to identify which instruction rebuilds Game Pak prefetch credit only on the startup-entry path, then trace why that timing carryover is missing from the restaged path.
