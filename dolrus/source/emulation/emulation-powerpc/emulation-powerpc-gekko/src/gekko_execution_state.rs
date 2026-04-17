@@ -15,6 +15,8 @@ pub struct GekkoExecutionState {
     fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
     count_register: u32,
     link_register: u32,
+    save_restore_register_zero: u32,
+    save_restore_register_one: u32,
     program_counter: u32,
 }
 
@@ -32,6 +34,8 @@ impl GekkoExecutionState {
             fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
             count_register: 0,
             link_register,
+            save_restore_register_zero: 0,
+            save_restore_register_one: 0,
             program_counter,
         }
     }
@@ -146,6 +150,28 @@ impl GekkoExecutionState {
         link_register: u32,
     ) {
         self.link_register = link_register;
+    }
+
+    pub const fn save_restore_register_zero(&self) -> u32 {
+        self.save_restore_register_zero
+    }
+
+    pub fn set_save_restore_register_zero(
+        &mut self,
+        save_restore_register_zero: u32,
+    ) {
+        self.save_restore_register_zero = save_restore_register_zero;
+    }
+
+    pub const fn save_restore_register_one(&self) -> u32 {
+        self.save_restore_register_one
+    }
+
+    pub fn set_save_restore_register_one(
+        &mut self,
+        save_restore_register_one: u32,
+    ) {
+        self.save_restore_register_one = save_restore_register_one;
     }
 
     pub const fn program_counter(&self) -> u32 {
@@ -273,6 +299,14 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for GekkoExecutionState {
         self.link_register()
     }
 
+    fn save_restore_register_zero_value(&self) -> u32 {
+        self.save_restore_register_zero()
+    }
+
+    fn save_restore_register_one_value(&self) -> u32 {
+        self.save_restore_register_one()
+    }
+
     fn general_purpose_register_value(
         &self,
         register_index: usize,
@@ -299,6 +333,20 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for GekkoExecutionState {
         link_register: u32,
     ) {
         self.set_link_register(link_register);
+    }
+
+    fn set_save_restore_register_zero_value(
+        &mut self,
+        save_restore_register_zero: u32,
+    ) {
+        self.set_save_restore_register_zero(save_restore_register_zero);
+    }
+
+    fn set_save_restore_register_one_value(
+        &mut self,
+        save_restore_register_one: u32,
+    ) {
+        self.set_save_restore_register_one(save_restore_register_one);
     }
 
     fn set_general_purpose_register_value(
@@ -426,6 +474,8 @@ mod tests {
         execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
         execution_state.set_count_register(0x8123_4567);
         execution_state.set_link_register(0x9000_0000);
+        execution_state.set_save_restore_register_zero(0x8000_3100);
+        execution_state.set_save_restore_register_one(0x0000_4030);
         execution_state.set_program_counter(0x8000_3200);
 
         assert_eq!(
@@ -440,6 +490,8 @@ mod tests {
         );
         assert_eq!(execution_state.count_register(), 0x8123_4567);
         assert_eq!(execution_state.link_register(), 0x9000_0000);
+        assert_eq!(execution_state.save_restore_register_zero(), 0x8000_3100);
+        assert_eq!(execution_state.save_restore_register_one(), 0x0000_4030);
         assert_eq!(execution_state.program_counter(), 0x8000_3200);
         assert_eq!(execution_state.general_purpose_registers().len(), 32);
     }

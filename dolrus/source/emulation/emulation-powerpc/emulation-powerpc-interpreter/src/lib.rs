@@ -34,7 +34,8 @@ pub use powerpc_main_ram_read_capture::PowerPcMainRamReadCapture;
 pub use powerpc_main_ram_write_capture::PowerPcMainRamWriteCapture;
 pub use powerpc_special_purpose_register_moves::{
     POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_from_special_purpose_register,
-    execute_move_to_special_purpose_register,
+    POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcSpecialPurposeRegisterMoveExecutionState,
+    execute_move_from_special_purpose_register, execute_move_to_special_purpose_register,
 };
 pub use powerpc_synchronization::{PowerPcSynchronizationExecutionState, execute_synchronization_barrier};

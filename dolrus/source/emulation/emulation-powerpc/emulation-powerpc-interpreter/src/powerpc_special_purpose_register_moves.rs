@@ -4,6 +4,8 @@ use emulation_powerpc_core::PowerPcFixedPointExceptionRegister;
 pub const POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 1;
 pub const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
 pub const POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 9;
+pub const POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 26;
+pub const POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 27;
 
 pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn special_purpose_register_move_context(&self) -> &'static str;
@@ -13,6 +15,10 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn count_register_value(&self) -> u32;
 
     fn link_register_value(&self) -> u32;
+
+    fn save_restore_register_zero_value(&self) -> u32;
+
+    fn save_restore_register_one_value(&self) -> u32;
 
     fn general_purpose_register_value(
         &self,
@@ -32,6 +38,16 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn set_link_register_value(
         &mut self,
         link_register: u32,
+    );
+
+    fn set_save_restore_register_zero_value(
+        &mut self,
+        save_restore_register_zero: u32,
+    );
+
+    fn set_save_restore_register_one_value(
+        &mut self,
+        save_restore_register_one: u32,
     );
 
     fn set_general_purpose_register_value(
@@ -62,6 +78,8 @@ where
             .to_powerpc_bits(),
         POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.count_register_value(),
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.link_register_value(),
+        POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.save_restore_register_zero_value(),
+        POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.save_restore_register_one_value(),
         _ => {
             return Err(unsupported_special_purpose_register_move_error(
                 execution_state.special_purpose_register_move_context(),
@@ -93,6 +111,12 @@ where
         }
         POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_count_register_value(source_register_value),
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_link_register_value(source_register_value),
+        POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            execution_state.set_save_restore_register_zero_value(source_register_value);
+        }
+        POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            execution_state.set_save_restore_register_one_value(source_register_value);
+        }
         _ => {
             return Err(unsupported_special_purpose_register_move_error(
                 execution_state.special_purpose_register_move_context(),
@@ -112,6 +136,6 @@ fn unsupported_special_purpose_register_move_error(
     current_instruction_address: u32,
 ) -> DolrusError {
     DolrusError::new(format!(
-        "{execution_context} only supports fixed-point exception register, count-register, and link-register special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        "{execution_context} only supports fixed-point exception register, count-register, link-register, and save-restore register special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
     ))
 }

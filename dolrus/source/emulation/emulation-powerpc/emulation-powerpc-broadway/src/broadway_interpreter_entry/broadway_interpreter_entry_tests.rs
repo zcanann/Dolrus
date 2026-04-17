@@ -4,7 +4,9 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_interpreter::{
     InterpreterStepBudget, InterpreterStopReason, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
+    POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX,
+    PowerPcInterpreterRunOutcome,
 };
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess, execute_broadway_instructions};
@@ -417,6 +419,48 @@ fn executes_fixed_point_exception_register_special_purpose_moves_through_general
 }
 
 #[test]
+fn executes_save_restore_register_special_purpose_moves_through_general_purpose_registers() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0x8000_31A8;
+            general_purpose_registers[5] = 0x0000_4030;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3100,
+    );
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (
+            0x8000_3100,
+            encode_move_to_special_purpose_register_instruction(4, POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_3104,
+            encode_move_to_special_purpose_register_instruction(5, POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_3108,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_SAVE_RESTORE_REGISTER_ZERO_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_310C,
+            encode_move_from_special_purpose_register_instruction(13, POWERPC_SAVE_RESTORE_REGISTER_ONE_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(4), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.save_restore_register_zero(), 0x8000_31A8);
+    assert_eq!(execution_state.save_restore_register_one(), 0x0000_4030);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8000_31A8);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x0000_4030);
+    assert_eq!(execution_state.program_counter(), 0x8000_3110);
+}
+
+#[test]
 fn executes_move_to_condition_register_from_fixed_point_exception_register() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -598,7 +642,7 @@ fn rejects_non_link_register_special_purpose_moves_until_more_sprs_are_modeled()
 
     assert_eq!(
         execution_error.message(),
-        "broadway interpreter only supports fixed-point exception register, count-register, and link-register special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
+        "broadway interpreter only supports fixed-point exception register, count-register, link-register, and save-restore register special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
     );
 }
 
