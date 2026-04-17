@@ -6,8 +6,8 @@ use super::app_desktop_main_window_gc_wii_artifact_open::{
 };
 use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::{format_gc_wii_capture_limit, format_gc_wii_common_key_indexes};
+use super::app_desktop_main_window_gc_wii_plan_comparison::{build_gc_wii_diagnostics_plan_difference_labels, gc_wii_diagnostics_plans_match};
 use super::app_desktop_main_window_workspace_widgets::{WorkspaceActionButton, draw_workspace_detail_row, show_workspace_section_header};
-use crate::AppDesktopGcWiiDiscDiagnosticsPlan;
 
 const GC_WII_ARTIFACT_BUTTON_ORDER: [AppDesktopMainWindowGcWiiArtifactKind; 4] = [
     AppDesktopMainWindowGcWiiArtifactKind::Manifest,
@@ -147,7 +147,11 @@ impl AppDesktopMainWindowState {
         matches!(
             (self.build_current_gc_wii_diagnostics_plan(), self.last_gc_wii_diagnostics_result.as_ref()),
             (Some(current_diagnostics_plan), Some(last_gc_wii_diagnostics_result))
-                if current_diagnostics_plan != last_gc_wii_diagnostics_result.diagnostics_plan
+                if !gc_wii_diagnostics_plans_match(
+                    &self.working_directory,
+                    &current_diagnostics_plan,
+                    &last_gc_wii_diagnostics_result.diagnostics_plan,
+                )
         )
     }
 
@@ -167,7 +171,11 @@ impl AppDesktopMainWindowState {
         matches!(
             (self.build_current_gc_wii_diagnostics_plan(), self.last_gc_wii_diagnostics_result.as_ref()),
             (Some(current_diagnostics_plan), Some(last_gc_wii_diagnostics_result))
-                if current_diagnostics_plan == last_gc_wii_diagnostics_result.diagnostics_plan
+                if gc_wii_diagnostics_plans_match(
+                    &self.working_directory,
+                    &current_diagnostics_plan,
+                    &last_gc_wii_diagnostics_result.diagnostics_plan,
+                )
         )
     }
 
@@ -188,7 +196,12 @@ impl AppDesktopMainWindowState {
             });
         };
 
-        if current_diagnostics_plan == last_gc_wii_diagnostics_result.diagnostics_plan {
+        let changed_fields = build_gc_wii_diagnostics_plan_difference_labels(
+            &self.working_directory,
+            &current_diagnostics_plan,
+            &last_gc_wii_diagnostics_result.diagnostics_plan,
+        );
+        if changed_fields.is_empty() {
             return Some(AppDesktopMainWindowGcWiiPlanComparisonSummary {
                 primary_detail: "Current dock selection matches the latest successful diagnostics plan.".to_owned(),
                 secondary_detail: Some("Run, Run Again, and copied commands all target the same disc and bundle settings.".to_owned()),
@@ -197,7 +210,6 @@ impl AppDesktopMainWindowState {
             });
         }
 
-        let changed_fields = build_gc_wii_diagnostics_plan_difference_labels(&current_diagnostics_plan, &last_gc_wii_diagnostics_result.diagnostics_plan);
         let changed_field_count = changed_fields.len();
         let changed_field_suffix = if changed_field_count == 1 { "" } else { "s" };
 
@@ -267,44 +279,4 @@ fn build_gc_wii_latest_result_summary_trailing_text(last_gc_wii_diagnostics_resu
         capture_address_range_text,
         common_key_indexes_text,
     )
-}
-
-fn build_gc_wii_diagnostics_plan_difference_labels(
-    current_diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
-    last_diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
-) -> Vec<&'static str> {
-    let mut difference_labels = Vec::new();
-
-    if current_diagnostics_plan.disc_file_path() != last_diagnostics_plan.disc_file_path() {
-        difference_labels.push("disc");
-    }
-    if current_diagnostics_plan.diagnostics_directory_path() != last_diagnostics_plan.diagnostics_directory_path() {
-        difference_labels.push("diagnostics directory");
-    }
-    if current_diagnostics_plan.gamecube_ipl_file_path() != last_diagnostics_plan.gamecube_ipl_file_path() {
-        difference_labels.push("GameCube IPL");
-    }
-    if current_diagnostics_plan.maximum_apploader_callback_instruction_count() != last_diagnostics_plan.maximum_apploader_callback_instruction_count() {
-        difference_labels.push("apploader limit");
-    }
-    if current_diagnostics_plan.main_dol_instruction_count() != last_diagnostics_plan.main_dol_instruction_count() {
-        difference_labels.push("main-DOL instructions");
-    }
-    if current_diagnostics_plan.main_dol_trace_instruction_count() != last_diagnostics_plan.main_dol_trace_instruction_count() {
-        difference_labels.push("main-DOL trace count");
-    }
-    if current_diagnostics_plan.main_dol_read_capture_limit() != last_diagnostics_plan.main_dol_read_capture_limit() {
-        difference_labels.push("read capture limit");
-    }
-    if current_diagnostics_plan.main_dol_write_capture_limit() != last_diagnostics_plan.main_dol_write_capture_limit() {
-        difference_labels.push("write capture limit");
-    }
-    if current_diagnostics_plan.main_dol_capture_address_range() != last_diagnostics_plan.main_dol_capture_address_range() {
-        difference_labels.push("capture address range");
-    }
-    if current_diagnostics_plan.wii_common_keys() != last_diagnostics_plan.wii_common_keys() {
-        difference_labels.push("Wii common keys");
-    }
-
-    difference_labels
 }

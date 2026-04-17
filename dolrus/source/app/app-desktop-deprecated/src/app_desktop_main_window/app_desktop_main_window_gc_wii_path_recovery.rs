@@ -10,7 +10,20 @@ pub(super) fn restore_gc_wii_file_path(
     }
 
     let repository_root = repository_root?;
-    recover_gc_wii_file_path_from_repo_suffix(persisted_file_path.as_path(), repository_root)
+    recover_gc_wii_path_from_repo_suffix(persisted_file_path.as_path(), repository_root, Path::is_file)
+}
+
+pub(super) fn restore_gc_wii_directory_path(
+    persisted_directory_path: Option<PathBuf>,
+    repository_root: Option<&Path>,
+) -> Option<PathBuf> {
+    let persisted_directory_path = persisted_directory_path?;
+    if persisted_directory_path.is_dir() {
+        return Some(persisted_directory_path);
+    }
+
+    let repository_root = repository_root?;
+    recover_gc_wii_path_from_repo_suffix(persisted_directory_path.as_path(), repository_root, Path::is_dir)
 }
 
 pub(super) fn restore_first_gc_wii_file_path<'path>(
@@ -26,11 +39,15 @@ pub(super) fn restore_first_gc_wii_file_path<'path>(
     None
 }
 
-fn recover_gc_wii_file_path_from_repo_suffix(
-    persisted_file_path: &Path,
+fn recover_gc_wii_path_from_repo_suffix<PathMatcher>(
+    persisted_path: &Path,
     repository_root: &Path,
-) -> Option<PathBuf> {
-    let normal_components = persisted_file_path
+    path_matcher: PathMatcher,
+) -> Option<PathBuf>
+where
+    PathMatcher: Fn(&Path) -> bool,
+{
+    let normal_components = persisted_path
         .components()
         .filter_map(|component| match component {
             Component::Normal(component_name) => Some(component_name),
@@ -44,9 +61,9 @@ fn recover_gc_wii_file_path_from_repo_suffix(
             relative_candidate_path.push(component_name);
         }
 
-        let recovered_file_path = repository_root.join(relative_candidate_path);
-        if recovered_file_path.is_file() {
-            return Some(recovered_file_path);
+        let recovered_path = repository_root.join(relative_candidate_path);
+        if path_matcher(&recovered_path) {
+            return Some(recovered_path);
         }
     }
 
@@ -59,7 +76,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{restore_first_gc_wii_file_path, restore_gc_wii_file_path};
+    use super::{restore_first_gc_wii_file_path, restore_gc_wii_directory_path, restore_gc_wii_file_path};
 
     #[test]
     fn restore_gc_wii_file_path_prefers_an_existing_path() {
@@ -87,6 +104,37 @@ mod tests {
         );
 
         assert_eq!(restored_file_path, Some(recovered_file_path));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn restore_gc_wii_directory_path_prefers_an_existing_directory() {
+        let temporary_directory = create_temporary_directory("restore-existing-directory");
+        let existing_directory_path = temporary_directory.join("captures");
+        fs::create_dir_all(&existing_directory_path).unwrap();
+
+        let restored_directory_path = restore_gc_wii_directory_path(Some(existing_directory_path.clone()), Some(temporary_directory.as_path()));
+
+        assert_eq!(restored_directory_path, Some(existing_directory_path));
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn restore_gc_wii_directory_path_recovers_a_stale_repo_relative_directory() {
+        let temporary_repository_root = create_temporary_repository_layout("restore-stale-repo-directory");
+        let recovered_directory_path = temporary_repository_root
+            .join("captures")
+            .join("app-desktop-gc-wii-disc-diagnostics");
+        fs::create_dir_all(&recovered_directory_path).unwrap();
+
+        let restored_directory_path = restore_gc_wii_directory_path(
+            Some(PathBuf::from("X:/old-root/captures/app-desktop-gc-wii-disc-diagnostics")),
+            Some(temporary_repository_root.as_path()),
+        );
+
+        assert_eq!(restored_directory_path, Some(recovered_directory_path));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
@@ -139,6 +187,7 @@ mod tests {
 
         fs::create_dir_all(temporary_repository_root.join("discs")).unwrap();
         fs::create_dir_all(temporary_repository_root.join("bios")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("captures")).unwrap();
 
         temporary_repository_root
     }

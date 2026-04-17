@@ -12,6 +12,8 @@ mod app_desktop_main_window_gc_wii_diagnostics_selection;
 mod app_desktop_main_window_gc_wii_latest_result;
 #[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_path_recovery.rs"]
 mod app_desktop_main_window_gc_wii_path_recovery;
+#[path = "app_desktop_main_window/app_desktop_main_window_gc_wii_plan_comparison.rs"]
+mod app_desktop_main_window_gc_wii_plan_comparison;
 #[path = "app_desktop_main_window/app_desktop_main_window_launch_execution.rs"]
 mod app_desktop_main_window_launch_execution;
 #[path = "app_desktop_main_window/app_desktop_main_window_persistence.rs"]
@@ -50,6 +52,7 @@ use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
     AppDesktopMainWindowGcWiiDiagnosticsSelection, DEFAULT_WII_COMMON_KEY_INDEX, format_gc_wii_common_key_bytes, format_gc_wii_common_key_indexes,
     parse_gc_wii_common_key_hex,
 };
+use self::app_desktop_main_window_gc_wii_plan_comparison::gc_wii_diagnostics_plans_match;
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
 };
@@ -1660,7 +1663,9 @@ impl AppDesktopMainWindowState {
         if let Some(last_successful_diagnostics_plan) = last_successful_diagnostics_plan.as_ref() {
             let should_include_last_successful_commands = current_diagnostics_plan
                 .as_ref()
-                .map_or(true, |current_diagnostics_plan| current_diagnostics_plan != last_successful_diagnostics_plan);
+                .map_or(true, |current_diagnostics_plan| {
+                    !gc_wii_diagnostics_plans_match(&self.working_directory, current_diagnostics_plan, last_successful_diagnostics_plan)
+                });
             if should_include_last_successful_commands {
                 command_lines.extend(build_gc_wii_diagnostics_command_lines_for_plan(
                     last_successful_diagnostics_plan,

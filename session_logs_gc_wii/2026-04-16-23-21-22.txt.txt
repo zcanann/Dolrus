@@ -1,0 +1,26 @@
+Session: 2026-04-16 23:21:22
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible latest-result comparison and command-preview resilience after repo relocation by treating stale absolute disc/IPL/default-bundle paths as equivalent to the current repo paths when they recover to the same live bundle intent.
+
+Summary:
+- Added a GC/Wii diagnostics plan comparison helper that normalizes stale repo-relocated media and diagnostics bundle paths against the current repository root before deciding whether the live dock selection matches the latest successful result.
+- Reused that normalized comparison for latest-result actions, the current-selection comparison summary, and command-preview deduplication so the dock stops offering redundant Run Current Selection actions or duplicate last-successful commands when only stale absolute paths changed.
+- Extended the shared GC/Wii path recovery seam to recover diagnostics directories in addition to media files, and added regressions that cover stale-path matching for comparison summaries, action buttons, command previews, and directory recovery.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_latest_result.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_path_recovery.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_plan_comparison.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii desktop diagnostics comparison/recovery plumbing.
+- No ADR was needed; the change stayed inside `app/*`, reused the existing repository-root discovery seam, and preserved the documented dependency direction.
+
+Most likely next step:
+- Extend the same repo-relocation normalization to any remaining GC/Wii latest-result/open flows that still compare or display stale persisted absolute paths directly instead of the recovered current-repo equivalents.
