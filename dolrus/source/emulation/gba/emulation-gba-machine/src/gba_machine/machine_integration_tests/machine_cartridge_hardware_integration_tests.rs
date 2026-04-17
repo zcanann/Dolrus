@@ -126,9 +126,18 @@ fn machine_cartridge_hardware_state_reports_live_gpio_register_surface_and_prese
     machine.load_cartridge_rom_bytes(&initial_rom).unwrap();
     machine.provision_cartridge_rumble(true).unwrap();
 
-    machine.memory_map.store(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001).unwrap();
-    machine.memory_map.store(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword, 0x0008).unwrap();
-    machine.memory_map.store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0008).unwrap();
+    machine
+        .memory_map
+        .store(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001)
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword, 0x0008)
+        .unwrap();
+    machine
+        .memory_map
+        .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0008)
+        .unwrap();
 
     let pre_replacement_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
     assert_eq!(pre_replacement_hardware_state.gpio_control(), Some(1));

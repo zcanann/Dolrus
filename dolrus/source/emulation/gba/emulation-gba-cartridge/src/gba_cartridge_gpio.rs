@@ -163,8 +163,7 @@ impl GbaCartridgeGpio {
     }
 
     pub(crate) fn visible_data_register_value(&self) -> u8 {
-        self.read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
-            .unwrap_or(0)
+        self.read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS).unwrap_or(0)
     }
 
     pub(crate) fn advance_rtc_cycles(
