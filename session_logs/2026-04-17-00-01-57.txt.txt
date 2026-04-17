@@ -1,0 +1,48 @@
+Session: 2026-04-17 00:01:57
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-16-23-47-06.txt.txt`
+- `session_logs/2026-04-16-23-37-01.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Extend the owner-ROM stop/wake resume comparison from the newly locked following real mode-two return boundary to the next real loop-front completion boundary after that real mode-two return.
+
+Why this task:
+- The active milestone is still GBA-first bootability and machine behavior that can be exercised through real app paths.
+- The two most recent lane logs had already advanced this exact stop/wake resume seam-by-seam diagnostics lane through the following real mode-two return boundary.
+- The next smallest coherent unit was to push one real boundary deeper without drifting into GC/Wii internals or low-value launch-path polish.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Added `owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_next_real_loop_front_completion_boundary_after_the_following_real_mode_two_return_after_stop_wake_resume`.
+  - The new regression drives both the full startup-entry machine and the restaged current-loop-front machine through the existing stop instruction, wake IRQ entry, resumed callback-return surfaces, the already locked real-mode-two seam, and onward to the next real loop-front completion boundary after that real mode-two return.
+  - The regression asserts both machines still match at each stepped surface and locks the final resumed boundary at `OWNER_ROM_STARTUP_LOOP_FRONT_BLOCK_END_ADDRESS`, with no low-power state, no pending IRQ-entry delay, preserved startup status `0x7F`, both `SoundBias(level=0x00000000)` and `SoundBias(level=0x00000001)` in the recent HLE interrupt log, and no pending DMA.
+
+Capability advanced:
+- GBA bootability diagnostics.
+- More specifically, owner-ROM stop/wake resume is now proven one real seam deeper beyond the following real mode-two return surface, through the next real loop-front completion boundary after that return.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was a targeted GBA machine integration regression inside the active bring-up lane.
+- GC/Wii internals were intentionally avoided.
+- No implementations were moved into `mod.rs` or `lib.rs`.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_next_real_loop_front_completion_boundary_after_the_following_real_mode_two_return_after_stop_wake_resume -- --nocapture`
+  - Result: passed.
+  - Note: the first attempt hit a Windows linker lock because a stale `emulation_gba_machine-5b5ba449b5759a7f.exe` test process was still running; stopping that leftover process resolved the blocker and the rerun passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue from the newly locked next real loop-front completion surface toward the next real iteration-return boundary after the following real mode-two return before attempting a longer resumed-path probe.

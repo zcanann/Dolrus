@@ -3,7 +3,7 @@ use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCN
 use super::super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_io_halfword, read_word};
 use super::super::owner_rom_startup_addresses::{
     OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, OWNER_ROM_IO_IF_HALFWORD_ADDRESS,
-    OWNER_ROM_IO_IME_HALFWORD_ADDRESS, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS,
+    OWNER_ROM_IO_IME_HALFWORD_ADDRESS, OWNER_ROM_IO_KEYCNT_HALFWORD_ADDRESS, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS,
 };
 use super::owner_rom_startup_path_stop_wake_test_support::{
     build_seeded_stop_request_machines_after_callback_return_suffix, read_arm7tdmi_general_register_values,
@@ -73,6 +73,10 @@ fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_preser
     assert_eq!(
         read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS),
         read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_IME_HALFWORD_ADDRESS)
+    );
+    assert_eq!(
+        read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS),
+        read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS)
     );
     assert_eq!(
         read_word(&full_startup_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),

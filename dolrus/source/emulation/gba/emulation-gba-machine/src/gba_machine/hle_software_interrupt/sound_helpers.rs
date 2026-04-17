@@ -5,12 +5,28 @@ use emulation_gba_firmware::GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS;
 use super::super::GbaMachine;
 
 const GBA_SOUND_DRIVER_JUMP_LIST_ENTRY_COUNT: u32 = 36;
+const GBA_SOUNDBIAS_LEVEL_MASK: u16 = 0x03FF;
+const GBA_SOUNDBIAS_ENABLED_LEVEL: u16 = 0x0200;
 
 impl GbaMachine {
     pub(super) fn apply_sound_bias(
         &mut self,
-        _bias_level: u32,
+        bias_level: u32,
     ) -> Result<(), DolrusError> {
+        let current_bias_control = {
+            let audio_controller = &self.audio_controller;
+            self.memory_map
+                .with_io_register_bank(|register_bank| audio_controller.read_bias_control(register_bank))?
+        };
+        let target_bias_level = if bias_level == 0 { 0 } else { GBA_SOUNDBIAS_ENABLED_LEVEL };
+        let next_bias_control_value = (current_bias_control.raw_value() & !GBA_SOUNDBIAS_LEVEL_MASK) | target_bias_level;
+
+        {
+            let audio_controller = &self.audio_controller;
+            self.memory_map
+                .with_io_register_bank_mut(|register_bank| audio_controller.write_bias_control(register_bank, next_bias_control_value))?;
+        }
+
         Ok(())
     }
 

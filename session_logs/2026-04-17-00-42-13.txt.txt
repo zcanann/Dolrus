@@ -1,0 +1,63 @@
+Session: 2026-04-17 00:42:13
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-17-00-31-40.txt.txt`
+- `session_logs/2026-04-17-00-24-45.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Tighten GBA owner-ROM stop/wake parity coverage so the newly ported `SOUNDBIAS` behavior is checked across the full-startup path and the restaged loop-front handoff path, instead of only being asserted in direct loop-front tests.
+
+Why this task:
+- The two most recent sessions already spent consecutive work on the desktop launch-output UX seam, and the README anti-stall guidance says to switch when a narrow UI area is no longer the highest-leverage move.
+- Repo state already contained in-flight GBA stop/wake work that added real `SOUNDBIAS` handling and direct loop-front assertions, but the parity/handoff coverage still had a blind spot where the restaged path could silently drift from the full-startup path.
+- This was the next small GBA/core unit that improved real startup/resume confidence, stayed inside the current GBA milestone, and avoided GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`.
+  - Extended the shared stop/wake resume surface comparison helper to include `SOUNDBIAS`, so every resume-path parity checkpoint now verifies the audio-bias MMIO surface alongside IME/IE/KEYCNT, waitstate, callback, and loop-state surfaces.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_loop_front_handoff_integration_tests.rs`.
+  - Added an explicit `SOUNDBIAS` comparison at the initial loop-front handoff parity boundary.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_prefetch_alignment_integration_tests.rs`.
+  - Added `SOUNDBIAS` equality/value assertions at the real stop boundary.
+  - Required both full-startup and restaged paths to record the `SoundBias(level=0x00000000)` HLE interrupt before the real `Stop`, instead of only checking the restaged path.
+
+Behavior changes:
+- No new emulator runtime behavior was added in this unit.
+- The stop/wake regression coverage now treats `SOUNDBIAS` as part of the observable owner-ROM resume surface, so future changes cannot silently regress the audio-bias portion of the startup/resume handoff while still passing the old parity tests.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, this strengthens confidence that the real owner-ROM stop/wake path and the restaged loop-front path preserve the same hardware surface after the new sound-bias handling, which is directly relevant to stable startup/resume behavior.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside existing GBA machine integration coverage.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_preserves_waitstate_surface_and_clears_stale_game_pak_prefetch_credit -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment_at_0x08019a66_and_both_paths_reach_the_real_stop_boundary_once_real_flag_service_bytes_stay_live -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_staged_no_bios_irq_return_boundary -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Verification note:
+- An earlier attempt to launch the three targeted `emulation-gba-machine` tests in parallel caused a Windows linker file lock on the shared test executable. I terminated the stale test process and reran the targeted tests serially before running the full workspace suite.
+
+Workspace note:
+- The worktree already contained unrelated dirty app-desktop launch-output files, the in-flight `sound_helpers.rs` / direct loop-front `SOUNDBIAS` changes, and earlier untracked session logs before this unit. I left those in place and built this work on top of the existing GBA startup lane instead of reverting or branching away from it.
+
+Likely next step:
+- Continue the GBA stop/wake startup lane by extending the same full-startup versus restaged parity discipline to the remaining stop/wake reentry/resume checkpoints that still rely on narrower one-off assertions, unless a different GBA bootability seam becomes the clearer unblocker.

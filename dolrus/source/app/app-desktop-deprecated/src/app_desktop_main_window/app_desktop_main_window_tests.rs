@@ -16,6 +16,7 @@ use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainW
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
 use super::app_desktop_main_window_gc_wii_latest_result::{build_gc_wii_latest_result_manifest_detail, build_gc_wii_latest_result_secondary_detail};
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
+use super::app_desktop_main_window_launch_summary::build_launch_result_summary_lines;
 use super::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
     load_persisted_main_window_state, save_persisted_main_window_state,
@@ -184,6 +185,83 @@ fn build_main_window_status_line_reports_html_viewer_publication_and_reopen_fail
     assert_eq!(
         build_main_window_status_line(false, Some(&failed_launch_result), None),
         "Published HTML viewer 'C:/Projects/Dolrus/captures/app-desktop-gba-session.html', but browser open failed: browser unavailable"
+    );
+}
+
+#[test]
+fn current_html_viewer_launch_surface_returns_reopen_metadata_for_html_launches() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.last_launch_result = Some(build_test_html_launch_result());
+
+    assert_eq!(
+        main_window_state.current_html_viewer_launch_surface(),
+        Some((
+            PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+            None,
+            "Open HTML Viewer",
+        ))
+    );
+
+    if let Some(last_launch_result) = main_window_state.last_launch_result.as_mut() {
+        last_launch_result.opened_html_viewer_file_path = Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+        last_launch_result.html_viewer_open_error_message = Some("browser unavailable".to_owned());
+    }
+
+    assert_eq!(
+        main_window_state.current_html_viewer_launch_surface(),
+        Some((
+            PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+            Some("browser unavailable".to_owned()),
+            "Open Viewer Again",
+        ))
+    );
+}
+
+#[test]
+fn current_html_viewer_launch_surface_ignores_bitmap_launches() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    main_window_state.last_launch_result = Some(build_test_launch_result());
+
+    assert_eq!(main_window_state.current_html_viewer_launch_surface(), None);
+}
+
+#[test]
+fn build_launch_result_summary_lines_reports_bitmap_launch_metadata() {
+    assert_eq!(
+        build_launch_result_summary_lines(&build_test_launch_result()),
+        vec![
+            "Last launch: 2 games.".to_owned(),
+            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "Console 1: C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
+            "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+            "Bitmap capture: 480 x 320 pixels.".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn build_launch_result_summary_lines_reports_html_launch_reopen_state_and_failures() {
+    assert_eq!(
+        build_launch_result_summary_lines(&build_test_html_launch_result()),
+        vec![
+            "Last launch: 1 game.".to_owned(),
+            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
+            "Browser open: use the Launch Output action to reopen the published viewer.".to_owned(),
+        ]
+    );
+
+    let mut failed_launch_result = build_test_html_launch_result();
+    failed_launch_result.html_viewer_open_error_message = Some("browser unavailable".to_owned());
+
+    assert_eq!(
+        build_launch_result_summary_lines(&failed_launch_result),
+        vec![
+            "Last launch: 1 game.".to_owned(),
+            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
+            "Browser open failed: browser unavailable".to_owned(),
+        ]
     );
 }
 

@@ -1,0 +1,72 @@
+Session: 2026-04-17 00:24:45
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-17-00-16-31.txt.txt`
+- `session_logs/2026-04-17-00-01-57.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Surface the HTML-viewer reopen controls directly inside the native desktop `Launch Output` dock so HTML-mode GBA launches stay actionable from the same owner-facing output pane instead of degrading into raw stdout only.
+
+Why this task:
+- The two most recent lane logs stayed in the owner-ROM stop/wake resume diagnostics seam, but that had already consumed consecutive sessions and the current README priorities explicitly rank owner-visible browse/open-to-visible-output work above staying on a narrow internal diagnostics loop when a better app-path improvement exists.
+- The repo state already had a practical HTML viewer path in `app-headless` plus reopen controls in the capture dock, but the `Launch Output` dock was still passive text for HTML-mode launches.
+- This was the next small, coherent owner-visible improvement that avoided the concurrently dirty GBA machine/startup files and stayed away from GC/Wii internals.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`.
+  - Added a shared `current_html_viewer_launch_surface` helper so the native workspace can describe the latest HTML output path, reopen state, and browser-open failure consistently.
+  - Reused that helper in the capture dock.
+  - Upgraded `show_launch_output_contents` from a read-only stdout pane into a mutable output surface that can show the current HTML output path, expose `Open HTML Viewer` / `Open Viewer Again`, and replay the browser-open action without leaving the dock.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/views/main_window/app_desktop_launch_output_view.rs`.
+  - Switched the docked `Launch Output` view to borrow mutable main-window state and pass the egui context so the new reopen button can trigger the existing reopen flow.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`.
+  - Added coverage for the shared HTML launch-surface helper in both HTML and bitmap launch modes.
+  - Kept the existing reopen/status-line tests green against the shared helper path.
+
+Behavior changes:
+- HTML-mode launches now show the exported HTML file path and a direct reopen action inside the `Launch Output` dock, not only in the capture dock.
+- Browser-open failures remain scoped to the HTML launch surface and are now visible from the same output pane where the owner is already reading headless output.
+- Bitmap launches remain unchanged: the `Launch Output` dock still behaves as stdout-only for bitmap-mode runs.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing desktop GBA launch path now keeps HTML-mode runs actionable from the docked output pane itself, reducing friction when the launch uses external browser output instead of a docked bitmap capture.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was a focused app-layer improvement inside the existing desktop launch surface.
+- GC/Wii internals were intentionally avoided.
+- The currently dirty GBA machine/startup-path files and the two earlier untracked session logs were left untouched because they belong to another in-flight lane.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated current_html_viewer_launch_surface -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated reopen_last_html_viewer_output_with_opener -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated build_main_window_status_line_reports_html_viewer_publication_and_reopen_failures -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated modified GBA machine/startup files and an untracked support module before this unit:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_sound_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/sound_helpers.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_addresses.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_front_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`
+- I left those edits in place and did not fold them into this unit.
+
+Likely next step:
+- Continue the owner-visible desktop launch-path track by surfacing a compact structured HTML-run summary in the same `Launch Output` dock, unless the active GBA machine lane becomes the clearly higher-leverage next move again.

@@ -1,0 +1,64 @@
+Session: 2026-04-17 00:31:40
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-17-00-24-45.txt.txt`
+- `session_logs/2026-04-17-00-16-31.txt.txt`
+
+Runbook:
+- EXECUTION RUNBOOK
+
+Chosen task:
+- Add a structured last-launch summary to the native desktop `Launch Output` dock so the owner can see what was launched and where output went without having to infer it from raw stdout.
+
+Why this task:
+- The most recent app-desktop work already made HTML-mode launches actionable from the `Launch Output` dock, but the pane still behaved mostly like a raw stdout viewer.
+- README priorities rank owner-visible browse/open-to-visible-output improvements above staying stuck in a narrow internal diagnostics seam.
+- The workspace already had unrelated dirty GBA machine startup files, so this was the next small owner-visible launch-path unit that stayed out of the active GBA startup lane and avoided GC/Wii internals.
+
+Work completed:
+- Added `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_summary.rs`.
+  - Introduced `build_launch_result_summary_lines` to derive a compact, structured summary from the latest GBA launch result.
+  - Included console ROM paths, render output kind/path, bitmap dimensions when present, and HTML browser reopen/failure state when applicable.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`.
+  - Registered the new summary helper module.
+  - Extended `show_launch_output_contents` to render a `Last Launch` summary section above the raw headless output.
+  - Kept the existing HTML viewer reopen controls intact.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`.
+  - Added coverage for bitmap-launch summaries.
+  - Added coverage for HTML-launch summaries, including reopen-ready and browser-open failure states.
+
+Behavior changes:
+- The `Launch Output` dock now shows a structured summary of the latest GBA launch before the raw headless text.
+- Bitmap launches now surface capture dimensions and the render-output path directly in the dock summary.
+- HTML launches now surface the published viewer path and the current reopen/open-failure state in the same output pane.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing desktop GBA launch flow now exposes the latest launch shape and output destination directly in the docked output surface, reducing the need to parse raw stdout to understand what happened.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this stayed inside the existing app-layer desktop launch surface.
+- GC/Wii internals were intentionally avoided.
+- I also avoided the separately dirty GBA machine startup lane.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated build_launch_result_summary_lines -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated current_html_viewer_launch_surface -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Workspace note:
+- The worktree already contained unrelated dirty files in the GBA machine owner-ROM startup lane before this unit, plus the earlier untracked session logs from this date. I left those untouched.
+- The earlier HTML-viewer `Launch Output` plumbing file `dolrus/source/app/app-desktop-deprecated/src/views/main_window/app_desktop_launch_output_view.rs` was already dirty in the worktree and was not changed further in this unit.
+
+Likely next step:
+- Continue the owner-visible desktop launch-path track by exposing a compact structured summary for launch commands or failure follow-up actions in the same dock, unless the active GBA machine startup lane becomes the clearly higher-leverage unblocker again.

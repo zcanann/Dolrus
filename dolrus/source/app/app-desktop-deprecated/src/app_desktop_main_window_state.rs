@@ -14,6 +14,8 @@ mod app_desktop_main_window_gc_wii_latest_result;
 mod app_desktop_main_window_gc_wii_plan_comparison;
 #[path = "app_desktop_main_window/app_desktop_main_window_launch_execution.rs"]
 mod app_desktop_main_window_launch_execution;
+#[path = "app_desktop_main_window/app_desktop_main_window_launch_summary.rs"]
+mod app_desktop_main_window_launch_summary;
 #[path = "app_desktop_main_window/app_desktop_main_window_persistence.rs"]
 mod app_desktop_main_window_persistence;
 #[path = "app_desktop_main_window/app_desktop_main_window_selection_state.rs"]
@@ -54,6 +56,7 @@ use self::app_desktop_main_window_gc_wii_plan_comparison::gc_wii_diagnostics_pla
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
 };
+use self::app_desktop_main_window_launch_summary::build_launch_result_summary_lines;
 use self::app_desktop_main_window_persistence::{
     AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
     build_main_window_state_file_path, load_persisted_main_window_state, save_persisted_main_window_state,
@@ -751,6 +754,23 @@ impl AppDesktopMainWindowState {
         self.last_launch_result.as_ref().and_then(|last_launch_result| {
             (last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer)
                 .then_some(last_launch_result.launch_plan.render_output_file_path())
+        })
+    }
+
+    fn current_html_viewer_launch_surface(&self) -> Option<(PathBuf, Option<String>, &'static str)> {
+        self.last_launch_result.as_ref().and_then(|last_launch_result| {
+            (last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer).then_some((
+                last_launch_result
+                    .launch_plan
+                    .render_output_file_path()
+                    .to_path_buf(),
+                last_launch_result.html_viewer_open_error_message.clone(),
+                if last_launch_result.opened_html_viewer_file_path.is_some() {
+                    "Open Viewer Again"
+                } else {
+                    "Open HTML Viewer"
+                },
+            ))
         })
     }
 
@@ -1485,20 +1505,7 @@ impl AppDesktopMainWindowState {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
             user_interface.add_space(8.0);
             if let Some((html_viewer_output_file_path, html_viewer_open_error_message, open_html_viewer_button_label)) =
-                self.last_launch_result.as_ref().and_then(|last_launch_result| {
-                    (last_launch_result.launch_plan.render_output_kind() == AppDesktopGbaRenderOutputKind::HtmlViewer).then_some((
-                        last_launch_result
-                            .launch_plan
-                            .render_output_file_path()
-                            .to_path_buf(),
-                        last_launch_result.html_viewer_open_error_message.clone(),
-                        if last_launch_result.opened_html_viewer_file_path.is_some() {
-                            "Open Viewer Again"
-                        } else {
-                            "Open HTML Viewer"
-                        },
-                    ))
-                })
+                self.current_html_viewer_launch_surface()
             {
                 user_interface.label(
                     RichText::new(format!("Current launch published HTML output at '{}'.", html_viewer_output_file_path.display()))
@@ -1606,8 +1613,9 @@ impl AppDesktopMainWindowState {
     }
 
     pub(crate) fn show_launch_output_contents(
-        &self,
+        &mut self,
         user_interface: &mut egui::Ui,
+        context: &egui::Context,
     ) {
         let workspace_theme = AppDesktopWorkspaceTheme::default();
         let message = match (&self.last_launch_result, self.last_attempted_launch_plan.is_some()) {
@@ -1631,6 +1639,47 @@ impl AppDesktopMainWindowState {
             .auto_shrink([false, false])
             .stick_to_bottom(true)
             .show(&mut inner_user_interface, |inner_user_interface| {
+                if let Some((html_viewer_output_file_path, html_viewer_open_error_message, open_html_viewer_button_label)) =
+                    self.current_html_viewer_launch_surface()
+                {
+                    show_workspace_section_header(
+                        inner_user_interface,
+                        "HTML Viewer",
+                        "This launch published external browser output instead of a docked bitmap capture.",
+                    );
+                    inner_user_interface.add_space(8.0);
+                    inner_user_interface.label(
+                        RichText::new(format!("Current HTML output: '{}'.", html_viewer_output_file_path.display())).color(workspace_theme.foreground_preview),
+                    );
+                    inner_user_interface.add_space(8.0);
+                    if draw_workspace_action_button(inner_user_interface, open_html_viewer_button_label, true, true).clicked() {
+                        self.reopen_last_html_viewer_output_or_record_error();
+                        context.request_repaint();
+                    }
+                    inner_user_interface.add_space(8.0);
+                    if let Some(html_viewer_open_error_message) = html_viewer_open_error_message {
+                        inner_user_interface
+                            .label(RichText::new(format!("Browser open failed: {html_viewer_open_error_message}")).color(workspace_theme.danger));
+                    } else {
+                        inner_user_interface.label(
+                            RichText::new("Reopen the exported HTML viewer here without leaving the output dock.").color(workspace_theme.foreground_preview),
+                        );
+                    }
+                    inner_user_interface.separator();
+                    inner_user_interface.add_space(8.0);
+                }
+
+                if let Some(last_launch_result) = &self.last_launch_result {
+                    show_workspace_section_header(
+                        inner_user_interface,
+                        "Last Launch",
+                        "Structured summary of the latest owner-visible GBA launch.",
+                    );
+                    inner_user_interface.add_space(8.0);
+                    show_main_window_selection_summary(inner_user_interface, &build_launch_result_summary_lines(last_launch_result));
+                    inner_user_interface.add_space(8.0);
+                }
+
                 if let Some(message) = message {
                     inner_user_interface.label(RichText::new(message).color(workspace_theme.foreground));
                 } else if let Some(last_launch_result) = &self.last_launch_result {
@@ -2223,7 +2272,7 @@ impl AppDesktopMainWindowState {
                                         self.show_launch_plan_contents(user_interface, context);
                                     }
                                     AppDesktopMainWindowBottomDockTab::LaunchOutput => {
-                                        self.show_launch_output_contents(user_interface);
+                                        self.show_launch_output_contents(user_interface, context);
                                     }
                                 }
                             });

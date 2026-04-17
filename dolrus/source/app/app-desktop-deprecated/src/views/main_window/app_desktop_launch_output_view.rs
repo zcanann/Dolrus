@@ -23,9 +23,10 @@ impl Widget for AppDesktopLaunchOutputView {
         self,
         user_interface: &mut Ui,
     ) -> Response {
+        let context = user_interface.ctx().clone();
         self.main_window_state
-            .borrow()
-            .show_launch_output_contents(user_interface);
+            .borrow_mut()
+            .show_launch_output_contents(user_interface, &context);
         user_interface.response()
     }
 }

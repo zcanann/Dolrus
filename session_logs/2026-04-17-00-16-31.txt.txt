@@ -1,0 +1,54 @@
+Session: 2026-04-17 00:16:31
+
+Context read:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-17-00-01-57.txt.txt`
+- `session_logs/2026-04-17-00-01-46.txt.txt`
+
+Runbook:
+- CODE CLEANUP RUNBOOK
+
+Chosen task:
+- Split the monolithic owner-ROM stop/wake resume integration suite by extracting its shared machine-comparison helpers into a dedicated support module.
+
+Why this task:
+- The most recent lane work stayed in the owner-ROM stop/wake resume diagnostics path, and that suite had grown into the largest single file in the touched area.
+- The current milestone is still GBA-first bootability, so cleanup work that keeps this diagnostic lane easier to extend is higher leverage than drifting into GC/Wii internals or unrelated polish.
+- This cleanup improves file responsibility boundaries without changing architecture layers or test behavior.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`.
+  - Registered a new resume-specific support module alongside the existing stop/wake integration files.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`.
+  - Moved the shared restaged-machine builder and the shared surface-comparison assertions out of the test file.
+  - Scoped the exports to `pub(super)` so only the sibling resume test module consumes them.
+  - Trimmed the support-module imports after extraction so the new file does not add fresh unused-import noise.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`.
+  - Replaced the in-file helper block with imports from the new support module.
+  - Kept the existing 16 stop/wake resume regressions intact, with no behavioral changes to the assertions or stepped boundaries.
+
+Capability advanced:
+- GBA bootability diagnostics maintainability.
+- More specifically, the owner-ROM stop/wake resume regression lane is now split along clearer responsibilities, making the current startup-resume bring-up seam easier to extend without growing one monolithic test file further.
+
+Architecture / scope notes:
+- No dependency-boundary changes were needed.
+- No ADR was needed because this was an internal test-layout cleanup inside the active GBA machine lane.
+- No implementations were added to `mod.rs` or `lib.rs`.
+- GC/Wii internals were intentionally avoided.
+- The workspace already contained unrelated modified files in other GBA areas and a previously untracked session log; those were left untouched.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_following_real_tail_final_service_return_boundary_after_the_next_real_shared_loop_callback_return_after_stop_wake_resume -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+  - Note: two intermediate attempts hit the existing Windows linker lock on `target\debug\deps\emulation_gba_machine-5b5ba449b5759a7f.exe`; stopping the stale `emulation_gba_machine-5b5ba449b5759a7f` process cleared the lock and the final rerun passed.
+
+Likely next step:
+- Continue the cleanup lane by splitting the remaining large stop/wake resume test bodies into smaller boundary-focused modules if this owner-ROM diagnostics path keeps expanding.

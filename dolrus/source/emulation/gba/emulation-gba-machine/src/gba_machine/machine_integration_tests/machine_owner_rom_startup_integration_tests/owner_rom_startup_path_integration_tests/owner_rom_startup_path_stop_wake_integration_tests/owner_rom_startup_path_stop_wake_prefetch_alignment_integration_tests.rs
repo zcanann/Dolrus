@@ -1,7 +1,7 @@
 use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 
-use super::super::super::machine_test_support::{assert_no_pending_dma, read_io_halfword};
-use super::super::owner_rom_startup_addresses::OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS;
+use super::super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_io_halfword};
+use super::super::owner_rom_startup_addresses::{OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS};
 use super::super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address;
 use super::owner_rom_startup_path_stop_wake_test_support::{
     OWNER_ROM_SEEDED_STOP_REQUEST_PREFETCH_DIVERGENCE_ADDRESS, build_seeded_stop_request_machines_after_callback_return_suffix,
@@ -92,6 +92,19 @@ fn owner_rom_startup_entry_seeded_stop_request_reaches_prefetch_timing_alignment
     );
     assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, None);
     assert_eq!(restaged_loop_front_machine.arm7tdmi_low_power_state, None);
+    assert_eq!(
+        read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS),
+        read_halfword(&restaged_loop_front_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS)
+    );
+    assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS), 0x0000);
+    assert!(
+        full_startup_entry_machine
+            .recent_hle_software_interrupt_state()
+            .unwrap()
+            .entries()
+            .iter()
+            .any(|entry| entry.software_interrupt_summary() == "SoundBias(level=0x00000000)")
+    );
     assert!(
         full_startup_entry_machine
             .recent_hle_software_interrupt_state()

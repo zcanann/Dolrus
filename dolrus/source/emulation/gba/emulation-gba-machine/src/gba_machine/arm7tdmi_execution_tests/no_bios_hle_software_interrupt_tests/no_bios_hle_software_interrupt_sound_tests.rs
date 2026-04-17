@@ -1,7 +1,7 @@
 use super::no_bios_hle_software_interrupt_test_support::*;
 
 #[test]
-fn arm_skip_bios_sound_bias_uses_hle_no_op_and_keeps_arm_fallthrough_execution() {
+fn arm_skip_bios_sound_bias_updates_soundbias_and_keeps_arm_fallthrough_execution() {
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_SOUND_BIAS_OPCODE.to_le_bytes());
     rom_bytes[0x0004..0x0008].copy_from_slice(&ARM_FALLTHROUGH_MOV_R4_OPCODE.to_le_bytes());
@@ -10,7 +10,7 @@ fn arm_skip_bios_sound_bias_uses_hle_no_op_and_keeps_arm_fallthrough_execution()
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine
         .memory_map
-        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET), 0x0345))
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET), 0x8200))
         .unwrap();
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -32,7 +32,7 @@ fn arm_skip_bios_sound_bias_uses_hle_no_op_and_keeps_arm_fallthrough_execution()
     machine
         .memory_map
         .with_io_register_bank(|register_bank| {
-            assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET))?, 0x0344);
+            assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET))?, 0x8000);
             Ok(())
         })
         .unwrap();
@@ -54,14 +54,14 @@ fn arm_skip_bios_sound_bias_uses_hle_no_op_and_keeps_arm_fallthrough_execution()
 }
 
 #[test]
-fn thumb_skip_bios_sound_bias_uses_hle_no_op_and_keeps_thumb_fallthrough_execution() {
+fn thumb_skip_bios_sound_bias_restores_soundbias_and_keeps_thumb_fallthrough_execution() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_0000;
     write_halfword(&mut machine, instruction_address, THUMB_SOUND_BIAS_OPCODE);
     write_halfword(&mut machine, instruction_address + 2, THUMB_FALLTHROUGH_MOVS_R1_OPCODE);
     machine
         .memory_map
-        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET), 0x0200))
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET), 0x8000))
         .unwrap();
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -86,7 +86,7 @@ fn thumb_skip_bios_sound_bias_uses_hle_no_op_and_keeps_thumb_fallthrough_executi
     machine
         .memory_map
         .with_io_register_bank(|register_bank| {
-            assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET))?, 0x0200);
+            assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET))?, 0x8200);
             Ok(())
         })
         .unwrap();
