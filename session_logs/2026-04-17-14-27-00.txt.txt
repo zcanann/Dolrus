@@ -1,0 +1,38 @@
+2026-04-17 14:27:00
+
+Summary
+- Followed the EXECUTION RUNBOOK after rereading the requested milestone docs and the two recent session logs.
+- Chose the docked desktop GBA execution-diagnostic summary surface as the next highest-leverage task instead of shifting into GC/Wii or repeating another raw-output-only headless formatting pass.
+- Surfaced concise structured `execution-diag` lines from headless GBA runs directly in the desktop launch summary so the owner can see immediate CPU/debug context from the real launcher path without opening raw stdout.
+
+Why this task
+- The current milestone still prioritizes a practical browse/open-to-visible-output path, and `app-desktop` remains the intended owner-facing launcher surface.
+- The previous two sessions already improved structured GBA state visibility in headless output and the desktop summary's `final-media` rows, but launcher users still had to inspect raw output to see execution diagnostics.
+- This was a bounded follow-on task that reused existing headless structured reporting, stayed in the GBA launcher/debug loop, and avoided GC/Wii internals while unlocking a materially better owner-visible debug path.
+
+Files changed
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Implementation notes
+- Added a narrow desktop-summary parser for structured `execution-diag` lines emitted by the existing headless GBA report formatter.
+- Kept the summary concise by lifting at most two high-signal diagnostic rows per console: the first diagnostic line and the first non-heading detail line after it.
+- Preserved the existing `final-media`, artifact, bitmap, and browser summary behavior.
+- Added coverage proving multi-line structured execution diagnostics are surfaced in the desktop summary without dragging heading-only lines into the launcher summary.
+
+Capability advanced
+- Usable launch path.
+- More specifically, the docked desktop launcher now exposes immediate GBA execution context from the same owner-facing launch summary surface, improving real browse/open-to-debug usability when a launch produces pixels but still needs runtime inspection.
+
+Architecture / scope notes
+- The work stayed entirely in the app layer desktop summary surface and reused existing headless structured output rather than adding new cross-layer dependencies.
+- No ADR was needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated build_launch_result_summary_lines_include_structured_execution_diagnostic_rows_from_headless_output -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.

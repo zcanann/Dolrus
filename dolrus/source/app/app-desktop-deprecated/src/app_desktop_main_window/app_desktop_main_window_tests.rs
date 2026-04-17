@@ -436,6 +436,36 @@ fn build_launch_result_summary_lines_include_structured_final_media_rows_from_he
 }
 
 #[test]
+fn build_launch_result_summary_lines_include_structured_execution_diagnostic_rows_from_headless_output() {
+    let mut launch_result = build_test_html_and_bitmap_launch_result();
+    launch_result.headless_output = [
+        "Published frames: 1.",
+        "final-media session=77 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)",
+        "execution-diag session=77 console=0 registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F",
+        "execution-diag session=77 console=0 current fetch window (Thumb, current=0x081DA756):",
+        "execution-diag session=77 console=0 => 0x081DA756: 0x1C20",
+        "execution-diag session=77 console=0 recent data stores:",
+        "execution-diag session=77 console=0   Thumb 0x081DA826: store16 0x04000000(DISPCNT) <- 0x00000080",
+    ]
+    .join("\n");
+
+    assert_eq!(
+        build_launch_result_summary_lines(&launch_result),
+        vec![
+            "Last launch: 1 game.".to_owned(),
+            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
+            "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+            "Final media console 0: boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)".to_owned(),
+            "Execution diag console 0: registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F".to_owned(),
+            "Execution diag console 0: => 0x081DA756: 0x1C20".to_owned(),
+            "Bitmap capture: 480 x 320 pixels.".to_owned(),
+            "Browser open: use the Launch Output action to reopen the published viewer.".to_owned(),
+        ]
+    );
+}
+
+#[test]
 fn build_launch_failure_summary_lines_reports_attempted_launch_metadata() {
     let launch_plan = build_test_html_launch_result().launch_plan.clone();
 
