@@ -15,6 +15,7 @@ pub struct BroadwayExecutionState {
     condition_register: PowerPcConditionRegister,
     fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
     count_register: u32,
+    decrementer: u32,
     link_register: u32,
     sprg_registers: [u32; 4],
     srr0: u32,
@@ -35,6 +36,7 @@ impl BroadwayExecutionState {
             condition_register: PowerPcConditionRegister::new(),
             fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
             count_register: 0,
+            decrementer: 0,
             link_register,
             sprg_registers: [0; 4],
             srr0: 0,
@@ -134,6 +136,10 @@ impl BroadwayExecutionState {
         self.fixed_point_exception_register
     }
 
+    pub const fn decrementer(&self) -> u32 {
+        self.decrementer
+    }
+
     pub fn set_fixed_point_exception_register(
         &mut self,
         fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
@@ -146,6 +152,13 @@ impl BroadwayExecutionState {
         count_register: u32,
     ) {
         self.count_register = count_register;
+    }
+
+    pub fn set_decrementer(
+        &mut self,
+        decrementer: u32,
+    ) {
+        self.decrementer = decrementer;
     }
 
     pub fn set_link_register(
@@ -355,6 +368,10 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         self.count_register()
     }
 
+    fn decrementer_value(&self) -> u32 {
+        self.decrementer()
+    }
+
     fn link_register_value(&self) -> u32 {
         self.link_register()
     }
@@ -393,6 +410,13 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         count_register: u32,
     ) {
         self.set_count_register(count_register);
+    }
+
+    fn set_decrementer_value(
+        &mut self,
+        decrementer: u32,
+    ) {
+        self.set_decrementer(decrementer);
     }
 
     fn set_link_register_value(
@@ -610,6 +634,7 @@ mod tests {
         execution_state.set_condition_register(0x2468_0000);
         execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
         execution_state.set_count_register(0x8123_4567);
+        execution_state.set_decrementer(0x8000_0010);
         execution_state.set_link_register(0x9000_0000);
         execution_state.set_sprg_register(2, 0x2468_ACE0).unwrap();
         execution_state.set_srr0(0x8000_3100);
@@ -627,6 +652,7 @@ mod tests {
             PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12)
         );
         assert_eq!(execution_state.count_register(), 0x8123_4567);
+        assert_eq!(execution_state.decrementer(), 0x8000_0010);
         assert_eq!(execution_state.link_register(), 0x9000_0000);
         assert_eq!(execution_state.sprg_register(2).unwrap(), 0x2468_ACE0);
         assert_eq!(execution_state.srr0(), 0x8000_3100);

@@ -6,6 +6,7 @@ use crate::{PowerPcProgramExceptionExecutionState, execute_privileged_instructio
 pub const POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 1;
 pub const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
 pub const POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 9;
+pub const POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 22;
 pub const POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 272;
 pub const POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 273;
 pub const POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 274;
@@ -19,6 +20,8 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn fixed_point_exception_register_value(&self) -> PowerPcFixedPointExceptionRegister;
 
     fn count_register_value(&self) -> u32;
+
+    fn decrementer_value(&self) -> u32;
 
     fn link_register_value(&self) -> u32;
 
@@ -44,6 +47,11 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn set_count_register_value(
         &mut self,
         count_register: u32,
+    );
+
+    fn set_decrementer_value(
+        &mut self,
+        decrementer: u32,
     );
 
     fn set_link_register_value(
@@ -101,6 +109,7 @@ where
             .fixed_point_exception_register_value()
             .to_powerpc_bits(),
         POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.count_register_value(),
+        POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.decrementer_value(),
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.link_register_value(),
         POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX..=POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX => {
             execution_state.sprg_register_value((special_purpose_register_index - POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX) as usize)?
@@ -144,6 +153,7 @@ where
             execution_state.set_fixed_point_exception_register_value(PowerPcFixedPointExceptionRegister::from_powerpc_bits(source_register_value));
         }
         POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_count_register_value(source_register_value),
+        POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_decrementer_value(source_register_value),
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_link_register_value(source_register_value),
         POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX..=POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX => {
             execution_state.set_sprg_register_value(
@@ -176,14 +186,15 @@ fn unsupported_special_purpose_register_move_error(
     current_instruction_address: u32,
 ) -> DolrusError {
     DolrusError::new(format!(
-        "{execution_context} only supports fixed-point exception register, count-register, link-register, SPRG0-3, and SRR0/SRR1 special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        "{execution_context} only supports fixed-point exception register, count-register, decrementer, link-register, SPRG0-3, and SRR0/SRR1 special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
     ))
 }
 
 fn special_purpose_register_move_requires_supervisor_privilege(special_purpose_register_index: u32) -> bool {
     matches!(
         special_purpose_register_index,
-        POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX
+        POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX

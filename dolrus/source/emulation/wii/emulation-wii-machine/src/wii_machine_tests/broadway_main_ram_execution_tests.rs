@@ -1,9 +1,9 @@
 use emulation_powerpc_broadway::BroadwayExecutionState;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_interpreter::{
-    InterpreterStopReason, POWERPC_PROGRAM_VECTOR_ADDRESS, POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
+    InterpreterStopReason, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROGRAM_VECTOR_ADDRESS, POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
 };
 
 use crate::{
@@ -668,6 +668,45 @@ fn executes_fixed_point_exception_register_moves_through_the_wii_machine_fetch_s
 }
 
 #[test]
+fn executes_decrementer_moves_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0x9000_0016;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_decrementer(0x8123_4567);
+
+    machine
+        .write_main_ram_u32(
+            0x8000_3400,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            0x8000_3404,
+            encode_move_to_special_purpose_register_instruction(4, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
+    assert_eq!(execution_state.decrementer(), 0x9000_0016);
+    assert_eq!(execution_state.program_counter(), 0x8000_3408);
+}
+
+#[test]
 fn executes_srr_moves_through_the_wii_machine_fetch_surface() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -809,6 +848,36 @@ fn takes_program_exception_for_user_mode_move_to_sprg_special_purpose_register_t
     assert_eq!(execution_state.srr0(), 0x8000_3400);
     assert_eq!(execution_state.srr1(), 0x4020);
     assert_eq!(execution_state.sprg_register(1).unwrap(), 0);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_PROGRAM_VECTOR_ADDRESS);
+}
+
+#[test]
+fn takes_program_exception_for_user_mode_move_from_decrementer_special_purpose_register_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, false), [0; 32], 0, 0x8000_3400);
+    execution_state.set_decrementer(0x8123_4567);
+
+    machine
+        .write_main_ram_u32(
+            0x8000_3400,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.srr0(), 0x8000_3400);
+    assert_eq!(execution_state.srr1(), 0x4020);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
+    assert_eq!(execution_state.decrementer(), 0x8123_4567);
     assert_eq!(
         execution_state.machine_state_register(),
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
