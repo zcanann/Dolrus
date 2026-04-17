@@ -136,6 +136,9 @@ impl GbaMachine {
         if game_pak_interrupt_request.requested() {
             return self.request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(game_pak_interrupt_request.additional_irq_entry_delay_cycles());
         }
+        if !scan_enabled {
+            self.clear_machine_owned_game_pak_interrupt_state()?;
+        }
 
         Ok(())
     }
@@ -222,11 +225,14 @@ impl GbaMachine {
     }
 
     fn clear_machine_owned_game_pak_runtime_state(&mut self) -> Result<(), DolrusError> {
-        const GBA_GAME_PAK_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask();
-
         self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
+        self.clear_machine_owned_game_pak_interrupt_state()
+    }
+
+    fn clear_machine_owned_game_pak_interrupt_state(&mut self) -> Result<(), DolrusError> {
+        const GBA_GAME_PAK_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask();
 
         let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
         let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;

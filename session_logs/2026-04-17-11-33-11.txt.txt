@@ -1,0 +1,47 @@
+Session date: 2026-04-17 11:33:11
+
+Summary:
+- Followed the execution runbook, read the requested docs and recent logs, and shifted back into the active GBA core lane instead of spending another session on desktop-only launch polish.
+- Fixed the host-driven e-reader scan-disable path so it clears stale machine-owned Game Pak interrupt state and IRQ-entry delay bookkeeping without dropping the live scan-progress surface.
+
+Why this task:
+- The README still prioritizes GBA/core bootability and reproducible launch behavior once a usable app path already exists.
+- The recent GBA relaunch/configuration logs had already closed ROM replacement, e-reader teardown, save-type reprovision, and e-reader reset leaks, and they pointed at remaining host-driven cartridge restart/reprovision seams.
+- `GbaMachine::set_cartridge_e_reader_scan_enabled(false)` was still an obvious adjacent gap: it stopped the active e-reader scan source, but it did not clear an already-latched Game Pak interrupt request or its extra IRQ-entry delay state.
+- That is a real machine/runtime correctness issue for repeated owner-driven scan/relaunch/debug flows because the interrupt-producing activity has stopped while the machine can still behave as if the Game Pak interrupt is pending.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+- `session_logs/2026-04-17-11-33-11.txt.txt`
+
+Implementation details:
+- Split the previous Game Pak cleanup path in `game_pak.rs` into:
+  - a narrower helper that clears only machine-owned Game Pak interrupt request and IRQ-delay state, and
+  - the existing broader runtime helper that still clears sequential fetch and prefetch state before calling the narrower interrupt cleanup.
+- Updated `GbaMachine::set_cartridge_e_reader_scan_enabled(...)` so host-side scan disable now clears stale Game Pak IF state plus active/pending additional IRQ-entry delay bookkeeping when no new interrupt was requested by that write.
+- Kept the change narrow on purpose: scan disable now cleans up stale interrupt state without treating the operation like a full cartridge media/runtime reset.
+- Added a machine integration regression proving that:
+  - enabling scan can still latch the LED-scaled Game Pak IRQ delay,
+  - disabling scan clears the machine-owned Game Pak IRQ request and delay bookkeeping, and
+  - the visible cartridge hardware snapshot still preserves owner-meaningful e-reader scan metadata such as provisioned state, configured scan height, activated scan-card count, and disabled scan state.
+
+Capability advanced:
+- GBA bootability and relaunch/reconfiguration correctness.
+- More specifically, host-driven e-reader scan disable no longer leaves stale Game Pak interrupt state armed in the machine after the interrupt-producing scan activity has been turned off.
+
+Architecture / scope notes:
+- This stayed inside `emulation-gba-machine` and reused the existing machine-owned Game Pak interrupt-delay synchronization seam.
+- No dependency-boundary changes or ADRs were needed.
+- GC/Wii internals were intentionally avoided.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_cartridge_hardware_integration_tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Stay in the same GBA relaunch/configuration lane and inspect whether any other host-driven e-reader control path, such as scan-height or queued-scan restaging while live Game Pak IRQ state is armed, can still leave stale machine-owned interrupt bookkeeping behind after the active scan behavior changes.
