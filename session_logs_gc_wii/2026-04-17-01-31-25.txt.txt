@@ -1,0 +1,25 @@
+Session: 2026-04-17 01:31:25
+Lane: gc_wii
+Capability advanced: GC/Wii owner-facing desktop browse/open usability by surfacing direct inspect and boot-state command paths for the selected disc, so repo-selected media is no longer only represented through the bundled diagnostics run.
+
+Summary:
+- Extended `AppDesktopGcWiiDiscDiagnosticsPlan` with reusable command-argument builders for direct headless `gc-wii-disc-inspect` and `gc-wii-disc-boot-state` flows, preserving repo `game_library/` disc queries, optional GameCube IPL media, Wii common keys, and the shared apploader budget where it applies.
+- Updated the native desktop GC/Wii command preview to emit four copy-ready commands per plan: desktop diagnostics, headless diagnostics, headless inspect, and headless boot-state. The current selected disc and the last successful diagnostics bundle both reuse the same plan-backed argument surface.
+- Added focused coverage for the new direct command builders and expanded the desktop command-preview tests to verify repo-query preservation, deduping behavior between current and last-successful plans, and the expected omission of diagnostics-only flags from direct inspect and boot-state commands.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_diagnostics_plan.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-01-31-25.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they are outside this GC/Wii command-surface unit.
+- `cargo test --workspace` completed successfully, with one non-failing incremental-compilation cleanup warning from `app-tas-studio` (`Access is denied` while finalizing an incremental directory).
+
+Most likely next step:
+- Promote one of the newly exposed direct GC/Wii command paths from copy-ready preview into a first-class desktop execution action, likely starting with a lightweight in-dock inspect or boot-state run that does not require the full diagnostics bundle.

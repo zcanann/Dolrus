@@ -233,13 +233,7 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
 
     pub fn to_headless_command_arguments(&self) -> Vec<String> {
         let mut command_arguments = vec!["gc-wii-disc-diagnostics".to_owned()];
-        if let Some(game_library_gc_wii_disc_query) = &self.game_library_gc_wii_disc_query {
-            command_arguments.push("--game-library-gc-wii-disc".to_owned());
-            command_arguments.push(game_library_gc_wii_disc_query.clone());
-        } else {
-            command_arguments.push("--disc-file".to_owned());
-            command_arguments.push(self.disc_file_path.display().to_string());
-        }
+        append_gc_wii_disc_source_command_arguments(&mut command_arguments, &self.disc_file_path, self.game_library_gc_wii_disc_query.as_deref());
         command_arguments.push("--diagnostics-directory".to_owned());
         command_arguments.push(self.diagnostics_directory_path.display().to_string());
 
@@ -271,6 +265,34 @@ impl AppDesktopGcWiiDiscDiagnosticsPlan {
             command_arguments.push(format!("{common_key_index}={}", format_common_key_bytes(*common_key_bytes)));
         }
 
+        command_arguments
+    }
+
+    pub fn to_headless_inspection_command_arguments(&self) -> Vec<String> {
+        let mut command_arguments = vec!["gc-wii-disc-inspect".to_owned()];
+        append_gc_wii_disc_source_command_arguments(&mut command_arguments, &self.disc_file_path, self.game_library_gc_wii_disc_query.as_deref());
+
+        if let Some(gamecube_ipl_file_path) = &self.gamecube_ipl_file_path {
+            command_arguments.push("--gamecube-ipl-file".to_owned());
+            command_arguments.push(gamecube_ipl_file_path.display().to_string());
+        }
+
+        append_wii_common_key_command_arguments(&mut command_arguments, &self.wii_common_keys);
+        command_arguments
+    }
+
+    pub fn to_headless_boot_state_command_arguments(&self) -> Vec<String> {
+        let mut command_arguments = vec!["gc-wii-disc-boot-state".to_owned()];
+        append_gc_wii_disc_source_command_arguments(&mut command_arguments, &self.disc_file_path, self.game_library_gc_wii_disc_query.as_deref());
+
+        if let Some(gamecube_ipl_file_path) = &self.gamecube_ipl_file_path {
+            command_arguments.push("--gamecube-ipl-file".to_owned());
+            command_arguments.push(gamecube_ipl_file_path.display().to_string());
+        }
+
+        command_arguments.push("--max-apploader-callback-instructions".to_owned());
+        command_arguments.push(self.maximum_apploader_callback_instruction_count.to_string());
+        append_wii_common_key_command_arguments(&mut command_arguments, &self.wii_common_keys);
         command_arguments
     }
 
@@ -351,6 +373,30 @@ fn format_common_key_bytes(common_key_bytes: [u8; 16]) -> String {
     }
 
     formatted_common_key_bytes
+}
+
+fn append_gc_wii_disc_source_command_arguments(
+    command_arguments: &mut Vec<String>,
+    disc_file_path: &Path,
+    game_library_gc_wii_disc_query: Option<&str>,
+) {
+    if let Some(game_library_gc_wii_disc_query) = game_library_gc_wii_disc_query {
+        command_arguments.push("--game-library-gc-wii-disc".to_owned());
+        command_arguments.push(game_library_gc_wii_disc_query.to_owned());
+    } else {
+        command_arguments.push("--disc-file".to_owned());
+        command_arguments.push(disc_file_path.display().to_string());
+    }
+}
+
+fn append_wii_common_key_command_arguments(
+    command_arguments: &mut Vec<String>,
+    wii_common_keys: &[(u8, [u8; 16])],
+) {
+    for (common_key_index, common_key_bytes) in wii_common_keys {
+        command_arguments.push("--wii-common-key".to_owned());
+        command_arguments.push(format!("{common_key_index}={}", format_common_key_bytes(*common_key_bytes)));
+    }
 }
 
 #[cfg(test)]
@@ -488,6 +534,49 @@ mod tests {
                 "0".to_owned(),
                 "--main-dol-write-capture-limit".to_owned(),
                 "0".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn build_gc_wii_disc_diagnostics_plan_formats_headless_inspection_and_boot_state_arguments() {
+        let plan = build_gc_wii_disc_diagnostics_plan_with_search_root(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Galaxy.iso"))
+                .with_game_library_gc_wii_disc_query("Galaxy.iso")
+                .with_diagnostics_directory_path(PathBuf::from("C:/captures/gc-wii"))
+                .with_gamecube_ipl_file_path(PathBuf::from("C:/roms/ipl.bin"))
+                .with_maximum_apploader_callback_instruction_count(64)
+                .with_main_dol_instruction_count(18)
+                .with_wii_common_key(1, [0x42; 16]),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(
+            plan.to_headless_inspection_command_arguments(),
+            vec![
+                "gc-wii-disc-inspect".to_owned(),
+                "--game-library-gc-wii-disc".to_owned(),
+                "Galaxy.iso".to_owned(),
+                "--gamecube-ipl-file".to_owned(),
+                "C:/roms/ipl.bin".to_owned(),
+                "--wii-common-key".to_owned(),
+                "1=42424242424242424242424242424242".to_owned(),
+            ]
+        );
+        assert_eq!(
+            plan.to_headless_boot_state_command_arguments(),
+            vec![
+                "gc-wii-disc-boot-state".to_owned(),
+                "--game-library-gc-wii-disc".to_owned(),
+                "Galaxy.iso".to_owned(),
+                "--gamecube-ipl-file".to_owned(),
+                "C:/roms/ipl.bin".to_owned(),
+                "--max-apploader-callback-instructions".to_owned(),
+                "64".to_owned(),
+                "--wii-common-key".to_owned(),
+                "1=42424242424242424242424242424242".to_owned(),
             ]
         );
     }

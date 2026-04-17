@@ -1836,6 +1836,8 @@ impl AppDesktopMainWindowState {
                 current_diagnostics_plan,
                 "desktop-current-selection",
                 "headless-current-selection",
+                "headless-current-inspect",
+                "headless-current-boot-state",
             ));
         }
 
@@ -1850,6 +1852,8 @@ impl AppDesktopMainWindowState {
                     last_successful_diagnostics_plan,
                     "desktop-last-successful",
                     "headless-last-successful",
+                    "headless-last-successful-inspect",
+                    "headless-last-successful-boot-state",
                 ));
             }
         }
@@ -2497,8 +2501,10 @@ fn build_gc_wii_diagnostics_command_lines_for_plan(
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
     desktop_label: &'static str,
     headless_label: &'static str,
+    inspect_label: &'static str,
+    boot_state_label: &'static str,
 ) -> Vec<AppDesktopMainWindowCommandLine> {
-    vec![
+    let mut command_lines = vec![
         AppDesktopMainWindowCommandLine {
             label: desktop_label,
             command_line: build_command_line_from_tokens(
@@ -2520,6 +2526,44 @@ fn build_gc_wii_diagnostics_command_lines_for_plan(
                     .chain(
                         diagnostics_plan
                             .to_headless_command_arguments()
+                            .iter()
+                            .map(String::as_str),
+                    ),
+            ),
+        },
+    ];
+    command_lines.extend(build_gc_wii_direct_command_lines_for_plan(diagnostics_plan, inspect_label, boot_state_label));
+
+    command_lines
+}
+
+fn build_gc_wii_direct_command_lines_for_plan(
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    inspect_label: &'static str,
+    boot_state_label: &'static str,
+) -> Vec<AppDesktopMainWindowCommandLine> {
+    vec![
+        AppDesktopMainWindowCommandLine {
+            label: inspect_label,
+            command_line: build_command_line_from_tokens(
+                ["cargo", "run", "-q", "-p", "app-headless", "--"]
+                    .into_iter()
+                    .chain(
+                        diagnostics_plan
+                            .to_headless_inspection_command_arguments()
+                            .iter()
+                            .map(String::as_str),
+                    ),
+            ),
+        },
+        AppDesktopMainWindowCommandLine {
+            label: boot_state_label,
+            command_line: build_command_line_from_tokens(
+                ["cargo", "run", "-q", "-p", "app-headless", "--"]
+                    .into_iter()
+                    .chain(
+                        diagnostics_plan
+                            .to_headless_boot_state_command_arguments()
                             .iter()
                             .map(String::as_str),
                     ),

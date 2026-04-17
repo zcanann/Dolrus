@@ -2431,11 +2431,15 @@ fn build_gc_wii_diagnostics_command_lines_include_current_selection_and_last_suc
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
-    assert_eq!(command_lines.len(), 4);
+    assert_eq!(command_lines.len(), 8);
     assert_eq!(command_lines[0].label, "desktop-current-selection");
     assert_eq!(command_lines[1].label, "headless-current-selection");
-    assert_eq!(command_lines[2].label, "desktop-last-successful");
-    assert_eq!(command_lines[3].label, "headless-last-successful");
+    assert_eq!(command_lines[2].label, "headless-current-inspect");
+    assert_eq!(command_lines[3].label, "headless-current-boot-state");
+    assert_eq!(command_lines[4].label, "desktop-last-successful");
+    assert_eq!(command_lines[5].label, "headless-last-successful");
+    assert_eq!(command_lines[6].label, "headless-last-successful-inspect");
+    assert_eq!(command_lines[7].label, "headless-last-successful-boot-state");
     assert!(
         command_lines[0]
             .command_line
@@ -2488,15 +2492,46 @@ fn build_gc_wii_diagnostics_command_lines_include_current_selection_and_last_suc
             .command_line
             .contains("--wii-common-key 1=42424242424242424242424242424242")
     );
-    assert!(command_lines[2].command_line.contains("Stale Disc.gcm"));
-    assert!(command_lines[3].command_line.contains("Stale Disc.gcm"));
+    assert!(command_lines[2].command_line.contains("gc-wii-disc-inspect"));
+    assert!(
+        command_lines[2]
+            .command_line
+            .contains(&current_ipl_file_path.display().to_string())
+    );
+    assert!(
+        command_lines[2]
+            .command_line
+            .contains("--wii-common-key 1=42424242424242424242424242424242")
+    );
     assert!(
         !command_lines[2]
+            .command_line
+            .contains("--diagnostics-directory")
+    );
+    assert!(command_lines[3].command_line.contains("gc-wii-disc-boot-state"));
+    assert!(
+        command_lines[3]
+            .command_line
+            .contains("--max-apploader-callback-instructions 42")
+    );
+    assert!(
+        !command_lines[3]
+            .command_line
+            .contains("--main-dol-instructions")
+    );
+    assert!(command_lines[4].command_line.contains("Stale Disc.gcm"));
+    assert!(command_lines[5].command_line.contains("Stale Disc.gcm"));
+    assert!(command_lines[6].command_line.contains("gc-wii-disc-inspect"));
+    assert!(command_lines[6].command_line.contains("Stale Disc.gcm"));
+    assert!(command_lines[7].command_line.contains("gc-wii-disc-boot-state"));
+    assert!(command_lines[7].command_line.contains("Stale Disc.gcm"));
+    assert!(
+        !command_lines[4]
             .command_line
             .contains(&current_disc_file_path.display().to_string())
     );
     assert!(
-        !command_lines[3]
+        !command_lines[5]
             .command_line
             .contains(&current_disc_file_path.display().to_string())
     );
@@ -2547,7 +2582,7 @@ fn build_gc_wii_diagnostics_command_lines_prefer_repo_disc_queries_for_repo_sele
 
     assert_eq!(diagnostics_options.disc_file_path(), repo_disc_file_path.as_path());
     assert_eq!(diagnostics_options.game_library_gc_wii_disc_query(), Some("Wind Waker.gcm"));
-    assert_eq!(command_lines.len(), 2);
+    assert_eq!(command_lines.len(), 4);
     assert!(
         command_lines[0]
             .command_line
@@ -2558,8 +2593,20 @@ fn build_gc_wii_diagnostics_command_lines_prefer_repo_disc_queries_for_repo_sele
             .command_line
             .contains("--game-library-gc-wii-disc \"Wind Waker.gcm\"")
     );
+    assert!(
+        command_lines[2]
+            .command_line
+            .contains("--game-library-gc-wii-disc \"Wind Waker.gcm\"")
+    );
+    assert!(
+        command_lines[3]
+            .command_line
+            .contains("--game-library-gc-wii-disc \"Wind Waker.gcm\"")
+    );
     assert!(!command_lines[0].command_line.contains("--disc-file"));
     assert!(!command_lines[1].command_line.contains("--disc-file"));
+    assert!(!command_lines[2].command_line.contains("--disc-file"));
+    assert!(!command_lines[3].command_line.contains("--disc-file"));
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
@@ -2581,13 +2628,19 @@ fn build_gc_wii_diagnostics_command_lines_fall_back_to_the_last_successful_bundl
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
-    assert_eq!(command_lines.len(), 2);
+    assert_eq!(command_lines.len(), 4);
     assert_eq!(command_lines[0].label, "desktop-last-successful");
     assert_eq!(command_lines[1].label, "headless-last-successful");
+    assert_eq!(command_lines[2].label, "headless-last-successful-inspect");
+    assert_eq!(command_lines[3].label, "headless-last-successful-boot-state");
     assert!(command_lines[0].command_line.contains("Mario Galaxy.iso"));
     assert!(command_lines[1].command_line.contains("Mario Galaxy.iso"));
+    assert!(command_lines[2].command_line.contains("Mario Galaxy.iso"));
+    assert!(command_lines[3].command_line.contains("Mario Galaxy.iso"));
     assert!(command_lines[0].command_line.contains("--gamecube-ipl-file"));
     assert!(command_lines[1].command_line.contains("--gamecube-ipl-file"));
+    assert!(command_lines[2].command_line.contains("--gamecube-ipl-file"));
+    assert!(command_lines[3].command_line.contains("--gamecube-ipl-file"));
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
@@ -2619,9 +2672,11 @@ fn build_gc_wii_diagnostics_command_lines_do_not_duplicate_the_last_successful_b
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
-    assert_eq!(command_lines.len(), 2);
+    assert_eq!(command_lines.len(), 4);
     assert_eq!(command_lines[0].label, "desktop-current-selection");
     assert_eq!(command_lines[1].label, "headless-current-selection");
+    assert_eq!(command_lines[2].label, "headless-current-inspect");
+    assert_eq!(command_lines[3].label, "headless-current-boot-state");
     assert!(
         !command_lines
             .iter()
@@ -2631,6 +2686,16 @@ fn build_gc_wii_diagnostics_command_lines_do_not_duplicate_the_last_successful_b
         !command_lines
             .iter()
             .any(|command_line| command_line.label == "headless-last-successful")
+    );
+    assert!(
+        !command_lines
+            .iter()
+            .any(|command_line| command_line.label == "headless-last-successful-inspect")
+    );
+    assert!(
+        !command_lines
+            .iter()
+            .any(|command_line| command_line.label == "headless-last-successful-boot-state")
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -2677,9 +2742,11 @@ fn build_gc_wii_diagnostics_command_lines_do_not_duplicate_the_last_successful_b
 
     let command_lines = main_window_state.build_gc_wii_diagnostics_command_lines();
 
-    assert_eq!(command_lines.len(), 2);
+    assert_eq!(command_lines.len(), 4);
     assert_eq!(command_lines[0].label, "desktop-current-selection");
     assert_eq!(command_lines[1].label, "headless-current-selection");
+    assert_eq!(command_lines[2].label, "headless-current-inspect");
+    assert_eq!(command_lines[3].label, "headless-current-boot-state");
     assert!(
         !command_lines
             .iter()
@@ -2689,6 +2756,16 @@ fn build_gc_wii_diagnostics_command_lines_do_not_duplicate_the_last_successful_b
         !command_lines
             .iter()
             .any(|command_line| command_line.label == "headless-last-successful")
+    );
+    assert!(
+        !command_lines
+            .iter()
+            .any(|command_line| command_line.label == "headless-last-successful-inspect")
+    );
+    assert!(
+        !command_lines
+            .iter()
+            .any(|command_line| command_line.label == "headless-last-successful-boot-state")
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
