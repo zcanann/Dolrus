@@ -39,27 +39,9 @@ fn runs_gamecube_diagnostics_and_writes_a_manifest_plus_all_sub_artifacts() {
     assert_eq!(manifest_json["captureFormatVersion"], 1);
     assert_eq!(manifest_json["discFilePath"], disc_file_path.display().to_string());
     assert_eq!(manifest_json["diagnosticsDirectoryPath"], diagnostics_directory_path.display().to_string());
-    assert_eq!(
-        manifest_json["inspectionJsonFilePath"],
-        diagnostics_directory_path
-            .join("inspection.json")
-            .display()
-            .to_string()
-    );
-    assert_eq!(
-        manifest_json["bootStateJsonFilePath"],
-        diagnostics_directory_path
-            .join("boot-state.json")
-            .display()
-            .to_string()
-    );
-    assert_eq!(
-        manifest_json["mainDolStepJsonFilePath"],
-        diagnostics_directory_path
-            .join("main-dol-step.json")
-            .display()
-            .to_string()
-    );
+    assert_eq!(manifest_json["inspectionJsonFilePath"], "inspection.json");
+    assert_eq!(manifest_json["bootStateJsonFilePath"], "boot-state.json");
+    assert_eq!(manifest_json["mainDolStepJsonFilePath"], "main-dol-step.json");
     assert_eq!(inspection_json["consoleName"], "GameCube");
     assert_eq!(boot_state_json["consoleName"], "GameCube");
     assert_eq!(main_dol_step_json["consoleName"], "GameCube");

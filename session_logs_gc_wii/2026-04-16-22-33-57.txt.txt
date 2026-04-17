@@ -1,0 +1,25 @@
+Session: 2026-04-16 22:33:57
+Lane: gc_wii
+Capability advanced: GC/Wii owner-visible diagnostics portability and desktop restore/open resilience by making diagnostics bundles self-contained instead of depending on absolute artifact paths baked into the manifest.
+
+Summary:
+- Changed headless GC/Wii diagnostics manifest writing to record bundle-local artifact paths (`inspection.json`, `boot-state.json`, `main-dol-step.json`) rather than full artifact locations.
+- Added common-filesystem manifest normalization so desktop/shared loaders resolve relative artifact entries against the manifest directory and can fall back to bundle-local files when stale absolute artifact paths are encountered.
+- Updated the desktop GC/Wii diagnostics execution regression seam to restore a bundle whose manifest uses relative artifact entries, matching the new headless manifest shape.
+
+Files changed this session:
+- `dolrus/source/common/common-filesystem/src/gc_wii_disc_diagnostics_manifest.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_diagnostics.rs`
+- `dolrus/source/app/app-headless/src/headless_gc_wii_disc_diagnostics/tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_diagnostics_execution.rs`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because this session stayed scoped to GC/Wii diagnostics and closely related shared plumbing.
+- No ADR was needed; the work stayed within `common/*` and `app/*`, preserved the documented dependency direction, and improved bundle portability without changing console-core boundaries.
+
+Most likely next step:
+- Extend the persisted GC/Wii diagnostics restore flow so it can recover when the stored diagnostics directory path drifts but a valid manifest/bundle still exists nearby, or pivot from diagnostics plumbing back to the next owner-visible GC/Wii boot/launch behavior seam if that becomes higher leverage.

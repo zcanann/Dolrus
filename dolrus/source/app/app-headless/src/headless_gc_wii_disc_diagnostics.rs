@@ -8,6 +8,10 @@ use crate::headless_gc_wii_disc_inspection::{HeadlessGcWiiDiscInspectionRequest,
 use crate::headless_gc_wii_disc_main_dol_step::{HeadlessGcWiiDiscMainDolStepRequest, step_gc_wii_disc_main_dol_and_format_output};
 use crate::headless_gc_wii_json_artifact_writer::maybe_write_json_artifact;
 
+const INSPECTION_JSON_FILE_NAME: &str = "inspection.json";
+const BOOT_STATE_JSON_FILE_NAME: &str = "boot-state.json";
+const MAIN_DOL_STEP_JSON_FILE_NAME: &str = "main-dol-step.json";
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct HeadlessGcWiiDiscDiagnosticsRequest {
     disc_file_path: String,
@@ -148,15 +152,15 @@ impl HeadlessGcWiiDiscDiagnosticsRequest {
     }
 
     fn inspection_json_file_path(&self) -> PathBuf {
-        Path::new(self.diagnostics_directory_path()).join("inspection.json")
+        Path::new(self.diagnostics_directory_path()).join(INSPECTION_JSON_FILE_NAME)
     }
 
     fn boot_state_json_file_path(&self) -> PathBuf {
-        Path::new(self.diagnostics_directory_path()).join("boot-state.json")
+        Path::new(self.diagnostics_directory_path()).join(BOOT_STATE_JSON_FILE_NAME)
     }
 
     fn main_dol_step_json_file_path(&self) -> PathBuf {
-        Path::new(self.diagnostics_directory_path()).join("main-dol-step.json")
+        Path::new(self.diagnostics_directory_path()).join(MAIN_DOL_STEP_JSON_FILE_NAME)
     }
 
     fn diagnostics_manifest_json_file_path(&self) -> PathBuf {
@@ -230,9 +234,9 @@ pub(crate) fn run_gc_wii_disc_diagnostics_and_format_output(diagnostics_request:
             .iter()
             .map(|(common_key_index, _)| *common_key_index)
             .collect(),
-        inspection_json_file_path: inspection_json_file_path.display().to_string(),
-        boot_state_json_file_path: boot_state_json_file_path.display().to_string(),
-        main_dol_step_json_file_path: main_dol_step_json_file_path.display().to_string(),
+        inspection_json_file_path: INSPECTION_JSON_FILE_NAME.to_owned(),
+        boot_state_json_file_path: BOOT_STATE_JSON_FILE_NAME.to_owned(),
+        main_dol_step_json_file_path: MAIN_DOL_STEP_JSON_FILE_NAME.to_owned(),
     };
     let diagnostics_manifest_output = maybe_write_json_artifact(
         Some(&diagnostics_manifest_json_file_path.display().to_string()),

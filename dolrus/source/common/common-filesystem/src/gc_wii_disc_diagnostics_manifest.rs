@@ -5,6 +5,9 @@ use common_errors::DolrusError;
 use serde::{Deserialize, Serialize};
 
 const DIAGNOSTICS_MANIFEST_FILE_NAME: &str = "manifest.json";
+const INSPECTION_JSON_FILE_NAME: &str = "inspection.json";
+const BOOT_STATE_JSON_FILE_NAME: &str = "boot-state.json";
+const MAIN_DOL_STEP_JSON_FILE_NAME: &str = "main-dol-step.json";
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,12 +46,16 @@ impl GcWiiDiscDiagnosticsManifest {
             ))
         })?;
 
-        serde_json::from_str(&manifest_json).map_err(|error| {
+        let mut manifest: Self = serde_json::from_str(&manifest_json).map_err(|error| {
             DolrusError::new(format!(
                 "common-filesystem could not decode the GC/Wii diagnostics manifest '{}': {error}",
                 manifest_json_file_path.display()
             ))
-        })
+        })?;
+
+        normalize_loaded_artifact_paths(&mut manifest, manifest_json_file_path);
+
+        Ok(manifest)
     }
 
     pub fn inspection_json_path(&self) -> PathBuf {
@@ -64,6 +71,46 @@ impl GcWiiDiscDiagnosticsManifest {
     }
 }
 
+fn normalize_loaded_artifact_paths(
+    manifest: &mut GcWiiDiscDiagnosticsManifest,
+    manifest_json_file_path: &Path,
+) {
+    let diagnostics_directory_path = manifest_json_file_path
+        .parent()
+        .unwrap_or_else(|| Path::new(""));
+    normalize_loaded_artifact_path(&mut manifest.inspection_json_file_path, diagnostics_directory_path, INSPECTION_JSON_FILE_NAME);
+    normalize_loaded_artifact_path(&mut manifest.boot_state_json_file_path, diagnostics_directory_path, BOOT_STATE_JSON_FILE_NAME);
+    normalize_loaded_artifact_path(
+        &mut manifest.main_dol_step_json_file_path,
+        diagnostics_directory_path,
+        MAIN_DOL_STEP_JSON_FILE_NAME,
+    );
+}
+
+fn normalize_loaded_artifact_path(
+    artifact_file_path: &mut String,
+    diagnostics_directory_path: &Path,
+    fallback_file_name: &str,
+) {
+    let stored_artifact_path = Path::new(artifact_file_path);
+    if stored_artifact_path.is_relative() {
+        *artifact_file_path = diagnostics_directory_path
+            .join(stored_artifact_path)
+            .display()
+            .to_string();
+        return;
+    }
+
+    if stored_artifact_path.is_file() {
+        return;
+    }
+
+    let bundle_local_fallback_path = diagnostics_directory_path.join(fallback_file_name);
+    if bundle_local_fallback_path.is_file() {
+        *artifact_file_path = bundle_local_fallback_path.display().to_string();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -73,11 +120,14 @@ mod tests {
     use super::GcWiiDiscDiagnosticsManifest;
 
     #[test]
-    fn load_from_directory_reads_the_manifest_and_exposes_referenced_artifact_paths() {
+    fn load_from_directory_resolves_relative_artifact_paths_against_the_bundle_directory() {
         let temporary_directory = create_temporary_manifest_directory("load-from-directory");
         let diagnostics_directory_path = temporary_directory.join("captures");
         let manifest_file_path = GcWiiDiscDiagnosticsManifest::manifest_json_file_path(&diagnostics_directory_path);
         fs::create_dir_all(&diagnostics_directory_path).unwrap();
+        fs::write(diagnostics_directory_path.join("inspection.json"), "{}").unwrap();
+        fs::write(diagnostics_directory_path.join("boot-state.json"), "{}").unwrap();
+        fs::write(diagnostics_directory_path.join("main-dol-step.json"), "{}").unwrap();
         fs::write(
             &manifest_file_path,
             r#"{
@@ -93,9 +143,9 @@ mod tests {
   "mainDolCaptureAddressRangeStartHex": "0x80003200",
   "mainDolCaptureAddressRangeEndExclusiveHex": "0x80003208",
   "wiiCommonKeyIndexes": [1],
-  "inspectionJsonFilePath": "C:/captures/gc-wii/inspection.json",
-  "bootStateJsonFilePath": "C:/captures/gc-wii/boot-state.json",
-  "mainDolStepJsonFilePath": "C:/captures/gc-wii/main-dol-step.json"
+  "inspectionJsonFilePath": "inspection.json",
+  "bootStateJsonFilePath": "boot-state.json",
+  "mainDolStepJsonFilePath": "main-dol-step.json"
 }"#,
         )
         .unwrap();
@@ -104,9 +154,49 @@ mod tests {
 
         assert_eq!(manifest.capture_format_version, 1);
         assert_eq!(manifest.disc_file_path, "C:/roms/Wind Waker.gcm");
-        assert_eq!(manifest.inspection_json_path(), PathBuf::from("C:/captures/gc-wii/inspection.json"));
-        assert_eq!(manifest.boot_state_json_path(), PathBuf::from("C:/captures/gc-wii/boot-state.json"));
-        assert_eq!(manifest.main_dol_step_json_path(), PathBuf::from("C:/captures/gc-wii/main-dol-step.json"));
+        assert_eq!(manifest.inspection_json_path(), diagnostics_directory_path.join("inspection.json"));
+        assert_eq!(manifest.boot_state_json_path(), diagnostics_directory_path.join("boot-state.json"));
+        assert_eq!(manifest.main_dol_step_json_path(), diagnostics_directory_path.join("main-dol-step.json"));
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn load_from_path_falls_back_to_bundle_local_artifacts_when_absolute_manifest_paths_are_stale() {
+        let temporary_directory = create_temporary_manifest_directory("bundle-local-fallback");
+        let diagnostics_directory_path = temporary_directory.join("captures");
+        let manifest_file_path = GcWiiDiscDiagnosticsManifest::manifest_json_file_path(&diagnostics_directory_path);
+        fs::create_dir_all(&diagnostics_directory_path).unwrap();
+        fs::write(diagnostics_directory_path.join("inspection.json"), "{}").unwrap();
+        fs::write(diagnostics_directory_path.join("boot-state.json"), "{}").unwrap();
+        fs::write(diagnostics_directory_path.join("main-dol-step.json"), "{}").unwrap();
+        fs::write(
+            &manifest_file_path,
+            r#"{
+  "captureFormatVersion": 1,
+  "discFilePath": "C:/roms/Wind Waker.gcm",
+  "diagnosticsDirectoryPath": "C:/captures/gc-wii",
+  "gamecubeIplFilePath": null,
+  "maximumApploaderCallbackInstructionCount": 256,
+  "mainDolInstructionCount": 18,
+  "mainDolTraceInstructionCount": 4,
+  "mainDolReadCaptureLimit": 3,
+  "mainDolWriteCaptureLimit": 2,
+  "mainDolCaptureAddressRangeStartHex": null,
+  "mainDolCaptureAddressRangeEndExclusiveHex": null,
+  "wiiCommonKeyIndexes": [],
+  "inspectionJsonFilePath": "Z:/stale/inspection.json",
+  "bootStateJsonFilePath": "Z:/stale/boot-state.json",
+  "mainDolStepJsonFilePath": "Z:/stale/main-dol-step.json"
+}"#,
+        )
+        .unwrap();
+
+        let manifest = GcWiiDiscDiagnosticsManifest::load_from_path(&manifest_file_path).unwrap();
+
+        assert_eq!(manifest.inspection_json_path(), diagnostics_directory_path.join("inspection.json"));
+        assert_eq!(manifest.boot_state_json_path(), diagnostics_directory_path.join("boot-state.json"));
+        assert_eq!(manifest.main_dol_step_json_path(), diagnostics_directory_path.join("main-dol-step.json"));
 
         fs::remove_dir_all(&temporary_directory).unwrap();
     }

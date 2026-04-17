@@ -261,9 +261,9 @@ mod tests {
             main_dol_capture_address_range_start_hex: None,
             main_dol_capture_address_range_end_exclusive_hex: None,
             wii_common_key_indexes: Vec::new(),
-            inspection_json_file_path: inspection_json_file_path.display().to_string(),
-            boot_state_json_file_path: boot_state_json_file_path.display().to_string(),
-            main_dol_step_json_file_path: main_dol_step_json_file_path.display().to_string(),
+            inspection_json_file_path: "inspection.json".to_owned(),
+            boot_state_json_file_path: "boot-state.json".to_owned(),
+            main_dol_step_json_file_path: "main-dol-step.json".to_owned(),
         };
         let manifest_json_file_path = GcWiiDiscDiagnosticsManifest::manifest_json_file_path(diagnostics_directory_path);
         fs::write(&manifest_json_file_path, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
