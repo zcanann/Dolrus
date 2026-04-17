@@ -8,47 +8,46 @@ use crate::app_desktop_command_line::build_command_line;
 
 const HEADLESS_BRIDGE_PROGRAM: &str = "cargo";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum AppDesktopGcWiiHeadlessBridgeCommandKind<'path> {
+    Diagnostics,
+    Inspection,
+    BootState { launch_capture_json_file_path: &'path Path },
+    MainDolStep { launch_capture_json_file_path: &'path Path },
+}
+
 fn build_gc_wii_headless_bridge_command_arguments(diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan) -> Vec<String> {
-    build_gc_wii_headless_bridge_command_arguments_with_subcommand(diagnostics_plan, |diagnostics_plan| diagnostics_plan.to_headless_command_arguments())
+    build_gc_wii_headless_bridge_command_arguments_for_kind(diagnostics_plan, AppDesktopGcWiiHeadlessBridgeCommandKind::Diagnostics)
 }
 
 fn build_gc_wii_inspection_headless_bridge_command_arguments(diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan) -> Vec<String> {
-    build_gc_wii_headless_bridge_command_arguments_with_subcommand(diagnostics_plan, |diagnostics_plan| {
-        diagnostics_plan.to_headless_inspection_command_arguments()
-    })
+    build_gc_wii_headless_bridge_command_arguments_for_kind(diagnostics_plan, AppDesktopGcWiiHeadlessBridgeCommandKind::Inspection)
 }
 
 fn build_gc_wii_boot_state_headless_bridge_command_arguments(
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
     launch_capture_json_file_path: &Path,
 ) -> Vec<String> {
-    let mut command_arguments = build_gc_wii_headless_bridge_command_arguments_with_subcommand(diagnostics_plan, |diagnostics_plan| {
-        diagnostics_plan.to_headless_boot_state_command_arguments()
-    });
-    command_arguments.push("--launch-capture-json-file".to_owned());
-    command_arguments.push(launch_capture_json_file_path.display().to_string());
-    command_arguments
+    build_gc_wii_headless_bridge_command_arguments_for_kind(
+        diagnostics_plan,
+        AppDesktopGcWiiHeadlessBridgeCommandKind::BootState { launch_capture_json_file_path },
+    )
 }
 
 fn build_gc_wii_main_dol_step_headless_bridge_command_arguments(
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
     launch_capture_json_file_path: &Path,
 ) -> Vec<String> {
-    let mut command_arguments = build_gc_wii_headless_bridge_command_arguments_with_subcommand(diagnostics_plan, |diagnostics_plan| {
-        diagnostics_plan.to_headless_main_dol_step_command_arguments()
-    });
-    command_arguments.push("--launch-capture-json-file".to_owned());
-    command_arguments.push(launch_capture_json_file_path.display().to_string());
-    command_arguments
+    build_gc_wii_headless_bridge_command_arguments_for_kind(
+        diagnostics_plan,
+        AppDesktopGcWiiHeadlessBridgeCommandKind::MainDolStep { launch_capture_json_file_path },
+    )
 }
 
-fn build_gc_wii_headless_bridge_command_arguments_with_subcommand<CommandArgumentBuilder>(
+fn build_gc_wii_headless_bridge_command_arguments_for_kind(
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
-    command_argument_builder: CommandArgumentBuilder,
-) -> Vec<String>
-where
-    CommandArgumentBuilder: FnOnce(&AppDesktopGcWiiDiscDiagnosticsPlan) -> Vec<String>,
-{
+    command_kind: AppDesktopGcWiiHeadlessBridgeCommandKind<'_>,
+) -> Vec<String> {
     let mut command_arguments = vec![
         "run".to_owned(),
         "-q".to_owned(),
@@ -56,12 +55,52 @@ where
         "app-headless".to_owned(),
         "--".to_owned(),
     ];
-    command_arguments.extend(command_argument_builder(diagnostics_plan));
+
+    match command_kind {
+        AppDesktopGcWiiHeadlessBridgeCommandKind::Diagnostics => {
+            command_arguments.extend(diagnostics_plan.to_headless_command_arguments());
+        }
+        AppDesktopGcWiiHeadlessBridgeCommandKind::Inspection => {
+            command_arguments.extend(diagnostics_plan.to_headless_inspection_command_arguments());
+        }
+        AppDesktopGcWiiHeadlessBridgeCommandKind::BootState { launch_capture_json_file_path } => {
+            command_arguments.extend(diagnostics_plan.to_headless_boot_state_command_arguments());
+            command_arguments.push("--launch-capture-json-file".to_owned());
+            command_arguments.push(launch_capture_json_file_path.display().to_string());
+        }
+        AppDesktopGcWiiHeadlessBridgeCommandKind::MainDolStep { launch_capture_json_file_path } => {
+            command_arguments.extend(diagnostics_plan.to_headless_main_dol_step_command_arguments());
+            command_arguments.push("--launch-capture-json-file".to_owned());
+            command_arguments.push(launch_capture_json_file_path.display().to_string());
+        }
+    }
+
     command_arguments
 }
 
 pub(crate) fn build_gc_wii_headless_bridge_command_line(diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan) -> String {
     let command_arguments = build_gc_wii_headless_bridge_command_arguments(diagnostics_plan);
+    build_command_line(HEADLESS_BRIDGE_PROGRAM, &command_arguments)
+}
+
+pub(crate) fn build_gc_wii_inspection_headless_bridge_command_line(diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan) -> String {
+    let command_arguments = build_gc_wii_inspection_headless_bridge_command_arguments(diagnostics_plan);
+    build_command_line(HEADLESS_BRIDGE_PROGRAM, &command_arguments)
+}
+
+pub(crate) fn build_gc_wii_boot_state_headless_bridge_command_line(
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    launch_capture_json_file_path: &Path,
+) -> String {
+    let command_arguments = build_gc_wii_boot_state_headless_bridge_command_arguments(diagnostics_plan, launch_capture_json_file_path);
+    build_command_line(HEADLESS_BRIDGE_PROGRAM, &command_arguments)
+}
+
+pub(crate) fn build_gc_wii_main_dol_step_headless_bridge_command_line(
+    diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
+    launch_capture_json_file_path: &Path,
+) -> String {
+    let command_arguments = build_gc_wii_main_dol_step_headless_bridge_command_arguments(diagnostics_plan, launch_capture_json_file_path);
     build_command_line(HEADLESS_BRIDGE_PROGRAM, &command_arguments)
 }
 
@@ -208,10 +247,12 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        build_gc_wii_boot_state_headless_bridge_command_arguments, build_gc_wii_headless_bridge_command_arguments, build_gc_wii_headless_bridge_command_line,
-        build_gc_wii_inspection_headless_bridge_command_arguments, build_gc_wii_main_dol_step_headless_bridge_command_arguments,
-        execute_gc_wii_disc_boot_state_through_headless_bridge_with_executor, execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor,
-        execute_gc_wii_disc_inspection_through_headless_bridge_with_executor, execute_gc_wii_disc_main_dol_step_through_headless_bridge_with_executor,
+        build_gc_wii_boot_state_headless_bridge_command_arguments, build_gc_wii_boot_state_headless_bridge_command_line,
+        build_gc_wii_headless_bridge_command_arguments, build_gc_wii_headless_bridge_command_line, build_gc_wii_inspection_headless_bridge_command_arguments,
+        build_gc_wii_inspection_headless_bridge_command_line, build_gc_wii_main_dol_step_headless_bridge_command_arguments,
+        build_gc_wii_main_dol_step_headless_bridge_command_line, execute_gc_wii_disc_boot_state_through_headless_bridge_with_executor,
+        execute_gc_wii_disc_diagnostics_through_headless_bridge_with_executor, execute_gc_wii_disc_inspection_through_headless_bridge_with_executor,
+        execute_gc_wii_disc_main_dol_step_through_headless_bridge_with_executor,
     };
     use crate::{AppDesktopGcWiiDiscDiagnosticsOptions, build_gc_wii_disc_diagnostics_plan};
 
@@ -297,6 +338,21 @@ mod tests {
     }
 
     #[test]
+    fn build_gc_wii_inspection_headless_bridge_command_line_quotes_shell_sensitive_paths() {
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario & Luigi.iso"))
+                .with_gamecube_ipl_file_path(PathBuf::from("C:/roms/gc ipl.bin")),
+        )
+        .unwrap();
+
+        assert_eq!(
+            build_gc_wii_inspection_headless_bridge_command_line(&diagnostics_plan),
+            "cargo run -q -p app-headless -- gc-wii-disc-inspect --disc-file \"C:/roms/Mario & Luigi.iso\" --gamecube-ipl-file \"C:/roms/gc ipl.bin\""
+        );
+    }
+
+    #[test]
     fn build_gc_wii_boot_state_headless_bridge_command_arguments_prefixes_the_current_headless_boot_state_invocation() {
         let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
             Path::new("C:/Projects/Dolrus/dolrus"),
@@ -328,6 +384,22 @@ mod tests {
                 "--launch-capture-json-file".to_owned(),
                 "C:/captures/direct-boot-state.json".to_owned(),
             ]
+        );
+    }
+
+    #[test]
+    fn build_gc_wii_boot_state_headless_bridge_command_line_quotes_shell_sensitive_paths() {
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario & Luigi.iso"))
+                .with_gamecube_ipl_file_path(PathBuf::from("C:/roms/gc ipl.bin")),
+        )
+        .unwrap();
+        let launch_capture_json_file_path = Path::new("C:/captures/gc wii/direct boot state.json");
+
+        assert_eq!(
+            build_gc_wii_boot_state_headless_bridge_command_line(&diagnostics_plan, launch_capture_json_file_path),
+            "cargo run -q -p app-headless -- gc-wii-disc-boot-state --disc-file \"C:/roms/Mario & Luigi.iso\" --gamecube-ipl-file \"C:/roms/gc ipl.bin\" --max-apploader-callback-instructions 256 --launch-capture-json-file \"C:/captures/gc wii/direct boot state.json\""
         );
     }
 
@@ -381,6 +453,23 @@ mod tests {
                 "--launch-capture-json-file".to_owned(),
                 "C:/captures/direct-main-dol-step.json".to_owned(),
             ]
+        );
+    }
+
+    #[test]
+    fn build_gc_wii_main_dol_step_headless_bridge_command_line_quotes_shell_sensitive_paths() {
+        let diagnostics_plan = build_gc_wii_disc_diagnostics_plan(
+            Path::new("C:/Projects/Dolrus/dolrus"),
+            &AppDesktopGcWiiDiscDiagnosticsOptions::new(PathBuf::from("C:/roms/Mario & Luigi.iso"))
+                .with_gamecube_ipl_file_path(PathBuf::from("C:/roms/gc ipl.bin"))
+                .with_main_dol_instruction_count(2),
+        )
+        .unwrap();
+        let launch_capture_json_file_path = Path::new("C:/captures/gc wii/direct main dol.json");
+
+        assert_eq!(
+            build_gc_wii_main_dol_step_headless_bridge_command_line(&diagnostics_plan, launch_capture_json_file_path),
+            "cargo run -q -p app-headless -- gc-wii-disc-main-dol-step --disc-file \"C:/roms/Mario & Luigi.iso\" --gamecube-ipl-file \"C:/roms/gc ipl.bin\" --max-apploader-callback-instructions 256 --main-dol-instructions 2 --main-dol-trace-instructions 0 --main-dol-read-capture-limit 0 --main-dol-write-capture-limit 0 --launch-capture-json-file \"C:/captures/gc wii/direct main dol.json\""
         );
     }
 

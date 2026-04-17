@@ -1,0 +1,31 @@
+Session: 2026-04-17 10:20:14
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability and maintainability by collapsing duplicated direct headless command assembly, so the docked preview strings and the actual direct boot-state/main-DOL bridge executions now reuse one smaller command-building seam.
+
+Summary:
+- Centralized GC/Wii direct headless bridge command construction inside `app_desktop_gc_wii_headless_bridge.rs` with one command-kind seam that covers diagnostics, inspection, boot-state capture, and main-DOL stepping.
+- Added copy-ready command-line builders for GC/Wii direct inspection, boot-state capture, and main-DOL stepping, including shell-sensitive path quoting coverage.
+- Updated the deprecated desktop main-window command preview to call the shared GC/Wii headless bridge builders instead of reconstructing direct `app-headless` arguments locally.
+- Carried forward the already-present lane refactor that split direct artifact handling into explicit boot-state and main-DOL artifact kinds; the shared command-building cleanup now sits on top of that simplified artifact model.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gc_wii_headless_bridge.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_artifact_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-10-20-14.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated app_desktop_gc_wii_headless_bridge -- --nocapture` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated build_gc_wii_diagnostics_command_lines -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they pre-existed this GC/Wii unit and are outside the requested area.
+- The prior lane session log `session_logs_gc_wii/2026-04-17-10-14-13.txt.txt` was already present but untracked when this session started.
+- No ADR was needed because this change stayed inside the existing GC/Wii desktop/headless seam and did not alter crate boundaries or dependency direction.
+
+Most likely next step:
+- Reuse the new shared GC/Wii headless command builders inside any remaining direct-action surfaces that still describe these runs independently, so copy-preview, rerun, and execution flows stay mechanically aligned.

@@ -60,8 +60,8 @@ use self::app_desktop_main_window_gc_wii_diagnostics_selection::{
 };
 use self::app_desktop_main_window_gc_wii_direct_artifact_summary::build_gc_wii_direct_artifact_row_summary;
 use self::app_desktop_main_window_gc_wii_direct_execution::{
-    AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionResult, execute_gc_wii_disc_direct_plan_for_native_main_window,
-    gc_wii_direct_boot_state_artifact_file_path, gc_wii_direct_main_dol_step_artifact_file_path,
+    AppDesktopMainWindowGcWiiDirectArtifactKind, AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionResult,
+    execute_gc_wii_disc_direct_plan_for_native_main_window, gc_wii_direct_boot_state_artifact_file_path, gc_wii_direct_main_dol_step_artifact_file_path,
 };
 use self::app_desktop_main_window_gc_wii_plan_comparison::gc_wii_diagnostics_plans_match;
 use self::app_desktop_main_window_launch_execution::{
@@ -84,6 +84,10 @@ use self::app_desktop_main_window_workspace_widgets::{
     show_workspace_section_header,
 };
 use crate::app_desktop_command_line::build_command_line_from_tokens;
+use crate::app_desktop_gc_wii_headless_bridge::{
+    build_gc_wii_boot_state_headless_bridge_command_line, build_gc_wii_headless_bridge_command_line, build_gc_wii_inspection_headless_bridge_command_line,
+    build_gc_wii_main_dol_step_headless_bridge_command_line,
+};
 use crate::{
     AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiBrowseCatalog, AppDesktopGcWiiDiscDiagnosticsPlan,
     build_gba_open_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan, load_gba_game_library_browse_catalog,
@@ -913,9 +917,9 @@ impl AppDesktopMainWindowState {
 
     fn open_last_gc_wii_direct_artifact_or_record_error(
         &mut self,
-        direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
+        artifact_kind: AppDesktopMainWindowGcWiiDirectArtifactKind,
     ) {
-        self.open_last_gc_wii_direct_artifact_with_opener(direct_execution_kind, open_path_in_default_application);
+        self.open_last_gc_wii_direct_artifact_with_opener(artifact_kind, open_path_in_default_application);
     }
 
     fn reopen_last_html_viewer_output_with_opener<HtmlViewerFileOpener>(
@@ -979,12 +983,11 @@ impl AppDesktopMainWindowState {
 
     fn direct_gc_wii_artifact_file_path(
         &self,
-        direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
+        artifact_kind: AppDesktopMainWindowGcWiiDirectArtifactKind,
     ) -> Option<&Path> {
-        match direct_execution_kind {
-            AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection => None,
-            AppDesktopMainWindowGcWiiDirectExecutionKind::BootState => self.last_gc_wii_direct_boot_state_artifact_file_path.as_deref(),
-            AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep => self
+        match artifact_kind {
+            AppDesktopMainWindowGcWiiDirectArtifactKind::BootState => self.last_gc_wii_direct_boot_state_artifact_file_path.as_deref(),
+            AppDesktopMainWindowGcWiiDirectArtifactKind::MainDolStep => self
                 .last_gc_wii_direct_main_dol_step_artifact_file_path
                 .as_deref(),
         }
@@ -992,27 +995,23 @@ impl AppDesktopMainWindowState {
 
     fn open_last_gc_wii_direct_artifact_with_opener<PathOpener>(
         &mut self,
-        direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
+        artifact_kind: AppDesktopMainWindowGcWiiDirectArtifactKind,
         path_opener: PathOpener,
     ) where
         PathOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
     {
         let Some(direct_artifact_file_path) = self
-            .direct_gc_wii_artifact_file_path(direct_execution_kind)
+            .direct_gc_wii_artifact_file_path(artifact_kind)
             .map(Path::to_path_buf)
         else {
-            self.last_gc_wii_error_message = direct_execution_kind
-                .artifact_missing_error()
-                .map(str::to_owned);
+            self.last_gc_wii_error_message = Some(artifact_kind.missing_error().to_owned());
             return;
         };
 
         match path_opener(&self.working_directory, &direct_artifact_file_path) {
             Ok(_opened_artifact_file_path) => self.last_gc_wii_error_message = None,
             Err(error) => {
-                self.last_gc_wii_error_message = direct_execution_kind
-                    .artifact_open_error_prefix()
-                    .map(|error_prefix| format!("{error_prefix}: {}", error.message()));
+                self.last_gc_wii_error_message = Some(format!("{}: {}", artifact_kind.open_error_prefix(), error.message()));
             }
         }
     }
@@ -2429,14 +2428,14 @@ impl AppDesktopMainWindowState {
             }
 
             if let Some(AppDesktopMainWindowGcWiiOutputKind::Direct(direct_execution_kind)) = self.last_gc_wii_output_kind
-                && let Some(direct_artifact_file_path) = self.direct_gc_wii_artifact_file_path(direct_execution_kind)
-                && let Some(artifact_title) = direct_execution_kind.artifact_title()
+                && let Some(artifact_kind) = direct_execution_kind.artifact_kind()
+                && let Some(direct_artifact_file_path) = self.direct_gc_wii_artifact_file_path(artifact_kind)
             {
                 let artifact_file_exists = direct_artifact_file_path.is_file();
-                let artifact_row_summary = build_gc_wii_direct_artifact_row_summary(direct_artifact_file_path, direct_execution_kind);
+                let artifact_row_summary = build_gc_wii_direct_artifact_row_summary(direct_artifact_file_path, artifact_kind);
                 let artifact_row = draw_workspace_detail_row(
                     user_interface,
-                    artifact_title,
+                    artifact_kind.title(),
                     &artifact_row_summary.primary_detail,
                     artifact_row_summary.secondary_detail.as_deref(),
                     &artifact_row_summary.trailing_text,
@@ -2445,7 +2444,7 @@ impl AppDesktopMainWindowState {
                     &[WorkspaceActionButton::new("Open", artifact_file_exists, false)],
                 );
                 if artifact_row.button_clicked("Open") {
-                    self.open_last_gc_wii_direct_artifact_or_record_error(direct_execution_kind);
+                    self.open_last_gc_wii_direct_artifact_or_record_error(artifact_kind);
                 }
                 user_interface.add_space(6.0);
             }
@@ -2746,16 +2745,7 @@ fn build_gc_wii_diagnostics_command_lines_for_plan(
         },
         AppDesktopMainWindowCommandLine {
             label: headless_label,
-            command_line: build_command_line_from_tokens(
-                ["cargo", "run", "-q", "-p", "app-headless", "--"]
-                    .into_iter()
-                    .chain(
-                        diagnostics_plan
-                            .to_headless_command_arguments()
-                            .iter()
-                            .map(String::as_str),
-                    ),
-            ),
+            command_line: build_gc_wii_headless_bridge_command_line(diagnostics_plan),
         },
     ];
     command_lines.extend(build_gc_wii_direct_command_lines_for_plan(
@@ -2778,42 +2768,19 @@ fn build_gc_wii_direct_command_lines_for_plan(
 ) -> Vec<AppDesktopMainWindowCommandLine> {
     let direct_boot_state_artifact_file_path = gc_wii_direct_boot_state_artifact_file_path(working_directory, diagnostics_plan);
     let direct_main_dol_step_artifact_file_path = gc_wii_direct_main_dol_step_artifact_file_path(working_directory, diagnostics_plan);
-    let mut boot_state_command_arguments = diagnostics_plan.to_headless_boot_state_command_arguments();
-    boot_state_command_arguments.push("--launch-capture-json-file".to_owned());
-    boot_state_command_arguments.push(direct_boot_state_artifact_file_path.display().to_string());
-    let mut main_dol_step_command_arguments = diagnostics_plan.to_headless_main_dol_step_command_arguments();
-    main_dol_step_command_arguments.push("--launch-capture-json-file".to_owned());
-    main_dol_step_command_arguments.push(direct_main_dol_step_artifact_file_path.display().to_string());
 
     vec![
         AppDesktopMainWindowCommandLine {
             label: inspect_label,
-            command_line: build_command_line_from_tokens(
-                ["cargo", "run", "-q", "-p", "app-headless", "--"]
-                    .into_iter()
-                    .chain(
-                        diagnostics_plan
-                            .to_headless_inspection_command_arguments()
-                            .iter()
-                            .map(String::as_str),
-                    ),
-            ),
+            command_line: build_gc_wii_inspection_headless_bridge_command_line(diagnostics_plan),
         },
         AppDesktopMainWindowCommandLine {
             label: boot_state_label,
-            command_line: build_command_line_from_tokens(
-                ["cargo", "run", "-q", "-p", "app-headless", "--"]
-                    .into_iter()
-                    .chain(boot_state_command_arguments.iter().map(String::as_str)),
-            ),
+            command_line: build_gc_wii_boot_state_headless_bridge_command_line(diagnostics_plan, direct_boot_state_artifact_file_path.as_path()),
         },
         AppDesktopMainWindowCommandLine {
             label: main_dol_step_label,
-            command_line: build_command_line_from_tokens(
-                ["cargo", "run", "-q", "-p", "app-headless", "--"]
-                    .into_iter()
-                    .chain(main_dol_step_command_arguments.iter().map(String::as_str)),
-            ),
+            command_line: build_gc_wii_main_dol_step_headless_bridge_command_line(diagnostics_plan, direct_main_dol_step_artifact_file_path.as_path()),
         },
     ]
 }

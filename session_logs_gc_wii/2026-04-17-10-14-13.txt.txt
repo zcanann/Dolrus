@@ -1,0 +1,29 @@
+Session: 2026-04-17 10:14:13
+Lane: gc_wii
+Capability advanced: GC/Wii desktop browse/open usability and maintainability by removing impossible direct-inspection artifact plumbing, so the recent boot-state and main-DOL artifact path is smaller, less branchy, and easier to extend without carrying dead cases.
+
+Summary:
+- Deleted the impossible "direct inspection artifact" branch from the GC/Wii direct-artifact summary loader, which previously carried dead error handling for a JSON artifact that inspection never produces.
+- Split real direct artifact handling into explicit boot-state and main-DOL artifact kinds, so artifact titles, file names, open descriptions, and open errors are total APIs instead of `Option`-shaped helpers that only existed because of the dead inspection path.
+- Updated the desktop main window direct-artifact row and reopen flow to operate on actual artifact kinds only, keeping direct inspection output intact while removing dead artifact-state branching from the UI seam.
+- Adjusted the focused GC/Wii desktop tests to cover the simplified artifact-open path after the controlled-burn cleanup.
+
+Files changed this session:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_artifact_summary.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_gc_wii_direct_execution.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `session_logs_gc_wii/2026-04-17-10-14-13.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated open_last_gc_wii_direct_artifact_with_opener -- --nocapture` from `dolrus/`.
+- Ran `cargo test -p app-desktop-deprecated app_desktop_main_window_gc_wii_direct_artifact_summary -- --nocapture` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they pre-existed this GC/Wii unit and are outside the requested area.
+- No ADR was needed because this was a local controlled-burn cleanup inside the existing GC/Wii desktop seam and did not change crate boundaries or dependency direction.
+
+Most likely next step:
+- Remove the remaining duplicated GC/Wii headless bridge argument assembly so diagnostics, boot-state, and main-DOL direct actions reuse one smaller command-building seam instead of parallel copies.

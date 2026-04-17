@@ -14,6 +14,62 @@ const DIRECT_BOOT_STATE_ARTIFACT_FILE_NAME: &str = "direct-boot-state.json";
 const DIRECT_MAIN_DOL_STEP_ARTIFACT_FILE_NAME: &str = "direct-main-dol-step.json";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AppDesktopMainWindowGcWiiDirectArtifactKind {
+    BootState,
+    MainDolStep,
+}
+
+impl AppDesktopMainWindowGcWiiDirectArtifactKind {
+    pub(crate) const fn file_name(self) -> &'static str {
+        match self {
+            Self::BootState => DIRECT_BOOT_STATE_ARTIFACT_FILE_NAME,
+            Self::MainDolStep => DIRECT_MAIN_DOL_STEP_ARTIFACT_FILE_NAME,
+        }
+    }
+
+    pub(crate) const fn title(self) -> &'static str {
+        match self {
+            Self::BootState => "Direct Boot State Artifact",
+            Self::MainDolStep => "Direct Main-DOL Artifact",
+        }
+    }
+
+    pub(crate) const fn open_description(self) -> &'static str {
+        match self {
+            Self::BootState => {
+                "Open the JSON launch-capture artifact written by the latest direct GC/Wii boot-state action without replacing the shared diagnostics bundle."
+            }
+            Self::MainDolStep => {
+                "Open the JSON launch-capture artifact written by the latest direct GC/Wii main-DOL step action without replacing the shared diagnostics bundle."
+            }
+        }
+    }
+
+    pub(crate) const fn missing_error(self) -> &'static str {
+        match self {
+            Self::BootState => {
+                "app-desktop could not open the GC/Wii direct boot-state artifact because no successful direct boot-state capture is available yet."
+            }
+            Self::MainDolStep => "app-desktop could not open the GC/Wii direct main-DOL artifact because no successful direct main-DOL step is available yet.",
+        }
+    }
+
+    pub(crate) const fn open_error_prefix(self) -> &'static str {
+        match self {
+            Self::BootState => "app-desktop could not open the GC/Wii direct boot-state artifact",
+            Self::MainDolStep => "app-desktop could not open the GC/Wii direct main-DOL artifact",
+        }
+    }
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::BootState => "direct boot-state artifact",
+            Self::MainDolStep => "direct main-DOL artifact",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum AppDesktopMainWindowGcWiiDirectExecutionKind {
     Inspection,
     BootState,
@@ -61,51 +117,11 @@ impl AppDesktopMainWindowGcWiiDirectExecutionKind {
         }
     }
 
-    pub(crate) const fn artifact_file_name(self) -> Option<&'static str> {
+    pub(crate) const fn artifact_kind(self) -> Option<AppDesktopMainWindowGcWiiDirectArtifactKind> {
         match self {
             Self::Inspection => None,
-            Self::BootState => Some(DIRECT_BOOT_STATE_ARTIFACT_FILE_NAME),
-            Self::MainDolStep => Some(DIRECT_MAIN_DOL_STEP_ARTIFACT_FILE_NAME),
-        }
-    }
-
-    pub(crate) const fn artifact_title(self) -> Option<&'static str> {
-        match self {
-            Self::Inspection => None,
-            Self::BootState => Some("Direct Boot State Artifact"),
-            Self::MainDolStep => Some("Direct Main-DOL Artifact"),
-        }
-    }
-
-    pub(crate) const fn artifact_open_description(self) -> Option<&'static str> {
-        match self {
-            Self::Inspection => None,
-            Self::BootState => Some(
-                "Open the JSON launch-capture artifact written by the latest direct GC/Wii boot-state action without replacing the shared diagnostics bundle.",
-            ),
-            Self::MainDolStep => Some(
-                "Open the JSON launch-capture artifact written by the latest direct GC/Wii main-DOL step action without replacing the shared diagnostics bundle.",
-            ),
-        }
-    }
-
-    pub(crate) const fn artifact_missing_error(self) -> Option<&'static str> {
-        match self {
-            Self::Inspection => None,
-            Self::BootState => {
-                Some("app-desktop could not open the GC/Wii direct boot-state artifact because no successful direct boot-state capture is available yet.")
-            }
-            Self::MainDolStep => {
-                Some("app-desktop could not open the GC/Wii direct main-DOL artifact because no successful direct main-DOL step is available yet.")
-            }
-        }
-    }
-
-    pub(crate) const fn artifact_open_error_prefix(self) -> Option<&'static str> {
-        match self {
-            Self::Inspection => None,
-            Self::BootState => Some("app-desktop could not open the GC/Wii direct boot-state artifact"),
-            Self::MainDolStep => Some("app-desktop could not open the GC/Wii direct main-DOL artifact"),
+            Self::BootState => Some(AppDesktopMainWindowGcWiiDirectArtifactKind::BootState),
+            Self::MainDolStep => Some(AppDesktopMainWindowGcWiiDirectArtifactKind::MainDolStep),
         }
     }
 }
@@ -120,29 +136,25 @@ pub(crate) fn gc_wii_direct_boot_state_artifact_file_path(
     working_directory: &Path,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
 ) -> PathBuf {
-    gc_wii_direct_artifact_file_path(working_directory, diagnostics_plan, AppDesktopMainWindowGcWiiDirectExecutionKind::BootState)
-        .expect("boot-state direct execution always produces an artifact path")
+    gc_wii_direct_artifact_file_path(working_directory, diagnostics_plan, AppDesktopMainWindowGcWiiDirectArtifactKind::BootState)
 }
 
 pub(crate) fn gc_wii_direct_main_dol_step_artifact_file_path(
     working_directory: &Path,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
 ) -> PathBuf {
-    gc_wii_direct_artifact_file_path(working_directory, diagnostics_plan, AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep)
-        .expect("main-DOL direct execution always produces an artifact path")
+    gc_wii_direct_artifact_file_path(working_directory, diagnostics_plan, AppDesktopMainWindowGcWiiDirectArtifactKind::MainDolStep)
 }
 
 pub(crate) fn gc_wii_direct_artifact_file_path(
     working_directory: &Path,
     diagnostics_plan: &AppDesktopGcWiiDiscDiagnosticsPlan,
-    direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
-) -> Option<PathBuf> {
+    artifact_kind: AppDesktopMainWindowGcWiiDirectArtifactKind,
+) -> PathBuf {
     let repository_root = discover_repository_root(working_directory, current_executable_directory().as_deref());
     let diagnostics_directory_path = normalize_gc_wii_directory_path(diagnostics_plan.diagnostics_directory_path(), repository_root.as_deref());
 
-    direct_execution_kind
-        .artifact_file_name()
-        .map(|artifact_file_name| diagnostics_directory_path.join(artifact_file_name))
+    diagnostics_directory_path.join(artifact_kind.file_name())
 }
 
 pub(crate) fn execute_gc_wii_disc_direct_plan_for_native_main_window(

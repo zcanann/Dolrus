@@ -4,7 +4,7 @@ use std::path::Path;
 use common_errors::DolrusError;
 use serde_json::Value;
 
-use super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind;
+use super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectArtifactKind;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct AppDesktopMainWindowGcWiiDirectArtifactRowSummary {
@@ -16,20 +16,18 @@ pub(crate) struct AppDesktopMainWindowGcWiiDirectArtifactRowSummary {
 
 pub(crate) fn build_gc_wii_direct_artifact_row_summary(
     artifact_file_path: &Path,
-    direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
+    artifact_kind: AppDesktopMainWindowGcWiiDirectArtifactKind,
 ) -> AppDesktopMainWindowGcWiiDirectArtifactRowSummary {
     if !artifact_file_path.is_file() {
         return AppDesktopMainWindowGcWiiDirectArtifactRowSummary {
             primary_detail: format!("Path: {}", artifact_file_path.display()),
-            secondary_detail: direct_execution_kind
-                .artifact_open_description()
-                .map(str::to_owned),
+            secondary_detail: Some(artifact_kind.open_description().to_owned()),
             trailing_text: "Missing".to_owned(),
             is_ok: false,
         };
     }
 
-    match load_gc_wii_direct_artifact_summary_details(artifact_file_path, direct_execution_kind) {
+    match load_gc_wii_direct_artifact_summary_details(artifact_file_path, artifact_kind) {
         Ok((primary_detail, summary_detail)) => {
             let secondary_detail = match summary_detail {
                 Some(summary_detail) => Some(format!("{summary_detail} | Path: {}", artifact_file_path.display())),
@@ -54,15 +52,12 @@ pub(crate) fn build_gc_wii_direct_artifact_row_summary(
 
 fn load_gc_wii_direct_artifact_summary_details(
     artifact_file_path: &Path,
-    direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
+    artifact_kind: AppDesktopMainWindowGcWiiDirectArtifactKind,
 ) -> Result<(String, Option<String>), DolrusError> {
-    let artifact_json = load_gc_wii_direct_artifact_json(artifact_file_path, direct_execution_kind)?;
+    let artifact_json = load_gc_wii_direct_artifact_json(artifact_file_path, artifact_kind)?;
 
-    match direct_execution_kind {
-        AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection => {
-            Err(DolrusError::new("app-desktop does not produce a direct inspection JSON artifact summary"))
-        }
-        AppDesktopMainWindowGcWiiDirectExecutionKind::BootState => {
+    match artifact_kind {
+        AppDesktopMainWindowGcWiiDirectArtifactKind::BootState => {
             let console_name = read_required_string_field(&artifact_json, &["consoleName"], "console name")?;
             let disc_id = read_required_string_field(&artifact_json, &["header", "discId"], "disc id")?;
             let entry_point_address_hex = read_required_string_field(&artifact_json, &["launch", "entryPointAddressHex"], "launch entry point")?;
@@ -74,7 +69,7 @@ fn load_gc_wii_direct_artifact_summary_details(
                 None,
             ))
         }
-        AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep => {
+        AppDesktopMainWindowGcWiiDirectArtifactKind::MainDolStep => {
             let console_name = read_required_string_field(&artifact_json, &["consoleName"], "console name")?;
             let disc_id = read_required_string_field(&artifact_json, &["header", "discId"], "disc id")?;
             let launch_program_counter_hex = read_required_string_field(&artifact_json, &["launch", "launchProgramCounterHex"], "launch program counter")?;
@@ -99,13 +94,9 @@ fn load_gc_wii_direct_artifact_summary_details(
 
 fn load_gc_wii_direct_artifact_json(
     artifact_file_path: &Path,
-    direct_execution_kind: AppDesktopMainWindowGcWiiDirectExecutionKind,
+    artifact_kind: AppDesktopMainWindowGcWiiDirectArtifactKind,
 ) -> Result<Value, DolrusError> {
-    let artifact_label = match direct_execution_kind {
-        AppDesktopMainWindowGcWiiDirectExecutionKind::Inspection => "direct inspection artifact",
-        AppDesktopMainWindowGcWiiDirectExecutionKind::BootState => "direct boot-state artifact",
-        AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep => "direct main-DOL artifact",
-    };
+    let artifact_label = artifact_kind.label();
     let artifact_json = fs::read_to_string(artifact_file_path).map_err(|error| {
         DolrusError::new(format!(
             "app-desktop could not read the GC/Wii {artifact_label} '{}': {error}",
@@ -170,7 +161,7 @@ fn read_required_field<'a>(
 mod tests {
     use std::fs;
 
-    use super::super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectExecutionKind;
+    use super::super::app_desktop_main_window_gc_wii_direct_execution::AppDesktopMainWindowGcWiiDirectArtifactKind;
     use super::super::app_desktop_main_window_tests::create_temporary_repository_layout;
     use super::build_gc_wii_direct_artifact_row_summary;
 
@@ -197,7 +188,7 @@ mod tests {
         )
         .unwrap();
 
-        let summary = build_gc_wii_direct_artifact_row_summary(&artifact_file_path, AppDesktopMainWindowGcWiiDirectExecutionKind::BootState);
+        let summary = build_gc_wii_direct_artifact_row_summary(&artifact_file_path, AppDesktopMainWindowGcWiiDirectArtifactKind::BootState);
 
         assert_eq!(summary.primary_detail, "GameCube GZLE01 | Entry: 0x80003100 | PC: 0x80003100 | LR: 0x00000000");
         assert_eq!(summary.secondary_detail, Some(format!("Path: {}", artifact_file_path.display())));
@@ -235,7 +226,7 @@ mod tests {
         )
         .unwrap();
 
-        let summary = build_gc_wii_direct_artifact_row_summary(&artifact_file_path, AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep);
+        let summary = build_gc_wii_direct_artifact_row_summary(&artifact_file_path, AppDesktopMainWindowGcWiiDirectArtifactKind::MainDolStep);
 
         assert_eq!(summary.primary_detail, "Wii RMGE01 | Launch: 0x80003100 | Final: 0x80003148 | Executed: 18");
         assert_eq!(
@@ -257,7 +248,7 @@ mod tests {
         fs::create_dir_all(artifact_file_path.parent().unwrap()).unwrap();
         fs::write(&artifact_file_path, "{").unwrap();
 
-        let summary = build_gc_wii_direct_artifact_row_summary(&artifact_file_path, AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep);
+        let summary = build_gc_wii_direct_artifact_row_summary(&artifact_file_path, AppDesktopMainWindowGcWiiDirectArtifactKind::MainDolStep);
 
         assert_eq!(summary.primary_detail, format!("Path: {}", artifact_file_path.display()));
         assert!(

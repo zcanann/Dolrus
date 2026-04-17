@@ -15,8 +15,8 @@ use super::app_desktop_main_window_gc_wii_artifact_open::{AppDesktopMainWindowGc
 use super::app_desktop_main_window_gc_wii_diagnostics_execution::AppDesktopMainWindowGcWiiDiagnosticsResult;
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
 use super::app_desktop_main_window_gc_wii_direct_execution::{
-    AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionResult, gc_wii_direct_boot_state_artifact_file_path,
-    gc_wii_direct_main_dol_step_artifact_file_path,
+    AppDesktopMainWindowGcWiiDirectArtifactKind, AppDesktopMainWindowGcWiiDirectExecutionKind, AppDesktopMainWindowGcWiiDirectExecutionResult,
+    gc_wii_direct_boot_state_artifact_file_path, gc_wii_direct_main_dol_step_artifact_file_path,
 };
 use super::app_desktop_main_window_gc_wii_latest_result::{build_gc_wii_latest_result_manifest_detail, build_gc_wii_latest_result_secondary_detail};
 use super::app_desktop_main_window_launch_execution::{AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window_with_executor};
@@ -681,7 +681,7 @@ fn open_last_gc_wii_direct_artifact_with_opener_uses_the_latest_boot_state_artif
     main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
 
     main_window_state.open_last_gc_wii_direct_artifact_with_opener(
-        AppDesktopMainWindowGcWiiDirectExecutionKind::BootState,
+        AppDesktopMainWindowGcWiiDirectArtifactKind::BootState,
         |working_directory, artifact_file_path| {
             assert_eq!(working_directory, temporary_repository_root.join("dolrus").as_path());
             assert_eq!(artifact_file_path, direct_boot_state_artifact_file_path.as_path());
@@ -708,7 +708,7 @@ fn open_last_gc_wii_direct_artifact_with_opener_uses_the_latest_main_dol_artifac
     main_window_state.last_gc_wii_error_message = Some("stale error".to_owned());
 
     main_window_state.open_last_gc_wii_direct_artifact_with_opener(
-        AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep,
+        AppDesktopMainWindowGcWiiDirectArtifactKind::MainDolStep,
         |working_directory, artifact_file_path| {
             assert_eq!(working_directory, temporary_repository_root.join("dolrus").as_path());
             assert_eq!(artifact_file_path, direct_main_dol_artifact_file_path.as_path());
@@ -732,7 +732,7 @@ fn open_last_gc_wii_direct_artifact_with_opener_records_boot_state_open_failures
     main_window_state.last_gc_wii_direct_boot_state_artifact_file_path = Some(direct_boot_state_artifact_file_path);
 
     main_window_state.open_last_gc_wii_direct_artifact_with_opener(
-        AppDesktopMainWindowGcWiiDirectExecutionKind::BootState,
+        AppDesktopMainWindowGcWiiDirectArtifactKind::BootState,
         |_working_directory, _artifact_file_path| Err(DolrusError::new("application unavailable")),
     );
 
@@ -755,7 +755,7 @@ fn open_last_gc_wii_direct_artifact_with_opener_records_main_dol_open_failures()
     main_window_state.last_gc_wii_direct_main_dol_step_artifact_file_path = Some(direct_main_dol_artifact_file_path);
 
     main_window_state.open_last_gc_wii_direct_artifact_with_opener(
-        AppDesktopMainWindowGcWiiDirectExecutionKind::MainDolStep,
+        AppDesktopMainWindowGcWiiDirectArtifactKind::MainDolStep,
         |_working_directory, _artifact_file_path| Err(DolrusError::new("application unavailable")),
     );
 
