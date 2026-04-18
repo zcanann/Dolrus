@@ -28,11 +28,11 @@ const TEST_PROGRAM_ADDRESS: u32 = 0x0200_06A0;
 
 const CPU_SCANLINE_ADVANCE_GAME_PAK_IRQ_DELAY_TEST_HARNESS: SingleRequestGamePakIrqDelayTestHarness = SingleRequestGamePakIrqDelayTestHarness {
     build_game_pak_test_machine: build_e_reader_game_pak_test_machine,
-    configure_game_pak_irq_delay: configure_e_reader_led_scaled_game_pak_delay,
+    configure_game_pak_irq_delay: Some(configure_e_reader_led_scaled_game_pak_delay),
     prepare_game_pak_request: Some(prepare_cpu_scanline_advance_request),
     request_game_pak_irq: request_game_pak_irq_through_cpu_scanline_advance,
-    default_led_low_value: E_READER_LED_LOW_VALUE,
-    default_expected_led_scaled_irq_delay_cycles: E_READER_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+    default_game_pak_delay_configuration_value: Some(E_READER_LED_LOW_VALUE),
+    default_expected_game_pak_irq_delay_cycles: E_READER_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
 };
 
 #[test]

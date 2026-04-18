@@ -1,0 +1,45 @@
+Session: Prune dead single-request Game Pak IRQ-delay harness plumbing
+Date: 2026-04-18 11:42:57
+
+Summary:
+- Followed the requested CONTROLLED BURN RUNBOOK inputs: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Inspected the recent GBA interrupt/Game Pak test surface and found that the single-request Game Pak IRQ-delay harness still forced direct host-request tests through fake delay-configuration callbacks and placeholder configuration values.
+- Removed that dead abstraction pressure by making the single-request harness accept optional delay configuration, deleting the direct-path no-op configurator and placeholder default value, and updating the affected e-Reader/direct integration harness definitions.
+
+Why this task:
+- The last several sessions stayed in narrow Game Pak execution-correctness work; the highest-leverage controlled burn in the same area was to remove stale test support that no longer matched the real direct IRQ behavior.
+- The old single-request support forced direct tests to pretend they had LED-backed configuration state even though direct host IRQ requests only supply explicit additional delay cycles.
+- Keeping that fake configurator alive would continue to distort future test support in a milestone area that still matters for GBA execution correctness.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_single_request_irq_delay_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+
+Implementation notes:
+- Changed `SingleRequestGamePakIrqDelayTestHarness` to store optional delay-configuration callbacks and optional default configuration values, aligning it with the fact that some Game Pak IRQ sources have configurable delay state and some do not.
+- Reworked the shared single-request assertions to configure delay only when a configuration source actually exists.
+- Deleted the direct-request no-op configurator and placeholder default configuration byte from `machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`.
+- Updated the e-Reader CPU scan-enable and scanline-advance harness constants to use the new optional configuration fields explicitly.
+- Removed the now-unused LED-specific timer helper so the cleaned-up harness no longer leaves dead helper code behind.
+
+Capability advanced:
+- Stabilization / workspace health in the current GBA interrupt bring-up area.
+- More specifically, the Game Pak IRQ-delay test support now models direct host IRQ requests and configurable e-Reader-backed IRQ requests without forcing dead configuration plumbing into the direct path.
+
+Architecture / scope notes:
+- The change stayed inside `emulation-gba-machine` test support and integration tests.
+- No GC/Wii internals were touched.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_interrupt_game_pak -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the CONTROLLED BURN pass in recently touched GBA interrupt/Game Pak support only if another helper layer is still carrying dead configurability or duplicate assertion surfaces; otherwise switch back to the next highest-leverage GBA execution or bootability task outside this now-cleaner IRQ-delay harness area.
