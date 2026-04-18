@@ -375,6 +375,11 @@ impl AppDesktopMainWindowState {
         }
     }
 
+    pub fn refresh_all_browse_catalogs_or_record_errors(&mut self) {
+        self.refresh_browse_catalog_or_record_error();
+        self.refresh_gc_wii_browse_catalog_or_record_error();
+    }
+
     pub fn launch_selected_repo_roms(&mut self) {
         let selected_rom_file_paths = self.selected_repo_rom_file_paths.clone();
         if selected_rom_file_paths.is_empty() {

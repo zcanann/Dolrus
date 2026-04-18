@@ -133,14 +133,18 @@ impl GbaMachine {
         luminance_level: u8,
     ) -> Result<(), DolrusError> {
         self.memory_map
-            .set_cartridge_light_sensor_luminance_level(luminance_level)
+            .set_cartridge_light_sensor_luminance_level(luminance_level)?;
+        self.clear_machine_owned_game_pak_fetch_state();
+        Ok(())
     }
 
     pub fn set_cartridge_gyro_sensor_sample(
         &mut self,
         sample: u16,
     ) -> Result<(), DolrusError> {
-        self.memory_map.set_cartridge_gyro_sensor_sample(sample)
+        self.memory_map.set_cartridge_gyro_sensor_sample(sample)?;
+        self.clear_machine_owned_game_pak_fetch_state();
+        Ok(())
     }
 
     pub fn set_cartridge_tilt_sensor_sample_levels(
@@ -149,7 +153,9 @@ impl GbaMachine {
         y_sample: u16,
     ) -> Result<(), DolrusError> {
         self.memory_map
-            .set_cartridge_tilt_sensor_sample_levels(x_sample, y_sample)
+            .set_cartridge_tilt_sensor_sample_levels(x_sample, y_sample)?;
+        self.clear_machine_owned_game_pak_fetch_state();
+        Ok(())
     }
 
     pub fn queue_cartridge_e_reader_scan_card_bytes(

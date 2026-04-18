@@ -181,7 +181,7 @@ impl Widget for MainToolbarView {
             Self::ACTION_ID_REFRESH_LIBRARY => {
                 main_window_state
                     .borrow_mut()
-                    .refresh_browse_catalog_or_record_error();
+                    .refresh_all_browse_catalogs_or_record_errors();
             }
             Self::ACTION_ID_PICK_ROM_FILES => {
                 main_window_state.borrow_mut().pick_direct_rom_file_selection();

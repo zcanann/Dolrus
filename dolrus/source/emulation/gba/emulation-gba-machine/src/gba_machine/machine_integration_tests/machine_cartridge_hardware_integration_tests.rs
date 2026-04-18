@@ -194,6 +194,50 @@ fn provisioning_tilt_sensor_flushes_stale_sequential_fetch_queue_entries() {
 }
 
 #[test]
+fn updating_light_sensor_luminance_clears_machine_owned_game_pak_fetch_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002))
+        .unwrap();
+    machine.provision_cartridge_light_sensor(true).unwrap();
+    seed_machine_owned_game_pak_fetch_state(&mut machine);
+
+    machine.set_cartridge_light_sensor_luminance_level(3).unwrap();
+
+    assert_machine_owned_game_pak_fetch_state_cleared(&machine);
+}
+
+#[test]
+fn updating_gyro_sensor_sample_clears_machine_owned_game_pak_fetch_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002))
+        .unwrap();
+    machine.provision_cartridge_gyro_sensor(true).unwrap();
+    seed_machine_owned_game_pak_fetch_state(&mut machine);
+
+    machine.set_cartridge_gyro_sensor_sample(0x0ABC).unwrap();
+
+    assert_machine_owned_game_pak_fetch_state_cleared(&machine);
+}
+
+#[test]
+fn updating_tilt_sensor_sample_levels_clears_machine_owned_game_pak_fetch_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002))
+        .unwrap();
+    machine.provision_cartridge_tilt_sensor(true).unwrap();
+    seed_machine_owned_game_pak_fetch_state(&mut machine);
+
+    machine
+        .set_cartridge_tilt_sensor_sample_levels(0x0345, 0x0678)
+        .unwrap();
+
+    assert_machine_owned_game_pak_fetch_state_cleared(&machine);
+}
+
+#[test]
 fn replacing_cartridge_rom_bytes_flushes_stale_sequential_fetch_queue_entries() {
     let initial_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002);
     let replacement_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0007, 0xE3A0_1009);
@@ -806,4 +850,22 @@ fn build_e_reader_scan_card_bytes_from_arm_blocks(
         .copy_from_slice(&second_block_opcodes[1].to_le_bytes());
 
     scan_card_bytes
+}
+
+fn seed_machine_owned_game_pak_fetch_state(machine: &mut GbaMachine) {
+    initialize_arm7tdmi_instruction_execution(machine, 0x0800_0000);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_ne!(machine.arm7tdmi_sequential_fetch_queue, Default::default());
+    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, None);
+    assert!(machine.arm7tdmi_next_instruction_fetch_is_sequential);
+}
+
+fn assert_machine_owned_game_pak_fetch_state_cleared(machine: &GbaMachine) {
+    assert_eq!(machine.arm7tdmi_sequential_fetch_queue, Default::default());
+    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, None);
+    assert!(!machine.arm7tdmi_next_instruction_fetch_is_sequential);
 }

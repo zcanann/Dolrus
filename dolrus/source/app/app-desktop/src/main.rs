@@ -277,9 +277,14 @@ fn write_output<OutputWriter>(
 where
     OutputWriter: Write,
 {
-    output_writer
+    match output_writer
         .write_all(output.as_bytes())
-        .map_err(|error| DolrusError::new(format!("app-desktop could not write output: {error}")))
+        .and_then(|()| output_writer.flush())
+    {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        Err(error) => Err(DolrusError::new(format!("app-desktop could not write output: {error}"))),
+    }
 }
 
 fn report_gba_failure_and_wrap_error<OutputWriter>(
@@ -321,11 +326,93 @@ where
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::io::{self, Write};
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{build_launch_plan_for_selected_rom_file_paths, open_launch_plan_render_output};
+    use super::{build_launch_plan_for_selected_rom_file_paths, open_launch_plan_render_output, write_output};
     use app_desktop::AppDesktopGbaRenderOutputKind;
+
+    struct FlushTrackingWriter {
+        written_bytes: Vec<u8>,
+        flushed: bool,
+    }
+
+    impl FlushTrackingWriter {
+        fn new() -> Self {
+            Self {
+                written_bytes: Vec::new(),
+                flushed: false,
+            }
+        }
+    }
+
+    impl Write for FlushTrackingWriter {
+        fn write(
+            &mut self,
+            buffer: &[u8],
+        ) -> io::Result<usize> {
+            self.written_bytes.extend_from_slice(buffer);
+            Ok(buffer.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushed = true;
+            Ok(())
+        }
+    }
+
+    struct BrokenPipeWriter;
+
+    impl Write for BrokenPipeWriter {
+        fn write(
+            &mut self,
+            _buffer: &[u8],
+        ) -> io::Result<usize> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "stdout consumer closed"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct FailingWriter;
+
+    impl Write for FailingWriter {
+        fn write(
+            &mut self,
+            _buffer: &[u8],
+        ) -> io::Result<usize> {
+            Err(io::Error::other("disk full"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn write_output_flushes_written_output() {
+        let mut writer = FlushTrackingWriter::new();
+
+        write_output(&mut writer, "desktop summary\n").unwrap();
+
+        assert_eq!(String::from_utf8(writer.written_bytes).unwrap(), "desktop summary\n");
+        assert!(writer.flushed);
+    }
+
+    #[test]
+    fn write_output_treats_broken_pipe_as_a_non_fatal_close() {
+        write_output(&mut BrokenPipeWriter, "desktop summary\n").unwrap();
+    }
+
+    #[test]
+    fn write_output_reports_non_broken_pipe_failures() {
+        let write_error = write_output(&mut FailingWriter, "desktop summary\n").unwrap_err();
+
+        assert_eq!(format!("{write_error}"), "app-desktop could not write output: disk full");
+    }
 
     #[test]
     fn build_launch_plan_for_selected_rom_file_paths_supports_combined_html_and_bitmap_overrides() {

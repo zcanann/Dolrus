@@ -1,0 +1,41 @@
+Session: Flush and harden app-desktop CLI output writes
+Date: 2026-04-17 18:12:52
+
+Summary:
+- Followed the EXECUTION RUNBOOK after rereading `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Chose a small owner-visible launch-path improvement in `app-desktop` instead of spending a third straight session in the same narrow GBA Game Pak host-cleanup area.
+- Made desktop CLI output writes flush deterministically and stop treating a broken stdout pipe as a desktop failure.
+
+Why this task:
+- The README priorities still put a practical browse/open and launch loop near the top, and the native/docked `app-desktop` path is already the intended owner-facing launcher surface.
+- The two immediately prior sessions were both on the same Game Pak fetch-cleanup seam. Continuing there again without a new concrete blocker would have violated the anti-stall guidance more than it would have advanced an owner-visible capability.
+- `app-headless` already flushes output and treats broken pipes as non-fatal. `app-desktop` still used a simpler write path, which made piped/truncated help or launch output less robust than the adjacent headless entry point.
+
+Files changed:
+- `dolrus/source/app/app-desktop/src/main.rs`
+
+Implementation notes:
+- Updated `write_output` to call `flush()` after `write_all()`.
+- Treated `io::ErrorKind::BrokenPipe` as a non-fatal close so desktop help/summary output can be piped without surfacing a spurious launcher failure.
+- Added focused tests covering:
+  - successful write plus flush,
+  - broken-pipe tolerance,
+  - non-broken-pipe error propagation.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, `app-desktop` now reports help, launch summaries, and failure surfaces more reliably in scripted or piped CLI usage, which makes the owner-visible browse/open and diagnostics loop less brittle.
+
+Architecture / scope notes:
+- The work stayed in `app-desktop`.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Return to a larger GBA-core bootability seam or a concrete `app-desktop` browse/open usability gap, but avoid another third consecutive session on the same narrow Game Pak host-mutation cleanup area unless a new regression clearly justifies it.

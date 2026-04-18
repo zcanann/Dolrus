@@ -1,0 +1,21 @@
+Session: 2026-04-18 08:54:55
+
+Context:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, and `docs/architecture/gba-porting-order.md`.
+- Reviewed the two requested recent session logs: `session_logs/2026-04-17-18-23-16.txt.txt` and `session_logs/2026-04-17-18-12-52.txt.txt`.
+- Avoided GC/Wii internals and chose the next GBA-core seam from repo state plus the recent GBA cartridge logs: host-side live sensor value updates could change Game Pak-visible reads while the machine kept stale sequential fetch state.
+
+Work completed:
+- Updated `emulation-gba-machine` so successful host-side light sensor, gyro sensor, and tilt sensor sample mutations now clear machine-owned Game Pak fetch state.
+- Added machine integration regressions that seed a real sequential Game Pak fetch, apply each live sensor update, and assert the stale fetch queue is dropped.
+- Kept the already-present uncommitted desktop/browser refresh and CLI output hardening changes intact; they passed workspace verification alongside this GBA change.
+
+Verification:
+- Ran `cargo test --workspace` from `C:\Projects\Dolrus\dolrus` and it passed.
+
+Files touched this session:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Suggested next step:
+- Continue along the same GBA cartridge hardware seam by finding any remaining host-driven Game Pak-visible state changes that still bypass machine fetch invalidation, especially paths where GPIO/light/gyro state can drift mid-execution without a normal cartridge fetch boundary.

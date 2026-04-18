@@ -1,0 +1,44 @@
+Session: Refresh both native desktop browse catalogs from one launcher action
+Date: 2026-04-17 18:23:16
+
+Summary:
+- Followed the EXECUTION RUNBOOK after rereading `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspected the current launcher and GBA surfaces, then chose a small owner-visible launch-path task instead of returning immediately to another speculative Game Pak audit.
+- Updated the native `app-desktop` refresh action so one toolbar command now reloads both the GBA game library panel and the GC/Wii diagnostics browse catalog.
+
+Why this task:
+- The README priorities still rank practical browse/open usability near the top, and the docked native desktop window is the intended owner-facing launcher surface.
+- The current `Refresh Game Library` toolbar action only refreshed the GBA catalog even though the same window also exposes GC/Wii browse state through the diagnostics panel.
+- That made the owner-visible browse loop inconsistent: adding or changing GBA media could be refreshed without restart, but newly added GC/Wii disc images remained stale until reopening the app.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop/src/views/main_window/main_toolbar_view.rs`
+
+Implementation notes:
+- Added `refresh_all_browse_catalogs_or_record_errors()` to the shared native main-window state so the refresh behavior stays centralized in the launcher state layer.
+- Switched the new docked toolbar `Refresh Game Library` action to call the combined refresh helper instead of refreshing only the GBA catalog.
+- Added a regression that starts from an empty repo library, creates one GBA ROM and one GC/Wii disc image, triggers the combined refresh path, and verifies both browse catalogs reload together with cleared error state.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing native desktop browse loop now refreshes both visible media surfaces from one action instead of leaving the GC/Wii diagnostics catalog stale.
+
+Architecture / scope notes:
+- The change stayed in app-layer launcher code.
+- No GC/Wii emulation internals were changed.
+- No ADRs were needed.
+
+Existing workspace state kept:
+- The workspace already contained an uncommitted `app-desktop` stdout hardening change in `dolrus/source/app/app-desktop/src/main.rs` plus its session log `session_logs/2026-04-17-18-12-52.txt.txt`.
+- I kept that prior lane work in place and verified the workspace with it included rather than rolling it back.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Return to a concrete GBA bootability seam or another owner-visible browse/open gap, but keep avoiding GC/Wii emulation internals unless they become the smallest real unblocker.

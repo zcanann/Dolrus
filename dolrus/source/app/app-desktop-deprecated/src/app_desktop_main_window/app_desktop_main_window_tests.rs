@@ -210,6 +210,51 @@ fn refresh_gc_wii_browse_catalog_reloads_repo_disc_entries() {
 }
 
 #[test]
+fn refresh_all_browse_catalogs_reloads_gba_and_gc_wii_repo_entries_together() {
+    let temporary_repository_root = create_temporary_repository_layout("all-browse-catalog-refresh");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let mut main_window_state = AppDesktopMainWindowState::new(
+        working_directory,
+        load_gba_game_library_browse_catalog(&temporary_repository_root.join("dolrus")).unwrap(),
+    );
+    let gba_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.gba");
+    let gc_wii_disc_file_path = temporary_repository_root
+        .join("game_library")
+        .join("Super Mario Galaxy.iso");
+
+    assert!(main_window_state.browse_catalog.rom_entries().is_empty());
+    assert!(
+        main_window_state
+            .gc_wii_browse_catalog
+            .disc_entries()
+            .is_empty()
+    );
+
+    fs::write(&gba_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&gc_wii_disc_file_path, [0xD4; 32]).unwrap();
+
+    main_window_state.refresh_all_browse_catalogs_or_record_errors();
+
+    assert_eq!(main_window_state.last_error_message, None);
+    assert_eq!(main_window_state.last_gc_wii_error_message, None);
+    assert_eq!(main_window_state.browse_catalog.rom_entries().len(), 1);
+    assert_eq!(
+        main_window_state.browse_catalog.rom_entries()[0].cartridge_rom_file_path(),
+        gba_rom_file_path.as_path()
+    );
+    assert_eq!(main_window_state.gc_wii_browse_catalog.disc_entries().len(), 1);
+    assert_eq!(
+        main_window_state.gc_wii_browse_catalog.disc_entries()[0].disc_file_path(),
+        gc_wii_disc_file_path.as_path()
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn select_gc_wii_browse_catalog_disc_toggles_the_current_selection() {
     let temporary_repository_root = create_temporary_repository_layout("gc-wii-browse-selection-toggle");
     let working_directory = temporary_repository_root.join("dolrus");
