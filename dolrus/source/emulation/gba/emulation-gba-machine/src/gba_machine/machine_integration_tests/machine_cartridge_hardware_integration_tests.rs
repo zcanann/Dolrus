@@ -164,6 +164,27 @@ fn provisioning_gpio_backed_rumble_flushes_stale_sequential_fetch_queue_entries(
 }
 
 #[test]
+fn provisioning_rtc_backed_gpio_flushes_stale_sequential_fetch_queue_entries() {
+    assert_gpio_backed_peripheral_provisioning_flushes_stale_sequential_fetch_queue_entries(|machine| {
+        machine.provision_cartridge_rtc_backed_gpio(true).unwrap();
+    });
+}
+
+#[test]
+fn provisioning_light_sensor_flushes_stale_sequential_fetch_queue_entries() {
+    assert_gpio_backed_peripheral_provisioning_flushes_stale_sequential_fetch_queue_entries(|machine| {
+        machine.provision_cartridge_light_sensor(true).unwrap();
+    });
+}
+
+#[test]
+fn provisioning_gyro_sensor_flushes_stale_sequential_fetch_queue_entries() {
+    assert_gpio_backed_peripheral_provisioning_flushes_stale_sequential_fetch_queue_entries(|machine| {
+        machine.provision_cartridge_gyro_sensor(true).unwrap();
+    });
+}
+
+#[test]
 fn provisioning_tilt_sensor_flushes_stale_sequential_fetch_queue_entries() {
     let mut rom_bytes = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, 0xEA00_0000);
     rom_bytes[0x81FC..0x8200].copy_from_slice(&0xE3A0_0001u32.to_le_bytes());
@@ -1007,6 +1028,35 @@ fn build_arm_execution_test_cartridge_rom(
     rom_bytes[0x0004..0x0008].copy_from_slice(&second_opcode_bits.to_le_bytes());
     rom_bytes[0x0008..0x000C].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
     rom_bytes
+}
+
+fn assert_gpio_backed_peripheral_provisioning_flushes_stale_sequential_fetch_queue_entries(provision_peripheral: impl FnOnce(&mut GbaMachine)) {
+    let mut rom_bytes = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, 0xEA00_0000);
+    rom_bytes[0x00C0..0x00C4].copy_from_slice(&0xE3A0_0001u32.to_le_bytes());
+    rom_bytes[0x00C4..0x00C8].copy_from_slice(&0xE3A0_1002u32.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x0800_00C0);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0800_00C0);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_00CC
+    );
+
+    provision_peripheral(&mut machine);
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), 0x0800_00C4);
+    assert_eq!(second_instruction_step.opcode_bits(), 0x0000_0000);
 }
 
 fn build_e_reader_scan_card_bytes_from_arm_blocks(

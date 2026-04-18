@@ -1,0 +1,48 @@
+Session: 2026-04-18 13:39:19
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-13-31-23.txt.txt
+- session_logs/2026-04-18-13-24-54.txt.txt
+
+Task selection:
+- Followed the EXECUTION runbook and avoided GC/Wii internals.
+- Avoided a third straight app-headless visible-artifact pass after the last default-lane sessions already tightened bitmap output coverage and desktop API surface.
+- Chose the next bounded GBA execution-correctness seam from repo state instead: finish the remaining GPIO-backed cartridge provisioning fetch-invalidations that can change CPU-visible cartridge reads while ARM execution is already staged.
+
+Work completed:
+- Added `provisioning_rtc_backed_gpio_flushes_stale_sequential_fetch_queue_entries`.
+- Added `provisioning_light_sensor_flushes_stale_sequential_fetch_queue_entries`.
+- Added `provisioning_gyro_sensor_flushes_stale_sequential_fetch_queue_entries`.
+- Added a small shared test helper that seeds execution across the GPIO register window and verifies the next instruction fetch is re-read from the live cartridge surface after provisioning instead of consuming stale queued ROM bits.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs
+
+Capability advanced:
+- GBA bootability / execution correctness.
+- More specifically, the machine test suite now covers the remaining GPIO-backed cartridge provisioning paths that can swap the `0x0800_00C4` GPIO-visible surface underneath a live sequential fetch queue.
+
+Architecture / scope notes:
+- Stayed inside `emulation-gba-machine` tests.
+- Did not touch app-layer behavior or GC/Wii internals.
+- No ADR was needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine provisioning_rtc_backed_gpio_flushes_stale_sequential_fetch_queue_entries -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine provisioning_light_sensor_flushes_stale_sequential_fetch_queue_entries -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine provisioning_gyro_sensor_flushes_stale_sequential_fetch_queue_entries -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the same execution-correctness audit only if another host or provisioning path still changes CPU-visible Game Pak behavior without an explicit stale-fetch regression; otherwise switch back to the next highest-leverage GBA boot-path or visible-behavior seam outside this cartridge-peripheral slice.
