@@ -838,12 +838,7 @@ impl AppDesktopMainWindowState {
         let launch_plan = match self.build_launch_plan_for_selected_rom_file_paths(&selected_rom_file_paths) {
             Ok(launch_plan) => launch_plan,
             Err(error) => {
-                self.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure::new(
-                    error.message().to_owned(),
-                    selected_rom_file_paths,
-                    None,
-                ));
-                self.last_error_message = Some(error.message().to_owned());
+                self.record_failed_launch_attempt_without_launch_plan(error.message().to_owned(), selected_rom_file_paths);
                 return;
             }
         };
@@ -1272,6 +1267,16 @@ impl AppDesktopMainWindowState {
             attempted_rom_file_paths,
             attempted_launch_plan,
         ));
+        self.last_error_message = Some(error_message);
+        self.persist_current_state_or_record_error();
+    }
+
+    fn record_failed_launch_attempt_without_launch_plan(
+        &mut self,
+        error_message: String,
+        attempted_rom_file_paths: Vec<PathBuf>,
+    ) {
+        self.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure::new(error_message.clone(), attempted_rom_file_paths, None));
         self.last_error_message = Some(error_message);
         self.persist_current_state_or_record_error();
     }
