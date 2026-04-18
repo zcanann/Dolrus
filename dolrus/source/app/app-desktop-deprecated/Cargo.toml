@@ -6,9 +6,13 @@ license.workspace = true
 rust-version.workspace = true
 autobins = false
 
+[features]
+default = ["gc-wii"]
+gc-wii = ["dep:app-gc-wii-game-library"]
+
 [dependencies]
 app-gba-game-library.workspace = true
-app-gc-wii-game-library.workspace = true
+app-gc-wii-game-library = { workspace = true, optional = true }
 common-errors.workspace = true
 common-filesystem.workspace = true
 epaint = "0.31"

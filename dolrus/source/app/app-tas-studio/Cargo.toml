@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-app-desktop-deprecated = { path = "../app-desktop-deprecated" }
+app-desktop-deprecated = { path = "../app-desktop-deprecated", default-features = false }
 common-errors.workspace = true
 eframe = "0.31"
 epaint = "0.31"

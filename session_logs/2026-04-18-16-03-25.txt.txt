@@ -1,0 +1,45 @@
+Session focus: GBA no-BIOS interrupt-wait correctness, specifically preserving unrelated acknowledged IRQ bits while `IntrWait` consumes only the requested mask.
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent session logs:
+  - `session_logs/2026-04-18-15-53-54.txt.txt`
+  - `session_logs/2026-04-18-15-37-01.txt.txt`
+
+Repo-state note:
+- The workspace already contained in-progress uncommitted desktop cleanup from the immediately previous session in:
+  - `dolrus/source/app/app-desktop-deprecated/*`
+  - `dolrus/source/app/app-tas-studio/Cargo.toml`
+- I left that work intact and chose a separate bounded GBA-machine task to avoid trampling the concurrent desktop/TAS cleanup.
+
+Why this task:
+- The current milestone still prioritizes GBA bootability and owner-meaningful runtime behavior over more narrow UI polish.
+- While reviewing the no-BIOS startup and low-power path, I found that `IntrWait` scratch-flag consumption in `emulation-gba-machine` dropped unrelated acknowledged IRQ bits when consuming one requested mask.
+- That is a real correctness seam for skip-BIOS / HLE interrupt-wait behavior because later waits can still legitimately depend on those unrelated acknowledged bits.
+
+Changes made:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/no_bios_interrupt_wait.rs`
+  - Fixed `consume_no_bios_intr_wait_acknowledge_flags` so it preserves unrelated acknowledged bits and only clears the acknowledged subset of the requested mask.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_interrupt_wait_tests.rs`
+  - Reframed the Thumb HLE `IntrWait` regression to assert that unrequested acknowledged flags survive consumption of the requested mask.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`
+  - Seeded an unrelated acknowledged IRQ bit before the no-BIOS IRQ trampoline / `IntrWait` round-trip.
+  - Verified that the requested acknowledged bit is consumed after returning to mainline while the unrelated acknowledged bit remains latched.
+
+Owner-visible / architecture result:
+- This tightens skip-BIOS interrupt behavior in the GBA machine path without crossing layer boundaries.
+- The fix reduces the chance of losing valid acknowledged-interrupt state during no-BIOS startup loops and other HLE `IntrWait` flows, which is relevant to real bootability and startup progression rather than only to diagnostics.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test -q -p emulation-gba-machine thumb_intr_wait_preserves_unrequested_acknowledged_flags_when_consuming_the_requested_mask`
+  - `cargo test -q -p emulation-gba-machine no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_returns_to_mainline`
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Result: passed.
+
+Capability advanced:
+- GBA bootability / startup correctness. No-BIOS `IntrWait` now consumes only the acknowledged portion of its requested mask instead of erasing unrelated acknowledged IRQ state that future waits may still need.

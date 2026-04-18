@@ -70,7 +70,7 @@ fn thumb_intr_wait_returns_immediately_when_the_requested_interrupt_was_already_
 }
 
 #[test]
-fn thumb_intr_wait_rewrites_acknowledged_flags_to_the_remaining_requested_mask() {
+fn thumb_intr_wait_preserves_unrequested_acknowledged_flags_when_consuming_the_requested_mask() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_0030;
     let interrupt_mask = GbaInterruptKind::VBlank.bit_mask() | GbaInterruptKind::Timer0.bit_mask();
@@ -109,7 +109,7 @@ fn thumb_intr_wait_rewrites_acknowledged_flags_to_the_remaining_requested_mask()
     assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, None);
     assert_eq!(
         read_halfword(&mut machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS),
-        GbaInterruptKind::Timer0.bit_mask()
+        GbaInterruptKind::Keypad.bit_mask()
     );
     machine
         .memory_map

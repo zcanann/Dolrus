@@ -310,6 +310,7 @@ fn no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_ret
     write_word(&mut machine, GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, HLE_IRQ_HANDLER_ADDRESS);
     write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS, ARM_OPCODE_MOV_R4_IMMEDIATE_0X44);
     write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 4, ARM_OPCODE_BRANCH_EXCHANGE_LINK_REGISTER);
+    write_halfword(&mut machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, GbaInterruptKind::Keypad.bit_mask());
     initialize_arm7tdmi_instruction_execution(&mut machine, MAINLINE_INSTRUCTION_ADDRESS);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -345,7 +346,7 @@ fn no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_ret
     assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
     assert_eq!(
         read_halfword(&machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS),
-        GbaInterruptKind::Timer0.bit_mask()
+        GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::Keypad.bit_mask()
     );
 
     machine
@@ -392,7 +393,10 @@ fn no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_ret
     assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
     assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 6);
     assert_eq!(machine.arm7tdmi_low_power_state, None);
-    assert_eq!(read_halfword(&machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS), 0);
+    assert_eq!(
+        read_halfword(&machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS),
+        GbaInterruptKind::Keypad.bit_mask()
+    );
 }
 
 #[test]

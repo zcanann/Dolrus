@@ -82,8 +82,8 @@ impl GbaMachine {
             return Ok(false);
         }
 
-        let remaining_interrupt_mask = interrupt_mask & !acknowledged_interrupt_mask;
-        self.write_no_bios_irq_acknowledge_flags(remaining_interrupt_mask)?;
+        let remaining_acknowledge_flags = acknowledge_flags & !acknowledged_interrupt_mask;
+        self.write_no_bios_irq_acknowledge_flags(remaining_acknowledge_flags)?;
         Ok(true)
     }
 

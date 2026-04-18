@@ -1,0 +1,49 @@
+Session focus: controlled-burn cleanup of deprecated desktop coupling, removing unnecessary GC/Wii desktop baggage from the `app-tas-studio` build path while preserving the current GBA-first milestone and avoiding GC/Wii internals.
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent lane logs:
+  - `session_logs/2026-04-18-15-37-01.txt.txt`
+  - `session_logs/2026-04-18-15-14-05.txt.txt`
+
+Why this task:
+- Recent work stayed focused on GBA-visible output and machine accuracy, while the desktop workspace still pulled a large deprecated GC/Wii-oriented crate into `app-tas-studio`.
+- `app-tas-studio` does not use the GC/Wii diagnostics surface, but it still depended on the same mixed-responsibility state and exports used by `app-desktop`.
+- That made TAS Studio compile unnecessary GC/Wii desktop code and kept a deprecated launcher/diagnostics seam in the way of the current GBA-first milestone.
+
+Changes made:
+- Updated `dolrus/source/app/app-desktop-deprecated/Cargo.toml`
+  - Added a default-on `gc-wii` feature.
+  - Made `app-gc-wii-game-library` optional behind that feature.
+- Updated `dolrus/source/app/app-tas-studio/Cargo.toml`
+  - Disabled default features for `app-desktop-deprecated` so TAS Studio now builds against the trimmed GBA-only path.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+  - Feature-gated GC/Wii-specific modules and exports.
+  - Kept shared GBA modules available regardless of feature state.
+  - Routed `AppDesktopMainWindowState` to a new GBA-only implementation when `gc-wii` is disabled.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/views/main_window/mod.rs`
+  - Feature-gated the GC/Wii diagnostics dock view.
+- Added `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state_gba_only.rs`
+  - Introduced a GBA-only native desktop state implementation that preserves the reused game-library, staged-selection, launch-plan, capture, and launch-output workflow used by TAS Studio.
+  - Removed GC/Wii browse state, diagnostics workers, direct-execution handling, and related persistence from the feature-off path.
+- Added `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence_gba_only.rs`
+  - Added a reduced persisted-state format for the GBA-only build path.
+
+Owner-visible / architecture result:
+- `app-tas-studio` no longer needs to compile the deprecated GC/Wii desktop diagnostics surface just to reuse the GBA launcher-style workspace pieces.
+- `app-desktop` still retains the full default GC/Wii-enabled behavior.
+- This removes one unnecessary mixed-responsibility seam from the current GBA-first milestone without touching GC/Wii emulation internals.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test -q -p app-tas-studio`
+  - `cargo test -q -p app-desktop`
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Result: passed.
+
+Capability advanced:
+- Usable launch path / codebase speed and focus. TAS Studio now builds against a GBA-only shared desktop path instead of carrying GC/Wii-specific deprecated desktop baggage that does not serve the current milestone.
