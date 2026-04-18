@@ -1,0 +1,54 @@
+Session: Surface multi-frame batch ranges in owner-facing GBA headless reports
+Date: 2026-04-18 12:05:21
+
+Summary:
+- Followed the requested EXECUTION RUNBOOK inputs: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Avoided GC/Wii internals and kept the session inside the current GBA owner-facing launch/report milestone.
+- Picked the next concrete follow-up from the previous frame-accounting session: coarse steps can publish multiple completed frames in one batch, but owner-facing batch/detail surfaces still did not describe which frame range those batches actually covered.
+- Added first/last frame range reporting for completed-frame publication batches, threaded that through session-step views, surfaced it in detailed frame-publication batch lines, and updated the HTML viewer activity text to describe multi-frame coarse steps explicitly.
+
+Why this task:
+- The README priorities favor preserving and improving a practical owner-visible launch/debug loop from app entry to visible pixels.
+- The previous session fixed stop conditions and total counts for multi-handoff coarse steps; the next leverage point was making that same behavior inspectable instead of only numerically correct.
+- This stays on the current GBA launch/report path and improves real debugging clarity without diverting into GC/Wii work.
+
+Files changed:
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/completed_frame_publication_batch_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_session_step_view.rs`
+- `dolrus/Cargo.lock`
+
+Implementation notes:
+- Extended completed-frame batch reports with `first_frame_index()` and `last_frame_index()` using the shared multi-handoff-aware frame helpers.
+- Added per-session-step first/last frame aggregation so higher-level owner-facing views can describe the actual frame span covered by a step.
+- Updated the detailed frame-publication batch formatter to append `first-frame=` and `last-frame=` fields while keeping the existing digest-first prefix stable for current consumers/tests.
+- Updated the HTML viewer session activity status text so multi-handoff steps read like `Published 3 frames (frames 2-4) during this step.` instead of only showing a count.
+- Added focused regressions for the formatter and HTML viewer frame-range behavior.
+- Added `common-types` as an `app-headless` dev-dependency so the new frame-range regression can build explicit `FrameIndex` values in test-only helpers.
+
+Capability advanced:
+- Owner-visible GBA launch/report inspectability.
+- More specifically, coarse-step runs that publish multiple completed frames in one batch now expose the actual frame span in both detailed text output and the generated HTML session viewer.
+
+Architecture / scope notes:
+- The change stayed inside `app-headless` reporting/view logic and test support.
+- No GC/Wii implementation internals were touched.
+- Dependency direction stayed valid: `app-headless` dev-dependency on `common-types` remains downward within the documented layering rules.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless frame_publication_batch_formatter_is_stable_and_diffable -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless html_viewer_writer_describes_frame_ranges_for_multi_handoff_activity_steps -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless session_step_views_group_each_report_type_by_step_and_ignore_pre_run_batches -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue tightening owner-facing GBA report consumers that still only show aggregate counts where a coarse multi-handoff batch has meaningful identity, or switch back to the next browse/open or bootability blocker once this reporting seam is safely landed.

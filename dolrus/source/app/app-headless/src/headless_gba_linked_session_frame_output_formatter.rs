@@ -41,12 +41,14 @@ fn format_completed_frame_publication_batch_line(
         .unwrap_or(SessionId(0));
 
     format!(
-        "frame-publication-batch session={} step={} completed-frame-publications={} consoles={} digest=0x{:016X}",
+        "frame-publication-batch session={} step={} completed-frame-publications={} consoles={} digest=0x{:016X} first-frame={} last-frame={}",
         session_id.0,
         format_session_step_index(completed_frame_publication_batch_report.session_step_index()),
         completed_frame_publication_batch_report.completed_frame_publication_count(),
         distinct_console_count(completed_frame_publication_batch_report.completed_frame_publications()),
         completed_frame_publication_batch_digest(completed_frame_publication_batch_report),
+        format_optional_frame_index(completed_frame_publication_batch_report.first_frame_index()),
+        format_optional_frame_index(completed_frame_publication_batch_report.last_frame_index()),
     )
 }
 
@@ -81,6 +83,10 @@ fn format_console_kind(console_kind: ConsoleKind) -> &'static str {
 
 fn format_session_step_index(session_step_index: Option<usize>) -> String {
     session_step_index.map_or_else(|| "pre-run".to_owned(), |session_step_index| session_step_index.to_string())
+}
+
+fn format_optional_frame_index(frame_index: Option<u64>) -> String {
+    frame_index.map_or_else(|| "none".to_owned(), |frame_index| frame_index.to_string())
 }
 
 fn distinct_console_count(completed_frame_publications: &[GbaLinkedSessionCompletedFramePublication]) -> usize {
@@ -165,6 +171,7 @@ mod tests {
 
         assert_eq!(formatted_lines.len(), 2);
         assert!(formatted_lines[0].starts_with("frame-publication-batch session=0 step=0 completed-frame-publications=1 consoles=1 digest=0x"));
+        assert!(formatted_lines[0].ends_with(" first-frame=0 last-frame=0"));
         assert_eq!(
             formatted_lines[1],
             "frame-publication session=0 step=0 console=0 kind=GameBoyAdvance handoffs=1 frame=0 scanlines=160 digest=0x9069F142270E7D45"

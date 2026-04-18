@@ -121,9 +121,10 @@ fn build_gba_linked_session_html_viewer_document(
         for activity_entry in &session_activity_entries {
             let step_status = if activity_entry.completed_frame_publication_count > 0 {
                 format!(
-                    "Published {} frame{} during this step.",
+                    "Published {} frame{} {} during this step.",
                     activity_entry.completed_frame_publication_count,
-                    plural_suffix(activity_entry.completed_frame_publication_count)
+                    plural_suffix(activity_entry.completed_frame_publication_count),
+                    format_html_viewer_frame_range(activity_entry.first_frame_index, activity_entry.last_frame_index)
                 )
             } else if activity_entry.blocked_joybus_wait_count > 0 {
                 format!(
@@ -195,6 +196,8 @@ struct HtmlViewerSessionActivityEntry {
     blocked_joybus_wait_count: usize,
     serviced_joybus_command_count: usize,
     completed_frame_publication_count: usize,
+    first_frame_index: Option<u64>,
+    last_frame_index: Option<u64>,
 }
 
 impl HtmlViewerSessionActivityEntry {
@@ -218,6 +221,8 @@ impl HtmlViewerSessionActivityEntry {
             blocked_joybus_wait_count,
             serviced_joybus_command_count,
             completed_frame_publication_count: session_step_view.completed_frame_publication_count(),
+            first_frame_index: session_step_view.first_frame_index(),
+            last_frame_index: session_step_view.last_frame_index(),
         }
     }
 
@@ -252,6 +257,19 @@ fn format_html_viewer_termination_label(termination: HeadlessGbaLinkedSessionRun
     }
 }
 
+fn format_html_viewer_frame_range(
+    first_frame_index: Option<u64>,
+    last_frame_index: Option<u64>,
+) -> String {
+    match (first_frame_index, last_frame_index) {
+        (Some(first_frame_index), Some(last_frame_index)) if first_frame_index == last_frame_index => {
+            format!("(frame {first_frame_index})")
+        }
+        (Some(first_frame_index), Some(last_frame_index)) => format!("(frames {first_frame_index}-{last_frame_index})"),
+        _ => "(frame range unknown)".to_owned(),
+    }
+}
+
 const fn plural_suffix(item_count: usize) -> &'static str {
     if item_count == 1 { "" } else { "s" }
 }
@@ -269,9 +287,10 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use common_types::FrameIndex;
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
     use emulation_gba_loader::GbaProgramLoadReport;
-    use emulation_gba_machine::GbaMachineBootPath;
+    use emulation_gba_machine::{GbaMachineBootPath, GbaMachineCompletedFrame, GbaMachineVisibleFrame};
     use emulation_session_orchestrator::{
         GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
         GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
@@ -510,6 +529,27 @@ mod tests {
         fs::remove_file(output_file_path).unwrap();
     }
 
+    #[test]
+    fn html_viewer_writer_describes_frame_ranges_for_multi_handoff_activity_steps() {
+        let output_file_path = create_temporary_output_file_path("session-activity-frame-range-viewer");
+        let session_id = SessionId(612);
+        let run_outcome = build_test_run_outcome_with_report(
+            Some(GbaProgramLoadReport::new(GbaMachineBootPath::SkipBios, None, None)),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:/roms/history-test.gba"),
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
+            build_test_run_report_with_multi_handoff_activity(session_id),
+            crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached,
+        );
+
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
+
+        let html_document = fs::read_to_string(&output_file_path).unwrap();
+        assert!(html_document.contains("Published 3 frames (frames 2-4) during this step."));
+
+        fs::remove_file(output_file_path).unwrap();
+    }
+
     fn create_temporary_output_file_path(test_name: &str) -> PathBuf {
         let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         std::env::temp_dir().join(format!("dolrus-app-headless-{test_name}-{}-{unique_suffix}.html", std::process::id()))
@@ -587,19 +627,41 @@ mod tests {
         run_report
     }
 
+    fn build_test_run_report_with_multi_handoff_activity(session_id: SessionId) -> HeadlessGbaLinkedSessionRunReport {
+        let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
+        run_report.record_completed_frame_publication_batch(Some(0), vec![build_completed_frame_publication(session_id, 3, 4)]);
+        run_report.record_session_step();
+        run_report
+    }
+
     fn build_completed_frame_publications(
         session_id: SessionId,
         completed_frame_publication_count: usize,
     ) -> Vec<GbaLinkedSessionCompletedFramePublication> {
         let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
         (0..completed_frame_publication_count)
-            .map(|_| {
-                GbaLinkedSessionCompletedFramePublication::new(
-                    console_handle,
-                    1,
-                    emulation_gba_machine::GbaMachineCompletedFrame::new(Default::default(), emulation_gba_machine::GbaMachineVisibleFrame::default()),
-                )
-            })
+            .map(|_| build_completed_frame_publication_for_console(console_handle, 1, 0))
             .collect()
+    }
+
+    fn build_completed_frame_publication(
+        session_id: SessionId,
+        completed_frame_handoff_count: u32,
+        frame_index: u64,
+    ) -> GbaLinkedSessionCompletedFramePublication {
+        let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
+        build_completed_frame_publication_for_console(console_handle, completed_frame_handoff_count, frame_index)
+    }
+
+    fn build_completed_frame_publication_for_console(
+        console_handle: ConsoleHandle,
+        completed_frame_handoff_count: u32,
+        frame_index: u64,
+    ) -> GbaLinkedSessionCompletedFramePublication {
+        GbaLinkedSessionCompletedFramePublication::new(
+            console_handle,
+            completed_frame_handoff_count,
+            GbaMachineCompletedFrame::new(FrameIndex(frame_index), GbaMachineVisibleFrame::default()),
+        )
     }
 }

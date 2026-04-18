@@ -258,6 +258,7 @@ dependencies = [
  "common-errors",
  "common-filesystem",
  "common-logging",
+ "common-types",
  "emulation-arm-core",
  "emulation-common-disc",
  "emulation-gamecube-loader",

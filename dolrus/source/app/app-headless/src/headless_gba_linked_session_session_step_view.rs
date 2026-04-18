@@ -73,6 +73,20 @@ impl<'a> HeadlessGbaLinkedSessionSessionStepView<'a> {
             .map(HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport::completed_frame_publication_count)
             .sum()
     }
+
+    pub(crate) fn first_frame_index(&self) -> Option<u64> {
+        self.completed_frame_publication_batch_reports
+            .iter()
+            .filter_map(HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport::first_frame_index)
+            .min()
+    }
+
+    pub(crate) fn last_frame_index(&self) -> Option<u64> {
+        self.completed_frame_publication_batch_reports
+            .iter()
+            .filter_map(HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport::last_frame_index)
+            .max()
+    }
 }
 
 pub(crate) struct HeadlessGbaLinkedSessionSessionStepViewIter<'a> {
@@ -299,6 +313,8 @@ mod tests {
             1
         );
         assert_eq!(session_step_views[0].completed_frame_publication_count(), 2);
+        assert_eq!(session_step_views[0].first_frame_index(), Some(0));
+        assert_eq!(session_step_views[0].last_frame_index(), Some(0));
 
         assert_eq!(session_step_views[1].applied_program_updates().len(), 0);
         assert_eq!(session_step_views[1].applied_input_updates().len(), 1);
@@ -318,6 +334,8 @@ mod tests {
             1
         );
         assert_eq!(session_step_views[1].completed_frame_publication_count(), 3);
+        assert_eq!(session_step_views[1].first_frame_index(), Some(0));
+        assert_eq!(session_step_views[1].last_frame_index(), Some(0));
     }
 
     fn build_blocked_joybus_host_work_report(
