@@ -219,3 +219,16 @@ pub(super) fn restage_seeded_stop_request_real_current_loop_front_handoff(machin
     stage_owner_rom_startup_entry_real_current_loop_front_register_and_stack_reentry_surface(machine);
     restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(machine);
 }
+
+pub(super) fn restage_seeded_stop_request_real_current_loop_front_exact_state_handoff(
+    source_machine: &GbaMachine,
+    target_machine: &mut GbaMachine,
+) {
+    let source_register_file = source_machine.arm7tdmi_register_file().clone();
+    target_machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            *register_file = source_register_file;
+            Ok(())
+        })
+        .unwrap();
+}

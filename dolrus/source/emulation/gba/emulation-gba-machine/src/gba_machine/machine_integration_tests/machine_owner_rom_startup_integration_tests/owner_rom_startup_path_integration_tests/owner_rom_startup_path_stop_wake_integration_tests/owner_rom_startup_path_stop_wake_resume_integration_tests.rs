@@ -19,6 +19,7 @@ use super::super::owner_rom_startup_machine_state_support::{
 };
 use super::owner_rom_startup_path_stop_wake_resume_test_support::{
     assert_seeded_stop_request_machine_surfaces_match, assert_seeded_stop_request_machine_visible_register_surfaces_match,
+    build_loaded_program_entry_seeded_stop_request_restaged_exact_state_loop_front_handoff_machines,
     build_loaded_program_entry_seeded_stop_request_restaged_loop_front_handoff_machines, build_seeded_stop_request_restaged_loop_front_handoff_machines,
 };
 
@@ -265,6 +266,139 @@ fn loaded_program_entry_seeded_stop_request_current_loop_front_handoff_matches_a
         &loaded_program_entry_machine,
         &restaged_real_second_iteration_machine,
         "after the staged no-bios IRQ handler returns into loaded-program owner-ROM resume code",
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
+    );
+    assert_eq!(read_halfword(&loaded_program_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&restaged_real_second_iteration_machine);
+}
+
+#[test]
+fn loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_staged_no_bios_irq_return_boundary()
+ {
+    let (mut loaded_program_entry_machine, mut restaged_real_second_iteration_machine) =
+        build_loaded_program_entry_seeded_stop_request_restaged_exact_state_loop_front_handoff_machines(true);
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        stage_owner_rom_no_bios_irq_handler_callback_thunk(machine);
+    }
+
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after staging the no-bios IRQ handler thunk on the loaded-program exact-state stop-wake resume handoff",
+    );
+
+    let loaded_program_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+    let restaged_reached_flag_service_stop_boundary = step_machine_until_current_instruction_address(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS,
+        262_144,
+    );
+
+    assert!(loaded_program_reached_flag_service_stop_boundary);
+    assert!(restaged_reached_flag_service_stop_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the loaded-program exact-state stop boundary before Stop executes",
+    );
+
+    let loaded_program_stop_instruction_step = loaded_program_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_stop_instruction_step = restaged_real_second_iteration_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(loaded_program_stop_instruction_step, restaged_stop_instruction_step);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after executing Stop on the loaded-program exact-state resume handoff",
+    );
+    assert_eq!(
+        loaded_program_entry_machine.arm7tdmi_low_power_state,
+        Some(GbaMachineArm7tdmiLowPowerState::Stop)
+    );
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        machine.request_game_pak_interrupt().unwrap();
+    }
+
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after queuing the Game Pak wake request on the loaded-program exact-state resume handoff",
+    );
+
+    let loaded_program_delayed_stop_step_outcome = loaded_program_entry_machine.step(1).unwrap();
+    let restaged_delayed_stop_step_outcome = restaged_real_second_iteration_machine.step(1).unwrap();
+
+    assert_eq!(loaded_program_delayed_stop_step_outcome, restaged_delayed_stop_step_outcome);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after the first wake-delay machine step on the loaded-program exact-state resume handoff",
+    );
+    assert_eq!(
+        loaded_program_entry_machine.arm7tdmi_low_power_state,
+        Some(GbaMachineArm7tdmiLowPowerState::Stop)
+    );
+
+    let loaded_program_irq_entry_step_outcome = loaded_program_entry_machine.step(6).unwrap();
+    let restaged_irq_entry_step_outcome = restaged_real_second_iteration_machine.step(6).unwrap();
+
+    assert_eq!(loaded_program_irq_entry_step_outcome, restaged_irq_entry_step_outcome);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the staged no-bios IRQ entry boundary on the loaded-program exact-state resume handoff",
+    );
+    assert_eq!(
+        read_halfword(&loaded_program_entry_machine, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS) & GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask()
+    );
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        write_halfword(machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+    }
+
+    let loaded_program_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut loaded_program_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+    let restaged_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+
+    assert!(loaded_program_reached_flag_service_resume_boundary);
+    assert!(restaged_reached_flag_service_resume_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after the staged no-bios IRQ handler returns into loaded-program owner-ROM exact-state resume code",
     );
     assert_eq!(
         loaded_program_entry_machine

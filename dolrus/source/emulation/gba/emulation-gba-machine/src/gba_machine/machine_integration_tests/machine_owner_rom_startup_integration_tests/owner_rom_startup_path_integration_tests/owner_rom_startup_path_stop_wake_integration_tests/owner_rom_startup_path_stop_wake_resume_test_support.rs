@@ -25,7 +25,8 @@ use super::super::owner_rom_startup_addresses::{
 use super::owner_rom_startup_path_stop_wake_test_support::{
     advance_seeded_stop_request_machines_past_callback_return_suffix, build_loaded_program_entry_seeded_stop_request_real_second_iteration_reentry_machines,
     build_seeded_stop_request_machines_after_callback_return_suffix, read_arm7tdmi_general_register_values,
-    restage_seeded_stop_request_current_loop_front_handoff, restage_seeded_stop_request_real_current_loop_front_handoff,
+    restage_seeded_stop_request_current_loop_front_handoff, restage_seeded_stop_request_real_current_loop_front_exact_state_handoff,
+    restage_seeded_stop_request_real_current_loop_front_handoff,
 };
 
 pub(super) fn build_seeded_stop_request_restaged_loop_front_handoff_machines() -> (super::GbaMachine, super::GbaMachine) {
@@ -53,6 +54,17 @@ pub(super) fn build_loaded_program_entry_seeded_stop_request_restaged_loop_front
     }
     restage_seeded_stop_request_real_current_loop_front_handoff(&mut restaged_loop_front_machine);
     super::reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes(&mut restaged_loop_front_machine);
+
+    (loaded_program_entry_machine, restaged_loop_front_machine)
+}
+
+pub(super) fn build_loaded_program_entry_seeded_stop_request_restaged_exact_state_loop_front_handoff_machines(
+    include_eeprom_media: bool
+) -> (super::GbaMachine, super::GbaMachine) {
+    let (loaded_program_entry_machine, mut restaged_loop_front_machine) =
+        build_loaded_program_entry_seeded_stop_request_restaged_loop_front_handoff_machines(include_eeprom_media);
+
+    restage_seeded_stop_request_real_current_loop_front_exact_state_handoff(&loaded_program_entry_machine, &mut restaged_loop_front_machine);
 
     (loaded_program_entry_machine, restaged_loop_front_machine)
 }

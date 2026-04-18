@@ -1,0 +1,46 @@
+Session: Add exact-state loaded-program stop-wake resume restaging for owner-ROM startup comparisons
+Date: 2026-04-18 12:35:20
+
+Summary:
+- Followed the requested EXECUTION RUNBOOK inputs: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Stayed in the active GBA owner-ROM startup/stop-wake validation lane instead of moving into GC/Wii internals.
+- Picked the next bounded enabling task from the recent stop-wake handoff: keep the visible-surface loaded-program resume seam intact, but add a separate exact-state seam for comparisons that need hidden banked-register parity as well.
+- Added an exact-state restaging helper/builder and a focused regression that proves the loaded-program stop-wake resume path can now match a restaged real skip-BIOS machine through the first staged no-BIOS IRQ return boundary on the full ARM7TDMI register file, not only the visible register surface.
+
+Why this task:
+- The README priorities still rank GBA bootability and early-runtime correctness above more GC/Wii expansion or narrow UI polish.
+- The recent startup sessions had already established exact visible-surface stop-wake resume coverage, and the latest handoff explicitly called out hidden banked-register parity as the next separate seam if future comparisons needed exact-state matching.
+- Adding that seam was the smallest useful unblocker because it sharpens future stop/wake drift analysis without changing machine behavior or weakening the existing visible-surface tests.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`
+
+Implementation notes:
+- Added `restage_seeded_stop_request_real_current_loop_front_exact_state_handoff`, which keeps the already-aligned non-register/live-fetch surface and overlays the exact loaded-program `ArmRegisterFile` onto the restaged machine.
+- Added `build_loaded_program_entry_seeded_stop_request_restaged_exact_state_loop_front_handoff_machines`, layered on top of the existing loaded-program visible-surface builder so tests can opt into exact-state parity without changing the existing default seam.
+- Added `loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_staged_no_bios_irq_return_boundary`.
+- While landing the new seam, a first test pass exposed that re-running the full current-loop-front restaging inside the exact-state helper flipped the sequential-fetch flag. The helper was corrected to clone only the register file onto the already-restaged machine, preserving the established non-register/live-fetch surface.
+
+Capability advanced:
+- GBA bootability / early-runtime validation.
+- More specifically, loaded-program stop-wake resume comparisons now have an opt-in exact-state seam for hidden banked-register parity at the first owner-ROM resume boundary, reducing ambiguity when later resume-path regressions need to distinguish real machine drift from restaging noise.
+
+Architecture / scope notes:
+- The change stayed inside `emulation-gba-machine` startup-path tests and respected the documented layer direction.
+- No GC/Wii internals were modified.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_staged_no_bios_irq_return_boundary -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_path_stop_wake_resume -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Reuse the new exact-state loaded-program stop-wake seam at later resume boundaries if a future comparison needs full banked-register parity beyond the first no-BIOS IRQ return boundary.
