@@ -1,0 +1,48 @@
+Session: Isolate the remaining first shared-loop-entry stack-base divergence in the real skip-BIOS owner-ROM path
+
+Summary
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Chose the next bounded GBA bootability task called out by the latest session: compare the real `initialize_loaded_program_entry()` owner-ROM path against the seeded startup-entry harness at first shared-loop entry with stack/register-specific assertions.
+- Added a focused regression proving that the real skip-BIOS loaded-program path and the seeded startup-entry harness already agree on non-stack registers, CPSR/SPSR, and the relative stack-frame contents at first shared-loop entry.
+- The remaining divergence is now isolated precisely: the real loaded-program path lands with `r13 = 0x0300_7EE0`, while the seeded startup-entry harness lands with `r13 = 0x0300_7FDC`, a `0xFC` offset.
+
+Why This Task
+- The current milestone still prioritizes GBA bootability and real launchability over GC/Wii work or more launcher polish.
+- The previous session had already narrowed the next useful step to the surviving stack/register mismatch after WAITCNT/runtime-slot alignment was proven.
+- Landing a precise regression here is the smallest enabling step before deciding whether the right follow-up is a machine-side boot fix or a seeded-harness correction.
+
+Changes
+- Updated:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`
+- Added a new regression:
+  - `loaded_program_entry_with_eeprom_media_isolates_the_remaining_stack_base_divergence_from_the_seeded_startup_entry_at_first_shared_loop_entry`
+- The new regression asserts that at first shared-loop entry:
+  - `r0-r12` and `lr` match between the real loaded-program path and the seeded startup-entry harness.
+  - CPSR and SPSR match.
+  - Relative stack slots around the current stack pointer match.
+  - Only the absolute stack base differs, specifically `0x0300_7EE0` vs `0x0300_7FDC`, with a delta of `0xFC`.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_with_eeprom_media_isolates_the_remaining_stack_base_divergence_from_the_seeded_startup_entry_at_first_shared_loop_entry -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_path -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Larger Capability Advanced
+- GBA bootability / early-runtime validation.
+- More specifically, the repo now has an exact regression for the remaining real skip-BIOS vs seeded-harness mismatch at first shared-loop entry, which removes ambiguity around whether WAITCNT/runtime slots/general register state are still drifting.
+
+Key Finding
+- The surviving mismatch is not a broad register or frame-content divergence.
+- The real loaded-program path reaches first shared-loop entry with the official non-BIOS reset system-stack lineage (`0x0300_7F00 -> 0x0300_7EE0` after the owner-ROM prologue’s shallow drop), while the seeded startup-entry harness still models a synthetic startup stack rooted at `0x0300_7FFC -> 0x0300_7FDC`.
+- That means the next session should decide explicitly whether the seeded startup-entry harness is intentionally modeling a different entry seam or whether it should be realigned to the true skip-BIOS boot surface.
+
+Next
+- Compare the seeded startup-entry harness assumptions against the real skip-BIOS boot contract and decide whether to:
+  - realign the harness to the true non-BIOS stack base, or
+  - preserve the synthetic startup-entry seam and introduce a separate real-entry builder for comparisons that require the exact skip-BIOS surface.
+- Avoid changing machine boot behavior until that decision is explicit, because the new regression suggests the machine-side loaded-program path itself is internally coherent.

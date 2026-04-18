@@ -742,6 +742,118 @@ fn loaded_program_entry_with_eeprom_media_reaches_first_shared_loop_entry_with_s
 }
 
 #[test]
+fn loaded_program_entry_with_eeprom_media_isolates_the_remaining_stack_base_divergence_from_the_seeded_startup_entry_at_first_shared_loop_entry() {
+    let mut loaded_program_entry_machine = build_loaded_program_entry_owner_rom_machine_with_real_shared_loop_helpers_and_seeded_hardware_setup_state(true);
+    let mut seeded_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+
+    let loaded_program_entry_reached_shared_loop_entry =
+        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
+    let seeded_startup_entry_reached_shared_loop_entry =
+        step_machine_until_current_instruction_address(&mut seeded_startup_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
+
+    assert!(loaded_program_entry_reached_shared_loop_entry);
+    assert!(seeded_startup_entry_reached_shared_loop_entry);
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    assert_eq!(
+        seeded_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+
+    for register_index in [
+        0usize,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        ARM_LINK_REGISTER_INDEX,
+    ] {
+        assert_eq!(
+            loaded_program_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            seeded_startup_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            "register r{register_index} diverged at the first shared-loop entry"
+        );
+    }
+
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        seeded_startup_entry_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        "CPSR diverged at the first shared-loop entry"
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|saved_program_status_register| saved_program_status_register.bits()),
+        seeded_startup_entry_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|saved_program_status_register| saved_program_status_register.bits()),
+        "SPSR diverged at the first shared-loop entry"
+    );
+
+    let loaded_program_entry_stack_pointer = loaded_program_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+    let seeded_startup_entry_stack_pointer = seeded_startup_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+
+    assert_eq!(loaded_program_entry_stack_pointer, 0x0300_7EE0);
+    assert_eq!(seeded_startup_entry_stack_pointer, 0x0300_7FDC);
+    assert_eq!(
+        seeded_startup_entry_stack_pointer.wrapping_sub(loaded_program_entry_stack_pointer),
+        0x0000_00FC,
+        "the remaining first shared-loop entry divergence should only be the startup stack base offset"
+    );
+
+    for stack_slot_offset in [-0x20i32, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00] {
+        let loaded_program_entry_stack_slot_address = loaded_program_entry_stack_pointer.wrapping_add_signed(stack_slot_offset);
+        let seeded_startup_entry_stack_slot_address = seeded_startup_entry_stack_pointer.wrapping_add_signed(stack_slot_offset);
+        assert_eq!(
+            read_word(&loaded_program_entry_machine, loaded_program_entry_stack_slot_address),
+            read_word(&seeded_startup_entry_machine, seeded_startup_entry_stack_slot_address),
+            "stack slot {stack_slot_offset:+#06X} diverged relative to the current stack pointer at the first shared-loop entry"
+        );
+    }
+
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&seeded_startup_entry_machine);
+}
+
+#[test]
 fn owner_rom_startup_entry_has_already_dropped_to_the_shallower_stack_by_post_blank_save_completion_and_retains_it_through_follow_on_setup_completion() {
     let mut machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
 
