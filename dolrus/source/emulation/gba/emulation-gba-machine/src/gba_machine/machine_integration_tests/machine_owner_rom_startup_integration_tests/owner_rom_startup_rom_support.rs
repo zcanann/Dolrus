@@ -40,6 +40,14 @@ pub(super) fn build_owner_rom_test_cartridge() -> Vec<u8> {
     build_test_cartridge_rom(rom_byte_count)
 }
 
+pub(super) fn write_owner_rom_entry_branch_to_startup_prologue(rom_bytes: &mut [u8]) {
+    // Skip-BIOS cartridge entry begins in ARM mode, so use a tiny ARM bootstrap
+    // that switches into the Thumb startup prologue used by the owner-ROM bytes.
+    write_word_bytes_to_rom(rom_bytes, 0x0800_0000, 0xE59F_0000);
+    write_word_bytes_to_rom(rom_bytes, 0x0800_0004, 0xE12F_FF10);
+    write_word_bytes_to_rom(rom_bytes, 0x0800_0008, OWNER_ROM_STARTUP_PROLOGUE_FUNCTION_ADDRESS | 1);
+}
+
 pub(super) fn write_owner_rom_common_blank_save_scaffolding(rom_bytes: &mut [u8]) {
     write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, 0xDF0B);
     write_halfword_bytes_to_rom(rom_bytes, OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS + 2, 0x4770);

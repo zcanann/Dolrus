@@ -31,9 +31,7 @@ impl HeadlessGbaLinkedSessionStepReport {
     }
 
     #[cfg(test)]
-    pub(crate) fn pending_joybus_host_command_requests(
-        &self
-    ) -> &[super::HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
+    pub(crate) fn pending_joybus_host_command_requests(&self) -> &[super::HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
         self.step_outcome.pending_joybus_host_command_requests()
     }
 }

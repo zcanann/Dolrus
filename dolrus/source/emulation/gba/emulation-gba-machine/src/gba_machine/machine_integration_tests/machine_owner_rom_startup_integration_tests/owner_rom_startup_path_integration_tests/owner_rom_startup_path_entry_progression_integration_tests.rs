@@ -1,3 +1,4 @@
+use crate::GbaCartridgeEepromCommandState;
 use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 
 use super::super::owner_rom_startup_loop_test_support::{
@@ -657,6 +658,87 @@ fn isolated_shared_loop_entry_builder_with_startup_waitstate_surface_matches_the
     );
     assert_no_pending_dma(&full_startup_entry_machine);
     assert_no_pending_dma(&isolated_shared_loop_entry_machine);
+}
+
+#[test]
+fn loaded_program_entry_with_eeprom_media_reaches_first_shared_loop_entry_with_seeded_waitstate_and_runtime_slots_aligned() {
+    let mut loaded_program_entry_machine = build_loaded_program_entry_owner_rom_machine_with_real_shared_loop_helpers_and_seeded_hardware_setup_state(true);
+    let mut seeded_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+
+    let loaded_program_entry_reached_shared_loop_entry =
+        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
+    let seeded_startup_entry_reached_shared_loop_entry =
+        step_machine_until_current_instruction_address(&mut seeded_startup_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
+
+    assert!(loaded_program_entry_reached_shared_loop_entry);
+    assert!(seeded_startup_entry_reached_shared_loop_entry);
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    assert_eq!(
+        seeded_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    loaded_program_entry_machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.post_boot_flag(), 0x01);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(read_io_halfword(&loaded_program_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+    assert_eq!(
+        read_io_halfword(&loaded_program_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+        read_io_halfword(&seeded_startup_entry_machine, GBA_IO_REGISTER_WAITCNT_OFFSET)
+    );
+    assert_eq!(read_io_halfword(&loaded_program_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET), 0x0020);
+    assert_eq!(
+        read_io_halfword(&loaded_program_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET),
+        read_io_halfword(&seeded_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET)
+    );
+    assert_eq!(read_io_halfword(&loaded_program_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0D00);
+    assert_eq!(
+        read_io_halfword(&loaded_program_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET),
+        read_io_halfword(&seeded_startup_entry_machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET)
+    );
+    assert_eq!(
+        read_word(&loaded_program_entry_machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS),
+        read_word(&seeded_startup_entry_machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_POINTER_WORD_ADDRESS)
+    );
+    assert_eq!(
+        read_word(&loaded_program_entry_machine, OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS),
+        read_word(&seeded_startup_entry_machine, OWNER_ROM_ALLOCATOR_NEXT_POINTER_ADDRESS)
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap(),
+        seeded_startup_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS)
+            .unwrap()
+    );
+
+    let eeprom_state = loaded_program_entry_machine
+        .cartridge_hardware_state()
+        .unwrap()
+        .unwrap()
+        .eeprom_state()
+        .unwrap();
+    assert_eq!(eeprom_state.command(), GbaCartridgeEepromCommandState::None);
+    assert!(!eeprom_state.busy());
+    assert_eq!(eeprom_state.storage_byte_count(), 0x0200);
+
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&seeded_startup_entry_machine);
 }
 
 #[test]

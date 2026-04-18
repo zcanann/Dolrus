@@ -1,0 +1,55 @@
+Session: Bridge real skip-BIOS owner-ROM startup into the existing early-runtime harness
+
+Summary
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Chose the next bounded GBA startup task suggested by the latest log: build a real skip-BIOS startup regression instead of another manually-seeded-only owner-ROM test.
+- Added a real owner-ROM cartridge-entry bootstrap for tests, routed it through `initialize_loaded_program_entry()`, and compared that real no-BIOS startup path against the existing seeded startup harness at first shared-loop entry with EEPROM media staged.
+- Confirmed that the real skip-BIOS path reaches the same early-runtime waitstate and runtime-slot surface as the seeded harness while preserving EEPROM state, but it does not yet share the same stack surface by that point.
+
+Why this task
+- The current milestone still prioritizes GBA bootability and real launchability over more launcher polish or GC/Wii work.
+- The previous session explicitly called out a focused no-BIOS startup / EEPROM / early-runtime comparison as the most likely next unblocker before attempting a machine fix.
+- The existing owner-ROM startup suite was deep, but it mostly started from manually-seeded startup state instead of the actual skip-BIOS boot coordinator path, which left a real coverage gap.
+
+Changes
+- Updated owner-ROM startup test support so follow-on and hardware-setup memory surfaces can be seeded without overwriting boot registers:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_machine_state_support.rs`
+- Added a real ARM-to-Thumb owner-ROM cartridge-entry bootstrap helper for skip-BIOS tests:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_rom_support.rs`
+- Added a real loaded-program-entry owner-ROM builder that:
+  - boots through `initialize_loaded_program_entry()`,
+  - can stage EEPROM save media,
+  - then seeds the same post-blank-save / hardware setup memory surfaces used by the existing harness without clobbering boot state:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+- Added a new regression proving that the real loaded-program-entry path with EEPROM media:
+  - reaches first shared-loop entry,
+  - keeps `POSTFLG=1`,
+  - materializes the expected waitstate surface,
+  - aligns on the no-BIOS IRQ handler pointer / allocator-next-pointer / startup-status runtime slots,
+  - and preserves idle EEPROM state:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`
+- Kept a pre-existing formatting-only change in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/step_report.rs`
+  - This was already present in the worktree, harmless, and remained covered by full workspace verification.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_with_eeprom_media_reaches_first_shared_loop_entry_with_seeded_waitstate_and_runtime_slots_aligned -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_path -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Larger capability advanced
+- GBA bootability / early-runtime validation.
+- More specifically, the repo now has a regression that bridges the real skip-BIOS boot coordinator path into the existing owner-ROM startup harness with EEPROM media staged, so future no-BIOS startup fixes can compare against a real boot path instead of only a manually-seeded surrogate.
+
+Key finding
+- The real loaded-program-entry path now proves that waitstate materialization, startup status/runtime slots, and EEPROM preservation are already aligned with the seeded harness at first shared-loop entry.
+- The remaining mismatch is narrower: the stack surface is still different by that boundary, so the next fix/debug session should focus on the surviving stack/register divergence rather than on WAITCNT or EEPROM preservation.
+
+Next
+- Compare the real loaded-program-entry path against the seeded harness at first shared-loop entry with stack/register-specific assertions to isolate the remaining divergence precisely.
+- If that stack mismatch can be localized to a small boot/reset seam, turn it into the next concrete machine-side fix instead of extending more broad diagnostics first.

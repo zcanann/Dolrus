@@ -63,6 +63,11 @@ pub(super) fn initialize_owner_rom_startup_entry(machine: &mut GbaMachine) {
 }
 
 pub(super) fn initialize_owner_rom_follow_on_startup_state(machine: &mut GbaMachine) {
+    seed_owner_rom_follow_on_startup_memory_state(machine);
+    initialize_owner_rom_startup_entry(machine);
+}
+
+pub(super) fn seed_owner_rom_follow_on_startup_memory_state(machine: &mut GbaMachine) {
     initialize_allocator_stub_state(machine, OWNER_ROM_POST_BLANK_SAVE_ALLOCATION_POINTER);
     write_word(machine, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS, 0xDEAD_BEEF);
     write_word(machine, OWNER_ROM_FIRST_FOLLOW_ON_POINTER_SLOT_ADDRESS, 0);
@@ -79,11 +84,15 @@ pub(super) fn initialize_owner_rom_follow_on_startup_state(machine: &mut GbaMach
         .memory_map
         .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET), 0x120E))
         .unwrap();
-    initialize_owner_rom_startup_entry(machine);
 }
 
 pub(super) fn initialize_owner_rom_hardware_setup_startup_state(machine: &mut GbaMachine) {
-    initialize_owner_rom_follow_on_startup_state(machine);
+    seed_owner_rom_hardware_setup_memory_state(machine);
+    initialize_owner_rom_startup_entry(machine);
+}
+
+pub(super) fn seed_owner_rom_hardware_setup_memory_state(machine: &mut GbaMachine) {
+    seed_owner_rom_follow_on_startup_memory_state(machine);
     write_word(machine, OWNER_ROM_RUNTIME_HARDWARE_STATUS_WORD_ADDRESS, 0);
     machine
         .memory_map
