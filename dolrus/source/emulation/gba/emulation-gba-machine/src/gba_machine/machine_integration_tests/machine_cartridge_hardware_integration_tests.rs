@@ -238,6 +238,44 @@ fn updating_tilt_sensor_sample_levels_clears_machine_owned_game_pak_fetch_state(
 }
 
 #[test]
+fn machine_step_clears_stale_game_pak_fetch_state_when_eeprom_busy_visibility_settles() {
+    let mut rom_bytes = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, 0xEA00_0000);
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .force_cartridge_eeprom_settle_remaining_cycles_for_testing(1)
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(emulation_arm_core::ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0D00_0004)
+        })
+        .unwrap();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0D00_0000);
+    assert_eq!(first_instruction_step.opcode_bits(), 0x0000);
+    assert_ne!(machine.arm7tdmi_sequential_fetch_queue, Default::default());
+    assert!(machine.arm7tdmi_next_instruction_fetch_is_sequential);
+
+    machine.arm7tdmi_execution_enabled = false;
+    machine.step(1).unwrap();
+
+    assert_machine_owned_game_pak_fetch_state_cleared(&machine);
+
+    machine.arm7tdmi_execution_enabled = true;
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), 0x0D00_0002);
+    assert_eq!(second_instruction_step.opcode_bits(), 0x0001);
+}
+
+#[test]
 fn replacing_cartridge_rom_bytes_flushes_stale_sequential_fetch_queue_entries() {
     let initial_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002);
     let replacement_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0007, 0xE3A0_1009);

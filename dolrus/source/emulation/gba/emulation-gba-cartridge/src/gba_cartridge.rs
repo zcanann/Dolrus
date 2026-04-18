@@ -162,9 +162,9 @@ impl GbaCartridge {
     pub fn advance_cycles(
         &mut self,
         elapsed_cycles: u32,
-    ) {
+    ) -> bool {
         self.advance_rtc_cycles(elapsed_cycles);
-        self.save_device.advance_cycles(elapsed_cycles);
+        self.save_device.advance_cycles(elapsed_cycles)
     }
 
     pub fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
@@ -634,6 +634,22 @@ impl GbaCartridge {
         self.rom_bytes = normalized_rom_bytes;
         self.pristine_rom_byte_count = rom_bytes.len();
         self.visible_rom_byte_count = visible_rom_byte_count;
+        Ok(())
+    }
+
+    pub fn force_eeprom_settle_remaining_cycles_for_testing(
+        &mut self,
+        settle_remaining_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        if !self
+            .save_device
+            .force_eeprom_settle_remaining_cycles_for_testing(settle_remaining_cycles)
+        {
+            return Err(DolrusError::new(
+                "gba cartridge EEPROM settle forcing requires EEPROM save storage to be provisioned",
+            ));
+        }
+
         Ok(())
     }
 

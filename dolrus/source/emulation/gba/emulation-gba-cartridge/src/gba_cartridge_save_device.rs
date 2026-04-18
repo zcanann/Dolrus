@@ -40,10 +40,12 @@ impl GbaCartridgeSaveDevice {
     pub(crate) fn advance_cycles(
         &mut self,
         elapsed_cycles: u32,
-    ) {
+    ) -> bool {
         if let Self::Eeprom(eeprom_device) = self {
-            eeprom_device.advance_cycles(elapsed_cycles);
+            return eeprom_device.advance_cycles(elapsed_cycles);
         }
+
+        false
     }
 
     pub(crate) fn write_eeprom_halfword(
@@ -176,6 +178,18 @@ impl GbaCartridgeSaveDevice {
             Self::Eeprom(eeprom_device) => eeprom_device.reset_volatile_state_preserving_storage(),
             Self::Flash(flash_device) => flash_device.reset_volatile_state_preserving_storage(),
         }
+    }
+
+    pub(crate) fn force_eeprom_settle_remaining_cycles_for_testing(
+        &mut self,
+        settle_remaining_cycles: u32,
+    ) -> bool {
+        let Self::Eeprom(eeprom_device) = self else {
+            return false;
+        };
+
+        eeprom_device.force_settle_remaining_cycles_for_testing(settle_remaining_cycles);
+        true
     }
 }
 

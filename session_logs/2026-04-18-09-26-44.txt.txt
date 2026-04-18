@@ -1,0 +1,42 @@
+Session: 2026-04-18 09:26:44
+
+Summary
+- Continued on the current GBA milestone instead of returning to GC/Wii work or spending another session on narrow launcher polish.
+- Closed a Game Pak execution correctness gap where EEPROM busy-state changes driven by elapsed machine cycles could leave stale sequential fetch state alive across the busy->ready transition.
+- Added a machine-level regression that proves the next Thumb fetch is re-read from ROM2 EX after EEPROM visibility settles instead of reusing the stale busy-time fetch.
+
+Why this task
+- The recent logs already spent two sessions on launch/reporting seams, while the current milestone is still fundamentally about making GBA execution behave more like real hardware.
+- EEPROM save-device settling changes the CPU-visible behavior of the `0x0D00_0000` Game Pak window; if machine-owned fetch state survives that transition, instruction fetches can become observably wrong.
+- This is a small, high-leverage hardware behavior fix that improves bootability and general execution correctness without touching GC/Wii internals.
+
+Changes
+- Updated the EEPROM save-device cycle-advance path to report when its externally visible busy state changes.
+- Threaded that visibility-change signal through the cartridge and memory-map cycle-advance surface.
+- Updated machine elapsed-cycle advancement to clear machine-owned Game Pak fetch state whenever cartridge-side elapsed cycles change EEPROM visibility.
+- Added a regression in `emulation-gba-machine` that forces EEPROM busy for one cycle, executes from `0x0D00_0000`, settles the device without CPU execution, then verifies the next Thumb fetch at `0x0D00_0002` is re-read as ready-state data.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_eeprom_save_device.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_save_device.rs`
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Validation
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_step_clears_stale_game_pak_fetch_state_when_eeprom_busy_visibility_settles -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: failed in `gba_machine::machine_integration_tests::machine_display_input_integration_tests::machine_visible_frame_is_cleared_when_the_ppu_starts_a_new_frame`.
+  - Note: the worktree already contained unrelated uncommitted GBA forced-blank PPU/display changes in `emulation-gba-ppu` and `machine_display_input_integration_tests.rs`; I left that separate unit untouched and did not chase the unrelated failure in this session.
+
+Capability advanced
+- GBA hardware behavior / execution correctness.
+- More specifically, machine time advancement now invalidates stale Game Pak sequential fetch state when EEPROM readiness changes under elapsed cycles, preventing incorrect post-busy instruction/data reuse from the EEPROM window.
+
+Next
+- Continue with the next GBA hardware or bootability seam that improves real execution fidelity, especially around cartridge, bus, or timing-visible behavior, unless the unrelated forced-blank PPU work is completed first and needs a clean verification pass.

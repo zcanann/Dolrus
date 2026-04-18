@@ -370,7 +370,11 @@ fn advance_machine_elapsed_cycles(
     machine: &mut GbaMachine,
     elapsed_cycles: u32,
 ) -> Result<(), DolrusError> {
-    machine.memory_map.advance_cartridge_cycles(elapsed_cycles)
+    if machine.memory_map.advance_cartridge_cycles(elapsed_cycles)? {
+        machine.clear_machine_owned_game_pak_fetch_state();
+    }
+
+    Ok(())
 }
 
 fn record_low_power_or_idle_machine_cycles(

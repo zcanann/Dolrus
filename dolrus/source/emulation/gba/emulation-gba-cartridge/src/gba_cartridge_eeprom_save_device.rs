@@ -33,8 +33,12 @@ impl GbaCartridgeEepromSaveDevice {
     pub(crate) fn advance_cycles(
         &mut self,
         elapsed_cycles: u32,
-    ) {
+    ) -> bool {
+        let was_busy = self.settle_remaining_cycles != 0;
         self.settle_remaining_cycles = self.settle_remaining_cycles.saturating_sub(elapsed_cycles);
+        let is_busy = self.settle_remaining_cycles != 0;
+
+        was_busy != is_busy
     }
 
     pub(crate) fn read_halfword(&mut self) -> u16 {
@@ -165,6 +169,17 @@ impl GbaCartridgeEepromSaveDevice {
         self.read_address = 0;
         self.read_bits_remaining = 0;
         self.settle_remaining_cycles = 0;
+        self.write_address = 0;
+    }
+
+    pub(crate) fn force_settle_remaining_cycles_for_testing(
+        &mut self,
+        settle_remaining_cycles: u32,
+    ) {
+        self.command = GbaCartridgeEepromCommand::None;
+        self.read_address = 0;
+        self.read_bits_remaining = 0;
+        self.settle_remaining_cycles = settle_remaining_cycles;
         self.write_address = 0;
     }
 

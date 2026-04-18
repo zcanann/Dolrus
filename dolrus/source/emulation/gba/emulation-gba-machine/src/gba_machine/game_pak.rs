@@ -275,10 +275,19 @@ impl GbaMachine {
         self.clear_machine_owned_game_pak_interrupt_state()
     }
 
-    fn clear_machine_owned_game_pak_fetch_state(&mut self) {
+    pub(super) fn clear_machine_owned_game_pak_fetch_state(&mut self) {
         self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_cartridge_eeprom_settle_remaining_cycles_for_testing(
+        &mut self,
+        settle_remaining_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .force_cartridge_eeprom_settle_remaining_cycles_for_testing(settle_remaining_cycles)
     }
 
     fn clear_machine_owned_game_pak_interrupt_state(&mut self) -> Result<(), DolrusError> {

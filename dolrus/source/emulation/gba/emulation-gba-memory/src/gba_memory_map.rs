@@ -219,9 +219,8 @@ impl GbaMemoryMap {
     pub fn advance_cartridge_cycles(
         &mut self,
         elapsed_cycles: u32,
-    ) -> Result<(), DolrusError> {
-        self.cartridge_mut()?.advance_cycles(elapsed_cycles);
-        Ok(())
+    ) -> Result<bool, DolrusError> {
+        Ok(self.cartridge_mut()?.advance_cycles(elapsed_cycles))
     }
 
     pub fn reset_cartridge_volatile_hardware_state_preserving_media(&mut self) -> Result<(), DolrusError> {
@@ -486,6 +485,14 @@ impl GbaMemoryMap {
 
     pub fn cartridge_tilt_sensor_sample_levels(&self) -> Result<Option<(u16, u16)>, DolrusError> {
         Ok(self.cartridge()?.tilt_sensor_sample_levels())
+    }
+
+    pub fn force_cartridge_eeprom_settle_remaining_cycles_for_testing(
+        &mut self,
+        settle_remaining_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        self.cartridge_mut()?
+            .force_eeprom_settle_remaining_cycles_for_testing(settle_remaining_cycles)
     }
 
     pub fn load_cpu_visible_bios_value(
