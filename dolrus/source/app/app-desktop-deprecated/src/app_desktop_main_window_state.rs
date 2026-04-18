@@ -351,6 +351,8 @@ impl AppDesktopMainWindowState {
         self.browse_catalog = load_gba_game_library_browse_catalog(&self.working_directory)?;
         retain_selected_repo_rom_file_paths_in_catalog(&mut self.selected_repo_rom_file_paths, &self.browse_catalog);
         self.refresh_active_staged_selection_source();
+        self.last_error_message = None;
+        self.last_copied_command_label = None;
         self.persist_current_state_or_record_error();
         Ok(())
     }

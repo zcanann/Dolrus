@@ -2192,6 +2192,54 @@ fn refresh_browse_catalog_reloads_repo_entries_after_starting_empty() {
 }
 
 #[test]
+fn refresh_browse_catalog_clears_a_stale_error_after_the_repo_library_recovers() {
+    let temporary_repository_root = create_repository_layout_without_gba_directory("refresh-browse-catalog-clears-error");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+
+    let empty_browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+    let mut main_window_state = AppDesktopMainWindowState::new(nested_working_directory.clone(), empty_browse_catalog);
+    main_window_state.last_error_message = Some("stale error".to_owned());
+
+    fs::create_dir_all(&gba_game_library_directory).unwrap();
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    main_window_state.refresh_browse_catalog().unwrap();
+
+    assert_eq!(main_window_state.last_error_message, None);
+    assert_eq!(main_window_state.browse_catalog.rom_entries().len(), 1);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn refresh_browse_catalog_clears_stale_copied_command_feedback_after_reloading_repo_entries() {
+    let temporary_repository_root = create_temporary_repository_layout("refresh-browse-catalog-clears-copied-command");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let first_rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+    let second_rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
+
+    fs::write(&first_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let mut main_window_state = AppDesktopMainWindowState::new(
+        nested_working_directory.clone(),
+        load_gba_game_library_browse_catalog(&nested_working_directory).unwrap(),
+    );
+    main_window_state.last_copied_command_label = Some("desktop-selection");
+
+    fs::write(&second_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    main_window_state.refresh_browse_catalog().unwrap();
+
+    assert_eq!(main_window_state.last_copied_command_label, None);
+    assert_eq!(main_window_state.browse_catalog.rom_entries().len(), 2);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn game_library_empty_state_lines_report_repo_unavailability_when_the_catalog_fell_back_to_empty() {
     let main_window_state = AppDesktopMainWindowState::new(
         PathBuf::from("C:/Projects/Dolrus/dolrus"),

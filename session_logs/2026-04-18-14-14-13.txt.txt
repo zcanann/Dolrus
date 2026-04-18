@@ -1,0 +1,43 @@
+Session: 2026-04-18 14:14:13
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-14-07-25.txt.txt
+- session_logs/2026-04-18-14-01-39.txt.txt
+
+Task selection:
+- Followed the EXECUTION runbook and avoided GC/Wii internals.
+- Checked the current repo state and recent launch-path work before picking the next bounded task.
+- Chose the next highest-leverage owner-facing fix in the active GBA desktop milestone: make the docked repo-library refresh path recover cleanly after the repo `game_library/gba` directory comes back instead of leaving stale GBA error or copied-command state visible.
+
+Work completed:
+- Updated `refresh_browse_catalog` in the docked desktop main-window state to clear stale `last_error_message` and stale copied-command feedback after a successful repo GBA library reload.
+- Added a regression covering recovery from an unavailable repo GBA library after recreating `game_library/gba`.
+- Added a regression covering copied-command feedback clearing after a successful repo GBA library refresh reloads changed entries.
+
+Files changed:
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the docked desktop repo GBA browse/open surface now recovers cleanly after the repo library is restored, which removes stale failure noise from the owner-facing launch loop and keeps command previews aligned with the refreshed selection state.
+
+Architecture / scope notes:
+- Stayed in the app layer.
+- Did not touch GC/Wii emulation internals.
+- Kept the change inside the existing docked desktop state machine and test surface.
+- No ADR was needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Keep pushing the owner-facing GBA desktop path by removing the next browse/open recovery or launch-state friction point in the docked shell, unless a clearly higher-leverage GBA core seam becomes the better next move.
