@@ -5,8 +5,12 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["gc-wii"]
+gc-wii = ["app-desktop-deprecated/gc-wii"]
+
 [dependencies]
-app-desktop-deprecated = { path = "../app-desktop-deprecated" }
+app-desktop-deprecated = { path = "../app-desktop-deprecated", default-features = false }
 app-gba-game-library.workspace = true
 common-errors.workspace = true
 common-filesystem.workspace = true

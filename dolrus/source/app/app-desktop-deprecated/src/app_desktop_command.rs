@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "gc-wii")]
 use app_gc_wii_game_library::resolve_game_library_gc_wii_disc_query;
 use common_errors::DolrusError;
 
+#[cfg(feature = "gc-wii")]
 use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -18,6 +20,7 @@ pub enum AppDesktopCommand {
     ViewGbaBitmapCapture {
         bitmap_file_path: PathBuf,
     },
+    #[cfg(feature = "gc-wii")]
     RunGcWiiDiscDiagnostics {
         diagnostics_options: AppDesktopGcWiiDiscDiagnosticsOptions,
     },
@@ -31,7 +34,8 @@ pub enum AppDesktopCommand {
 impl AppDesktopCommand {
     pub fn parse(
         arguments: &[String],
-        working_directory: &Path,
+        #[cfg(feature = "gc-wii")] working_directory: &Path,
+        #[cfg(not(feature = "gc-wii"))] _working_directory: &Path,
     ) -> Result<Self, DolrusError> {
         if arguments.is_empty() {
             return Ok(Self::OpenMainWindow);
@@ -55,6 +59,7 @@ impl AppDesktopCommand {
             });
         }
 
+        #[cfg(feature = "gc-wii")]
         if arguments[0] == "gc-wii-disc-diagnostics" {
             return Ok(Self::RunGcWiiDiscDiagnostics {
                 diagnostics_options: parse_gc_wii_disc_diagnostics_arguments(&arguments[1..], working_directory)?,
@@ -154,7 +159,10 @@ pub fn format_app_desktop_help_text() -> String {
     help_text.push_str("  app-desktop\n");
     help_text
         .push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-html-file PATH] [--render-bitmap-file PATH]\n\n");
+    #[cfg(feature = "gc-wii")]
     help_text.push_str("  app-desktop gc-wii-disc-diagnostics (--disc-file PATH | --game-library-gc-wii-disc QUERY) [--diagnostics-directory PATH] [--gamecube-ipl-file PATH] [--wii-common-key INDEX=HEXKEY] [--max-apploader-callback-instructions N] [--main-dol-instructions N] [--main-dol-trace-instructions N] [--main-dol-read-capture-limit N] [--main-dol-write-capture-limit N] [--main-dol-capture-address-start ADDRESS] [--main-dol-capture-address-end ADDRESS]\n\n");
+    #[cfg(not(feature = "gc-wii"))]
+    help_text.push('\n');
     help_text.push_str("Behavior:\n");
     help_text.push_str(
         "  No arguments opens the native Dolrus desktop main window, which lists repo GBA ROMs in-window, supports multi-selection, allows direct ROM file picking, and renders the latest capture in that same docked workspace.\n",
@@ -162,6 +170,7 @@ pub fn format_app_desktop_help_text() -> String {
     help_text.push_str(
         "  One or more --open-game-library-gba-rom or --open-gba-rom-file values executes an N-console launch through app-headless, waits for the first visible frame publication by default, writes an HTML viewer by default, and opens that viewer in the system browser.\n",
     );
+    #[cfg(feature = "gc-wii")]
     help_text.push_str(
         "  gc-wii-disc-diagnostics runs the GC/Wii diagnostics bundle through app-headless, defaults the output bundle into the repo captures directory when possible, and reports the resulting manifest/artifact paths through one desktop-facing summary.\n",
     );
@@ -172,6 +181,7 @@ pub fn format_app_desktop_help_text() -> String {
     help_text
 }
 
+#[cfg(feature = "gc-wii")]
 fn parse_gc_wii_disc_diagnostics_arguments(
     arguments: &[String],
     working_directory: &Path,
@@ -380,6 +390,7 @@ fn parse_gc_wii_disc_diagnostics_arguments(
     Ok(diagnostics_options)
 }
 
+#[cfg(feature = "gc-wii")]
 fn parse_path_argument(
     arguments: &[String],
     value_index: usize,
@@ -396,6 +407,7 @@ fn parse_path_argument(
     Ok(PathBuf::from(path_value))
 }
 
+#[cfg(feature = "gc-wii")]
 fn parse_u64_argument(
     arguments: &[String],
     value_index: usize,
@@ -412,6 +424,7 @@ fn parse_u64_argument(
     })
 }
 
+#[cfg(feature = "gc-wii")]
 fn parse_u32_argument(
     arguments: &[String],
     value_index: usize,
@@ -428,6 +441,7 @@ fn parse_u32_argument(
     })
 }
 
+#[cfg(feature = "gc-wii")]
 fn parse_u32_value(value_text: &str) -> Result<u32, std::num::ParseIntError> {
     if let Some(hexadecimal_value_text) = value_text
         .strip_prefix("0x")
@@ -439,6 +453,7 @@ fn parse_u32_value(value_text: &str) -> Result<u32, std::num::ParseIntError> {
     value_text.parse::<u32>()
 }
 
+#[cfg(feature = "gc-wii")]
 fn parse_wii_common_key(
     arguments: &[String],
     value_index: usize,
@@ -487,6 +502,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{AppDesktopCommand, AppDesktopGbaOpenTarget};
+    #[cfg(feature = "gc-wii")]
     use crate::AppDesktopGcWiiDiscDiagnosticsOptions;
 
     #[test]
@@ -543,6 +559,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn parse_supports_the_gc_wii_disc_diagnostics_subcommand() {
         let command = AppDesktopCommand::parse(
@@ -572,6 +589,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn parse_supports_the_gc_wii_repo_disc_query_subcommand() {
         let temporary_repository_root = create_temporary_repository_layout("gc-wii-repo-disc-query");
@@ -622,6 +640,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn parse_rejects_half_of_a_gc_wii_capture_address_range() {
         let error = AppDesktopCommand::parse(
@@ -642,6 +661,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn parse_rejects_conflicting_gc_wii_disc_sources() {
         let error = AppDesktopCommand::parse(

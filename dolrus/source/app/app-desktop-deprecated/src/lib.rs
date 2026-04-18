@@ -1,4 +1,3 @@
-#[cfg(feature = "gc-wii")]
 mod app_desktop_command;
 mod app_desktop_command_line;
 mod app_desktop_gba_bitmap_capture;
@@ -33,7 +32,6 @@ mod app_desktop_output_formatter;
 mod app_desktop_repository_root;
 mod views;
 
-#[cfg(feature = "gc-wii")]
 pub use app_desktop_command::{AppDesktopCommand, AppDesktopGbaOpenTarget, format_app_desktop_help_text};
 pub(crate) use app_desktop_gba_bitmap_capture::{AppDesktopGbaBitmapCapture, load_gba_bitmap_capture_from_file};
 pub use app_desktop_gba_bitmap_viewer::show_gba_bitmap_capture_in_native_viewer;

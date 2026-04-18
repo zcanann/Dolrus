@@ -5,9 +5,11 @@ use crate::ui::widgets::docking::docked_window_view::DockedWindowView;
 use crate::views::main_window::main_footer_view::MainFooterView;
 use crate::views::main_window::main_title_bar_view::MainTitleBarView;
 use crate::views::main_window::main_toolbar_view::MainToolbarView;
+#[cfg(feature = "gc-wii")]
+use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
 use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopGcWiiDiagnosticsView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView,
-    AppDesktopMainWindowState, AppDesktopStagedSessionsView,
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
+    AppDesktopStagedSessionsView,
 };
 use eframe::egui::{Align, Context, Id, Layout, ResizeDirection, Response, Sense, Ui, ViewportCommand, Widget};
 use epaint::CornerRadius;
@@ -77,22 +79,28 @@ impl MainWindowView {
             Rc::new(AppDesktopLaunchOutputView::WINDOW_ID.to_string()),
         );
 
-        let gc_wii_diagnostics_view = DockedWindowView::new(
-            app_context.clone(),
-            dock_view_data.clone(),
-            AppDesktopGcWiiDiagnosticsView::new(main_window_state.clone()),
-            Rc::new("GC/Wii Diagnostics".to_string()),
-            Rc::new(AppDesktopGcWiiDiagnosticsView::WINDOW_ID.to_string()),
-        );
-
-        dock_view_data.set_windows(vec![
+        let docked_windows: Vec<Box<dyn crate::ui::widgets::docking::dockable_window::DockableWindow>> = vec![
             Box::new(game_library_view),
             Box::new(staging_view),
             Box::new(capture_view),
             Box::new(launch_plan_view),
             Box::new(output_view),
-            Box::new(gc_wii_diagnostics_view),
-        ]);
+        ];
+
+        #[cfg(feature = "gc-wii")]
+        let docked_windows = {
+            let mut docked_windows = docked_windows;
+            docked_windows.push(Box::new(DockedWindowView::new(
+                app_context.clone(),
+                dock_view_data.clone(),
+                AppDesktopGcWiiDiagnosticsView::new(main_window_state.clone()),
+                Rc::new("GC/Wii Diagnostics".to_string()),
+                Rc::new(AppDesktopGcWiiDiagnosticsView::WINDOW_ID.to_string()),
+            )));
+            docked_windows
+        };
+
+        dock_view_data.set_windows(docked_windows);
 
         let dock_root_view = DockRootView::new(app_context.clone(), dock_view_data);
         let main_footer_view = MainFooterView::new(app_context.clone(), corner_radius, 24.0);

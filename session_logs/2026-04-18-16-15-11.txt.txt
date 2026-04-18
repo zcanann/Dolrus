@@ -1,0 +1,49 @@
+Session focus: app-desktop GBA-only feature gating so the real desktop shell can build and run without pulling GC/Wii-only UI and command surfaces.
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent session logs:
+  - `session_logs/2026-04-18-16-03-25.txt.txt`
+  - `session_logs/2026-04-18-15-53-54.txt.txt`
+
+Why this task:
+- The current milestone still prioritizes end-to-end GBA browse/open flow through the desktop app.
+- The immediately previous lane work added a GBA-only boundary for TAS Studio, but the main `app-desktop` shell still assumed GC/Wii diagnostics UI and command plumbing were always present.
+- Making `app-desktop` honor the same boundary is a small, high-leverage unblocker for owner-visible GBA launchability without touching GC/Wii emulator internals.
+
+Changes made:
+- Updated `dolrus/source/app/app-desktop/Cargo.toml`
+  - Added an explicit `gc-wii` feature on `app-desktop`, enabled by default, and passed it through to `app-desktop-deprecated`.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs`
+  - Kept GBA-facing exports unconditional and gated GC/Wii-only exports behind the new `gc-wii` feature.
+- Updated `dolrus/source/app/app-desktop/src/main.rs`
+  - Split the desktop runner and CLI dispatch into feature-on / feature-off paths so GBA-only builds omit GC/Wii diagnostics executors and subcommand handling.
+- Updated `dolrus/source/app/app-desktop/src/views/main_window/main_window_view.rs`
+  - Made the docked GC/Wii diagnostics window conditional so the default shell still builds in GBA-only mode.
+- Updated `dolrus/source/app/app-desktop/src/views/main_window/main_toolbar_view.rs`
+  - Gated the GC/Wii diagnostics menu item and toggle handling.
+  - Used the GBA-only refresh method when GC/Wii support is disabled.
+- Updated `dolrus/source/app/app-desktop/src/models/docking/settings/dockable_window_settings.rs`
+  - Made the default launch/output dock tab include GC/Wii diagnostics only when the feature is enabled.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command.rs`
+  - Kept GBA open/help parsing always available while gating GC/Wii diagnostics parsing, help text, helpers, and tests behind `gc-wii`.
+- Updated `dolrus/source/app/app-desktop-deprecated/src/lib.rs`
+  - Continued exporting the shared command/help surface even when `gc-wii` is disabled.
+
+Owner-visible / architecture result:
+- `app-desktop` now has a clean feature boundary for GBA-only builds instead of hard-wiring GC/Wii diagnostics UI into the shell.
+- This keeps the desktop browse/open surface aligned with the current GBA milestone and reduces cross-feature coupling without changing the default full-feature desktop behavior.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo fmt --all`
+  - `cargo test -q -p app-desktop --no-default-features`
+  - `cargo test -q -p app-desktop`
+  - `cargo test --workspace`
+- Result: passed.
+
+Capability advanced:
+- Desktop GBA launchability / browse-open readiness. The main app shell can now be built and exercised as a GBA-only surface while retaining the existing default GC/Wii-enabled path.

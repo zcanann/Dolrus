@@ -3,9 +3,11 @@ use crate::models::toolbar::toolbar_header_item_data::ToolbarHeaderItemData;
 use crate::models::toolbar::toolbar_menu_item_data::ToolbarMenuItemData;
 use crate::ui::widgets::controls::toolbar_menu::toolbar_view::ToolbarView;
 use crate::{app_context::AppContext, models::docking::settings::dockable_window_settings::DockSettingsConfig};
+#[cfg(feature = "gc-wii")]
+use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
 use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopGcWiiDiagnosticsView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView,
-    AppDesktopMainWindowState, AppDesktopStagedSessionsView,
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
+    AppDesktopStagedSessionsView,
 };
 use eframe::egui::viewport::ViewportCommand;
 use eframe::egui::{Response, Ui, Widget};
@@ -43,6 +45,7 @@ impl MainToolbarView {
         let docking_manager_for_capture = app_context.docking_manager.clone();
         let docking_manager_for_launch_plan = app_context.docking_manager.clone();
         let docking_manager_for_output = app_context.docking_manager.clone();
+        #[cfg(feature = "gc-wii")]
         let docking_manager_for_gc_wii_diagnostics = app_context.docking_manager.clone();
 
         let menus = vec![
@@ -124,6 +127,7 @@ impl MainToolbarView {
                             None
                         })),
                     ),
+                    #[cfg(feature = "gc-wii")]
                     ToolbarMenuItemData::new(
                         AppDesktopGcWiiDiagnosticsView::WINDOW_ID,
                         "GC/Wii Diagnostics",
@@ -179,9 +183,14 @@ impl Widget for MainToolbarView {
                 app_context.context.send_viewport_cmd(ViewportCommand::Close);
             }
             Self::ACTION_ID_REFRESH_LIBRARY => {
+                #[cfg(feature = "gc-wii")]
                 main_window_state
                     .borrow_mut()
                     .refresh_all_browse_catalogs_or_record_errors();
+                #[cfg(not(feature = "gc-wii"))]
+                main_window_state
+                    .borrow_mut()
+                    .refresh_browse_catalog_or_record_error();
             }
             Self::ACTION_ID_PICK_ROM_FILES => {
                 main_window_state.borrow_mut().pick_direct_rom_file_selection();
@@ -221,8 +230,15 @@ impl Widget for MainToolbarView {
             | AppDesktopStagedSessionsView::WINDOW_ID
             | AppDesktopCaptureView::WINDOW_ID
             | AppDesktopLaunchPlanView::WINDOW_ID
-            | AppDesktopLaunchOutputView::WINDOW_ID
-            | AppDesktopGcWiiDiagnosticsView::WINDOW_ID => {
+            | AppDesktopLaunchOutputView::WINDOW_ID => {
+                if let Ok(mut docking_manager) = app_context.docking_manager.write() {
+                    if let Some(docked_node) = docking_manager.get_node_by_id_mut(selected_id) {
+                        docked_node.set_visible(!docked_node.is_visible());
+                    }
+                }
+            }
+            #[cfg(feature = "gc-wii")]
+            AppDesktopGcWiiDiagnosticsView::WINDOW_ID => {
                 if let Ok(mut docking_manager) = app_context.docking_manager.write() {
                     if let Some(docked_node) = docking_manager.get_node_by_id_mut(selected_id) {
                         docked_node.set_visible(!docked_node.is_visible());

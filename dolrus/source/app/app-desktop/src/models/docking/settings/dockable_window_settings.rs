@@ -1,9 +1,10 @@
 use crate::models::docking::builder::dock_builder::DockBuilder;
 use crate::models::docking::hierarchy::dock_node::DockNode;
 use crate::models::docking::hierarchy::types::dock_split_direction::DockSplitDirection;
+#[cfg(feature = "gc-wii")]
+use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
 use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopGcWiiDiagnosticsView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView,
-    AppDesktopStagedSessionsView,
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopStagedSessionsView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::to_string_pretty;
@@ -27,6 +28,12 @@ impl Default for DockSettingsConfig {
 
 impl DockSettingsConfig {
     pub fn get_default_layout() -> DockNode {
+        let launch_tabs = DockBuilder::tab_node(AppDesktopLaunchPlanView::WINDOW_ID)
+            .push_tab(DockBuilder::window(AppDesktopLaunchPlanView::WINDOW_ID))
+            .push_tab(DockBuilder::window(AppDesktopLaunchOutputView::WINDOW_ID));
+        #[cfg(feature = "gc-wii")]
+        let launch_tabs = launch_tabs.push_tab(DockBuilder::window(AppDesktopGcWiiDiagnosticsView::WINDOW_ID));
+
         let default_layout = DockBuilder::split_node(DockSplitDirection::VerticalDivider)
             .push_child(
                 0.28,
@@ -38,13 +45,7 @@ impl DockSettingsConfig {
                 0.72,
                 DockBuilder::split_node(DockSplitDirection::HorizontalDivider)
                     .push_child(0.7, DockBuilder::window(AppDesktopCaptureView::WINDOW_ID))
-                    .push_child(
-                        0.3,
-                        DockBuilder::tab_node(AppDesktopLaunchPlanView::WINDOW_ID)
-                            .push_tab(DockBuilder::window(AppDesktopLaunchPlanView::WINDOW_ID))
-                            .push_tab(DockBuilder::window(AppDesktopLaunchOutputView::WINDOW_ID))
-                            .push_tab(DockBuilder::window(AppDesktopGcWiiDiagnosticsView::WINDOW_ID)),
-                    ),
+                    .push_child(0.3, launch_tabs),
             )
             .build();
 

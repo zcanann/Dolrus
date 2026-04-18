@@ -3,12 +3,16 @@ use std::path::{Path, PathBuf};
 
 use app_desktop::{
     AppDesktopCommand, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, AppDesktopGbaRenderOutputKind,
-    AppDesktopGbaViewerOpenStatus, AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gba_open_bitmap_launch_plan,
-    build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan, execute_gba_launch_plan_and_format_output,
-    execute_gba_launch_plan_through_headless_bridge, execute_gc_wii_disc_diagnostics_through_headless_bridge, format_app_desktop_help_text,
-    format_gba_failure_report, format_gc_wii_disc_diagnostics_execution, load_gba_game_library_browse_catalog, load_gc_wii_disc_diagnostics_manifest_for_plan,
-    load_gc_wii_disc_diagnostics_summary, resolve_direct_gba_rom_file_path, show_app_desktop_main_window_in_native_window,
+    AppDesktopGbaViewerOpenStatus, build_gba_open_bitmap_launch_plan, build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan,
+    execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge, format_app_desktop_help_text, format_gba_failure_report,
+    load_gba_game_library_browse_catalog, resolve_direct_gba_rom_file_path, show_app_desktop_main_window_in_native_window,
     show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
+};
+#[cfg(feature = "gc-wii")]
+use app_desktop::{
+    AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gc_wii_disc_diagnostics_plan,
+    execute_gc_wii_disc_diagnostics_through_headless_bridge, format_gc_wii_disc_diagnostics_execution, load_gc_wii_disc_diagnostics_manifest_for_plan,
+    load_gc_wii_disc_diagnostics_summary,
 };
 use app_gba_game_library::resolve_game_library_gba_rom_query;
 use common_errors::DolrusError;
@@ -27,6 +31,7 @@ fn main() {
     }
 }
 
+#[cfg(feature = "gc-wii")]
 fn run_app_desktop<OutputWriter>(
     arguments: &[String],
     output_writer: &mut OutputWriter,
@@ -53,6 +58,33 @@ where
     )
 }
 
+#[cfg(not(feature = "gc-wii"))]
+fn run_app_desktop<OutputWriter>(
+    arguments: &[String],
+    output_writer: &mut OutputWriter,
+) -> Result<(), DolrusError>
+where
+    OutputWriter: Write,
+{
+    let working_directory =
+        std::env::current_dir().map_err(|error| DolrusError::new(format!("app-desktop could not determine the current working directory: {error}")))?;
+    let current_executable_path =
+        std::env::current_exe().map_err(|error| DolrusError::new(format!("app-desktop could not determine its current executable path: {error}")))?;
+
+    run_app_desktop_with_arguments_and_working_directory_and_io(
+        arguments,
+        &working_directory,
+        &current_executable_path,
+        output_writer,
+        execute_gba_launch_plan_through_headless_bridge,
+        open_html_viewer_file_path_in_default_browser,
+        spawn_gba_bitmap_viewer_process,
+        show_gba_bitmap_capture_in_native_viewer,
+        show_app_desktop_main_window_in_native_window,
+    )
+}
+
+#[cfg(feature = "gc-wii")]
 fn run_app_desktop_with_arguments_and_working_directory_and_io<
     OutputWriter,
     HeadlessBridgeExecutor,
@@ -125,6 +157,74 @@ where
     }
 }
 
+#[cfg(not(feature = "gc-wii"))]
+fn run_app_desktop_with_arguments_and_working_directory_and_io<
+    OutputWriter,
+    HeadlessBridgeExecutor,
+    HtmlViewerFileOpener,
+    BitmapViewerProcessSpawner,
+    BitmapViewerWindowOpener,
+    MainWindowOpener,
+>(
+    arguments: &[String],
+    working_directory: &Path,
+    current_executable_path: &Path,
+    output_writer: &mut OutputWriter,
+    headless_bridge_executor: HeadlessBridgeExecutor,
+    html_viewer_file_opener: HtmlViewerFileOpener,
+    bitmap_viewer_process_spawner: BitmapViewerProcessSpawner,
+    bitmap_viewer_window_opener: BitmapViewerWindowOpener,
+    main_window_opener: MainWindowOpener,
+) -> Result<(), DolrusError>
+where
+    OutputWriter: Write,
+    HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+    HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
+    BitmapViewerProcessSpawner: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+    BitmapViewerWindowOpener: FnOnce(&Path) -> Result<(), DolrusError>,
+    MainWindowOpener: FnOnce(&Path) -> Result<(), DolrusError>,
+{
+    let parsed_command = AppDesktopCommand::parse(arguments, working_directory)
+        .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "argument parsing", error, None, &[], None))?;
+
+    match parsed_command {
+        AppDesktopCommand::HelpRequested => write_output(output_writer, &format_app_desktop_help_text()),
+        AppDesktopCommand::ViewGbaBitmapCapture { bitmap_file_path } => bitmap_viewer_window_opener(&bitmap_file_path)
+            .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "native bitmap viewer", error, None, &[], None)),
+        AppDesktopCommand::OpenMainWindow => main_window_opener(working_directory)
+            .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "native main window", error, None, &[], None)),
+        AppDesktopCommand::OpenGbaRoms {
+            open_targets,
+            html_viewer_output_file_path,
+            bitmap_output_file_path,
+        } => {
+            let selected_rom_file_paths = open_targets
+                .iter()
+                .enumerate()
+                .map(|(console_index, open_target)| resolve_gba_open_target_to_rom_file_path(working_directory, console_index, open_target))
+                .collect::<Result<Vec<_>, DolrusError>>()
+                .map_err(|error| {
+                    report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "launch target resolution", error, None, &[], None)
+                })?;
+
+            execute_selected_rom_file_paths_and_write_output(
+                arguments,
+                working_directory,
+                current_executable_path,
+                output_writer,
+                &selected_rom_file_paths,
+                html_viewer_output_file_path.as_deref(),
+                bitmap_output_file_path.as_deref(),
+                None,
+                headless_bridge_executor,
+                html_viewer_file_opener,
+                bitmap_viewer_process_spawner,
+            )
+        }
+    }
+}
+
+#[cfg(feature = "gc-wii")]
 fn execute_gc_wii_disc_diagnostics_and_write_output<OutputWriter, GcWiiDiagnosticsExecutor>(
     working_directory: &Path,
     output_writer: &mut OutputWriter,
