@@ -1,0 +1,45 @@
+Session: Clear stale Game Pak runtime state after host save reloads
+Date: 2026-04-18 11:14:19
+
+Summary:
+- Followed the EXECUTION RUNBOOK after rereading `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Chose a GBA hardware behavior seam instead of extending the same owner-ROM startup comparison area for a third straight session.
+- Updated host cartridge save reload handling so machine-owned Game Pak runtime state is invalidated after a successful save load, then added a machine regression around the EEPROM execution window.
+
+Why this task:
+- The last two sessions were both narrow skip-BIOS/startup comparison passes, and the README anti-stall guidance favors switching once that surface stops being the highest-leverage move.
+- Recent GBA work has been tightening stale Game Pak fetch behavior around host-side cartridge mutations that change CPU-visible behavior.
+- `load_cartridge_save_bytes` still preserved live Game Pak fetch/runtime state even though EEPROM save reloads can reset the visible `0x0D00_0000` surface from busy to ready and therefore make a prefetched value stale.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation notes:
+- Simplified `GbaMachine::load_cartridge_save_bytes` so a successful host save reload now clears machine-owned Game Pak runtime state instead of only clearing Game Pak IRQ state for e-reader-backed media.
+- Added `loading_eeprom_save_bytes_flushes_stale_sequential_fetch_queue_entries`, which:
+  - loads an EEPROM-backed cartridge and save file,
+  - forces EEPROM busy visibility for one cycle,
+  - executes from the EEPROM window to seed stale sequential fetch state,
+  - reloads save bytes from the host side,
+  - proves the fetch state is cleared and the next Thumb fetch is re-read as ready-state data.
+
+Capability advanced:
+- GBA bootability / execution correctness.
+- More specifically, host save reloads no longer leave stale Game Pak sequential fetch state alive across EEPROM visibility changes in the live execution path.
+
+Architecture / scope notes:
+- The change stayed inside `emulation-gba-machine`.
+- No GC/Wii internals were touched.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loading_eeprom_save_bytes_flushes_stale_sequential_fetch_queue_entries -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue auditing remaining host-driven cartridge/media mutation paths for visible-surface drift, especially any save/media reload seam that can change CPU-visible Game Pak behavior while execution is already in flight.
