@@ -1,0 +1,45 @@
+Session: 2026-04-18 13:46:59
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-13-39-19.txt.txt
+- session_logs/2026-04-18-13-31-23.txt.txt
+
+Task selection:
+- Followed the EXECUTION runbook and avoided GC/Wii internals.
+- Checked the real local GBA owner path before choosing work instead of guessing from stale logs.
+- The current README-supported `app-headless` bridge was functionally working with local GBA media, but normal `cargo run -p app-headless -- gba-linked-run ...` output was polluted by a compile-time unused-import warning from `step_report.rs`.
+- Chose the smallest real owner-path unblocker from current repo state: remove that warning so the default headless summary output stays clean during normal bring-up runs.
+
+Work completed:
+- Removed the non-test `use` of `total_completed_frame_handoff_count` from `headless_gba_linked_session_driver_reporting/step_report.rs`.
+- Kept the helper available only through the existing `#[cfg(test)]` accessor by calling it with a fully qualified path inside the test-only method.
+- Left runtime behavior unchanged; this was a launch-path cleanliness fix for the active headless bridge.
+
+Files changed:
+- dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/step_report.rs
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the current real-client GBA bridge in `app-headless` now emits a clean one-line completion summary during normal `cargo run` usage instead of mixing in a Rust compiler warning.
+
+Architecture / scope notes:
+- Stayed in the app layer.
+- Did not touch GC/Wii internals.
+- Did not change GBA emulation behavior or layering.
+- No ADR was needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo run -q -p app-headless -- gba-linked-run --visible-frame-publications 1 --game-library-gba-rom 0="Mario & Luigi - Superstar Saga"`
+  - Result: passed and printed the headless completion summary without the previous unused-import warning.
+
+Likely next step:
+- Return to the next higher-leverage GBA bootability or visible-behavior seam now that the live headless owner path is clean again, unless another real `cargo run` launch exposes a similarly practical launch-friction issue first.
