@@ -6,8 +6,20 @@ use crate::{AppDesktopGbaLaunchPlan, format_gba_launch_execution};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AppDesktopGbaViewerOpenStatus {
-    Opened { command_line: String },
-    Failed { failure_message: String },
+    Opened {
+        viewer_kind_label: &'static str,
+        command_line: String,
+    },
+    OpenedWithFallback {
+        viewer_kind_label: &'static str,
+        fallback_from_viewer_kind_label: &'static str,
+        fallback_failure_message: String,
+        command_line: String,
+    },
+    Failed {
+        viewer_kind_label: &'static str,
+        failure_message: String,
+    },
 }
 
 pub fn execute_gba_launch_plan_and_format_output<HeadlessBridgeExecutor, RenderOutputOpener>(
@@ -18,15 +30,10 @@ pub fn execute_gba_launch_plan_and_format_output<HeadlessBridgeExecutor, RenderO
 ) -> Result<String, DolrusError>
 where
     HeadlessBridgeExecutor: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
-    RenderOutputOpener: FnOnce(&AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
+    RenderOutputOpener: FnOnce(&AppDesktopGbaLaunchPlan) -> AppDesktopGbaViewerOpenStatus,
 {
     let headless_output = headless_bridge_executor(working_directory, launch_plan)?;
-    let viewer_open_status = match render_output_opener(launch_plan) {
-        Ok(command_line) => AppDesktopGbaViewerOpenStatus::Opened { command_line },
-        Err(error) => AppDesktopGbaViewerOpenStatus::Failed {
-            failure_message: error.message().to_owned(),
-        },
-    };
+    let viewer_open_status = render_output_opener(launch_plan);
 
     Ok(format_gba_launch_execution(launch_plan, &headless_output, &viewer_open_status))
 }
@@ -36,9 +43,7 @@ mod tests {
     use std::cell::RefCell;
     use std::path::{Path, PathBuf};
 
-    use common_errors::DolrusError;
-
-    use super::execute_gba_launch_plan_and_format_output;
+    use super::{AppDesktopGbaViewerOpenStatus, execute_gba_launch_plan_and_format_output};
     use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
     #[test]
@@ -58,7 +63,10 @@ mod tests {
             |received_launch_plan| {
                 assert_eq!(received_launch_plan, &launch_plan);
                 call_order.borrow_mut().push("viewer-open");
-                Ok("browser path=C:/Projects/Dolrus/dolrus/captures/session.html".to_owned())
+                AppDesktopGbaViewerOpenStatus::Opened {
+                    viewer_kind_label: "html",
+                    command_line: "browser path=C:/Projects/Dolrus/dolrus/captures/session.html".to_owned(),
+                }
             },
         )
         .unwrap();
@@ -76,7 +84,10 @@ mod tests {
             Path::new("C:/Projects/Dolrus/dolrus"),
             &launch_plan,
             |_working_directory, _received_launch_plan| Ok("Published frames: 1.".to_owned()),
-            |_received_launch_plan| Err(DolrusError::new("viewer spawn failed")),
+            |_received_launch_plan| AppDesktopGbaViewerOpenStatus::Failed {
+                viewer_kind_label: "html",
+                failure_message: "viewer spawn failed".to_owned(),
+            },
         )
         .unwrap();
 

@@ -3,11 +3,12 @@ use std::path::{Path, PathBuf};
 
 use app_desktop::{
     AppDesktopCommand, AppDesktopGbaFailureSurfaceSpec, AppDesktopGbaLaunchPlan, AppDesktopGbaOpenTarget, AppDesktopGbaRenderOutputKind,
-    AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gba_open_bitmap_launch_plan, build_gba_open_html_and_bitmap_launch_plan,
-    build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan, execute_gba_launch_plan_and_format_output, execute_gba_launch_plan_through_headless_bridge,
-    execute_gc_wii_disc_diagnostics_through_headless_bridge, format_app_desktop_help_text, format_gba_failure_report, format_gc_wii_disc_diagnostics_execution,
-    load_gba_game_library_browse_catalog, load_gc_wii_disc_diagnostics_manifest_for_plan, load_gc_wii_disc_diagnostics_summary,
-    resolve_direct_gba_rom_file_path, show_app_desktop_main_window_in_native_window, show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
+    AppDesktopGbaViewerOpenStatus, AppDesktopGcWiiDiscDiagnosticsOptions, AppDesktopGcWiiDiscDiagnosticsPlan, build_gba_open_bitmap_launch_plan,
+    build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan, execute_gba_launch_plan_and_format_output,
+    execute_gba_launch_plan_through_headless_bridge, execute_gc_wii_disc_diagnostics_through_headless_bridge, format_app_desktop_help_text,
+    format_gba_failure_report, format_gc_wii_disc_diagnostics_execution, load_gba_game_library_browse_catalog, load_gc_wii_disc_diagnostics_manifest_for_plan,
+    load_gc_wii_disc_diagnostics_summary, resolve_direct_gba_rom_file_path, show_app_desktop_main_window_in_native_window,
+    show_gba_bitmap_capture_in_native_viewer, spawn_gba_bitmap_viewer_process,
 };
 use app_gba_game_library::resolve_game_library_gba_rom_query;
 use common_errors::DolrusError;
@@ -240,17 +241,55 @@ fn open_launch_plan_render_output<HtmlViewerFileOpener, BitmapViewerProcessSpawn
     launch_plan: &AppDesktopGbaLaunchPlan,
     html_viewer_file_opener: HtmlViewerFileOpener,
     bitmap_viewer_process_spawner: BitmapViewerProcessSpawner,
-) -> Result<String, DolrusError>
+) -> AppDesktopGbaViewerOpenStatus
 where
     HtmlViewerFileOpener: FnOnce(&Path, &Path) -> Result<PathBuf, DolrusError>,
     BitmapViewerProcessSpawner: FnOnce(&Path, &AppDesktopGbaLaunchPlan) -> Result<String, DolrusError>,
 {
     if let Some(html_viewer_output_file_path) = launch_plan.html_viewer_output_file_path() {
-        let opened_file_path = html_viewer_file_opener(working_directory, html_viewer_output_file_path)?;
-        Ok(format!("browser-open path={}", opened_file_path.display()))
-    } else {
-        debug_assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::BitmapCapture);
-        bitmap_viewer_process_spawner(current_executable_path, launch_plan)
+        return match html_viewer_file_opener(working_directory, html_viewer_output_file_path) {
+            Ok(opened_file_path) => AppDesktopGbaViewerOpenStatus::Opened {
+                viewer_kind_label: "html",
+                command_line: format!("browser-open path={}", opened_file_path.display()),
+            },
+            Err(html_open_error) => {
+                if launch_plan.bitmap_output_file_path().is_some() {
+                    return match bitmap_viewer_process_spawner(current_executable_path, launch_plan) {
+                        Ok(command_line) => AppDesktopGbaViewerOpenStatus::OpenedWithFallback {
+                            viewer_kind_label: "bitmap",
+                            fallback_from_viewer_kind_label: "html",
+                            fallback_failure_message: html_open_error.message().to_owned(),
+                            command_line,
+                        },
+                        Err(bitmap_open_error) => AppDesktopGbaViewerOpenStatus::Failed {
+                            viewer_kind_label: "html + bitmap",
+                            failure_message: format!(
+                                "browser open failed: {}; bitmap viewer fallback failed: {}",
+                                html_open_error.message(),
+                                bitmap_open_error.message()
+                            ),
+                        },
+                    };
+                }
+
+                AppDesktopGbaViewerOpenStatus::Failed {
+                    viewer_kind_label: "html",
+                    failure_message: html_open_error.message().to_owned(),
+                }
+            }
+        };
+    }
+
+    debug_assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::BitmapCapture);
+    match bitmap_viewer_process_spawner(current_executable_path, launch_plan) {
+        Ok(command_line) => AppDesktopGbaViewerOpenStatus::Opened {
+            viewer_kind_label: "bitmap",
+            command_line,
+        },
+        Err(bitmap_open_error) => AppDesktopGbaViewerOpenStatus::Failed {
+            viewer_kind_label: "bitmap",
+            failure_message: bitmap_open_error.message().to_owned(),
+        },
     }
 }
 
@@ -331,7 +370,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{build_launch_plan_for_selected_rom_file_paths, open_launch_plan_render_output, write_output};
-    use app_desktop::AppDesktopGbaRenderOutputKind;
+    use app_desktop::{AppDesktopGbaRenderOutputKind, AppDesktopGbaViewerOpenStatus};
+    use common_errors::DolrusError;
 
     struct FlushTrackingWriter {
         written_bytes: Vec<u8>,
@@ -475,10 +515,60 @@ mod tests {
                 Ok(html_output_file_path.clone())
             },
             |_current_executable_path, _launch_plan| panic!("combined desktop launches should not auto-open the native bitmap viewer process"),
+        );
+
+        assert_eq!(
+            open_result,
+            AppDesktopGbaViewerOpenStatus::Opened {
+                viewer_kind_label: "html",
+                command_line: format!("browser-open path={}", html_output_file_path.display()),
+            }
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn open_launch_plan_render_output_falls_back_to_the_bitmap_viewer_when_combined_browser_open_fails() {
+        let temporary_repository_root = create_temporary_repository_layout("combined-render-output-fallback");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let html_output_file_path = temporary_repository_root
+            .join("captures")
+            .join("desktop-session.html");
+        let bitmap_output_file_path = temporary_repository_root
+            .join("captures")
+            .join("desktop-session.bmp");
+        let launch_plan = build_launch_plan_for_selected_rom_file_paths(
+            &working_directory,
+            &[temporary_repository_root
+                .join("game_library")
+                .join("gba")
+                .join("Golden Sun.gba")],
+            Some(html_output_file_path.as_path()),
+            Some(bitmap_output_file_path.as_path()),
         )
         .unwrap();
 
-        assert_eq!(open_result, format!("browser-open path={}", html_output_file_path.display()));
+        let open_result = open_launch_plan_render_output(
+            &working_directory,
+            Path::new("C:/Projects/Dolrus/dolrus/target/debug/app-desktop.exe"),
+            &launch_plan,
+            |_launch_working_directory, _html_viewer_file_path| Err(DolrusError::new("browser unavailable")),
+            |_current_executable_path, received_launch_plan| {
+                assert_eq!(received_launch_plan, &launch_plan);
+                Ok("bitmap-viewer path=C:/Projects/Dolrus/captures/desktop-session.bmp".to_owned())
+            },
+        );
+
+        assert_eq!(
+            open_result,
+            AppDesktopGbaViewerOpenStatus::OpenedWithFallback {
+                viewer_kind_label: "bitmap",
+                fallback_from_viewer_kind_label: "html",
+                fallback_failure_message: "browser unavailable".to_owned(),
+                command_line: "bitmap-viewer path=C:/Projects/Dolrus/captures/desktop-session.bmp".to_owned(),
+            }
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

@@ -43,18 +43,36 @@ pub fn format_gba_launch_execution(
 
     let _ = write!(formatted_output, "\nheadless-launch {}", build_gba_headless_bridge_command_line(launch_plan));
     match viewer_open_status {
-        AppDesktopGbaViewerOpenStatus::Opened { command_line } => {
+        AppDesktopGbaViewerOpenStatus::Opened {
+            viewer_kind_label,
+            command_line,
+        } => {
             let _ = write!(
                 formatted_output,
                 "\nviewer-open kind={} status=opened command={command_line}",
-                viewer_open_kind_label(launch_plan)
+                viewer_kind_label
             );
         }
-        AppDesktopGbaViewerOpenStatus::Failed { failure_message } => {
+        AppDesktopGbaViewerOpenStatus::OpenedWithFallback {
+            viewer_kind_label,
+            fallback_from_viewer_kind_label,
+            fallback_failure_message,
+            command_line,
+        } => {
+            let _ = write!(
+                formatted_output,
+                "\nviewer-open kind={} status=opened fallback-from={} reason={} command={command_line}",
+                viewer_kind_label, fallback_from_viewer_kind_label, fallback_failure_message,
+            );
+        }
+        AppDesktopGbaViewerOpenStatus::Failed {
+            viewer_kind_label,
+            failure_message,
+        } => {
             let _ = write!(
                 formatted_output,
                 "\nviewer-open kind={} status=failed reason={failure_message}",
-                viewer_open_kind_label(launch_plan)
+                viewer_kind_label
             );
         }
     }
@@ -64,10 +82,6 @@ pub fn format_gba_launch_execution(
     }
 
     formatted_output
-}
-
-fn viewer_open_kind_label(launch_plan: &AppDesktopGbaLaunchPlan) -> &'static str {
-    if launch_plan.publishes_html_viewer() { "html" } else { "bitmap" }
 }
 
 pub fn format_gba_failure_report(failure_surface_spec: &AppDesktopGbaFailureSurfaceSpec) -> String {
@@ -195,6 +209,7 @@ mod tests {
             &launch_plan,
             "Published frames: 1.\nrender-output kind=html path=C:/Projects/Dolrus/captures/app-desktop-gba-session.html",
             &AppDesktopGbaViewerOpenStatus::Opened {
+                viewer_kind_label: "html",
                 command_line: "browser path=C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
             },
         );
@@ -339,6 +354,7 @@ mod tests {
             &launch_plan,
             "Published frames: 1.",
             &AppDesktopGbaViewerOpenStatus::Failed {
+                viewer_kind_label: "bitmap",
                 failure_message: "viewer spawn failed".to_owned(),
             },
         );
@@ -346,5 +362,40 @@ mod tests {
         assert!(formatted_output.contains(
             "\nlaunch-console console=0 bios=<none> rom=C:/Projects/Dolrus/game_library/gba/Golden Sun.gba save-input=<none> save-output=C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"
         ));
+    }
+
+    #[test]
+    fn format_gba_launch_execution_reports_bitmap_fallback_after_browser_open_failure() {
+        let launch_plan = AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba_bios.bin")),
+                cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                cartridge_save_file_path: Some(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav")),
+                cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
+            }],
+            render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.html"),
+            bitmap_output_file_path: Some(PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp")),
+        };
+
+        let formatted_output = format_gba_launch_execution(
+            &launch_plan,
+            "Published frames: 1.",
+            &AppDesktopGbaViewerOpenStatus::OpenedWithFallback {
+                viewer_kind_label: "bitmap",
+                fallback_from_viewer_kind_label: "html",
+                fallback_failure_message: "browser unavailable".to_owned(),
+                command_line: "cargo run -q -p app-desktop -- view-gba-bitmap-capture C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+            },
+        );
+
+        assert!(formatted_output.contains("\nRender output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html"));
+        assert!(formatted_output.contains("\nRender output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"));
+        assert!(
+            formatted_output.contains(
+                "\nviewer-open kind=bitmap status=opened fallback-from=html reason=browser unavailable command=cargo run -q -p app-desktop -- view-gba-bitmap-capture C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
+            )
+        );
     }
 }

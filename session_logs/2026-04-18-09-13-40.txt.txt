@@ -1,0 +1,40 @@
+Session: 2026-04-18 09:13:40
+
+Context:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, and `docs/architecture/gba-porting-order.md`.
+- Reviewed the requested recent session logs: `session_logs/2026-04-18-09-02-26.txt.txt` and `session_logs/2026-04-18-08-58-08.txt.txt`.
+- Avoided GC/Wii internals and chose a user-visible GBA launch-path task instead of spending a third session on the same narrow headless step-zero seam.
+
+Work completed:
+- Updated the desktop GBA launch-status plumbing so CLI combined `html + bitmap` launches can fall back to the native bitmap viewer when browser open fails after the headless run has already produced artifacts.
+- Extended `AppDesktopGbaViewerOpenStatus` to carry explicit viewer-kind and fallback metadata instead of inferring everything from the launch plan.
+- Updated desktop output formatting so fallback launches are reported clearly as a bitmap open that fell back from HTML, including the browser failure reason.
+- Added regression coverage for the combined-launch fallback path in `app-desktop` and for fallback status formatting in `app-desktop-deprecated`.
+
+Why this task:
+- The current milestone still prioritizes a practical browse/open -> launch -> visible output path for a real app entry point.
+- Combined HTML+bitmap launches already generated a usable bitmap artifact, but a browser-open failure could still leave the owner without an immediately surfaced visible result from the desktop CLI path.
+- Falling back to the bitmap viewer is a small, owner-visible improvement that directly reduces launch friction without touching GC/Wii work or starting a larger frontend rewrite.
+
+Files changed:
+- `dolrus/source/app/app-desktop/src/main.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_launch_runner.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_output_formatter.rs`
+
+Capability advanced:
+- Usable launch path.
+- More specifically, desktop combined GBA launches now preserve a visible-output path even when automatic browser opening fails, instead of stopping at artifact generation plus a failed browser-open report.
+
+Architecture / scope notes:
+- The change stayed in the app layer.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue tightening owner-visible desktop launch recovery/reporting around the GBA path only where it directly affects practical browse/open use; otherwise switch back to the next concrete GBA hardware or bootability seam instead of continuing desktop polish for its own sake.
