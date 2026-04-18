@@ -1,0 +1,37 @@
+Session goal: improve owner-visible GBA launch/debug usability by making `app-headless --visible-frame-publications` report the first visible output cleanly instead of retaining earlier blank startup frame publications.
+
+Context read this session:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent logs:
+  - `session_logs/2026-04-18-14-33-46.txt.txt`
+  - `session_logs/2026-04-18-14-22-22.txt.txt`
+
+Why this task:
+- I first traced likely GBA-core leads around EEPROM and the shared official-BIOS halt snapshot from the owner capture reports.
+- A live repro with the owner BIOS and Mario ROM showed a more actionable owner-facing problem: `cargo run -q -p app-headless -- gba-linked-run --bios-file 0=C:\Projects\Dolrus\game_library\gba_bios.bin --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --visible-frame-publications 1 --max-session-steps 19 --diagnostic-report`
+  previously terminated with `Published frames: 13` even though the visible target was `1`.
+- The visible-target loop was actually stopping on the first unblanked step, but the retained run report still included all earlier blank startup publications, which made the owner-facing summary and retained frame history misleading.
+
+Work completed:
+- Added a reusable `discard_completed_frame_publications` helper on the headless run report.
+- Updated the visible-frame run loop to discard retained completed-frame publication history while the session is still forced blank and no visible publication has been retained yet.
+- Left coarse-step visible counting unchanged once output becomes visible, so steps that legitimately publish multiple visible handoffs still behave the same.
+- Updated the visible-frame help text to document that blank startup publications are dropped until the first unblanked step.
+- Updated visible-target runner tests to match the new retained-report behavior for blank runs and step-zero invalidation cases.
+
+Owner-visible result:
+- Re-running the Mario official-BIOS probe now reports `Published frames: 1` with `First frame index: 12` / `Last frame index: 12` instead of retaining the earlier 12 blank publications.
+- This makes the visible-frame target substantially more useful for browse/open debugging because the retained report now reflects the first visible output instead of startup blank churn.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -q -p app-headless visible_frame_targets`
+- `cargo run -q -p app-headless -- gba-linked-run --bios-file 0=C:\Projects\Dolrus\game_library\gba_bios.bin --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --visible-frame-publications 1 --max-session-steps 19 --diagnostic-report`
+  - Confirmed the summary now reports `Published frames: 1`.
+- `cargo test --workspace`
+
+Capability advanced:
+- Usable launch path / owner-facing GBA debug loop. The visible-frame target now surfaces the first visible output without burying it under retained blank startup publications.

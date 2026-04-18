@@ -48,6 +48,10 @@ impl HeadlessGbaLinkedSessionRunReport {
             return;
         }
 
+        self.discard_completed_frame_publications();
+    }
+
+    pub(crate) fn discard_completed_frame_publications(&mut self) {
         self.completed_frame_publication_batch_reports.clear();
         self.completed_frame_publications.clear();
     }

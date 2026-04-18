@@ -65,6 +65,7 @@ pub(super) fn run_until_visible_frame_publication_count_with_scripts(
 
     apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
 
+    prune_blank_completed_frame_publications_before_first_visible_output(linked_session_driver, run_report, 0)?;
     let mut visible_frame_publication_count = currently_visible_completed_frame_publication_count(linked_session_driver, run_report)?;
     if visible_frame_publication_count >= target_visible_frame_publication_count {
         return Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
@@ -87,12 +88,9 @@ pub(super) fn run_until_visible_frame_publication_count_with_scripts(
 
         apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
 
-        let previous_completed_frame_publication_count = run_report.completed_frame_publication_count();
         execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
-        let new_completed_frame_publication_count = run_report.completed_frame_publication_count() - previous_completed_frame_publication_count;
-        if new_completed_frame_publication_count > 0 && any_loaded_machine_display_unblanked(linked_session_driver)? {
-            visible_frame_publication_count += new_completed_frame_publication_count;
-        }
+        prune_blank_completed_frame_publications_before_first_visible_output(linked_session_driver, run_report, visible_frame_publication_count)?;
+        visible_frame_publication_count = currently_visible_completed_frame_publication_count(linked_session_driver, run_report)?;
     }
 
     Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached)
@@ -182,6 +180,22 @@ fn currently_visible_completed_frame_publication_count(
     }
 
     Ok(0)
+}
+
+fn prune_blank_completed_frame_publications_before_first_visible_output(
+    linked_session_driver: &HeadlessGbaLinkedSessionDriver,
+    run_report: &mut HeadlessGbaLinkedSessionRunReport,
+    visible_frame_publication_count: usize,
+) -> Result<(), DolrusError> {
+    if visible_frame_publication_count != 0
+        || run_report.completed_frame_publication_count() == 0
+        || any_loaded_machine_display_unblanked(linked_session_driver)?
+    {
+        return Ok(());
+    }
+
+    run_report.discard_completed_frame_publications();
+    Ok(())
 }
 
 fn execute_next_session_step(
