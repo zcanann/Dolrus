@@ -1,7 +1,5 @@
 use emulation_session_orchestrator::GbaLinkedSessionStepOutcome;
 
-use super::HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest;
-
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionStepReport {
     step_outcome: GbaLinkedSessionStepOutcome,
@@ -33,7 +31,9 @@ impl HeadlessGbaLinkedSessionStepReport {
     }
 
     #[cfg(test)]
-    pub(crate) fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
+    pub(crate) fn pending_joybus_host_command_requests(
+        &self
+    ) -> &[super::HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
         self.step_outcome.pending_joybus_host_command_requests()
     }
 }

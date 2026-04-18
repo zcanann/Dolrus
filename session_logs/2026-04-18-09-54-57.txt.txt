@@ -1,0 +1,29 @@
+Session: Remove stale headless JoyBus step-report warning
+
+Summary
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the next task.
+- Checked current repo state and the latest owner-facing GBA capture surfaces to pick a bounded next step that did not overlap the active GC/Wii lane.
+- Investigated a possible higher-leverage GBA core seam around skip-BIOS startup divergence for `007 - Everything or Nothing`, but the current evidence still points to a separate dedicated regression/fix lane rather than a safe same-session machine change.
+- Landed a smaller stabilization slice in the owner-facing headless path instead: removed a stale `app-headless` JoyBus reporting import that emitted a warning on every cargo-backed headless run.
+
+Why This Task
+- The current milestone still prioritizes usable owner-facing GBA launch and inspection paths, and `app-headless` is one of the main real-client bridges called out in the README.
+- The deeper `007` skip-BIOS investigation was not yet isolated enough for a trustworthy machine fix in one unit of work.
+- Cleaning the stale warning keeps the Rust workspace and owner-facing headless launch loop healthier while preserving momentum for the next bootability investigation.
+
+Changes
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/step_report.rs`.
+- Removed the unconditional import of `HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest`.
+- Switched the test-only accessor signature to use the fully qualified `super::...` type path so non-test builds no longer carry an unused import warning.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Result: passed.
+
+Larger Capability Advanced
+- Stabilization in support of the current GBA milestone.
+- More specifically, owner-facing `app-headless` runs now avoid a stale compile warning in the linked-session step-report surface, which keeps the practical browse/open and diagnostic loop cleaner while deeper skip-BIOS bootability work is prepared.
+
+Follow-up
+- Build a dedicated regression around the observed `007` skip-BIOS startup divergence before changing machine behavior.
+- The most likely next seam is a focused no-BIOS startup / EEPROM / early-runtime comparison that isolates why BIOS boot reaches visible mode output while skip-BIOS remains in forced blank for the same ROM.

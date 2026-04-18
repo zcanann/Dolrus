@@ -1,0 +1,48 @@
+Session: 2026-04-18 09:39:38
+
+Summary
+- Followed the CONTROLLED BURN runbook after reading `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Chose a GBA-side test-surface reduction instead of GC/Wii work or another launcher/PPU pass.
+- Removed the host-driven e-reader Game Pak IRQ-delay integration matrix from `emulation-gba-machine` while preserving the direct-request and CPU-request IRQ-delay coverage.
+
+Why this task
+- The current milestone still prioritizes usable launch paths, bootability, visible output, and keeping `cargo test --workspace` practical.
+- The deleted tests were focused on host-triggered e-reader scan enable/scanline advance IRQ-delay permutations, which are niche hardware-control paths far outside the current owner-facing milestone.
+- Those host suites were replaying the same countdown/rearm/discard behavior already covered through direct-request and CPU-request Game Pak IRQ-delay tests, so they were adding maintenance and verification cost without proportionate leverage.
+
+Changes
+- Removed the host-only Game Pak IRQ-delay integration files for repeated requests, scan enable, scanline advance, timer contention, and VBlank/VCounter contention.
+- Removed the host-only request support module for e-reader scan enable and scanline advance test triggers.
+- Simplified the shared competing-IRQ-delay test support to stop exporting or constructing the now-deleted host harness.
+- Trimmed the Game Pak interrupt integration module declarations accordingly.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/harness.rs`
+- Deleted:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_request_irq_delay_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_timer_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_interrupt_game_pak -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Capability advanced
+- Stabilization / workspace health in support of the current GBA milestone.
+- More specifically, the Rust verification surface is leaner by removing 700+ lines of host-only e-reader IRQ-delay tests that were not earning their cost, while retaining direct and CPU Game Pak IRQ-delay coverage that still protects the core behavior seams.
+
+Architecture / scope notes
+- Stayed inside the emulation test surface and did not touch GC/Wii internals.
+- No ADR was needed because this was a test-scope reduction, not an architectural lock-in.
+
+Next
+- Continue controlled-burn work in GBA areas where niche host/test scaffolding is outgrowing the current milestone, especially if it duplicates behavior already protected through broader or lower-level coverage.

@@ -13,10 +13,7 @@ pub(super) use discard_assertions::{
     assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_game_pak_becomes_enabled_after_the_active_request_is_cleared,
     assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_ime_is_restored_after_the_active_request_is_cleared,
 };
-pub(super) use harness::{
-    CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS, DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS, HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-    with_game_pak_irq_delay_override,
-};
+pub(super) use harness::{CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS, DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS, with_game_pak_irq_delay_override};
 pub(super) use preserve_assertions::{
     assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared,
     assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time,
