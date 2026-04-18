@@ -1,0 +1,50 @@
+Session: Cover GBA soft-reset cartridge-state preservation semantics
+Date: 2026-04-18 12:42:39
+
+Summary:
+- Followed the requested EXECUTION RUNBOOK inputs: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Stayed in the active GBA bring-up lane and avoided GC/Wii-specific implementation work.
+- Picked the next bounded machine-behavior validation task from repo state and milestone pressure: recent work had locked down hard-reset cartridge semantics and stop-wake startup comparisons, but the softer BIOS `SoftReset` path still only covered CPU/IWRAM restart behavior.
+- Added a focused regression proving that `SoftReset` preserves loaded media and live cartridge-side runtime state while still honoring the BIOS reentry flag and clearing the documented IWRAM reset window.
+
+Why this task:
+- The README priorities still favor GBA bootability and real runtime behavior over more reporting churn or another pass on the same stop-wake comparison seam.
+- The owner-ROM post-soft-reset startup path already exists in integration coverage, so tightening the hardware contract of `SoftReset` is a useful enabling guardrail for future bring-up instead of narrow polish.
+- This was the smallest coherent unit that clarified a real hardware distinction between `SoftReset` and `HardReset` without broadening scope.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_soft_reset_tests.rs`
+
+Implementation notes:
+- Added `arm_soft_reset_preserves_loaded_media_and_live_cartridge_hardware_state`.
+- Seeded a cartridge machine with:
+  - Flash-backed save media plus RTC trailer state.
+  - Provisioned e-reader, light sensor, gyro sensor, rumble, and tilt sensor hardware.
+  - Live GPIO register state, active rumble output, and activated e-reader scan state.
+  - A nonzero soft-reset reentry flag plus an IWRAM byte inside the BIOS-cleared range.
+- Verified after `SoftReset` that:
+  - CPU restart still follows the reentry flag into RAM and clears the reentry flag plus the documented IWRAM window.
+  - Loaded save media stays intact.
+  - Cartridge-side live runtime remains intact rather than being reset like the hard-reset path: rumble stays active, e-reader scan activation stays live, queued-card counts stay unchanged, GPIO register surface is preserved, and provisioned RTC/light/gyro/tilt state remains available.
+
+Capability advanced:
+- GBA bootability / early-runtime validation.
+- More specifically, the BIOS `SoftReset` contract is now distinguished from `HardReset` at the Game Pak boundary, reducing ambiguity for future owner-ROM post-soft-reset startup regressions.
+
+Architecture / scope notes:
+- The change stayed inside `emulation-gba-machine` execution tests and respected the documented layer direction.
+- No GC/Wii implementation internals were modified.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine arm_soft_reset_preserves_loaded_media_and_live_cartridge_hardware_state -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_soft_reset -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Return to the next highest-leverage owner-ROM startup or machine-behavior seam outside the recent hard-reset/stop-wake cluster, likely another post-reset startup boundary where a real hardware distinction is still only implied instead of explicitly locked down.
