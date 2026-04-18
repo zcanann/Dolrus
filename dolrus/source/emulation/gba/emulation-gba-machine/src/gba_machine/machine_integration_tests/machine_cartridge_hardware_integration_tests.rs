@@ -1,6 +1,6 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
-use emulation_gba_cartridge::GbaCartridgeSaveType;
+use emulation_gba_cartridge::{GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT, GbaCartridgeSaveType};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 
@@ -584,6 +584,47 @@ fn queueing_e_reader_scan_card_bytes_clears_machine_owned_game_pak_irq_state_wit
 }
 
 #[test]
+fn advancing_e_reader_scanline_flushes_stale_sequential_fetch_queue_entries() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, 0xEA00_0000))
+        .unwrap();
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    machine.provision_cartridge_e_reader(true).unwrap();
+    machine
+        .queue_cartridge_e_reader_scan_card_bytes(&build_e_reader_scan_card_bytes_from_arm_blocks(
+            [0xE3A0_0001, 0xE3A0_1002],
+            [0xE3A0_0007, 0xE3A0_1009],
+        ))
+        .unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x08FC_0000);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x08FC_0000);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x08FC_000C
+    );
+
+    machine.advance_cartridge_e_reader_scanline().unwrap();
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), 0x08FC_0004);
+    assert_eq!(second_instruction_step.opcode_bits(), 0xE3A0_1009);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 9);
+}
+
+#[test]
 fn reprovisioning_save_type_away_from_flash1m_clears_machine_owned_game_pak_irq_state() {
     let mut machine = GbaMachine::new().unwrap();
     machine
@@ -642,4 +683,20 @@ fn build_arm_execution_test_cartridge_rom(
     rom_bytes[0x0004..0x0008].copy_from_slice(&second_opcode_bits.to_le_bytes());
     rom_bytes[0x0008..0x000C].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
     rom_bytes
+}
+
+fn build_e_reader_scan_card_bytes_from_arm_blocks(
+    first_block_opcodes: [u32; 2],
+    second_block_opcodes: [u32; 2],
+) -> Vec<u8> {
+    let mut scan_card_bytes = vec![0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT * 2];
+
+    scan_card_bytes[0x0000..0x0004].copy_from_slice(&first_block_opcodes[0].to_le_bytes());
+    scan_card_bytes[0x0004..0x0008].copy_from_slice(&first_block_opcodes[1].to_le_bytes());
+    scan_card_bytes[GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT..GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT + 4]
+        .copy_from_slice(&second_block_opcodes[0].to_le_bytes());
+    scan_card_bytes[GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT + 4..GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT + 8]
+        .copy_from_slice(&second_block_opcodes[1].to_le_bytes());
+
+    scan_card_bytes
 }

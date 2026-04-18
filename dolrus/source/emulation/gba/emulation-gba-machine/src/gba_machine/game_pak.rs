@@ -138,6 +138,7 @@ impl GbaMachine {
         &mut self,
         scan_enabled: bool,
     ) -> Result<(), DolrusError> {
+        self.clear_machine_owned_game_pak_fetch_state();
         let game_pak_interrupt_request = self
             .memory_map
             .set_cartridge_e_reader_scan_enabled(scan_enabled)?;
@@ -162,6 +163,7 @@ impl GbaMachine {
     }
 
     pub fn advance_cartridge_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
+        self.clear_machine_owned_game_pak_fetch_state();
         let game_pak_interrupt_request = self.memory_map.advance_cartridge_e_reader_scanline()?;
         if game_pak_interrupt_request.requested() {
             return self.request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(game_pak_interrupt_request.additional_irq_entry_delay_cycles());
@@ -235,10 +237,14 @@ impl GbaMachine {
     }
 
     fn clear_machine_owned_game_pak_runtime_state(&mut self) -> Result<(), DolrusError> {
+        self.clear_machine_owned_game_pak_fetch_state();
+        self.clear_machine_owned_game_pak_interrupt_state()
+    }
+
+    fn clear_machine_owned_game_pak_fetch_state(&mut self) {
         self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
-        self.clear_machine_owned_game_pak_interrupt_state()
     }
 
     fn clear_machine_owned_game_pak_interrupt_state(&mut self) -> Result<(), DolrusError> {
