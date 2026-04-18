@@ -1,0 +1,39 @@
+Session: Add exact loaded-program stop-wake reentry restaging for owner-ROM startup comparisons
+
+Summary
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Stayed in the active GBA startup-path validation area from the recent handoff instead of moving into GC/Wii internals.
+- Chose the next bounded enabling task from the last two startup-path sessions: extend the exact skip-BIOS second-iteration restaging seam into the stop-wake reentry tests so loaded-program comparisons can use the real reentry surface instead of the synthetic one.
+
+Why This Task
+- The current milestone still prioritizes GBA bootability and real launch-path validation over GC/Wii expansion.
+- The recent handoff already established the split between synthetic startup-entry restaging and the new exact-surface restaging helper.
+- The stop-wake reentry tests were the next smallest useful consumer because they still only had the synthetic seeded surface, while future loaded-program stop-wake comparisons need the true skip-BIOS `sp`/`lr`/CPSR runtime surface.
+
+Changes
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_test_support.rs`
+  - Added `build_loaded_program_entry_seeded_stop_request_real_second_iteration_reentry_machines`.
+  - The new helper starts from the loaded-program first shared-loop entry builder, seeds the stop-request state, advances to the second-iteration reentry fallthrough, stages the exact real skip-BIOS second-iteration surface on the comparison machine, carries over recent HLE interrupt history, and aligns `POSTFLG` with the real loaded-program runtime state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`
+  - Added a regression asserting that the loaded-program seeded stop-request second-iteration reentry fallthrough now matches the exact skip-BIOS restaged comparison machine for the visible ARM register surface, CPSR/SPSR, and the seeded non-register runtime surfaces except for live fetch state.
+
+Key Findings
+- The exact loaded-program stop-wake reentry surface needed one more real skip-BIOS runtime detail beyond the previous helper: `POSTFLG` remains set on the loaded-program path and must be mirrored on the restaged comparison machine.
+- The current exact-surface seam is still intentionally scoped to the visible reentry surface, not full hidden banked-register parity.
+- With `POSTFLG` aligned, the loaded-program stop-request reentry fallthrough matches the exact-surface restaging for the runtime state that matters at the current shared-loop reentry boundary.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_seeded_stop_request_second_iteration_reentry_fallthrough_matches_a_restaged_real_second_iteration_surface -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Larger Capability Advanced
+- GBA bootability / early-runtime validation.
+- More specifically, loaded-program owner-ROM stop-wake comparisons now have an exact skip-BIOS second-iteration reentry builder, which reduces ambiguity when validating whether later stop/wake drift is real machine behavior or synthetic reentry harness noise.
+
+Next
+- Use the new loaded-program stop-wake real-surface builder when future resume-path comparisons need the true skip-BIOS second-iteration reentry surface.
+- If later stop-wake comparisons need full banked-register parity in addition to the visible surface, add that as a separate seam instead of broadening the synthetic startup-entry restaging path.

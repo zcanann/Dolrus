@@ -1,3 +1,5 @@
+use emulation_gba_io::GBA_IO_REGISTER_POSTFLG_OFFSET;
+
 use super::super::super::machine_test_support::write_halfword;
 use super::super::owner_rom_startup_addresses::{
     OWNER_ROM_EWRAM_FLAG_SERVICE_BACKUP_HALFWORD_ADDRESS, OWNER_ROM_IO_IE_HALFWORD_ADDRESS, OWNER_ROM_IO_IME_HALFWORD_ADDRESS,
@@ -10,7 +12,7 @@ use super::super::owner_rom_startup_loop_test_support::{
     align_owner_rom_startup_entry_second_iteration_reentry_link_register,
     build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface,
     restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface, stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface,
-    stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
+    stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface, stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
 };
 use super::super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address;
 use super::{
@@ -131,6 +133,37 @@ pub(super) fn build_seeded_stop_request_second_iteration_reentry_machines() -> (
     seed_recent_hle_software_interrupt_history(&full_startup_entry_machine, &mut staged_loop_front_machine);
 
     (full_startup_entry_machine, staged_loop_front_machine)
+}
+
+pub(super) fn build_loaded_program_entry_seeded_stop_request_real_second_iteration_reentry_machines(include_eeprom_media: bool) -> (GbaMachine, GbaMachine) {
+    let mut loaded_program_entry_machine =
+        super::owner_rom_startup_path_real_entry_machine_builder::build_loaded_program_entry_owner_rom_machine_at_first_shared_loop_entry(include_eeprom_media);
+    let mut restaged_real_second_iteration_machine =
+        build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface(false, false, false, true);
+
+    seed_owner_rom_stop_request_state(&mut loaded_program_entry_machine);
+    seed_owner_rom_stop_request_state(&mut restaged_real_second_iteration_machine);
+
+    let reached_reentry_fallthrough =
+        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS, 524_288);
+
+    assert!(reached_reentry_fallthrough);
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+
+    stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface(&mut restaged_real_second_iteration_machine);
+    restaged_real_second_iteration_machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_POSTFLG_OFFSET), 1))
+        .unwrap();
+    seed_recent_hle_software_interrupt_history(&loaded_program_entry_machine, &mut restaged_real_second_iteration_machine);
+
+    (loaded_program_entry_machine, restaged_real_second_iteration_machine)
 }
 
 pub(super) fn align_seeded_stop_request_second_iteration_reentry_surface(machine: &mut GbaMachine) {

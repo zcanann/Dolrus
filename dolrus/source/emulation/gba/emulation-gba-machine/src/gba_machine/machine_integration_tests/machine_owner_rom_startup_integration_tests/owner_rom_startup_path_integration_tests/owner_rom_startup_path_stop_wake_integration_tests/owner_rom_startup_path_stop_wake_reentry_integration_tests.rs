@@ -15,7 +15,8 @@ use super::owner_rom_startup_path_stop_wake_resume_test_support::{
     assert_seeded_stop_request_machine_non_register_surfaces_match_except_live_fetch_surface, assert_seeded_stop_request_machine_surfaces_match,
 };
 use super::owner_rom_startup_path_stop_wake_test_support::{
-    align_seeded_stop_request_second_iteration_reentry_surface, build_seeded_stop_request_second_iteration_reentry_machines, seed_owner_rom_stop_request_state,
+    align_seeded_stop_request_second_iteration_reentry_surface, build_loaded_program_entry_seeded_stop_request_real_second_iteration_reentry_machines,
+    build_seeded_stop_request_second_iteration_reentry_machines, seed_owner_rom_stop_request_state,
     step_seeded_stop_request_machines_to_callback_return_suffix_boundary,
 };
 
@@ -332,4 +333,91 @@ fn owner_rom_startup_entry_seeded_stop_request_reentry_surface_still_reaches_the
         0x7F
     );
     assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn loaded_program_entry_seeded_stop_request_second_iteration_reentry_fallthrough_matches_a_restaged_real_second_iteration_surface() {
+    let (loaded_program_entry_machine, restaged_real_second_iteration_machine) =
+        build_loaded_program_entry_seeded_stop_request_real_second_iteration_reentry_machines(true);
+
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+    assert_eq!(
+        restaged_real_second_iteration_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+
+    assert_seeded_stop_request_machine_non_register_surfaces_match_except_live_fetch_surface(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the loaded-program seeded stop-request reentry fallthrough",
+    );
+    for register_index in 0..16usize {
+        assert_eq!(
+            loaded_program_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            restaged_real_second_iteration_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            "register r{register_index} diverged from the exact skip-BIOS seeded stop-request reentry surface"
+        );
+    }
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0300_7EE0
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0x0801_7E29
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        0x6000_003F
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        restaged_real_second_iteration_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        "CPSR diverged from the exact skip-BIOS seeded stop-request reentry surface"
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|saved_program_status_register| saved_program_status_register.bits()),
+        restaged_real_second_iteration_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|saved_program_status_register| saved_program_status_register.bits()),
+        "SPSR diverged from the exact skip-BIOS seeded stop-request reentry surface"
+    );
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&restaged_real_second_iteration_machine);
 }
