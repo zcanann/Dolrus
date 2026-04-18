@@ -6,7 +6,7 @@ use emulation_powerpc_interpreter::{
     execute_move_from_segment_register, execute_move_from_special_purpose_register, execute_move_to_condition_register_fields,
     execute_move_to_indexed_segment_register, execute_move_to_machine_state_register, execute_move_to_segment_register,
     execute_move_to_special_purpose_register, execute_pending_decrementer_exception, execute_return_from_interrupt, execute_synchronization_barrier,
-    execute_system_call,
+    execute_system_call, translate_instruction_effective_address,
 };
 
 use crate::{GekkoExecutionState, GekkoMemoryAccess};
@@ -55,7 +55,8 @@ where
     let mut executed_instruction_count = 0;
     while executed_instruction_count < step_budget.instruction_count() {
         let current_instruction_address = execution_state.program_counter();
-        let instruction_word = memory_access.fetch_instruction_u32(current_instruction_address)?;
+        let translated_instruction_address = translate_instruction_effective_address(execution_state, current_instruction_address)?;
+        let instruction_word = memory_access.fetch_instruction_u32(translated_instruction_address)?;
         execute_gekko_instruction_word(execution_state, current_instruction_address, instruction_word, memory_access)?;
         let decrementer_value_before_timing_tick = execution_state.decrementer();
         advance_powerpc_instruction_timing(execution_state);

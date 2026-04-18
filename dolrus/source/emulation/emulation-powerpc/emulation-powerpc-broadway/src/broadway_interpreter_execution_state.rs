@@ -1,10 +1,11 @@
 use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister};
 use emulation_powerpc_interpreter::{
-    PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
-    PowerPcDecrementerExceptionExecutionState, PowerPcExceptionReturnExecutionState, PowerPcInstructionTimingExecutionState,
-    PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState, PowerPcSegmentRegisterMoveExecutionState,
-    PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
+    PowerPcBlockAddressTranslationExecutionState, PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState,
+    PowerPcConditionRegisterMoveExecutionState, PowerPcDecrementerExceptionExecutionState, PowerPcExceptionReturnExecutionState,
+    PowerPcInstructionTimingExecutionState, PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState,
+    PowerPcSegmentRegisterMoveExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState,
+    PowerPcSystemCallExecutionState,
 };
 
 use crate::BroadwayExecutionState;
@@ -27,6 +28,23 @@ impl PowerPcConditionRegisterMoveExecutionState for BroadwayExecutionState {
         program_counter: u32,
     ) {
         self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcBlockAddressTranslationExecutionState for BroadwayExecutionState {
+    fn block_address_translation_context(&self) -> &'static str {
+        "broadway interpreter"
+    }
+
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn bat_register_value(
+        &self,
+        bat_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.bat_register(bat_register_index)
     }
 }
 

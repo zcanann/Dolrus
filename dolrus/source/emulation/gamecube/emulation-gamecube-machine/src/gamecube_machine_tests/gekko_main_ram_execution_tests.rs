@@ -1658,6 +1658,78 @@ fn captures_the_first_main_dol_mem1_write_when_requested() {
 }
 
 #[test]
+fn translates_relocated_fetches_and_data_accesses_through_bats_on_the_gamecube_machine_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 0x9000_3200;
+            general_purpose_registers[4] = 0x1122_3344;
+            general_purpose_registers
+        },
+        0,
+        0x9000_3400,
+    );
+    execution_state
+        .set_bat_register(0, encode_bat_upper_register(0x9000_0000, 0, true, false))
+        .unwrap();
+    execution_state
+        .set_bat_register(1, encode_bat_lower_register(0x0000_0000, 0b10))
+        .unwrap();
+    execution_state
+        .set_bat_register(8, encode_bat_upper_register(0x9000_0000, 0, true, false))
+        .unwrap();
+    execution_state
+        .set_bat_register(9, encode_bat_lower_register(0x0000_0000, 0b10))
+        .unwrap();
+
+    machine
+        .write_main_ram_u32(0x0000_3400, encode_load_word_and_zero_instruction(5, 3, 0))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x0000_3404, encode_store_word_instruction(4, 3, 4))
+        .unwrap();
+    machine.write_main_ram_u32(0x0000_3200, 0xA5EF_1234).unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0xA5EF_1234);
+    assert_eq!(machine.read_main_ram_u32(0x0000_3204).unwrap(), 0x1122_3344);
+    assert_eq!(execution_state.program_counter(), 0x9000_3408);
+}
+
+#[test]
+fn reports_missing_page_translation_for_relocated_gekko_fetches_without_a_matching_bat() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, false),
+        [0; 32],
+        0,
+        0x9000_3400,
+    );
+
+    machine
+        .write_main_ram_u32(0x0000_3400, encode_add_immediate_instruction(5, 0, 0x1234))
+        .unwrap();
+
+    let execution_error = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap_err();
+
+    assert_eq!(
+        execution_error.message(),
+        "gekko interpreter does not yet implement page-table translation for instruction fetch effective address 0x90003400 after BAT lookup"
+    );
+    assert_eq!(execution_state.program_counter(), 0x9000_3400);
+}
+
+#[test]
 fn does_not_fetch_main_ram_when_the_requested_execution_budget_is_zero() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -1705,6 +1777,22 @@ fn encode_add_immediate_instruction(
     immediate_value: i16,
 ) -> u32 {
     (14 << 26) | (destination_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+}
+
+fn encode_load_word_and_zero_instruction(
+    target_register_index: u32,
+    base_register_index: u32,
+    immediate_value: i16,
+) -> u32 {
+    (32 << 26) | (target_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
+}
+
+fn encode_store_word_instruction(
+    source_register_index: u32,
+    base_register_index: u32,
+    immediate_value: i16,
+) -> u32 {
+    (36 << 26) | (source_register_index << 21) | (base_register_index << 16) | u32::from(immediate_value as u16)
 }
 
 fn encode_compare_immediate_instruction(
@@ -1830,6 +1918,22 @@ fn encode_sync_instruction() -> u32 {
 
 fn encode_eieio_instruction() -> u32 {
     (31 << 26) | (854 << 1)
+}
+
+const fn encode_bat_upper_register(
+    effective_base_address: u32,
+    block_length_mask: u32,
+    supervisor_valid: bool,
+    user_valid: bool,
+) -> u32 {
+    (effective_base_address & 0xFFFE_0000) | (block_length_mask << 2) | ((supervisor_valid as u32) << 1) | (user_valid as u32)
+}
+
+const fn encode_bat_lower_register(
+    physical_base_address: u32,
+    protection_bits: u32,
+) -> u32 {
+    (physical_base_address & 0xFFFE_0000) | protection_bits
 }
 
 fn encode_special_purpose_register_field(special_purpose_register_index: u32) -> u32 {

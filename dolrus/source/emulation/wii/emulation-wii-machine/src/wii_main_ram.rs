@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 
 const WII_MAIN_RAM_BASE_ADDRESS: u32 = 0x8000_0000;
+const WII_MAIN_RAM_PHYSICAL_BASE_ADDRESS: u32 = 0x0000_0000;
 const WII_MAIN_RAM_BYTE_COUNT: usize = 0x0180_0000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -90,14 +91,25 @@ impl WiiMainRam {
         start_address: u32,
         byte_count: usize,
     ) -> Result<(usize, usize), DolrusError> {
-        if start_address < WII_MAIN_RAM_BASE_ADDRESS {
+        let start_offset = if (u64::from(start_address) + (byte_count as u64)) <= (self.bytes.len() as u64) {
+            usize::try_from(start_address).map_err(|_| {
+                DolrusError::new(format!(
+                    "wii main RAM could not represent physical address 0x{start_address:08X} as an in-memory offset"
+                ))
+            })?
+        } else if start_address >= WII_MAIN_RAM_BASE_ADDRESS {
+            usize::try_from(start_address - WII_MAIN_RAM_BASE_ADDRESS).map_err(|_| {
+                DolrusError::new(format!(
+                    "wii main RAM could not represent cached MEM1 address 0x{start_address:08X} as an in-memory offset"
+                ))
+            })?
+        } else {
             return Err(DolrusError::new(format!(
-                "wii main RAM address 0x{start_address:08X} is below the MEM1 base address 0x{WII_MAIN_RAM_BASE_ADDRESS:08X}"
+                "wii main RAM address 0x{start_address:08X} is outside the physical MEM1 window 0x{WII_MAIN_RAM_PHYSICAL_BASE_ADDRESS:08X}..0x{:08X} and cached MEM1 window 0x{WII_MAIN_RAM_BASE_ADDRESS:08X}..0x{:08X}",
+                self.bytes.len() as u64,
+                u64::from(WII_MAIN_RAM_BASE_ADDRESS) + (self.bytes.len() as u64)
             )));
-        }
-
-        let start_offset = usize::try_from(start_address - WII_MAIN_RAM_BASE_ADDRESS)
-            .map_err(|_| DolrusError::new(format!("wii main RAM could not represent address 0x{start_address:08X} as an in-memory offset")))?;
+        };
         let end_offset = start_offset.checked_add(byte_count).ok_or_else(|| {
             DolrusError::new(format!(
                 "wii main RAM byte range starting at 0x{start_address:08X} with {byte_count} bytes overflowed the host offset space"
@@ -139,6 +151,17 @@ mod tests {
         assert_eq!(main_ram.read_u8(0x8000_4001).unwrap(), 0xA5);
         assert_eq!(main_ram.read_u16(0x8000_4002).unwrap(), 0xEF01);
         assert_eq!(main_ram.read_bytes(0x8000_4000, 4).unwrap(), &[0x00, 0xA5, 0xEF, 0x01]);
+    }
+
+    #[test]
+    fn aliases_the_physical_mem1_window_to_the_same_backing_storage() {
+        let mut main_ram = WiiMainRam::new();
+
+        main_ram.write_u32(0x0000_4000, 0x1234_5678).unwrap();
+
+        assert_eq!(main_ram.read_u32(0x8000_4000).unwrap(), 0x1234_5678);
+        main_ram.write_u16(0x8000_4002, 0xABCD).unwrap();
+        assert_eq!(main_ram.read_u16(0x0000_4002).unwrap(), 0xABCD);
     }
 
     #[test]
