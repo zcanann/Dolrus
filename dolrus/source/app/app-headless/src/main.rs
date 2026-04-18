@@ -1630,7 +1630,9 @@ mod tests {
                         .unwrap();
                     let packet_line_index = formatted_output.find(packet_line_prefix).unwrap();
                     let waited_line_index = formatted_output
-                        .find("\njoybus-wait session=0 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=")
+                        .find(
+                            "\njoybus-wait session=0 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=0 first-frame=none last-frame=none"
+                        )
                         .unwrap();
                     let blocked_line_index = formatted_output
                         .find("\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer")

@@ -1,0 +1,53 @@
+Session: Surface frame ranges on owner-facing JoyBus wait report lines
+Date: 2026-04-18 12:11:36
+
+Summary:
+- Followed the requested EXECUTION RUNBOOK inputs: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the next task.
+- Avoided GC/Wii internals and stayed on the current owner-facing GBA launch/report milestone in `app-headless`.
+- Picked the next concrete follow-up from the recent multi-frame reporting sessions: `joybus-wait` detail lines still only exposed aggregate completed-frame counts for a step, so coarse steps that both serviced JoyBus work and published frames still hid which frame range that wait covered.
+- Added first/last frame range reporting to `joybus-wait` lines, threaded the per-step range through the detailed formatter, and tightened formatter plus end-to-end assertions around the new output contract.
+
+Why this task:
+- The README priorities favor preserving and improving a practical owner-visible launch/debug loop from app entry to visible pixels.
+- The previous sessions corrected multi-frame accounting and exposed frame ranges on batch and HTML surfaces, but `joybus-wait` lines were still count-only.
+- This was the smallest remaining owner-facing reporting seam in the same milestone area, and it improves inspection of coarse linked-session steps without drifting into GC/Wii work.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter/detailed_report_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Implementation notes:
+- Extended `format_waited_joybus_host_work_line` so `joybus-wait` lines now append `first-frame=` and `last-frame=` fields while keeping the existing count-first prefix stable for current consumers.
+- Threaded the per-step frame range from `HeadlessGbaLinkedSessionSessionStepView` into the detailed report formatter so each wait line reflects the same step-local frame identity already available to other report surfaces.
+- Added a focused formatter regression that asserts a multi-frame wait line renders an explicit frame range.
+- Tightened detailed report and top-level `main.rs` assertions so the new wait-line contract is exercised both at formatter scope and through the app entry path.
+
+Capability advanced:
+- Owner-visible GBA launch/report inspectability.
+- More specifically, linked-session steps that service JoyBus host work now expose the covered completed-frame range directly on the `joybus-wait` line instead of forcing owners to infer that range from later frame-publication batches.
+
+Architecture / scope notes:
+- The change stayed inside `app-headless` reporting/formatting and tests.
+- No GC/Wii implementation internals were touched.
+- Dependency direction stayed valid and no ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless joybus_wait_formatter_describes_completed_frame_ranges -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless detailed_output_lists_blocked_joybus_host_work_lines -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless detailed_output_preserves_step_chronology_between_blocked_joybus_work_and_frame_publications -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless detailed_output_keeps_multi_console_blocked_joybus_batches_in_console_order -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless run_headless_app_with_arguments_reports_non_transfer_joybus_packets_while_transfer_host_work_remains_blocked -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the owner-facing GBA debug surface by checking whether any remaining detailed report lines that summarize mixed coarse-step activity still hide frame identity, or move back to the next browse/open or bootability blocker once this reporting seam is safely landed.

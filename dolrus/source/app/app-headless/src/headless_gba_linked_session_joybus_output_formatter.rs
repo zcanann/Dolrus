@@ -134,6 +134,8 @@ pub(crate) fn format_serviced_joybus_command_batch_lines(blocked_joybus_host_wor
 pub(crate) fn format_waited_joybus_host_work_line(
     blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport,
     completed_frame_publication_count: usize,
+    first_frame_index: Option<u64>,
+    last_frame_index: Option<u64>,
 ) -> String {
     let session_id = blocked_joybus_host_work_report
         .pending_joybus_host_command_requests()
@@ -148,12 +150,14 @@ pub(crate) fn format_waited_joybus_host_work_line(
         .unwrap_or(SessionId(0));
 
     format!(
-        "joybus-wait session={} step={} pending-commands={} serviced-commands={} completed-frame-publications={}",
+        "joybus-wait session={} step={} pending-commands={} serviced-commands={} completed-frame-publications={} first-frame={} last-frame={}",
         session_id.0,
         blocked_joybus_host_work_report.session_step_index(),
         blocked_joybus_host_work_report.pending_joybus_host_command_request_count(),
         blocked_joybus_host_work_report.serviced_joybus_commands().len(),
         completed_frame_publication_count,
+        format_optional_frame_index(first_frame_index),
+        format_optional_frame_index(last_frame_index),
     )
 }
 
@@ -417,6 +421,10 @@ fn format_packet_bytes(packet_bytes: &[u8]) -> String {
     }
 
     encoded_packet
+}
+
+fn format_optional_frame_index(frame_index: Option<u64>) -> String {
+    frame_index.map_or_else(|| "none".to_owned(), |frame_index| frame_index.to_string())
 }
 
 fn distinct_console_count(applied_joybus_packet_updates: &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate]) -> usize {
@@ -751,7 +759,7 @@ mod tests {
     use super::{
         format_applied_joybus_host_transfer_update_batch_lines, format_applied_joybus_mode_update_batch_lines, format_applied_joybus_packet_update_batch_lines,
         format_blocked_joybus_host_work_batch_lines, format_game_boy_player_joybus_command, format_game_boy_player_joybus_response,
-        format_serviced_joybus_command_batch_lines,
+        format_serviced_joybus_command_batch_lines, format_waited_joybus_host_work_line,
     };
     use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::{
         HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
@@ -902,6 +910,19 @@ mod tests {
         assert_eq!(
             formatted_lines[2],
             "joybus-command session=41 step=4 console=2 kind=GameBoyAdvance command=Poll response=Status(0x30)"
+        );
+    }
+
+    #[test]
+    fn joybus_wait_formatter_describes_completed_frame_ranges() {
+        let session_id = SessionId(41);
+        let blocked_report = build_blocked_joybus_host_work_report(session_id);
+
+        let formatted_line = format_waited_joybus_host_work_line(&blocked_report, 3, Some(2), Some(4));
+
+        assert_eq!(
+            formatted_line,
+            "joybus-wait session=41 step=4 pending-commands=2 serviced-commands=2 completed-frame-publications=3 first-frame=2 last-frame=4"
         );
     }
 

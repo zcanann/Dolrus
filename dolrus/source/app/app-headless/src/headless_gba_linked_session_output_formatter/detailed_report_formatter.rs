@@ -76,6 +76,8 @@ pub(crate) fn format_detailed_report(
             detail_lines.push(format_waited_joybus_host_work_line(
                 blocked_joybus_host_work_report,
                 session_step_view.completed_frame_publication_count(),
+                session_step_view.first_frame_index(),
+                session_step_view.last_frame_index(),
             ));
             detail_lines.extend(format_blocked_joybus_host_work_batch_lines(blocked_joybus_host_work_report));
             detail_lines.extend(format_serviced_joybus_command_batch_lines(blocked_joybus_host_work_report));

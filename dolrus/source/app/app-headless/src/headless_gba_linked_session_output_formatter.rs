@@ -662,7 +662,9 @@ mod tests {
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
 
         assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
-        assert!(formatted_output.contains("\njoybus-wait session=94 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=0"));
+        assert!(formatted_output.contains(
+            "\njoybus-wait session=94 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=0 first-frame=none last-frame=none"
+        ));
         assert!(formatted_output.contains("\njoybus-blocked-batch session=94 step=0 blocked-commands=1 consoles=1 digest=0x"));
         assert!(
             formatted_output
@@ -751,7 +753,7 @@ mod tests {
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
         let waited_line_index = formatted_output
-            .find("\njoybus-wait session=95 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=1")
+            .find("\njoybus-wait session=95 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=1 first-frame=0 last-frame=0")
             .unwrap();
         let blocked_line_index = formatted_output
             .find("\njoybus-blocked session=95 step=0 console=0 kind=GameBoyAdvance command=Transfer")
@@ -799,7 +801,7 @@ mod tests {
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
         let waited_line_index = formatted_output
-            .find("\njoybus-wait session=96 step=0 pending-commands=2 serviced-commands=2 completed-frame-publications=0")
+            .find("\njoybus-wait session=96 step=0 pending-commands=2 serviced-commands=2 completed-frame-publications=0 first-frame=none last-frame=none")
             .unwrap();
         let blocked_batch_line_index = formatted_output
             .find("\njoybus-blocked-batch session=96 step=0 blocked-commands=2 consoles=2 digest=0x")
