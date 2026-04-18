@@ -19,6 +19,7 @@ pub struct BroadwayExecutionState {
     hid1_register: u32,
     hid2_register: u32,
     processor_version_register: u32,
+    sdr1: u32,
     sprg_registers: [u32; 4],
     srr0: u32,
     srr1: u32,
@@ -47,6 +48,7 @@ impl BroadwayExecutionState {
             hid1_register: BROADWAY_HID1_REGISTER,
             hid2_register: BROADWAY_HID2_REGISTER,
             processor_version_register: BROADWAY_PROCESSOR_VERSION_REGISTER,
+            sdr1: 0,
             sprg_registers: [0; 4],
             srr0: 0,
             srr1: 0,
@@ -164,6 +166,10 @@ impl BroadwayExecutionState {
         self.processor_version_register
     }
 
+    pub const fn sdr1(&self) -> u32 {
+        self.sdr1
+    }
+
     pub const fn count_register(&self) -> u32 {
         self.count_register
     }
@@ -247,6 +253,13 @@ impl BroadwayExecutionState {
         hid2_register: u32,
     ) {
         self.hid2_register = hid2_register;
+    }
+
+    pub fn set_sdr1(
+        &mut self,
+        sdr1: u32,
+    ) {
+        self.sdr1 = sdr1;
     }
 
     pub fn sprg_register(

@@ -7,6 +7,7 @@ pub const POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX:
 pub const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
 pub const POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 9;
 pub const POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 22;
+pub const POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 25;
 pub const POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 528;
 pub const POWERPC_INSTRUCTION_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 529;
 pub const POWERPC_INSTRUCTION_BAT1_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 530;
@@ -59,6 +60,8 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn hid2_register_value(&self) -> u32;
 
     fn processor_version_register_value(&self) -> u32;
+
+    fn sdr1_value(&self) -> u32;
 
     fn srr0_value(&self) -> u32;
 
@@ -122,6 +125,11 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn set_hid2_register_value(
         &mut self,
         hid2_register: u32,
+    );
+
+    fn set_sdr1_value(
+        &mut self,
+        sdr1: u32,
     );
 
     fn set_srr0_value(
@@ -188,6 +196,7 @@ where
         POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.hid1_register_value(),
         POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.hid2_register_value(),
         POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.processor_version_register_value(),
+        POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.sdr1_value(),
         POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX..=POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX => {
             execution_state.sprg_register_value((special_purpose_register_index - POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX) as usize)?
         }
@@ -251,6 +260,9 @@ where
         POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX => {
             execution_state.set_hid2_register_value(write_powerpc_hid2_value(execution_state.hid2_register_value(), source_register_value));
         }
+        POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            execution_state.set_sdr1_value(source_register_value);
+        }
         POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX..=POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX => {
             execution_state.set_sprg_register_value(
                 (special_purpose_register_index - POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX) as usize,
@@ -290,7 +302,7 @@ fn unsupported_special_purpose_register_move_error(
     current_instruction_address: u32,
 ) -> DolrusError {
     DolrusError::new(format!(
-        "{execution_context} only supports fixed-point exception register, count-register, decrementer, link-register, IBAT0-3/DBAT0-3, HID0/HID1/HID2, PVR, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        "{execution_context} only supports fixed-point exception register, count-register, decrementer, link-register, IBAT0-3/DBAT0-3, HID0/HID1/HID2, PVR, SDR1, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
     ))
 }
 
@@ -318,6 +330,7 @@ fn special_purpose_register_move_requires_supervisor_privilege(special_purpose_r
             | POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX
@@ -378,7 +391,8 @@ mod tests {
         POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
         POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX,
         POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
-        PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_from_special_purpose_register, execute_move_to_special_purpose_register,
+        POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_from_special_purpose_register,
+        execute_move_to_special_purpose_register,
     };
     use crate::PowerPcProgramExceptionExecutionState;
 
@@ -396,6 +410,7 @@ mod tests {
         hid1_register: u32,
         hid2_register: u32,
         processor_version_register: u32,
+        sdr1: u32,
         srr0: u32,
         srr1: u32,
         time_base: u64,
@@ -418,6 +433,7 @@ mod tests {
                 hid1_register: 0x8000_0000,
                 hid2_register: 0xE000_0000,
                 processor_version_register: 0x0008_7000,
+                sdr1: 0,
                 srr0: 0,
                 srr1: 0,
                 time_base: 0,
@@ -506,6 +522,10 @@ mod tests {
 
         fn processor_version_register_value(&self) -> u32 {
             self.processor_version_register
+        }
+
+        fn sdr1_value(&self) -> u32 {
+            self.sdr1
         }
 
         fn srr0_value(&self) -> u32 {
@@ -611,6 +631,13 @@ mod tests {
             hid2_register: u32,
         ) {
             self.hid2_register = hid2_register;
+        }
+
+        fn set_sdr1_value(
+            &mut self,
+            sdr1: u32,
+        ) {
+            self.sdr1 = sdr1;
         }
 
         fn set_srr0_value(
@@ -784,6 +811,22 @@ mod tests {
         assert_eq!(execution_state.bat_registers[0], 0x9000_1FFE);
         assert_eq!(execution_state.bat_registers[15], 0x1000_0002);
         assert_eq!(execution_state.program_counter, 0x8000_3110);
+    }
+
+    #[test]
+    fn move_from_and_to_sdr1_uses_modeled_storage() {
+        let mut execution_state = TestExecutionState {
+            sdr1: 0x1234_0000,
+            ..TestExecutionState::default()
+        };
+        execution_state.general_purpose_registers[4] = 0x5678_0000;
+
+        execute_move_from_special_purpose_register(&mut execution_state, 0x8000_3100, 0x7D9902A6, 12, POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX).unwrap();
+        execute_move_to_special_purpose_register(&mut execution_state, 0x8000_3104, 0x7C99FBA6, 4, POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX).unwrap();
+
+        assert_eq!(execution_state.general_purpose_registers[12], 0x1234_0000);
+        assert_eq!(execution_state.sdr1, 0x5678_0000);
+        assert_eq!(execution_state.program_counter, 0x8000_3108);
     }
 
     #[test]

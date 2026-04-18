@@ -245,6 +245,10 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         self.processor_version_register()
     }
 
+    fn sdr1_value(&self) -> u32 {
+        self.sdr1()
+    }
+
     fn srr0_value(&self) -> u32 {
         self.srr0()
     }
@@ -337,6 +341,13 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         hid2_register: u32,
     ) {
         self.set_hid2_register(hid2_register);
+    }
+
+    fn set_sdr1_value(
+        &mut self,
+        sdr1: u32,
+    ) {
+        self.set_sdr1(sdr1);
     }
 
     fn set_srr0_value(

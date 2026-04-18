@@ -4,10 +4,10 @@ use emulation_powerpc_interpreter::{
     InterpreterStopReason, POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_DECREMENTER_VECTOR_ADDRESS, POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROGRAM_VECTOR_ADDRESS, POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
+    POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROGRAM_VECTOR_ADDRESS, POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
 };
 
 use crate::{
@@ -718,6 +718,45 @@ fn executes_processor_version_register_reads_through_the_wii_machine_fetch_surfa
 }
 
 #[test]
+fn executes_sdr1_moves_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0x5678_0000;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_sdr1(0x1234_0000);
+
+    machine
+        .write_main_ram_u32(
+            0x8000_3400,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            0x8000_3404,
+            encode_move_to_special_purpose_register_instruction(4, POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x1234_0000);
+    assert_eq!(execution_state.sdr1(), 0x5678_0000);
+    assert_eq!(execution_state.program_counter(), 0x8000_3408);
+}
+
+#[test]
 fn executes_hid_register_moves_through_the_wii_machine_fetch_surface() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -1286,6 +1325,36 @@ fn takes_program_exception_for_user_mode_move_from_time_base_special_purpose_reg
     assert_eq!(execution_state.srr1(), 0x4020);
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
     assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDF0);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_PROGRAM_VECTOR_ADDRESS);
+}
+
+#[test]
+fn takes_program_exception_for_user_mode_move_from_sdr1_special_purpose_register_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, false), [0; 32], 0, 0x8000_3400);
+    execution_state.set_sdr1(0x1234_0000);
+
+    machine
+        .write_main_ram_u32(
+            0x8000_3400,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.srr0(), 0x8000_3400);
+    assert_eq!(execution_state.srr1(), 0x4020);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
+    assert_eq!(execution_state.sdr1(), 0x1234_0000);
     assert_eq!(
         execution_state.machine_state_register(),
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
