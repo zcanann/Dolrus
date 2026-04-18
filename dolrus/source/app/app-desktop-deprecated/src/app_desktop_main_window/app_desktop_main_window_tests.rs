@@ -476,6 +476,7 @@ fn build_launch_failure_summary_lines_reports_attempted_launch_metadata() {
             "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
             "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
             "Reason: headless bridge failed".to_owned(),
+            "Retry: available from Output Actions.".to_owned(),
         ]
     );
 }
@@ -496,6 +497,7 @@ fn build_launch_failure_summary_lines_reports_pre_plan_failures() {
             "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
             "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba".to_owned(),
             "Reason: missing BIOS".to_owned(),
+            "Retry: unavailable because the attempt did not produce a reusable launch plan.".to_owned(),
         ]
     );
 }
@@ -2178,6 +2180,43 @@ fn build_persisted_state_includes_the_last_launch_failure() {
     let persisted_state = main_window_state.build_persisted_state();
 
     assert_eq!(persisted_state.last_launch_failure, Some(last_launch_failure));
+}
+
+#[test]
+fn start_launch_for_selected_rom_file_paths_persists_failures_that_happen_before_a_launch_plan_is_built() {
+    let temporary_repository_root = create_temporary_repository_layout("persist-pre-plan-launch-failure");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let mut main_window_state = AppDesktopMainWindowState::new(
+        nested_working_directory,
+        AppDesktopGbaBrowseCatalog {
+            rom_entries: Vec::new(),
+            unavailable_reason: None,
+        },
+    );
+
+    main_window_state.start_launch_for_selected_rom_file_paths(vec![PathBuf::from("C:/")]);
+
+    let persisted_state = load_persisted_main_window_state(&state_file_path)
+        .unwrap()
+        .unwrap();
+    let expected_failure = AppDesktopMainWindowLaunchFailure::new(
+        "app-desktop could not derive a GBA save output path from ROM path 'C:/' because it has no parent directory",
+        vec![PathBuf::from("C:/")],
+        None,
+    );
+
+    assert_eq!(main_window_state.last_launch_failure, Some(expected_failure.clone()));
+    assert_eq!(persisted_state.last_launch_failure, Some(expected_failure));
+    assert_eq!(
+        main_window_state.last_error_message.as_deref(),
+        Some("app-desktop could not derive a GBA save output path from ROM path 'C:/' because it has no parent directory")
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
 
 #[test]

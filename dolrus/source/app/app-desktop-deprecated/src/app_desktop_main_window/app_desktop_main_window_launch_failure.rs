@@ -64,5 +64,14 @@ pub(crate) fn build_launch_failure_summary_lines(launch_failure: &AppDesktopMain
     };
 
     summary_lines.push(format!("Reason: {}", launch_failure.error_message));
+    summary_lines.push(build_launch_failure_retry_summary_line(launch_failure));
     summary_lines
+}
+
+fn build_launch_failure_retry_summary_line(launch_failure: &AppDesktopMainWindowLaunchFailure) -> String {
+    if launch_failure.attempted_launch_plan.is_some() {
+        return "Retry: available from Output Actions.".to_owned();
+    }
+
+    "Retry: unavailable because the attempt did not produce a reusable launch plan.".to_owned()
 }

@@ -1,0 +1,39 @@
+Session: Flush stale GBA Game Pak fetch state on host e-reader scan updates
+Date: 2026-04-17 17:30:17
+
+Summary:
+- Followed the EXECUTION RUNBOOK after rereading the requested architecture docs and the two recent session logs.
+- Chose a GBA core execution seam instead of a third consecutive narrow desktop-launcher recovery pass.
+- Flushed machine-owned Game Pak fetch state when host-driven e-reader scan updates mutate the ROM-visible data register surface.
+
+Why this task:
+- The two most recent lane logs were both on `app-desktop-deprecated` launch-failure persistence, and the README anti-stall rules explicitly push work away from repeated narrow UX polish.
+- The current `app-desktop` path already routes through the headless bridge, so the higher-leverage next move was a GBA hardware behavior fix that affects real execution under the active launch path.
+- Host e-reader scan transitions can swap the Game Pak data-register contents while ARM execution is already in flight. Without clearing the fetch-side machine runtime, sequential instruction execution could keep a stale prefetched word after the host changed the visible register block.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation notes:
+- Split Game Pak runtime clearing into a fetch-state helper plus the existing interrupt-state clearing.
+- Call the fetch-state helper before host-side e-reader scan enable/disable transitions and scanline advances, so visible Game Pak register/data mutations do not leave stale sequential fetch queue entries behind.
+- Added a regression test that executes directly from the e-reader data register region, advances the scanline from the host side, and verifies the second sequential instruction reflects the new scanline block instead of a stale prefetched opcode.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, live cartridge/e-reader host mutations now keep ARM execution synchronized with the current Game Pak-visible data surface instead of retaining stale prefetched instructions.
+
+Architecture / scope notes:
+- The work stayed inside `emulation-gba-machine`.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue tightening live GBA cartridge mutation behavior where host-visible hardware state can change while execution is in flight, especially other ROM-visible Game Pak register surfaces beyond the e-reader scan data path.

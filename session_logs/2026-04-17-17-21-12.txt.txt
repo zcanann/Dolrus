@@ -1,0 +1,41 @@
+Session: Persist pre-plan desktop GBA launch failures and label retryability
+Date: 2026-04-17 17:21:12
+
+Summary:
+- Followed the EXECUTION RUNBOOK after rereading the requested architecture docs and the two recent session logs.
+- Chose the remaining first-launch recovery gap in `app-desktop-deprecated` instead of moving into GC/Wii internals or spending another session on unrelated UI polish.
+- Persisted failed GBA launches that abort before a reusable launch plan is built, and surfaced whether the recorded failure is retryable in the launch-failure summary.
+
+Why this task:
+- The previous session made failed-launch retry survive restart, but only when the failure had already produced a reusable `attempted_launch_plan`.
+- That left a real owner-visible hole in the browse/open path: launch setup failures were still lost on restart, so the app could not explain the last failure state consistently.
+- This was the next smallest launcher-focused unblocker that improved first-launch error recovery without touching GC/Wii areas that may already be active in parallel.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_failure.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Implementation notes:
+- Added a retry-status line to the launch-failure summary so the UI explicitly distinguishes between reusable-plan failures and pre-plan failures.
+- Routed `start_launch_for_selected_rom_file_paths` pre-plan errors through a dedicated helper that records the failure, updates `last_error_message`, and persists state immediately.
+- Added a regression test that exercises a launch failure before plan construction and verifies the persisted state file retains `last_launch_failure`.
+- Updated launch-failure summary tests to cover the new retry-status messaging.
+
+Capability advanced:
+- Usable launch path.
+- More specifically, first-launch GBA setup failures now survive restart and tell the owner whether retry is available from the docked output actions.
+
+Architecture / scope notes:
+- The work stayed inside `app-desktop-deprecated`.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Move off this narrow launcher seam unless another concrete first-launch blocker appears, likely by returning to the next owner-visible GBA browse/open or core bootability gap.

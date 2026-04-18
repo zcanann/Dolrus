@@ -46,58 +46,86 @@ impl GbaMachine {
         &mut self,
         provisioned_save_type: Option<GbaCartridgeSaveType>,
     ) -> Result<(), DolrusError> {
-        let e_reader_was_provisioned = self.memory_map.cartridge_provisioned_e_reader()?;
         self.memory_map
             .provision_cartridge_save_type(provisioned_save_type)?;
-        self.clear_machine_owned_game_pak_runtime_state_if_interrupt_source_removed(e_reader_was_provisioned)
+        self.clear_machine_owned_game_pak_runtime_state()
     }
 
     pub fn provision_cartridge_rtc_backed_gpio(
         &mut self,
         rtc_backed_gpio_enabled: bool,
     ) -> Result<(), DolrusError> {
+        let rtc_backed_gpio_was_enabled = self.memory_map.cartridge_provisioned_rtc_gpio()?;
         self.memory_map
-            .provision_cartridge_rtc_backed_gpio(rtc_backed_gpio_enabled)
+            .provision_cartridge_rtc_backed_gpio(rtc_backed_gpio_enabled)?;
+        if rtc_backed_gpio_was_enabled != rtc_backed_gpio_enabled {
+            self.clear_machine_owned_game_pak_fetch_state();
+        }
+
+        Ok(())
     }
 
     pub fn provision_cartridge_light_sensor(
         &mut self,
         light_sensor_enabled: bool,
     ) -> Result<(), DolrusError> {
+        let light_sensor_was_enabled = self.memory_map.cartridge_provisioned_light_sensor()?;
         self.memory_map
-            .provision_cartridge_light_sensor(light_sensor_enabled)
+            .provision_cartridge_light_sensor(light_sensor_enabled)?;
+        if light_sensor_was_enabled != light_sensor_enabled {
+            self.clear_machine_owned_game_pak_fetch_state();
+        }
+
+        Ok(())
     }
 
     pub fn provision_cartridge_gyro_sensor(
         &mut self,
         gyro_sensor_enabled: bool,
     ) -> Result<(), DolrusError> {
+        let gyro_sensor_was_enabled = self.memory_map.cartridge_provisioned_gyro_sensor()?;
         self.memory_map
-            .provision_cartridge_gyro_sensor(gyro_sensor_enabled)
+            .provision_cartridge_gyro_sensor(gyro_sensor_enabled)?;
+        if gyro_sensor_was_enabled != gyro_sensor_enabled {
+            self.clear_machine_owned_game_pak_fetch_state();
+        }
+
+        Ok(())
     }
 
     pub fn provision_cartridge_rumble(
         &mut self,
         rumble_enabled: bool,
     ) -> Result<(), DolrusError> {
-        self.memory_map.provision_cartridge_rumble(rumble_enabled)
+        let rumble_was_enabled = self.memory_map.cartridge_provisioned_rumble()?;
+        self.memory_map.provision_cartridge_rumble(rumble_enabled)?;
+        if rumble_was_enabled != rumble_enabled {
+            self.clear_machine_owned_game_pak_fetch_state();
+        }
+
+        Ok(())
     }
 
     pub fn provision_cartridge_e_reader(
         &mut self,
         e_reader_enabled: bool,
     ) -> Result<(), DolrusError> {
-        let e_reader_was_provisioned = self.memory_map.cartridge_provisioned_e_reader()?;
         self.memory_map.provision_cartridge_e_reader(e_reader_enabled)?;
-        self.clear_machine_owned_game_pak_runtime_state_if_interrupt_source_removed(e_reader_was_provisioned)
+        self.clear_machine_owned_game_pak_runtime_state()
     }
 
     pub fn provision_cartridge_tilt_sensor(
         &mut self,
         tilt_sensor_enabled: bool,
     ) -> Result<(), DolrusError> {
+        let tilt_sensor_was_enabled = self.memory_map.cartridge_provisioned_tilt_sensor()?;
         self.memory_map
-            .provision_cartridge_tilt_sensor(tilt_sensor_enabled)
+            .provision_cartridge_tilt_sensor(tilt_sensor_enabled)?;
+        if tilt_sensor_was_enabled != tilt_sensor_enabled {
+            self.clear_machine_owned_game_pak_fetch_state();
+        }
+
+        Ok(())
     }
 
     pub fn set_cartridge_light_sensor_luminance_level(
@@ -138,6 +166,7 @@ impl GbaMachine {
         &mut self,
         scan_enabled: bool,
     ) -> Result<(), DolrusError> {
+        self.clear_machine_owned_game_pak_fetch_state();
         let game_pak_interrupt_request = self
             .memory_map
             .set_cartridge_e_reader_scan_enabled(scan_enabled)?;
@@ -162,6 +191,7 @@ impl GbaMachine {
     }
 
     pub fn advance_cartridge_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
+        self.clear_machine_owned_game_pak_fetch_state();
         let game_pak_interrupt_request = self.memory_map.advance_cartridge_e_reader_scanline()?;
         if game_pak_interrupt_request.requested() {
             return self.request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(game_pak_interrupt_request.additional_irq_entry_delay_cycles());
@@ -235,10 +265,14 @@ impl GbaMachine {
     }
 
     fn clear_machine_owned_game_pak_runtime_state(&mut self) -> Result<(), DolrusError> {
+        self.clear_machine_owned_game_pak_fetch_state();
+        self.clear_machine_owned_game_pak_interrupt_state()
+    }
+
+    fn clear_machine_owned_game_pak_fetch_state(&mut self) {
         self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
-        self.clear_machine_owned_game_pak_interrupt_state()
     }
 
     fn clear_machine_owned_game_pak_interrupt_state(&mut self) -> Result<(), DolrusError> {
@@ -257,17 +291,6 @@ impl GbaMachine {
             );
             Ok(())
         })?;
-
-        Ok(())
-    }
-
-    fn clear_machine_owned_game_pak_runtime_state_if_interrupt_source_removed(
-        &mut self,
-        e_reader_was_provisioned: bool,
-    ) -> Result<(), DolrusError> {
-        if e_reader_was_provisioned && !self.memory_map.cartridge_provisioned_e_reader()? {
-            self.clear_machine_owned_game_pak_runtime_state()?;
-        }
 
         Ok(())
     }

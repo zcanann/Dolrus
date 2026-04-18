@@ -1,0 +1,40 @@
+Session: Remove special-case Game Pak runtime preservation across host cartridge reprovisioning
+Date: 2026-04-17 17:45:22
+
+Summary:
+- Followed the CONTROLLED BURN RUNBOOK after rereading `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Chose a GBA-core cleanup in `emulation-gba-machine` instead of another launcher-focused pass or any GC/Wii internals.
+- Removed special-case logic that tried to preserve live Game Pak runtime state across host-driven cartridge save-type and e-reader reprovisioning, and replaced it with unconditional Game Pak runtime clearing.
+
+Why this task:
+- The recent GBA sessions were already tightening stale Game Pak fetch behavior around host e-reader mutations.
+- `game_pak.rs` still carried a narrower preservation path that only cleared machine-owned runtime when an interrupt source disappeared, which kept extra branching around a host-only mutation seam.
+- Save-type and e-reader reprovisioning are host orchestration operations, not hardware actions the emulated ARM core should survive with live prefetched execution state intact. Keeping that preservation logic around was unnecessary complexity in an active bring-up area.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation notes:
+- Deleted `clear_machine_owned_game_pak_runtime_state_if_interrupt_source_removed`.
+- Changed `provision_cartridge_save_type` to clear Game Pak fetch and interrupt state unconditionally after host reprovisioning.
+- Changed `provision_cartridge_e_reader` to do the same.
+- Added regressions that seed live sequential fetch state, then verify save-type reprovisioning and e-reader provisioning both clear the machine-owned Game Pak fetch surface.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, host-driven cartridge topology changes no longer preserve stale Game Pak execution state behind an interrupt-source-specific special case.
+
+Architecture / scope notes:
+- The work stayed inside `emulation-gba-machine`.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue removing host-mutation preservation behavior from other Game Pak hardware configuration seams if they also leave unnecessary live execution state behind, especially other GPIO-backed cartridge device toggles.
