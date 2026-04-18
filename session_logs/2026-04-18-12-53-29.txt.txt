@@ -1,0 +1,42 @@
+Session: 2026-04-18 12:53:29
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-12-42-39.txt.txt
+- session_logs/2026-04-18-12-35-20.txt.txt
+
+Task selection:
+- Chose the next smallest high-leverage GBA task around BIOS/HLE reset semantics rather than GC/Wii work.
+- Recent sessions had already tightened exact-state stop-wake and soft-reset cartridge preservation.
+- The next meaningful seam was RegisterRamReset: it clears machine-owned RAM/register state, but unlike full boot it should preserve loaded media and live cartridge hardware state.
+
+Work completed:
+- Added `arm_register_ram_reset_preserves_loaded_media_and_live_cartridge_hardware_state` to the no-BIOS HLE RegisterRamReset execution tests.
+- Seeded a loaded cartridge with Flash1M save media, RTC-backed GPIO state, e-Reader state, rumble, light sensor, gyro, and tilt state.
+- Exercised `RegisterRamReset` with `reset_flags = 0xFF`.
+- Asserted that machine-owned reset surfaces still reset as expected:
+  - EWRAM byte clear
+  - `SIOCNT` reset
+  - `DISPCNT` reset
+- Asserted that cartridge/media state remains live across the reset:
+  - flash save contents preserved
+  - RTC state preserved
+  - GPIO control/direction/data preserved
+  - e-Reader activation/enabled state preserved
+  - rumble active state preserved
+  - light/gyro/tilt sensor samples preserved
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_register_reset_tests.rs
+
+Verification:
+- From `dolrus/`: `cargo test -p emulation-gba-machine arm_register_ram_reset_preserves_loaded_media_and_live_cartridge_hardware_state`
+- From `dolrus/`: `cargo test --workspace`
+
+Result:
+- Both verification commands passed.
+- This locks the distinction between RegisterRamReset and full program boot/reset behavior, reducing risk of future regressions in GBA startup/reset handling.
