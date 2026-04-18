@@ -1,0 +1,31 @@
+Session: 2026-04-18 09:04:39
+
+Summary
+- Continued on the current headless GBA milestone instead of switching back to GC/Wii internals.
+- Closed the zero-target run-mode consistency gap so step-0 owner mutations are honored even when the requested run target is zero for visible-frame and JoyBus-host-wait modes, alongside the fixed-step path.
+- Added the missing completed-frame zero-target regression so all zero-target headless run modes now have explicit coverage for step-0 program invalidation behavior.
+
+Why this task
+- `app-headless` remains the fastest real-client GBA path in the current milestone, so correctness around zero-target automation/reporting is high leverage.
+- The previous session fixed the fixed-step zero-target case, but repo state still showed adjacent zero-target paths being tightened in-flight; finishing that matrix was the smallest coherent follow-up.
+- These dry-run and zero-target flows matter for owner-visible inspection/reporting because they decide whether step-0 mutations actually take effect before media/state snapshots are emitted.
+
+Changes
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/session_step_execution.rs` so zero-target visible-frame and zero-target pending-JoyBus-host-work runs apply step-0 owner updates before returning.
+- Added `run_gba_linked_session_completed_frame_targets_apply_step_zero_program_updates_even_when_target_is_zero` in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`.
+- Verified the matching zero-target regressions for completed-frame, visible-frame, fixed-step, and JoyBus-host-wait run modes now all pass together.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p app-headless step_zero_program_updates_even_when_target_is_zero`
+- `cargo test --workspace`
+
+Capability advanced
+- This improves headless GBA automation/reporting correctness by making zero-target runs behave like real step-0 dry runs instead of silently skipping owner mutations, which keeps immediate media/state inspection trustworthy.
+
+Repo state
+- Verified `master` was clean and synced with `origin/master` after the work.
+- Current head commit: `2311a818 Honor step-zero owner updates for zero-target GBA runs`
+
+Next
+- Return to the next owner-visible GBA behavior seam rather than staying in zero-target reporting polish unless another inconsistency appears in a real launch or inspection flow.
