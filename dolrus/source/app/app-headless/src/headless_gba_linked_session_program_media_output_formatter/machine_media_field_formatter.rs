@@ -297,7 +297,7 @@ fn format_serial_transfer_surface(active_transfer: &GbaSerialTransferRequest) ->
     }
 }
 
-pub(super) fn format_machine_cartridge_hardware_fragment(
+pub(crate) fn format_machine_cartridge_hardware_fragment(
     machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>
 ) -> String {
     format_machine_cartridge_hardware_fragment_with_prefix("", machine_cartridge_hardware_snapshot)

@@ -331,7 +331,11 @@ fn run_gba_linked_session_visible_frame_targets_ignore_pre_run_publications_inva
                     .pre_run_completed_frame_publication_batch_reports()
                     .is_empty()
             );
-            assert!(run_outcome.completed_frame_publication_batch_reports().is_empty());
+            assert!(
+                run_outcome
+                    .completed_frame_publication_batch_reports()
+                    .is_empty()
+            );
             assert_eq!(run_outcome.completed_frame_publication_count(), 0);
             assert_eq!(run_outcome.session_step_count(), 1);
             assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);

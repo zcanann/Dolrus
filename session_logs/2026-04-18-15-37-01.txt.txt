@@ -1,0 +1,48 @@
+Session focus: owner-facing GBA launch/debug visibility in `app-headless`, specifically surfacing live cartridge hardware state in the HTML viewer so blank or stalled startup runs remain inspectable without reading raw diagnostic text.
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent lane logs:
+  - `session_logs/2026-04-18-15-14-05.txt.txt`
+  - `session_logs/2026-04-18-14-56-08.txt.txt`
+
+Why this task:
+- I first investigated the likely next GBA-core seam around skip-BIOS `007 - Everything or Nothing`, because current owner captures showed it stuck in a blank EEPROM poll loop.
+- Comparing Dolrus EEPROM behavior against local mGBA and existing machine tests showed the busy-poll path was already structurally covered, and the captured `settle` countdown looked more like a long-but-valid wait than an obvious correctness regression.
+- The higher-leverage bounded follow-up was owner-facing visibility: the text `final-media` diagnostic already exposed EEPROM/cartridge hardware state, but the HTML viewer artifact did not. That made long blank startup runs materially harder to inspect from the main bring-up artifact.
+
+Changes made:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  - Re-exported the existing cartridge hardware formatter for reuse outside the line formatter path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_field_formatter.rs`
+  - Widened `format_machine_cartridge_hardware_fragment` visibility to `pub(crate)` so other headless owner-output surfaces can share the same formatting.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs`
+  - Added `cartridge_hardware_label` to the frame-grid console view.
+  - Reused the existing cartridge hardware formatter to populate a single owner-facing label from the final machine media snapshot.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+  - Added a new `Cartridge HW` metadata block to each console card.
+  - Added a focused test that verifies EEPROM busy/read-pending state is rendered into the viewer metadata.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`
+  - Filled the new frame-grid field in the bitmap test helper.
+- `cargo fmt` also rewrapped one assertion in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`.
+
+Owner-visible result:
+- The HTML viewer now surfaces live cartridge hardware state with the same formatting style used by `final-media`.
+- For EEPROM-backed stalls or long startup waits, the viewer can now show fragments such as:
+  - `eeprom=(cmd=ReadPending,busy=1,settle=113000,read_bits_remaining=0,read_bit_addr=0x000000C0,write_bit_addr=0x00000100,size=512B)`
+- This directly improves the owner-visible browse/open debug loop because the main viewer artifact now preserves actionable cartridge-state context when a run stays blank.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test -q -p app-headless html_viewer_writer_surfaces_final_cartridge_hardware_state_per_console`
+  - `cargo test -q -p app-headless html_viewer_writer_surfaces_final_display_state_per_console`
+  - `cargo test -q -p app-headless bitmap_capture_writer_keeps_blank_slots_in_the_square_grid_for_unpublished_consoles`
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Result: passed.
+
+Capability advanced:
+- Usable launch path / owner-facing GBA debug loop. Blank or slow-to-unblank GBA runs now retain cartridge hardware context in the HTML viewer instead of forcing the owner to fall back to raw diagnostic text.

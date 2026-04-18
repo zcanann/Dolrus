@@ -92,7 +92,7 @@ fn build_gba_linked_session_html_viewer_document(
 
         let _ = write!(
             html_document,
-            "<article class=\"console-card\"><div class=\"console-card__header\"><div><h2 class=\"console-card__title\">Console {}</h2><div class=\"console-card__status\">{}</div></div><div class=\"console-card__badge\">{}</div></div><canvas class=\"console-card__frame\" id=\"console-canvas-{}\" width=\"{}\" height=\"{}\"></canvas><div class=\"console-card__meta\"><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Boot</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Media</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Display</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Display Status</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Pressed Keys</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Input Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">JoyBus</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last JoyBus Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Save Writeback</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Save Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Captured Scanlines</span><span class=\"console-card__meta-value\">{}</span></div></div></article>\n",
+            "<article class=\"console-card\"><div class=\"console-card__header\"><div><h2 class=\"console-card__title\">Console {}</h2><div class=\"console-card__status\">{}</div></div><div class=\"console-card__badge\">{}</div></div><canvas class=\"console-card__frame\" id=\"console-canvas-{}\" width=\"{}\" height=\"{}\"></canvas><div class=\"console-card__meta\"><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Boot</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Media</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Provenance</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">ROM Path</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Display</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Display Status</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Pressed Keys</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Input Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">JoyBus</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last JoyBus Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Cartridge HW</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Save Writeback</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Last Save Step</span><span class=\"console-card__meta-value\">{}</span></div><div class=\"console-card__meta-block\"><span class=\"console-card__meta-label\">Captured Scanlines</span><span class=\"console-card__meta-value\">{}</span></div></div></article>\n",
             console_card.console_index,
             escape_html_text(&publication_status),
             escape_html_text(&frame_badge),
@@ -109,6 +109,7 @@ fn build_gba_linked_session_html_viewer_document(
             escape_html_text(&console_card.last_input_step_label),
             escape_html_text(&console_card.joybus_label),
             escape_html_text(&console_card.last_joybus_step_label),
+            escape_html_text(&console_card.cartridge_hardware_label),
             escape_html_text(&console_card.save_writeback_label),
             escape_html_text(&console_card.last_save_writeback_step_label),
             console_card.captured_scanline_count,
@@ -479,6 +480,42 @@ mod tests {
             )
         );
         assert!(html_document.contains("console-card__meta-label\">Last JoyBus Step</span><span class=\"console-card__meta-value\">5</span>"));
+
+        fs::remove_file(output_file_path).unwrap();
+    }
+
+    #[test]
+    fn html_viewer_writer_surfaces_final_cartridge_hardware_state_per_console() {
+        let output_file_path = create_temporary_output_file_path("final-cartridge-hardware-viewer");
+        let run_outcome = build_test_run_outcome_with_snapshot(
+            HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+                Some(GbaProgramLoadReport::new(GbaMachineBootPath::SkipBios, None, None)),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+                Some("C:/roms/eeprom-test.gba".to_owned()),
+            )
+            .with_cartridge_hardware_snapshot(Some(
+                crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+                    false, false, false, false, false, false, false, 0, 0, 0, false, 0, 0, 0, 0, false,
+                )
+                .with_eeprom_state(Some(emulation_gba_machine::GbaCartridgeEepromState::new(
+                    emulation_gba_machine::GbaCartridgeEepromCommandState::ReadPending,
+                    true,
+                    113_000,
+                    0,
+                    0x0000_00C0,
+                    0x0000_0100,
+                    512,
+                ))),
+            )),
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
+        );
+
+        write_gba_linked_session_html_viewer(&output_file_path, &run_outcome, &[]).unwrap();
+
+        let html_document = fs::read_to_string(&output_file_path).unwrap();
+        assert!(html_document.contains(
+            "console-card__meta-label\">Cartridge HW</span><span class=\"console-card__meta-value\">eeprom=(cmd=ReadPending,busy=1,settle=113000,read_bits_remaining=0,read_bit_addr=0x000000C0,write_bit_addr=0x00000100,size=512B)</span>"
+        ));
 
         fs::remove_file(output_file_path).unwrap();
     }

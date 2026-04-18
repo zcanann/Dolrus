@@ -5,6 +5,7 @@ use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 
 use crate::headless_gba_keypad_text::format_pressed_keys_labels;
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
+use crate::headless_gba_linked_session_program_media_output_formatter::format_machine_cartridge_hardware_fragment;
 use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionLatestJoybusActivity;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
@@ -26,6 +27,7 @@ pub(crate) struct HeadlessGbaLinkedSessionFrameGridConsoleView {
     pub(crate) last_input_step_label: String,
     pub(crate) joybus_label: String,
     pub(crate) last_joybus_step_label: String,
+    pub(crate) cartridge_hardware_label: String,
     pub(crate) save_writeback_label: String,
     pub(crate) last_save_writeback_step_label: String,
 }
@@ -57,6 +59,9 @@ pub(crate) fn build_frame_grid_console_views(
                 .unwrap_or_else(|| ("none".to_owned(), "none".to_owned()));
             let (pressed_keys_label, last_input_step_label) = build_input_labels(run_outcome.last_applied_input_update(console_index));
             let (joybus_label, last_joybus_step_label) = build_joybus_labels(run_outcome.last_applied_joybus_activity(console_index));
+            let cartridge_hardware_label = final_machine_media_view
+                .map(build_cartridge_hardware_label)
+                .unwrap_or_else(|| "none".to_owned());
             let (save_writeback_label, last_save_writeback_step_label) =
                 build_save_writeback_labels(latest_writeback_report_for_console(writeback_reports, console_index));
 
@@ -82,6 +87,7 @@ pub(crate) fn build_frame_grid_console_views(
                 last_input_step_label,
                 joybus_label,
                 last_joybus_step_label,
+                cartridge_hardware_label,
                 save_writeback_label,
                 last_save_writeback_step_label,
             }
@@ -117,6 +123,17 @@ fn build_display_labels(
     };
 
     (format_display_label(machine_display_state), format_display_status_label(machine_display_state))
+}
+
+fn build_cartridge_hardware_label(
+    final_machine_media_view: crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionFinalMachineMediaView<'_>
+) -> String {
+    let formatted_fragment = format_machine_cartridge_hardware_fragment(final_machine_media_view.machine_cartridge_hardware_snapshot());
+    if formatted_fragment.is_empty() {
+        return "none".to_owned();
+    }
+
+    formatted_fragment.trim_start().to_owned()
 }
 
 fn format_boot_path(boot_path: GbaMachineBootPath) -> String {

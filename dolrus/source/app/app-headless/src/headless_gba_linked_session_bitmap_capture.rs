@@ -454,6 +454,7 @@ mod tests {
             last_input_step_label: "none".to_owned(),
             joybus_label: "none".to_owned(),
             last_joybus_step_label: "none".to_owned(),
+            cartridge_hardware_label: "none".to_owned(),
             save_writeback_label: "none".to_owned(),
             last_save_writeback_step_label: "none".to_owned(),
         }
