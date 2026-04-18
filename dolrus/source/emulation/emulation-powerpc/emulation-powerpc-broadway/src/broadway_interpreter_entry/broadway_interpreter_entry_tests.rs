@@ -4,8 +4,9 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_interpreter::{
     InterpreterStepBudget, InterpreterStopReason, POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_DECREMENTER_VECTOR_ADDRESS, POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROGRAM_VECTOR_ADDRESS, POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_DECREMENTER_VECTOR_ADDRESS, POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROGRAM_VECTOR_ADDRESS, POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
@@ -415,6 +416,80 @@ fn executes_decrementer_special_purpose_register_moves_through_general_purpose_r
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
     assert_eq!(execution_state.decrementer(), 0x9000_0015);
     assert_eq!(execution_state.program_counter(), 0x8000_3108);
+}
+
+#[test]
+fn executes_processor_version_register_moves_through_general_purpose_registers() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(
+        0x8000_3100,
+        encode_move_from_special_purpose_register_instruction(12, POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+    )]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x0008_7000);
+    assert_eq!(execution_state.program_counter(), 0x8000_3104);
+}
+
+#[test]
+fn executes_hid_special_purpose_register_moves_through_general_purpose_registers() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0xFFFF_FFFF;
+            general_purpose_registers[5] = 0x1234_5678;
+            general_purpose_registers[6] = 0xABCD_0000;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_hid2_register(0xEA55_0000);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (
+            0x8000_3100,
+            encode_move_from_special_purpose_register_instruction(12, POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_3104,
+            encode_move_from_special_purpose_register_instruction(13, POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_3108,
+            encode_move_from_special_purpose_register_instruction(14, POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_310C,
+            encode_move_to_special_purpose_register_instruction(4, POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_3110,
+            encode_move_to_special_purpose_register_instruction(5, POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+        (
+            0x8000_3114,
+            encode_move_to_special_purpose_register_instruction(6, POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX),
+        ),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(6), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(6, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x0011_C664);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x8000_0000);
+    assert_eq!(execution_state.general_purpose_register(14).unwrap(), 0xEA55_0000);
+    assert_eq!(execution_state.hid0_register(), 0xFFFF_F7FF);
+    assert_eq!(execution_state.hid1_register(), 0x1000_0000);
+    assert_eq!(execution_state.hid2_register(), 0xAACD_0000);
+    assert_eq!(execution_state.program_counter(), 0x8000_3118);
 }
 
 #[test]
@@ -843,7 +918,7 @@ fn rejects_non_link_register_special_purpose_moves_until_more_sprs_are_modeled()
 
     assert_eq!(
         execution_error.message(),
-        "broadway interpreter only supports fixed-point exception register, count-register, decrementer, link-register, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
+        "broadway interpreter only supports fixed-point exception register, count-register, decrementer, link-register, HID0/HID1/HID2, PVR, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
     );
 }
 
@@ -1078,6 +1153,27 @@ fn takes_program_exception_for_user_mode_move_from_time_base_special_purpose_reg
     assert_eq!(execution_state.srr1(), 0x4030);
     assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
     assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDF0);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_PROGRAM_VECTOR_ADDRESS);
+}
+
+#[test]
+fn takes_program_exception_for_user_mode_move_from_processor_version_special_purpose_register() {
+    let mut execution_state = BroadwayExecutionState::new(MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true), [0; 32], 0, 0x8000_3100);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(
+        0x8000_3100,
+        encode_move_from_special_purpose_register_instruction(12, POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+    )]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.srr0(), 0x8000_3100);
+    assert_eq!(execution_state.srr1(), 0x4030);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
     assert_eq!(
         execution_state.machine_state_register(),
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)

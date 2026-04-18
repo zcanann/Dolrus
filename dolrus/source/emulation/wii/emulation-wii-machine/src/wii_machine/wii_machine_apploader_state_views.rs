@@ -11,7 +11,6 @@ impl WiiMachine {
     pub(crate) fn read_apploader_callback_completion_state(&self) -> Result<WiiMachineApploaderCallbackCompletionState, DolrusError> {
         WiiMachineApploaderCallbackCompletionState::from_boot_state_values(
             self.broadway_boot_state.apploader_phase(),
-            self.broadway_boot_state.machine_state_register(),
             self.broadway_boot_state.general_purpose_register(1)?,
             self.broadway_boot_state.general_purpose_register(3)?,
             self.broadway_boot_state.call_return_value_is_available(),

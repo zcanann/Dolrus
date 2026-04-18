@@ -1,5 +1,10 @@
 use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
+pub(crate) const BROADWAY_HID0_REGISTER: u32 = 0x0011_C664;
+pub(crate) const BROADWAY_HID1_REGISTER: u32 = 0x8000_0000;
+pub(crate) const BROADWAY_HID2_REGISTER: u32 = 0xE000_0000;
+pub(crate) const BROADWAY_PROCESSOR_VERSION_REGISTER: u32 = 0x0008_7000;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BroadwayModel {
     pub default_machine_state_register: MachineStateRegister,

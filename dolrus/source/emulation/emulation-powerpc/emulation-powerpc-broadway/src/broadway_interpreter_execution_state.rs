@@ -222,6 +222,22 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         self.link_register()
     }
 
+    fn hid0_register_value(&self) -> u32 {
+        self.hid0_register()
+    }
+
+    fn hid1_register_value(&self) -> u32 {
+        self.hid1_register()
+    }
+
+    fn hid2_register_value(&self) -> u32 {
+        self.hid2_register()
+    }
+
+    fn processor_version_register_value(&self) -> u32 {
+        self.processor_version_register()
+    }
+
     fn srr0_value(&self) -> u32 {
         self.srr0()
     }
@@ -285,6 +301,27 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         link_register: u32,
     ) {
         self.set_link_register(link_register);
+    }
+
+    fn set_hid0_register_value(
+        &mut self,
+        hid0_register: u32,
+    ) {
+        self.set_hid0_register(hid0_register);
+    }
+
+    fn set_hid1_register_value(
+        &mut self,
+        hid1_register: u32,
+    ) {
+        self.set_hid1_register(hid1_register);
+    }
+
+    fn set_hid2_register_value(
+        &mut self,
+        hid2_register: u32,
+    ) {
+        self.set_hid2_register(hid2_register);
     }
 
     fn set_srr0_value(

@@ -1,0 +1,29 @@
+Session: 2026-04-17 17:47:53
+Lane: gc_wii
+Capability advanced: GC/Wii boot-state inspection cleanup by removing unused apploader callback completion register baggage, so the shared boot-facing test surfaces track only the completion facts the current architecture actually consumes.
+
+Summary:
+- Trimmed `GameCubeMachineApploaderCallbackCompletionState` down to callback kind plus optional return value, removing stored Gekko register snapshots that were never observed after construction.
+- Trimmed `WiiMachineApploaderCallbackCompletionState` down to apploader phase, validated stack pointer, and optional return value, removing the unused stored MSR snapshot while keeping the existing stack-pointer validation.
+- Simplified the GC/Wii apploader state-view readers to stop fetching completion-time registers that the completion-state types no longer retain, and updated the completion-state assertions to match the leaner state shape.
+
+Files changed this session:
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_callback_completion_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_callback_completion_state_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_apploader_state_views.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/wii_machine_apploader_callback_completion_state.rs`
+- `session_logs_gc_wii/2026-04-17-17-47-53.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- This was a controlled-burn pass on GC/Wii-adjacent boot plumbing, not a milestone expansion: the removed fields were test-surface baggage that looked more like full CPU snapshot retention than the narrower typed completion contracts Dolrus currently uses.
+- Left the pre-existing shared PPC lane edits from the immediately prior GC/Wii sessions untouched, as well as the unrelated untracked GBA lane files, because they appear to belong to concurrent work rather than this cleanup unit.
+- No ADR was needed because this does not change a layer boundary or lock in a new architecture decision; it only aligns the completion-state helpers with their actual consumers.
+
+Most likely next step:
+- Continue the GC/Wii controlled-burn pass around boot inspection/test surfaces by removing the next piece of unused register snapshot state or redundant assertion shape that is no longer carrying owner-visible value.

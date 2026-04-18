@@ -1,0 +1,37 @@
+Session: 2026-04-17 18:02:53
+Lane: gc_wii
+Capability advanced: GC/Wii boot-facing PPC control-register bring-up by modeling HID0/HID1/HID2 across the shared interpreter and both Gekko/Broadway machine fetch surfaces, so early console code can observe and rewrite the expected implementation-dependent CPU state instead of hitting an unsupported SPR seam.
+
+Summary:
+- Added shared `mfspr`/`mtspr` support for `HID0`, `HID1`, and `HID2`, keeping the work scoped to the existing privileged SPR path next to the earlier `PVR`, `DEC`, `SPRG`, `SRR`, and time-base handling.
+- Added Gekko and Broadway execution-state storage plus model defaults for HID registers, using console-specific HID0 defaults (`0x0011_C464` for GameCube and `0x0011_C664` for Wii) with shared HID1/HID2 defaults.
+- Matched the current bring-up semantics to Dolphin’s light-weight register behavior where that was cheap and boot-relevant: `HID0.ICFI` self-clears on write, HID1 only keeps writable top bits, and HID2 preserves the old DMA queue nibble while accepting the currently modeled writable fields.
+- Added shared interpreter coverage plus GameCube and Wii fetch-surface regressions for HID register reads/writes and user-mode privileged-program-exception behavior.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_model.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_model.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_special_purpose_register_moves.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-18-02-53.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the pre-existing GC/Wii lane edits from the two earlier uncommitted sessions in place and validated them together with this HID unit, because they are part of the same lane’s shared PPC and apploader cleanup arc.
+- Left the unrelated untracked GBA integration-test files untouched because they appear to belong to concurrent non-GC/Wii work rather than this lane.
+- No ADR was needed because this extends an existing shared PPC execution seam without changing crate boundaries or locking in a new architecture split.
+
+Most likely next step:
+- Continue the shared GC/Wii PPC control-surface bring-up with the next boot-adjacent privileged register family, most likely BATs or another implementation-dependent register that early console startup code uses before broader MMU/caching behavior is modeled.

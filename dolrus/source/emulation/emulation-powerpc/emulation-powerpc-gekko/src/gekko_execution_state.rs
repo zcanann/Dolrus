@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcConditionRegister, PowerPcFixedPointExceptionRegister};
 
 use crate::GekkoLaunchState;
+use crate::gekko_model::{GEKKO_HID0_REGISTER, GEKKO_HID1_REGISTER, GEKKO_HID2_REGISTER, GEKKO_PROCESSOR_VERSION_REGISTER};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GekkoExecutionState {
@@ -13,6 +14,10 @@ pub struct GekkoExecutionState {
     decrementer: u32,
     pending_decrementer_exception: bool,
     link_register: u32,
+    hid0_register: u32,
+    hid1_register: u32,
+    hid2_register: u32,
+    processor_version_register: u32,
     sprg_registers: [u32; 4],
     srr0: u32,
     srr1: u32,
@@ -36,6 +41,10 @@ impl GekkoExecutionState {
             decrementer: 0,
             pending_decrementer_exception: false,
             link_register,
+            hid0_register: GEKKO_HID0_REGISTER,
+            hid1_register: GEKKO_HID1_REGISTER,
+            hid2_register: GEKKO_HID2_REGISTER,
+            processor_version_register: GEKKO_PROCESSOR_VERSION_REGISTER,
             sprg_registers: [0; 4],
             srr0: 0,
             srr1: 0,
@@ -127,6 +136,22 @@ impl GekkoExecutionState {
         self.link_register
     }
 
+    pub const fn hid0_register(&self) -> u32 {
+        self.hid0_register
+    }
+
+    pub const fn hid1_register(&self) -> u32 {
+        self.hid1_register
+    }
+
+    pub const fn hid2_register(&self) -> u32 {
+        self.hid2_register
+    }
+
+    pub const fn processor_version_register(&self) -> u32 {
+        self.processor_version_register
+    }
+
     pub const fn count_register(&self) -> u32 {
         self.count_register
     }
@@ -176,6 +201,27 @@ impl GekkoExecutionState {
         link_register: u32,
     ) {
         self.link_register = link_register;
+    }
+
+    pub fn set_hid0_register(
+        &mut self,
+        hid0_register: u32,
+    ) {
+        self.hid0_register = hid0_register;
+    }
+
+    pub fn set_hid1_register(
+        &mut self,
+        hid1_register: u32,
+    ) {
+        self.hid1_register = hid1_register;
+    }
+
+    pub fn set_hid2_register(
+        &mut self,
+        hid2_register: u32,
+    ) {
+        self.hid2_register = hid2_register;
     }
 
     pub fn sprg_register(

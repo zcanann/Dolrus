@@ -3,7 +3,6 @@ use emulation_common_loader::{
     GcWiiApploaderCallbackCompletionRegisters, GcWiiApploaderCallbackKind, validate_gc_wii_apploader_callback_completion_registers,
     validate_gc_wii_phase_requirement,
 };
-use emulation_powerpc_core::MachineStateRegister;
 
 use crate::{WiiMachineApploaderPhase, wii_machine_broadway_boot_state::WII_MACHINE_APPLOADER_STACK_POINTER};
 
@@ -13,7 +12,6 @@ const WII_MACHINE_RETURN_VALUE_REGISTER_NAME: &str = "r3";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct WiiMachineApploaderCallbackCompletionState {
     apploader_phase: WiiMachineApploaderPhase,
-    machine_state_register: MachineStateRegister,
     stack_pointer_register_value: u32,
     callback_return_value: Option<u32>,
 }
@@ -21,13 +19,11 @@ pub(crate) struct WiiMachineApploaderCallbackCompletionState {
 impl WiiMachineApploaderCallbackCompletionState {
     pub(crate) const fn new(
         apploader_phase: WiiMachineApploaderPhase,
-        machine_state_register: MachineStateRegister,
         stack_pointer_register_value: u32,
         callback_return_value: Option<u32>,
     ) -> Self {
         Self {
             apploader_phase,
-            machine_state_register,
             stack_pointer_register_value,
             callback_return_value,
         }
@@ -35,7 +31,6 @@ impl WiiMachineApploaderCallbackCompletionState {
 
     pub(crate) fn from_boot_state_values(
         apploader_phase: WiiMachineApploaderPhase,
-        machine_state_register: MachineStateRegister,
         stack_pointer_register_value: u32,
         return_value_register_value: u32,
         call_return_value_is_available: bool,
@@ -68,12 +63,7 @@ impl WiiMachineApploaderCallbackCompletionState {
             program_counter,
         ))?;
 
-        Ok(Self::new(
-            apploader_phase,
-            machine_state_register,
-            stack_pointer_register_value,
-            callback_return_value,
-        ))
+        Ok(Self::new(apploader_phase, stack_pointer_register_value, callback_return_value))
     }
 
     pub const fn apploader_phase(self) -> WiiMachineApploaderPhase {
@@ -101,48 +91,25 @@ fn shared_callback_kind(apploader_phase: WiiMachineApploaderPhase) -> Result<GcW
 
 #[cfg(test)]
 mod tests {
-    use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
-
     use super::WiiMachineApploaderCallbackCompletionState;
     use crate::WiiMachineApploaderPhase;
 
     #[test]
     fn reconstructs_a_typed_entry_callback_completion_state() {
-        let completion_state = WiiMachineApploaderCallbackCompletionState::from_boot_state_values(
-            WiiMachineApploaderPhase::Entry,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            0x8120_0040,
-            false,
-            0,
-            0,
-        )
-        .unwrap();
+        let completion_state =
+            WiiMachineApploaderCallbackCompletionState::from_boot_state_values(WiiMachineApploaderPhase::Entry, 0x816F_FFF0, 0x8120_0040, false, 0, 0).unwrap();
 
         assert_eq!(
             completion_state,
-            WiiMachineApploaderCallbackCompletionState::new(
-                WiiMachineApploaderPhase::Entry,
-                MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-                0x816F_FFF0,
-                None,
-            )
+            WiiMachineApploaderCallbackCompletionState::new(WiiMachineApploaderPhase::Entry, 0x816F_FFF0, None,)
         );
         assert!(!completion_state.return_value_is_available());
     }
 
     #[test]
     fn reconstructs_a_typed_close_callback_completion_state() {
-        let completion_state = WiiMachineApploaderCallbackCompletionState::from_boot_state_values(
-            WiiMachineApploaderPhase::Close,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            0x8000_3100,
-            true,
-            0,
-            0,
-        )
-        .unwrap();
+        let completion_state =
+            WiiMachineApploaderCallbackCompletionState::from_boot_state_values(WiiMachineApploaderPhase::Close, 0x816F_FFF0, 0x8000_3100, true, 0, 0).unwrap();
 
         assert_eq!(completion_state.apploader_phase(), WiiMachineApploaderPhase::Close);
         assert_eq!(completion_state.callback_return_value(), Some(0x8000_3100));
@@ -150,16 +117,9 @@ mod tests {
 
     #[test]
     fn rejects_non_callback_phases() {
-        let completion_error = WiiMachineApploaderCallbackCompletionState::from_boot_state_values(
-            WiiMachineApploaderPhase::MainDolReady,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            0x8000_3100,
-            true,
-            0,
-            0,
-        )
-        .unwrap_err();
+        let completion_error =
+            WiiMachineApploaderCallbackCompletionState::from_boot_state_values(WiiMachineApploaderPhase::MainDolReady, 0x816F_FFF0, 0x8000_3100, true, 0, 0)
+                .unwrap_err();
 
         assert_eq!(
             completion_error.message(),
@@ -169,16 +129,8 @@ mod tests {
 
     #[test]
     fn rejects_a_drifted_program_counter() {
-        let completion_error = WiiMachineApploaderCallbackCompletionState::from_boot_state_values(
-            WiiMachineApploaderPhase::Init,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            0,
-            false,
-            0,
-            4,
-        )
-        .unwrap_err();
+        let completion_error =
+            WiiMachineApploaderCallbackCompletionState::from_boot_state_values(WiiMachineApploaderPhase::Init, 0x816F_FFF0, 0, false, 0, 4).unwrap_err();
 
         assert_eq!(
             completion_error.message(),
@@ -188,16 +140,8 @@ mod tests {
 
     #[test]
     fn rejects_a_missing_main_return_value() {
-        let completion_error = WiiMachineApploaderCallbackCompletionState::from_boot_state_values(
-            WiiMachineApploaderPhase::Main,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            1,
-            false,
-            0,
-            0,
-        )
-        .unwrap_err();
+        let completion_error =
+            WiiMachineApploaderCallbackCompletionState::from_boot_state_values(WiiMachineApploaderPhase::Main, 0x816F_FFF0, 1, false, 0, 0).unwrap_err();
 
         assert_eq!(
             completion_error.message(),
@@ -207,16 +151,9 @@ mod tests {
 
     #[test]
     fn rejects_an_unexpected_entry_return_value() {
-        let completion_error = WiiMachineApploaderCallbackCompletionState::from_boot_state_values(
-            WiiMachineApploaderPhase::Entry,
-            MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
-            0x816F_FFF0,
-            0x8120_0040,
-            true,
-            0,
-            0,
-        )
-        .unwrap_err();
+        let completion_error =
+            WiiMachineApploaderCallbackCompletionState::from_boot_state_values(WiiMachineApploaderPhase::Entry, 0x816F_FFF0, 0x8120_0040, true, 0, 0)
+                .unwrap_err();
 
         assert_eq!(
             completion_error.message(),

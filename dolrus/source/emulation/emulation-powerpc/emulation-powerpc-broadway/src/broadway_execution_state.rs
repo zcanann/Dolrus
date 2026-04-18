@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 use emulation_powerpc_core::{MachineStateRegister, PowerPcConditionRegister, PowerPcFixedPointExceptionRegister};
 
 use crate::BroadwayLaunchState;
+use crate::broadway_model::{BROADWAY_HID0_REGISTER, BROADWAY_HID1_REGISTER, BROADWAY_HID2_REGISTER, BROADWAY_PROCESSOR_VERSION_REGISTER};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BroadwayExecutionState {
@@ -13,6 +14,10 @@ pub struct BroadwayExecutionState {
     decrementer: u32,
     pending_decrementer_exception: bool,
     link_register: u32,
+    hid0_register: u32,
+    hid1_register: u32,
+    hid2_register: u32,
+    processor_version_register: u32,
     sprg_registers: [u32; 4],
     srr0: u32,
     srr1: u32,
@@ -36,6 +41,10 @@ impl BroadwayExecutionState {
             decrementer: 0,
             pending_decrementer_exception: false,
             link_register,
+            hid0_register: BROADWAY_HID0_REGISTER,
+            hid1_register: BROADWAY_HID1_REGISTER,
+            hid2_register: BROADWAY_HID2_REGISTER,
+            processor_version_register: BROADWAY_PROCESSOR_VERSION_REGISTER,
             sprg_registers: [0; 4],
             srr0: 0,
             srr1: 0,
@@ -127,6 +136,22 @@ impl BroadwayExecutionState {
         self.link_register
     }
 
+    pub const fn hid0_register(&self) -> u32 {
+        self.hid0_register
+    }
+
+    pub const fn hid1_register(&self) -> u32 {
+        self.hid1_register
+    }
+
+    pub const fn hid2_register(&self) -> u32 {
+        self.hid2_register
+    }
+
+    pub const fn processor_version_register(&self) -> u32 {
+        self.processor_version_register
+    }
+
     pub const fn count_register(&self) -> u32 {
         self.count_register
     }
@@ -176,6 +201,27 @@ impl BroadwayExecutionState {
         link_register: u32,
     ) {
         self.link_register = link_register;
+    }
+
+    pub fn set_hid0_register(
+        &mut self,
+        hid0_register: u32,
+    ) {
+        self.hid0_register = hid0_register;
+    }
+
+    pub fn set_hid1_register(
+        &mut self,
+        hid1_register: u32,
+    ) {
+        self.hid1_register = hid1_register;
+    }
+
+    pub fn set_hid2_register(
+        &mut self,
+        hid2_register: u32,
+    ) {
+        self.hid2_register = hid2_register;
     }
 
     pub fn sprg_register(

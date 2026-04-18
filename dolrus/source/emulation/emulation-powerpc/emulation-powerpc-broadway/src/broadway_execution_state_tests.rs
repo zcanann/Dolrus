@@ -46,6 +46,10 @@ fn builds_execution_state_from_a_ready_to_run_launch_snapshot() {
 
     assert_eq!(execution_state.program_counter(), 0x8000_3100);
     assert_eq!(execution_state.link_register(), 0);
+    assert_eq!(execution_state.hid0_register(), 0x0011_C664);
+    assert_eq!(execution_state.hid1_register(), 0x8000_0000);
+    assert_eq!(execution_state.hid2_register(), 0xE000_0000);
+    assert_eq!(execution_state.processor_version_register(), 0x0008_7000);
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3100);
     assert_eq!(execution_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
@@ -70,6 +74,9 @@ fn allows_mutating_the_broadway_execution_state() {
     execution_state.set_decrementer(0x8000_0010);
     execution_state.set_pending_decrementer_exception(true);
     execution_state.set_link_register(0x9000_0000);
+    execution_state.set_hid0_register(0x0011_C266);
+    execution_state.set_hid1_register(0x8800_0000);
+    execution_state.set_hid2_register(0xE100_0000);
     execution_state.set_sprg_register(2, 0x2468_ACE0).unwrap();
     execution_state.set_srr0(0x8000_3100);
     execution_state.set_srr1(0x0000_4030);
@@ -90,6 +97,10 @@ fn allows_mutating_the_broadway_execution_state() {
     assert_eq!(execution_state.decrementer(), 0x8000_0010);
     assert!(execution_state.pending_decrementer_exception());
     assert_eq!(execution_state.link_register(), 0x9000_0000);
+    assert_eq!(execution_state.hid0_register(), 0x0011_C266);
+    assert_eq!(execution_state.hid1_register(), 0x8800_0000);
+    assert_eq!(execution_state.hid2_register(), 0xE100_0000);
+    assert_eq!(execution_state.processor_version_register(), 0x0008_7000);
     assert_eq!(execution_state.sprg_register(2).unwrap(), 0x2468_ACE0);
     assert_eq!(execution_state.srr0(), 0x8000_3100);
     assert_eq!(execution_state.srr1(), 0x0000_4030);

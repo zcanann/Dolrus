@@ -11,11 +11,7 @@ impl GameCubeMachine {
     pub(crate) fn read_apploader_callback_completion_state(&self) -> Result<GameCubeMachineApploaderCallbackCompletionState, DolrusError> {
         GameCubeMachineApploaderCallbackCompletionState::from_boot_state_values(
             self.gekko_boot_state.boot_phase(),
-            self.gekko_boot_state.machine_state_register(),
-            self.gekko_boot_state.general_purpose_register(1)?,
-            self.gekko_boot_state.general_purpose_register(2)?,
             self.gekko_boot_state.general_purpose_register(3)?,
-            self.gekko_boot_state.general_purpose_register(13)?,
             self.gekko_boot_state.call_return_value_is_available(),
             self.gekko_boot_state.link_register(),
             self.gekko_boot_state.program_counter(),

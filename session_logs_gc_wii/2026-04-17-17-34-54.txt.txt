@@ -1,0 +1,36 @@
+Session: 2026-04-17 17:34:54
+Lane: gc_wii
+Capability advanced: GC/Wii boot-facing CPU identification by modeling shared PPC `mfspr PVR` reads for Gekko and Broadway, so early console code can observe the expected processor version through the existing interpreter and machine fetch surfaces.
+
+Summary:
+- Added shared `emulation-powerpc-interpreter` support for `mfspr PVR` and treated it as a supervisor-only SPR move alongside the other privileged control-register reads already modeled in this path.
+- Added per-CPU default PVR values to the Gekko and Broadway execution states, exposing `0x0008_3214` for GameCube and `0x0008_7000` for Wii through the shared interpreter execution-state bridge.
+- Added focused shared interpreter coverage plus GameCube and Wii main-RAM fetch-surface regressions proving both the successful supervisor-mode PVR read path and the expected program exception when user mode attempts the same privileged read.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_model.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_model.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_special_purpose_register_moves.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-17-34-54.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- This keeps the work scoped to GC/Wii and shared PPC plumbing instead of widening into unrelated interrupt-controller or frontend areas.
+- Left the pre-existing unrelated untracked GBA files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- The Broadway PVR constant here is modeled at the family/root level (`0x0008_7000`), which is enough for current boot-facing identification without yet committing to a more granular revision model.
+
+Most likely next step:
+- Continue the shared GC/Wii PPC control-surface bring-up with the next boot-relevant privileged CPU register or exception-control seam that early console code is likely to probe after PVR and DEC behavior are in place.
