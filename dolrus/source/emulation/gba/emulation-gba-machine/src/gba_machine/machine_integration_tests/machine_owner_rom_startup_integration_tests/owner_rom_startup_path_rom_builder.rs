@@ -61,6 +61,16 @@ pub(super) fn build_owner_rom_startup_entry_reload_rom_bytes_with_real_flag_serv
     })
 }
 
+pub(super) fn build_owner_rom_startup_entry_reload_rom_bytes_with_real_flag_service_live_loop_front_and_eeprom_signature() -> Vec<u8> {
+    build_owner_rom_startup_path_rom_bytes(OwnerRomStartupPathRomBuildOptions {
+        include_real_shared_loop_prepare_producer_helper: false,
+        include_real_flag_service_bytes: true,
+        include_entry_branch_to_startup_prologue: false,
+        include_eeprom_signature: true,
+        restore_live_loop_front_bytes_after_scaffolding: true,
+    })
+}
+
 fn build_owner_rom_startup_path_rom_bytes(build_options: OwnerRomStartupPathRomBuildOptions) -> Vec<u8> {
     const EEPROM_SIGNATURE: &[u8; 8] = b"EEPROM_V";
 

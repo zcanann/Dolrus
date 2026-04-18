@@ -20,5 +20,6 @@ pub(super) use shared_loop_surface_seeding::{
 pub(super) use startup_entry_restaging::{
     align_owner_rom_startup_entry_second_iteration_reentry_link_register, restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface,
     stage_owner_rom_startup_entry_callback_return_surface, stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface,
+    stage_owner_rom_startup_entry_real_current_loop_front_register_and_stack_reentry_surface,
     stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface, stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
 };

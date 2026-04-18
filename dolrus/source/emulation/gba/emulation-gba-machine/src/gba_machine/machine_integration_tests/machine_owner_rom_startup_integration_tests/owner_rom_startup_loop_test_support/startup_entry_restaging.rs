@@ -12,6 +12,11 @@ use super::super::owner_rom_startup_addresses::{
 };
 use super::super::owner_rom_startup_machine_state_support::seed_owner_rom_shared_startup_loop_entry_waitstate_surface;
 
+const OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = 0x0300_7EE0;
+const OWNER_ROM_REAL_STARTUP_ENTRY_STACK_SURFACE_WORD_OFFSETS: [i32; 14] = [
+    -0x20, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14,
+];
+
 pub(in super::super) fn stage_owner_rom_startup_entry_callback_return_surface(machine: &mut GbaMachine) {
     const OWNER_ROM_SHARED_LOOP_CALLBACK_COUNTER_VALUE: u32 = 0x0000_0096;
     const OWNER_ROM_BLANK_SAVE_RETURN_HELPER_POINTER: u32 = 0x0801_8B75;
@@ -41,29 +46,11 @@ pub(in super::super) fn stage_owner_rom_startup_entry_second_iteration_loop_fron
 }
 
 pub(in super::super) fn stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface(machine: &mut GbaMachine) {
-    const OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = 0x0300_7EE0;
     const OWNER_ROM_REAL_STARTUP_ENTRY_REENTRY_LINK_REGISTER: u32 = 0x0801_7E29;
     const OWNER_ROM_REAL_STARTUP_ENTRY_REENTRY_PROGRAM_STATUS_REGISTER_BITS: u32 = 0x6000_003F;
-    const OWNER_ROM_STACK_SURFACE_WORD_OFFSETS: [i32; 14] = [
-        -0x20, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14,
-    ];
 
     stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(machine);
-
-    let synthetic_stack_pointer = machine
-        .arm7tdmi_register_file()
-        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-        .unwrap();
-
-    // Keep the staged contents identical while relocating them onto the real skip-BIOS stack base.
-    for stack_slot_offset in OWNER_ROM_STACK_SURFACE_WORD_OFFSETS {
-        let stack_slot_value = read_word(machine, synthetic_stack_pointer.wrapping_add_signed(stack_slot_offset));
-        write_word(
-            machine,
-            OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER.wrapping_add_signed(stack_slot_offset),
-            stack_slot_value,
-        );
-    }
+    relocate_owner_rom_startup_entry_stack_surface_to_real_skip_bios_base(machine);
 
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -74,6 +61,11 @@ pub(in super::super) fn stage_owner_rom_startup_entry_real_second_iteration_loop
             register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_REAL_STARTUP_ENTRY_REENTRY_LINK_REGISTER)
         })
         .unwrap();
+}
+
+pub(in super::super) fn stage_owner_rom_startup_entry_real_current_loop_front_register_and_stack_reentry_surface(machine: &mut GbaMachine) {
+    stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine);
+    relocate_owner_rom_startup_entry_stack_surface_to_real_skip_bios_base(machine);
 }
 
 pub(in super::super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine: &mut GbaMachine) {
@@ -138,6 +130,29 @@ fn seed_owner_rom_startup_entry_shared_loop_carryover_surface(machine: &mut GbaM
         .unwrap();
 
     write_word(machine, OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER, 0x0000_0000);
+}
+
+fn relocate_owner_rom_startup_entry_stack_surface_to_real_skip_bios_base(machine: &mut GbaMachine) {
+    let synthetic_stack_pointer = machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+
+    // Keep the staged contents identical while relocating them onto the real skip-BIOS stack base.
+    for stack_slot_offset in OWNER_ROM_REAL_STARTUP_ENTRY_STACK_SURFACE_WORD_OFFSETS {
+        let stack_slot_value = read_word(machine, synthetic_stack_pointer.wrapping_add_signed(stack_slot_offset));
+        write_word(
+            machine,
+            OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER.wrapping_add_signed(stack_slot_offset),
+            stack_slot_value,
+        );
+    }
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER)
+        })
+        .unwrap();
 }
 
 fn seed_owner_rom_startup_entry_banked_register_surface(machine: &mut GbaMachine) {

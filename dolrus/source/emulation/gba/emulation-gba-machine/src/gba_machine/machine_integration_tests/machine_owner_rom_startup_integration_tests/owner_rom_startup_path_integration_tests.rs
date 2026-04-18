@@ -4,6 +4,7 @@ use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 use self::owner_rom_startup_path_rom_builder::{
     build_initialized_owner_rom_startup_entry_rom_bytes, build_loaded_program_entry_owner_rom_rom_bytes,
     build_owner_rom_startup_entry_reload_rom_bytes_with_real_flag_service_and_live_loop_front,
+    build_owner_rom_startup_entry_reload_rom_bytes_with_real_flag_service_live_loop_front_and_eeprom_signature,
 };
 use super::super::super::GbaMachine;
 use super::super::machine_test_support::{assert_no_pending_dma, read_halfword, read_io_halfword, read_word};
@@ -109,6 +110,14 @@ fn build_initialized_owner_rom_startup_entry_machine_internal(
 
 fn reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes(machine: &mut GbaMachine) {
     let rom_bytes = build_owner_rom_startup_entry_reload_rom_bytes_with_real_flag_service_and_live_loop_front();
+
+    machine
+        .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(&rom_bytes)
+        .unwrap();
+}
+
+fn reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_live_loop_front_bytes_and_eeprom_signature(machine: &mut GbaMachine) {
+    let rom_bytes = build_owner_rom_startup_entry_reload_rom_bytes_with_real_flag_service_live_loop_front_and_eeprom_signature();
 
     machine
         .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(&rom_bytes)

@@ -12,6 +12,7 @@ use super::super::owner_rom_startup_loop_test_support::{
     align_owner_rom_startup_entry_second_iteration_reentry_link_register,
     build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface,
     restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface, stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface,
+    stage_owner_rom_startup_entry_real_current_loop_front_register_and_stack_reentry_surface,
     stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface, stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
 };
 use super::super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address;
@@ -211,5 +212,10 @@ pub(super) fn build_seeded_stop_request_machines_after_callback_return_suffix() 
 
 pub(super) fn restage_seeded_stop_request_current_loop_front_handoff(machine: &mut GbaMachine) {
     stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine);
+    restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(machine);
+}
+
+pub(super) fn restage_seeded_stop_request_real_current_loop_front_handoff(machine: &mut GbaMachine) {
+    stage_owner_rom_startup_entry_real_current_loop_front_register_and_stack_reentry_surface(machine);
     restage_owner_rom_startup_entry_current_loop_front_live_fetch_surface(machine);
 }

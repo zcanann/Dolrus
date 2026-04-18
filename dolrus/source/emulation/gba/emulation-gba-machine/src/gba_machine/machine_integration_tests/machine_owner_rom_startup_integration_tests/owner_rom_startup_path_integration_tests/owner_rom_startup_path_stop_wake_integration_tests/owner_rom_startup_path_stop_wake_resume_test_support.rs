@@ -23,8 +23,9 @@ use super::super::owner_rom_startup_addresses::{
     OWNER_ROM_STARTUP_STATUS_FLAG_ADDRESS,
 };
 use super::owner_rom_startup_path_stop_wake_test_support::{
+    advance_seeded_stop_request_machines_past_callback_return_suffix, build_loaded_program_entry_seeded_stop_request_real_second_iteration_reentry_machines,
     build_seeded_stop_request_machines_after_callback_return_suffix, read_arm7tdmi_general_register_values,
-    restage_seeded_stop_request_current_loop_front_handoff,
+    restage_seeded_stop_request_current_loop_front_handoff, restage_seeded_stop_request_real_current_loop_front_handoff,
 };
 
 pub(super) fn build_seeded_stop_request_restaged_loop_front_handoff_machines() -> (super::GbaMachine, super::GbaMachine) {
@@ -34,6 +35,26 @@ pub(super) fn build_seeded_stop_request_restaged_loop_front_handoff_machines() -
     super::reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes(&mut restaged_loop_front_machine);
 
     (full_startup_entry_machine, restaged_loop_front_machine)
+}
+
+pub(super) fn build_loaded_program_entry_seeded_stop_request_restaged_loop_front_handoff_machines(
+    include_eeprom_media: bool
+) -> (super::GbaMachine, super::GbaMachine) {
+    let (mut loaded_program_entry_machine, mut restaged_loop_front_machine) =
+        build_loaded_program_entry_seeded_stop_request_real_second_iteration_reentry_machines(include_eeprom_media);
+
+    advance_seeded_stop_request_machines_past_callback_return_suffix(&mut loaded_program_entry_machine, &mut restaged_loop_front_machine);
+    if include_eeprom_media {
+        super::reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_live_loop_front_bytes_and_eeprom_signature(
+            &mut loaded_program_entry_machine,
+        );
+    } else {
+        super::reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes(&mut loaded_program_entry_machine);
+    }
+    restage_seeded_stop_request_real_current_loop_front_handoff(&mut restaged_loop_front_machine);
+    super::reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_and_live_loop_front_bytes(&mut restaged_loop_front_machine);
+
+    (loaded_program_entry_machine, restaged_loop_front_machine)
 }
 
 fn assert_seeded_stop_request_machine_non_register_surfaces_match_internal(
@@ -531,5 +552,18 @@ pub(super) fn assert_seeded_stop_request_machine_surfaces_match(
         full_startup_entry_machine.arm7tdmi_register_file(),
         restaged_loop_front_machine.arm7tdmi_register_file(),
         "full ARM7TDMI register file diverged {comparison_context}"
+    );
+}
+
+pub(super) fn assert_seeded_stop_request_machine_visible_register_surfaces_match(
+    full_startup_entry_machine: &super::GbaMachine,
+    restaged_loop_front_machine: &super::GbaMachine,
+    comparison_context: &str,
+) {
+    assert_seeded_stop_request_machine_non_register_surfaces_match(full_startup_entry_machine, restaged_loop_front_machine, comparison_context);
+    assert_eq!(
+        read_arm7tdmi_general_register_values(full_startup_entry_machine),
+        read_arm7tdmi_general_register_values(restaged_loop_front_machine),
+        "general registers diverged {comparison_context}"
     );
 }

@@ -1,0 +1,52 @@
+Session: Extend exact loaded-program stop-wake restaging into the first owner-ROM resume boundary
+
+Summary
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Stayed in the active GBA owner-ROM startup/stop-wake validation area from the latest handoff instead of moving into GC/Wii internals.
+- Chose the next bounded enabling task from the recent exact-surface reentry work: carry the loaded-program exact skip-BIOS restaging seam one step later into the first stop-wake resume handoff boundary.
+
+Why This Task
+- The current milestone still prioritizes GBA bootability and owner-visible launch-path confidence over GC/Wii expansion.
+- The previous two sessions established exact loaded-program second-iteration reentry restaging and exact loaded-program stop-wake reentry restaging, but the resume-path comparison still only existed for the startup-entry synthetic handoff path.
+- Extending the seam through the first resume boundary was the next smallest useful unblocker because later stop/wake validation needs to distinguish real skip-BIOS runtime drift from handoff/restaging noise.
+
+Changes
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support/startup_entry_restaging.rs`
+  - Added `stage_owner_rom_startup_entry_real_current_loop_front_register_and_stack_reentry_surface`.
+  - Refactored the real skip-BIOS stack relocation logic into a shared helper so both second-iteration reentry and current-loop-front handoff restaging can relocate the staged stack surface onto the real loaded-program stack base.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+  - Re-exported the new exact current-loop-front restaging helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_test_support.rs`
+  - Added `restage_seeded_stop_request_real_current_loop_front_handoff` so loaded-program stop-wake resume builders can restage the exact real current-loop-front handoff surface instead of the synthetic startup-entry one.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_test_support.rs`
+  - Added `build_loaded_program_entry_seeded_stop_request_restaged_loop_front_handoff_machines`.
+  - Added `assert_seeded_stop_request_machine_visible_register_surfaces_match` so exact loaded-program resume comparisons can lock down the visible register/runtime surface without incorrectly requiring full hidden banked-register parity.
+  - Kept the existing startup-entry resume builder on the synthetic handoff path, while switching the loaded-program resume builder to the new exact handoff path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+  - Added `reload_owner_rom_startup_entry_machine_cartridge_with_real_flag_service_bytes_live_loop_front_bytes_and_eeprom_signature`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_rom_builder.rs`
+  - Added a reload-ROM builder variant that preserves the EEPROM signature when the loaded-program exact-surface path needs to reload real flag-service/live-loop-front bytes without changing detected cartridge hardware state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`
+  - Added `loaded_program_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_real_second_iteration_machine_through_the_staged_no_bios_irq_return_boundary`.
+  - The new regression proves that the loaded-program seeded stop-request path now matches the exact restaged skip-BIOS machine through the first staged no-BIOS IRQ return boundary on the visible resume surface.
+
+Key Findings
+- The loaded-program resume builder could not reuse the plain startup-entry reload ROM after EEPROM media was present because that would change detected cartridge hardware state; the exact path needed an EEPROM-preserving reload variant for the real loaded-program machine.
+- After the exact current-loop-front handoff restaging was added, the remaining mismatch at the first resume boundary moved from visible general registers to hidden banked-register state.
+- That confirms the loaded-program resume seam now matches on the owner-meaningful visible surface, while full banked-register parity remains a separate hidden-state seam if future comparisons require it.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_real_second_iteration_machine_through_the_staged_no_bios_irq_return_boundary -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Larger Capability Advanced
+- GBA bootability / early-runtime validation.
+- More specifically, loaded-program stop-wake comparisons can now advance past exact second-iteration reentry and validate the first owner-ROM resume boundary against an exact restaged skip-BIOS current-loop-front handoff surface, which reduces ambiguity in future stop/wake and resume-path drift analysis.
+
+Next
+- Reuse the new loaded-program exact current-loop-front handoff builder when later stop-wake resume comparisons need the real skip-BIOS surface instead of the startup-entry synthetic handoff.
+- If later loaded-program resume comparisons need hidden banked-register parity in addition to the visible surface, add that as a separate exact-state seam instead of broadening the visible-surface assertions.
