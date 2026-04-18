@@ -948,6 +948,43 @@ fn takes_a_latched_decrementer_exception_after_mtmsr_enables_external_interrupts
 }
 
 #[test]
+fn takes_a_latched_decrementer_exception_after_return_from_interrupt_restores_external_interrupts_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_decrementer(0x8000_0010);
+    execution_state.set_pending_decrementer_exception(true);
+    execution_state.set_srr0(0x8123_4567);
+    execution_state.set_srr1(0xFFFF_C030);
+    execution_state.set_time_base(0x0123_4567_89AB_CDEF);
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_return_from_interrupt_instruction())
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.decrementer(), 0x8000_000F);
+    assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDF0);
+    assert_eq!(execution_state.srr0(), 0x8123_4564);
+    assert_eq!(execution_state.srr1(), 0xC030);
+    assert!(!execution_state.pending_decrementer_exception());
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_DECREMENTER_VECTOR_ADDRESS);
+}
+
+#[test]
 fn takes_program_exception_for_user_mode_move_from_sprg_special_purpose_register_through_the_gamecube_machine_fetch_surface() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();

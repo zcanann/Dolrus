@@ -1,0 +1,25 @@
+Session: 2026-04-17 17:01:32
+Lane: gc_wii
+Capability advanced: GC/Wii timing-adjacent bootability by proving the shared pending decrementer interrupt survives exception return and re-traps immediately once `rfi` restores `MSR[EE]`, so the recent GC/Wii decrementer work now has direct regression coverage across another real boot-facing control flow.
+
+Summary:
+- Added a focused Broadway interpreter regression test that starts from an already-latched pending decrementer interrupt, executes `rfi`, and proves the restored resume PC and restored interrupt-enabled MSR are immediately re-captured into `SRR0`/`SRR1` as the decrementer exception re-enters on the same retired-instruction boundary.
+- Added matching GameCube and Wii main-RAM fetch-surface tests so both Gekko and Broadway machine entry paths now explicitly cover pending decrementer delivery after exception return, not just after `mtmsr` reenables interrupts.
+- Confirmed the existing shared implementation already handles this correctly; this session tightened coverage rather than changing the runtime behavior.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-17-01-32.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work and were outside this lane's smallest coherent unit.
+- The result here is intentionally narrow regression protection for the shared PPC interrupt seam; it does not yet model broader GC/Wii interrupt prioritization or additional asynchronous interrupt sources.
+
+Most likely next step:
+- Continue the shared GC/Wii interrupt-control seam with the next boot-facing asynchronous source or status/control register path that can interact with the now-covered decrementer pending flow, instead of widening into unrelated frontend or GBA work.

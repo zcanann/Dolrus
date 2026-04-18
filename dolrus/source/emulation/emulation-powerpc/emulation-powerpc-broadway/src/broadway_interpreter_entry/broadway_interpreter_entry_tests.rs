@@ -1137,6 +1137,36 @@ fn executes_return_from_interrupt_with_srr_restoration() {
 }
 
 #[test]
+fn takes_a_latched_decrementer_exception_immediately_after_return_from_interrupt_restores_external_interrupts() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_decrementer(0x8000_0010);
+    execution_state.set_pending_decrementer_exception(true);
+    execution_state.set_srr0(0x8123_4567);
+    execution_state.set_srr1(0xFFFF_C030);
+    execution_state.set_time_base(0x0123_4567_89AB_CDEF);
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_return_from_interrupt_instruction())]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.decrementer(), 0x8000_000F);
+    assert_eq!(execution_state.time_base(), 0x0123_4567_89AB_CDF0);
+    assert_eq!(execution_state.srr0(), 0x8123_4564);
+    assert_eq!(execution_state.srr1(), 0xC030);
+    assert!(!execution_state.pending_decrementer_exception());
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_DECREMENTER_VECTOR_ADDRESS);
+}
+
+#[test]
 fn executes_system_call_with_srr_capture_and_low_memory_vector_entry() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true),
