@@ -1,0 +1,50 @@
+Session: 2026-04-18 13:24:54
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-13-15-50.txt.txt
+- session_logs/2026-04-18-13-09-55.txt.txt
+
+Task selection:
+- Followed the CONTROLLED BURN runbook.
+- Avoided GC/Wii emulation internals because another agent may be active there.
+- Avoided another narrow browse/open test pass after the last two sessions already extended that area.
+- Chose a small app-layer burn that removes legacy desktop API surface currently getting in the way: `app-desktop` and `app-desktop-deprecated` were re-exporting several deprecated detail types and helpers that the active desktop shell does not consume.
+
+Work completed:
+- Narrowed the public `app-desktop-deprecated` crate surface so several legacy detail items are now crate-internal instead of part of the external API surface:
+  - `AppDesktopGbaBitmapCapture`
+  - `load_gba_bitmap_capture_from_file`
+  - `AppDesktopGbaConsoleLaunchPlan`
+  - `AppDesktopGcWiiDiscDiagnosticsSummary`
+  - `format_gba_launch_execution`
+- Kept `AppDesktopGbaBrowseEntry` available only for test builds at the crate root because internal test modules still construct browse entries directly.
+- Narrowed the public `app-desktop` re-export surface to match what the current app crate actually uses, removing re-exports of the same legacy detail types.
+- Left runtime behavior unchanged; this was an API/coupling reduction pass only.
+
+Files changed:
+- dolrus/source/app/app-desktop-deprecated/src/lib.rs
+- dolrus/source/app/app-desktop/src/lib.rs
+
+Capability advanced:
+- Stabilization.
+- More specifically, the active desktop shell now depends on a smaller legacy surface, which reduces coupling between `app-desktop` and `app-desktop-deprecated` and makes later controlled-burn or migration work less noisy.
+
+Architecture / scope notes:
+- Stayed entirely in the app layer and respected dependency rules.
+- Did not touch GBA emulation internals.
+- Did not touch GC/Wii emulation internals.
+- No ADR was needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue controlled burn in the desktop layer by removing another small unused legacy seam from `app-desktop-deprecated`, or switch back to the next highest-leverage owner-visible GBA browse/open or launchability task if further API trimming stops paying for itself.

@@ -645,23 +645,23 @@ mod tests {
     }
 
     #[test]
-    fn run_headless_app_with_arguments_writes_a_bitmap_artifact_for_a_visible_frame_run() {
+    fn run_headless_app_with_arguments_writes_a_mode_3_bitmap_artifact_using_direct_bitmap_colors() {
         std::thread::Builder::new()
-            .name("app-headless-main-bitmap-visible-frame-artifact-test".to_owned())
+            .name("app-headless-main-bitmap-mode-3-visible-frame-artifact-test".to_owned())
             .stack_size(8 * 1024 * 1024)
             .spawn(|| {
-                let temporary_directory = create_temporary_media_directory("bitmap-visible-frame-artifact");
+                let temporary_directory = create_temporary_media_directory("bitmap-mode-3-visible-frame-artifact");
                 let multiboot_ewram_file_path = temporary_directory.join("mode-3-visible.mb");
                 let bitmap_output_file_path = temporary_directory
                     .join("captures")
-                    .join("linked-visible-session.bmp");
+                    .join("linked-mode-3-visible-session.bmp");
 
                 fs::write(&multiboot_ewram_file_path, build_mode_3_visible_frame_multiboot_payload()).unwrap();
 
                 let arguments = vec![
                     "gba-linked-run".to_owned(),
                     "--visible-frame-publications".to_owned(),
-                    "1".to_owned(),
+                    "2".to_owned(),
                     "--multiboot-ewram-file".to_owned(),
                     format!("0={}", multiboot_ewram_file_path.display()),
                     "--render-bitmap-file".to_owned(),
@@ -677,12 +677,19 @@ mod tests {
 
                 assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
                 assert!(formatted_output.contains("Completion target reached: yes."));
-                assert!(formatted_output.contains("Published frames: 1."));
+                assert!(formatted_output.contains("Published frames: 2."));
                 assert!(formatted_output.contains(&format!("\nbitmap-output path={}", bitmap_output_file_path.display())));
                 assert_eq!(&bitmap_bytes[..2], b"BM");
                 assert_eq!(bitmap_width, 240);
                 assert_eq!(bitmap_height, GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT);
-                assert_ne!(read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 0, 0), [0x00, 0xFF, 0x00, 0xFF]);
+                assert_eq!(
+                    read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 0, GBA_BITMAP_CAPTURE_BANNER_HEIGHT),
+                    [0x00, 0x00, 0xFF, 0xFF]
+                );
+                assert_eq!(
+                    read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 1, GBA_BITMAP_CAPTURE_BANNER_HEIGHT),
+                    [0x00, 0x00, 0x00, 0xFF]
+                );
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })
@@ -1941,7 +1948,11 @@ mod tests {
     }
 
     fn build_mode_3_visible_frame_multiboot_payload() -> Vec<u8> {
-        build_halfword_store_multiboot_payload(&[(0x0400_0000, 0x0403), (0x0500_0000, 0x03E0)])
+        build_halfword_store_multiboot_payload(&[
+            (0x0400_0000, 0x0403),
+            (0x0500_0000, 0x03E0),
+            (0x0600_0000, 0x001F),
+        ])
     }
 
     fn build_mode_4_visible_frame_multiboot_payload() -> Vec<u8> {

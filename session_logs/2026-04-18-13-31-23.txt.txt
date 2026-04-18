@@ -1,0 +1,51 @@
+Session: 2026-04-18 13:31:23
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-13-24-54.txt.txt
+- session_logs/2026-04-18-13-15-50.txt.txt
+
+Task selection:
+- Followed the EXECUTION runbook.
+- Avoided GC/Wii emulation internals because another agent may be active there.
+- Avoided another narrow desktop browse/open pass after the last default-lane sessions already spent time in that area.
+- Chose the next small owner-visible visible-pixel task instead: tighten the real `app-headless` Mode 3 bitmap artifact path from a smoke check into exact pixel coverage.
+- Preserved the existing uncommitted desktop API-surface narrowing from the immediately previous session because it was already coherent, low-risk, and reduces coupling between `app-desktop` and `app-desktop-deprecated`.
+
+Work completed:
+- Tightened the Mode 3 `app-headless` bitmap artifact test so it now asserts exact rendered pixels instead of only checking that the output was not the default fallback color.
+- Updated the small Mode 3 multiboot payload builder to write a real Mode 3 bitmap pixel into VRAM while also setting a contrasting backdrop color, which proves the artifact path is using direct bitmap colors rather than backdrop/palette fallback behavior.
+- Aligned the Mode 3 artifact test with the existing Mode 4/5 tests by targeting the second visible publication, which is the safer point for asserting final rendered contents.
+- Kept and carried forward the prior uncommitted desktop API cleanup unchanged:
+  - narrowed several `app-desktop-deprecated` legacy re-exports to crate-internal visibility
+  - narrowed the `app-desktop` re-export surface to match what the active desktop app actually uses
+
+Files changed:
+- dolrus/source/app/app-headless/src/main.rs
+- dolrus/source/app/app-desktop-deprecated/src/lib.rs
+- dolrus/source/app/app-desktop/src/lib.rs
+
+Capability advanced:
+- Usable launch path / visible pixels.
+- More specifically, the owner-facing `app-headless` artifact path now has exact Mode 3 pixel validation alongside the earlier exact Mode 4 and Mode 5 coverage, reducing the chance that the visible output path regresses while still reporting a superficially successful artifact render.
+
+Architecture / scope notes:
+- Stayed in the app layer.
+- Did not touch GBA core crate layering.
+- Did not touch GC/Wii internals.
+- No ADR was needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless mode_3`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Shift back to the next small GBA core bootability or visible-behavior seam instead of spending another session only on artifact assertions, unless the owner path specifically needs another launcher-surface regression guard.
