@@ -747,6 +747,58 @@ fn changing_e_reader_scan_height_clears_machine_owned_game_pak_irq_state_without
 }
 
 #[test]
+fn changing_e_reader_scan_height_flushes_stale_sequential_fetch_queue_entries_for_save_window_control_bytes() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut save_bytes = vec![0xFF; 0x0002_0000];
+    save_bytes[0x0000_FFAE] = 0x00;
+    save_bytes[0x0000_FFAF] = 0xBF;
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0x00, 0xEA00_002E))
+        .unwrap();
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    machine.provision_cartridge_e_reader(true).unwrap();
+    machine.load_cartridge_save_bytes(&save_bytes).unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+
+    let initial_control_halfword = machine
+        .memory_map
+        .load(0x0E00_FFB0, Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(emulation_arm_core::ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0E00_FFB2)
+        })
+        .unwrap();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0E00_FFAE);
+    assert_ne!(machine.arm7tdmi_sequential_fetch_queue, Default::default());
+    assert!(machine.arm7tdmi_next_instruction_fetch_is_sequential);
+
+    machine.set_cartridge_e_reader_scan_height(28).unwrap();
+
+    let updated_control_halfword = machine
+        .memory_map
+        .load(0x0E00_FFB0, Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+
+    assert_ne!(updated_control_halfword, initial_control_halfword);
+    assert_machine_owned_game_pak_fetch_state_cleared(&machine);
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), 0x0E00_FFB0);
+    assert_eq!(second_instruction_step.opcode_bits(), updated_control_halfword);
+}
+
+#[test]
 fn queueing_e_reader_scan_card_bytes_clears_machine_owned_game_pak_irq_state_without_dropping_live_scan_visibility() {
     let mut machine = GbaMachine::new().unwrap();
     machine

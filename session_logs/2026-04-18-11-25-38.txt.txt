@@ -1,0 +1,45 @@
+Session: Flush stale save-window fetch state when host e-Reader scan height changes
+Date: 2026-04-18 11:25:38
+
+Summary:
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Switched away from the recent owner-ROM startup restaging seam and took the next bounded GBA execution-correctness task from repo state: audit another host-driven Game Pak mutation path that can alter CPU-visible behavior while execution is already in flight.
+- Updated the machine e-Reader scan-height host path to invalidate stale sequential fetch state, then added a regression that executes across the `0x0E00_FFB0` save-window control boundary.
+
+Why this task:
+- The previous sessions stayed in a narrow owner-ROM startup comparison seam, and the README anti-stall guidance favors moving once that surface stops being the highest-leverage target.
+- The most recent session log explicitly called out remaining host-driven cartridge/media mutation seams as the next likely correctness area.
+- `set_cartridge_e_reader_scan_height` changed CPU-visible e-Reader control bytes through the save-window control path but only cleared Game Pak IRQ state, leaving the sequential fetch queue alive even though the visible control surface had changed.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation notes:
+- Changed `GbaMachine::set_cartridge_e_reader_scan_height` to clear machine-owned Game Pak fetch state before applying the host scan-height update, matching the fact that the host call can change a CPU-visible control surface while execution is already staged.
+- Added `changing_e_reader_scan_height_flushes_stale_sequential_fetch_queue_entries_for_save_window_control_bytes`, which:
+  - provisions an e-Reader-backed Flash1M cartridge,
+  - enables the scan path so the `0x0E00_FFB0` control halfword is live,
+  - executes one Thumb instruction immediately before that control boundary to seed sequential fetch state,
+  - changes the scan height from the host side,
+  - proves the fetch state is cleared and the next Thumb fetch re-reads the updated CPU-visible control halfword instead of using stale queued bits.
+
+Capability advanced:
+- GBA bootability / execution correctness.
+- More specifically, host-side e-Reader scan-height reconfiguration no longer leaves stale queued fetch data alive across a changed save-window control surface.
+
+Architecture / scope notes:
+- The change stayed inside `emulation-gba-machine`.
+- No GC/Wii internals were touched.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine changing_e_reader_scan_height_flushes_stale_sequential_fetch_queue_entries_for_save_window_control_bytes -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the host-driven Game Pak mutation audit for any remaining path that changes CPU-visible cartridge or save-window behavior without invalidating machine-owned execution state, especially if it can affect live execution without going through a full media reload.
