@@ -1,0 +1,28 @@
+Session: 2026-04-17 17:16:32
+Lane: gc_wii
+Capability advanced: GC/Wii timing-adjacent bootability by making shared PPC `mtdec` writes synchronize the hidden pending decrementer request with the new DEC sign bit, so GC/Wii boot code can clear stale latched timer interrupts by rewriting `DEC` instead of re-trapping unexpectedly later.
+
+Summary:
+- Extended the shared `emulation-powerpc-interpreter` special-purpose register move path so `mtspr DEC` now updates the pending decrementer latch in addition to replacing the counter value.
+- Modeled the pre-POWER4-style behavior needed by Gekko/Broadway bring-up: writing a nonnegative DEC value clears any latched decrementer request, while writing a negative DEC value only re-latches a request when the write flips DEC's sign bit from nonnegative to negative.
+- Added focused shared interpreter tests for `mtdec` relatch and clear behavior, plus GameCube and Wii main-RAM fetch-surface regressions proving a stale pending decrementer interrupt is cleared when boot code rewrites `DEC` to a nonnegative value.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_special_purpose_register_moves.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_execution_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-17-16-32.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- The shared `mtdec` behavior here is based on the PowerPC timer-facility rule that decrementer exception effects should become consistent with the new DEC sign bit after `mtspr`, plus the pre-POWER4 note that `mtdec` signals a request when it flips DEC from nonnegative to negative.
+- Left the pre-existing unrelated untracked GBA lane files under `dolrus/source/emulation/gba/emulation-gba-machine/...` untouched because they appear to belong to concurrent non-GC/Wii work.
+- This is still intentionally a narrow shared PPC timer/interrupt-control step; it does not yet model broader GC/Wii interrupt-priority or interrupt-controller register behavior.
+
+Most likely next step:
+- Continue the shared GC/Wii interrupt-control seam with the next boot-facing asynchronous source or control-register path that can interact with pending PPC interrupts, instead of widening into unrelated frontend or GBA work.

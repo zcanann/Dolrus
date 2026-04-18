@@ -708,6 +708,40 @@ fn executes_decrementer_moves_through_the_wii_machine_fetch_surface() {
 }
 
 #[test]
+fn clears_a_latched_decrementer_exception_when_mtdec_rewrites_a_nonnegative_value_through_the_wii_machine_fetch_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0x0000_0010;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_decrementer(0xFFFF_FFFC);
+    execution_state.set_pending_decrementer_exception(true);
+
+    machine
+        .write_main_ram_u32(
+            0x8000_3400,
+            encode_move_to_special_purpose_register_instruction(4, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX),
+        )
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.decrementer(), 0x0000_000F);
+    assert!(!execution_state.pending_decrementer_exception());
+    assert_eq!(execution_state.program_counter(), 0x8000_3404);
+}
+
+#[test]
 fn executes_srr_moves_through_the_wii_machine_fetch_surface() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();

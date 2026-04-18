@@ -58,6 +58,13 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
         decrementer: u32,
     );
 
+    fn pending_decrementer_exception_value(&self) -> bool;
+
+    fn set_pending_decrementer_exception_value(
+        &mut self,
+        pending_decrementer_exception: bool,
+    );
+
     fn set_link_register_value(
         &mut self,
         link_register: u32,
@@ -164,7 +171,9 @@ where
             execution_state.set_fixed_point_exception_register_value(PowerPcFixedPointExceptionRegister::from_powerpc_bits(source_register_value));
         }
         POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_count_register_value(source_register_value),
-        POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_decrementer_value(source_register_value),
+        POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            write_powerpc_decrementer_value(execution_state, source_register_value);
+        }
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_link_register_value(source_register_value),
         POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX..=POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX => {
             execution_state.set_sprg_register_value(
@@ -222,4 +231,324 @@ fn special_purpose_register_move_requires_supervisor_privilege(special_purpose_r
             | POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
     )
+}
+
+fn write_powerpc_decrementer_value<ExecutionState>(
+    execution_state: &mut ExecutionState,
+    decrementer: u32,
+) where
+    ExecutionState: PowerPcSpecialPurposeRegisterMoveExecutionState,
+{
+    let previous_decrementer = execution_state.decrementer_value();
+    execution_state.set_decrementer_value(decrementer);
+
+    let next_decrementer_is_negative = powerpc_decrementer_negative_bit_is_set(decrementer);
+    if !next_decrementer_is_negative {
+        execution_state.set_pending_decrementer_exception_value(false);
+        return;
+    }
+
+    let previous_decrementer_was_negative = powerpc_decrementer_negative_bit_is_set(previous_decrementer);
+    if !previous_decrementer_was_negative {
+        execution_state.set_pending_decrementer_exception_value(true);
+    }
+}
+
+const fn powerpc_decrementer_negative_bit_is_set(decrementer: u32) -> bool {
+    (decrementer & 0x8000_0000) != 0
+}
+
+#[cfg(test)]
+mod tests {
+    use common_errors::DolrusError;
+    use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
+
+    use super::{
+        POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_to_special_purpose_register,
+    };
+    use crate::PowerPcProgramExceptionExecutionState;
+
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    struct TestExecutionState {
+        machine_state_register: MachineStateRegister,
+        fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
+        general_purpose_registers: [u32; 32],
+        decrementer: u32,
+        pending_decrementer_exception: bool,
+        count_register: u32,
+        link_register: u32,
+        srr0: u32,
+        srr1: u32,
+        time_base: u64,
+        sprg_registers: [u32; 4],
+        program_counter: u32,
+    }
+
+    impl Default for TestExecutionState {
+        fn default() -> Self {
+            Self {
+                machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+                fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
+                general_purpose_registers: [0; 32],
+                decrementer: 0,
+                pending_decrementer_exception: false,
+                count_register: 0,
+                link_register: 0,
+                srr0: 0,
+                srr1: 0,
+                time_base: 0,
+                sprg_registers: [0; 4],
+                program_counter: 0x8000_3100,
+            }
+        }
+    }
+
+    impl PowerPcProgramExceptionExecutionState for TestExecutionState {
+        fn machine_state_register_value(&self) -> MachineStateRegister {
+            self.machine_state_register
+        }
+
+        fn set_srr0_value(
+            &mut self,
+            srr0: u32,
+        ) {
+            self.srr0 = srr0;
+        }
+
+        fn set_srr1_value(
+            &mut self,
+            srr1: u32,
+        ) {
+            self.srr1 = srr1;
+        }
+
+        fn set_machine_state_register_value(
+            &mut self,
+            machine_state_register: MachineStateRegister,
+        ) {
+            self.machine_state_register = machine_state_register;
+        }
+
+        fn set_program_counter_value(
+            &mut self,
+            program_counter: u32,
+        ) {
+            self.program_counter = program_counter;
+        }
+    }
+
+    impl PowerPcSpecialPurposeRegisterMoveExecutionState for TestExecutionState {
+        fn special_purpose_register_move_context(&self) -> &'static str {
+            "test interpreter"
+        }
+
+        fn fixed_point_exception_register_value(&self) -> PowerPcFixedPointExceptionRegister {
+            self.fixed_point_exception_register
+        }
+
+        fn count_register_value(&self) -> u32 {
+            self.count_register
+        }
+
+        fn decrementer_value(&self) -> u32 {
+            self.decrementer
+        }
+
+        fn link_register_value(&self) -> u32 {
+            self.link_register
+        }
+
+        fn srr0_value(&self) -> u32 {
+            self.srr0
+        }
+
+        fn srr1_value(&self) -> u32 {
+            self.srr1
+        }
+
+        fn time_base_value(&self) -> u64 {
+            self.time_base
+        }
+
+        fn sprg_register_value(
+            &self,
+            sprg_register_index: usize,
+        ) -> Result<u32, DolrusError> {
+            self.sprg_registers
+                .get(sprg_register_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("invalid sprg register index {sprg_register_index}")))
+        }
+
+        fn general_purpose_register_value(
+            &self,
+            register_index: usize,
+        ) -> Result<u32, DolrusError> {
+            self.general_purpose_registers
+                .get(register_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("invalid general-purpose register index {register_index}")))
+        }
+
+        fn set_fixed_point_exception_register_value(
+            &mut self,
+            fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
+        ) {
+            self.fixed_point_exception_register = fixed_point_exception_register;
+        }
+
+        fn set_count_register_value(
+            &mut self,
+            count_register: u32,
+        ) {
+            self.count_register = count_register;
+        }
+
+        fn set_decrementer_value(
+            &mut self,
+            decrementer: u32,
+        ) {
+            self.decrementer = decrementer;
+        }
+
+        fn pending_decrementer_exception_value(&self) -> bool {
+            self.pending_decrementer_exception
+        }
+
+        fn set_pending_decrementer_exception_value(
+            &mut self,
+            pending_decrementer_exception: bool,
+        ) {
+            self.pending_decrementer_exception = pending_decrementer_exception;
+        }
+
+        fn set_link_register_value(
+            &mut self,
+            link_register: u32,
+        ) {
+            self.link_register = link_register;
+        }
+
+        fn set_srr0_value(
+            &mut self,
+            srr0: u32,
+        ) {
+            self.srr0 = srr0;
+        }
+
+        fn set_srr1_value(
+            &mut self,
+            srr1: u32,
+        ) {
+            self.srr1 = srr1;
+        }
+
+        fn set_time_base_value(
+            &mut self,
+            time_base: u64,
+        ) {
+            self.time_base = time_base;
+        }
+
+        fn set_sprg_register_value(
+            &mut self,
+            sprg_register_index: usize,
+            sprg_register_value: u32,
+        ) -> Result<(), DolrusError> {
+            let destination_register = self
+                .sprg_registers
+                .get_mut(sprg_register_index)
+                .ok_or_else(|| DolrusError::new(format!("invalid sprg register index {sprg_register_index}")))?;
+            *destination_register = sprg_register_value;
+            Ok(())
+        }
+
+        fn set_general_purpose_register_value(
+            &mut self,
+            register_index: usize,
+            register_value: u32,
+        ) -> Result<(), DolrusError> {
+            let destination_register = self
+                .general_purpose_registers
+                .get_mut(register_index)
+                .ok_or_else(|| DolrusError::new(format!("invalid general-purpose register index {register_index}")))?;
+            *destination_register = register_value;
+            Ok(())
+        }
+
+        fn set_program_counter_value(
+            &mut self,
+            program_counter: u32,
+        ) {
+            self.program_counter = program_counter;
+        }
+    }
+
+    #[test]
+    fn move_to_decrementer_latches_a_pending_exception_when_mtdec_sets_the_negative_bit() {
+        let mut execution_state = TestExecutionState {
+            decrementer: 0x0000_0004,
+            ..TestExecutionState::default()
+        };
+        execution_state.general_purpose_registers[4] = 0x8000_0010;
+
+        execute_move_to_special_purpose_register(
+            &mut execution_state,
+            0x8000_3100,
+            0x7C8003A6,
+            4,
+            POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+
+        assert_eq!(execution_state.decrementer, 0x8000_0010);
+        assert!(execution_state.pending_decrementer_exception);
+        assert_eq!(execution_state.program_counter, 0x8000_3104);
+    }
+
+    #[test]
+    fn move_to_decrementer_clears_a_latched_pending_exception_when_mtdec_sets_a_nonnegative_value() {
+        let mut execution_state = TestExecutionState {
+            decrementer: 0xFFFF_FFFC,
+            pending_decrementer_exception: true,
+            ..TestExecutionState::default()
+        };
+        execution_state.general_purpose_registers[4] = 0x0000_0010;
+
+        execute_move_to_special_purpose_register(
+            &mut execution_state,
+            0x8000_3100,
+            0x7C8003A6,
+            4,
+            POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+
+        assert_eq!(execution_state.decrementer, 0x0000_0010);
+        assert!(!execution_state.pending_decrementer_exception);
+        assert_eq!(execution_state.program_counter, 0x8000_3104);
+    }
+
+    #[test]
+    fn move_to_decrementer_does_not_relatch_when_mtdec_keeps_the_decrementer_negative() {
+        let mut execution_state = TestExecutionState {
+            decrementer: 0xFFFF_FFFC,
+            pending_decrementer_exception: false,
+            ..TestExecutionState::default()
+        };
+        execution_state.general_purpose_registers[4] = 0x8000_0010;
+
+        execute_move_to_special_purpose_register(
+            &mut execution_state,
+            0x8000_3100,
+            0x7C8003A6,
+            4,
+            POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+
+        assert_eq!(execution_state.decrementer, 0x8000_0010);
+        assert!(!execution_state.pending_decrementer_exception);
+        assert_eq!(execution_state.program_counter, 0x8000_3104);
+    }
 }

@@ -269,6 +269,17 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for GekkoExecutionState {
         self.set_decrementer(decrementer);
     }
 
+    fn pending_decrementer_exception_value(&self) -> bool {
+        self.pending_decrementer_exception()
+    }
+
+    fn set_pending_decrementer_exception_value(
+        &mut self,
+        pending_decrementer_exception: bool,
+    ) {
+        self.set_pending_decrementer_exception(pending_decrementer_exception);
+    }
+
     fn set_link_register_value(
         &mut self,
         link_register: u32,
